@@ -406,7 +406,101 @@
         "ARTIST_HAS_HISTORY": "Không thể xóa liên hệ nghệ sĩ đã có lời mời hoặc lịch sử biểu diễn.",
         "ARTIST_NOT_FOUND": "Không tìm thấy liên hệ nghệ sĩ."
       }
+    },
+    "workspace": {
+      "backToEvents": "Quay lại danh sách sự kiện",
+      "invitationsTab": "Lời mời biểu diễn",
+      "overviewTab": "Thông tin chương trình",
+      "openInvitations": "Lời mời"
+    },
+    "invitations": {
+      "composeTitle": "Gửi lời mời biểu diễn",
+      "detailTitle": "Chi tiết lời mời biểu diễn",
+      "supersedeTitle": "Hủy / thay thế lời mời?",
+      "supersedeNotice": "Lời mời hiện tại sẽ chuyển sang trạng thái Đã thay thế (giữ nguyên lịch sử) và hai liên kết email cũ sẽ hết hiệu lực. Bạn có thể gửi lời mời mới với điều khoản cập nhật.",
+      "noOverrideNote": "Nhân viên không thể tự đổi phản hồi của nghệ sĩ. Khi cần điều chỉnh khung giờ, nội dung hoặc thù lao, hãy hủy lời mời đang chờ và gửi đề nghị mới (QD20).",
+      "cancelledProgramNote": "Chương trình đã hủy nên không thể gửi thêm lời mời biểu diễn.",
+      "programTimeHint": "Khung giờ chương trình: {{range}}",
+      "empty": "Chưa có lời mời biểu diễn nào cho chương trình này.",
+      "sent": "Đã tạo và gửi lời mời biểu diễn đến email nghệ sĩ.",
+      "sentEmailFailed": "Đã lưu lời mời (Chờ phản hồi), nhưng gửi email thất bại. Bạn có thể bấm Gửi lại email cho cùng đề nghị này.",
+      "resent": "Đã gửi lại email lời mời biểu diễn.",
+      "resendFailed": "Gửi lại email thất bại. Lời mời vẫn được giữ ở trạng thái Chờ phản hồi.",
+      "superseded": "Đã hủy lời mời và giữ nguyên lịch sử.",
+      "onlyPendingAction": "Chỉ có thể gửi lại email hoặc hủy khi lời mời đang ở trạng thái Chờ phản hồi.",
+      "actions": {
+        "send": "Gửi lời mời",
+        "resend": "Gửi lại email",
+        "supersede": "Hủy lời mời",
+        "confirmSupersede": "Xác nhận hủy lời mời"
+      },
+      "status": {
+        "PENDING": "Chờ phản hồi",
+        "ACCEPTED": "Đã chấp nhận",
+        "DECLINED": "Đã từ chối",
+        "EXPIRED": "Hết hạn",
+        "SUPERSEDED": "Đã thay thế"
+      },
+      "delivery": {
+        "SENT": "Đã gửi email",
+        "FAILED": "Gửi email lỗi"
+      },
+      "fields": {
+        "code": "Mã lời mời",
+        "artist": "Nghệ sĩ / ban nhạc",
+        "performanceTime": "Thời gian biểu diễn",
+        "content": "Nội dung / yêu cầu biểu diễn",
+        "fee": "Thù lao dự kiến (VND)",
+        "responseDeadline": "Hạn phản hồi",
+        "status": "Trạng thái",
+        "delivery": "Trạng thái email",
+        "reason": "Lý do hủy / thay thế"
+      },
+      "placeholders": {
+        "content": "VD: Acoustic 2 set (45 phút/set), soundcheck lúc 18:30...",
+        "reason": "VD: Thay đổi khung giờ biểu diễn hoặc điều chỉnh thù lao..."
+      },
+      "errors": {
+        "artistRequired": "Vui lòng chọn nghệ sĩ hoặc ban nhạc đang hoạt động.",
+        "contentRequired": "Vui lòng nhập nội dung biểu diễn.",
+        "contentTooLong": "Nội dung biểu diễn tối đa 2.000 ký tự.",
+        "feeInvalid": "Thù lao phải là số nguyên không âm (VND).",
+        "deadlineAfterStart": "Hạn phản hồi không được sau giờ bắt đầu biểu diễn.",
+        "deadlineInPast": "Hạn phản hồi phải ở tương lai.",
+        "reasonRequired": "Vui lòng nhập lý do hủy lời mời.",
+        "reasonTooLong": "Lý do tối đa 500 ký tự.",
+        "PROGRAM_NOT_FOUND": "Không tìm thấy chương trình sự kiện.",
+        "ARTIST_NOT_FOUND": "Không tìm thấy liên hệ nghệ sĩ.",
+        "ARTIST_INACTIVE": "Nghệ sĩ đang ở trạng thái Ngừng hợp tác nên không thể gửi lời mời mới.",
+        "INVITATION_DUPLICATE_ACTIVE": "Nghệ sĩ này đã có một lời mời đang chờ phản hồi bị trùng khung giờ trong chương trình.",
+        "INVITATION_TIME_OUT_OF_RANGE": "Khung giờ lời mời phải nằm gọn trong thời gian diễn ra chương trình.",
+        "INVITATION_NOT_PENDING": "Lời mời không còn ở trạng thái Chờ phản hồi nên không thể thực hiện thao tác này.",
+        "INVITATION_NOT_FOUND": "Không tìm thấy lời mời biểu diễn.",
+        "INVITATION_TOKEN_INVALID": "Liên kết lời mời không hợp lệ hoặc không tồn tại."
+      }
     }
+  },
+  "invitationPublic": {
+    "loading": "Đang ghi nhận phản hồi lời mời biểu diễn...",
+    "acceptedTitle": "Đã xác nhận tham gia",
+    "acceptedSubtitle": "Cảm ơn bạn đã xác nhận biểu diễn tại CafeInn. Phản hồi của bạn đã được ghi nhận vào lịch chương trình.",
+    "declinedTitle": "Đã ghi nhận từ chối",
+    "declinedSubtitle": "Cảm ơn bạn đã phản hồi. CafeInn đã ghi nhận bạn không thể tham gia buổi biểu diễn này.",
+    "expiredTitle": "Liên kết đã hết hạn",
+    "expiredSubtitle": "Lời mời này đã quá hạn phản hồi nên không thể ghi nhận thêm thay đổi.",
+    "supersededTitle": "Lời mời đã bị hủy",
+    "supersededSubtitle": "Lời mời này đã được thay thế hoặc hủy bởi nhân viên sự kiện.",
+    "invalidTitle": "Liên kết không hợp lệ",
+    "invalidSubtitle": "Liên kết phản hồi không đúng định dạng hoặc không tồn tại. Vui lòng kiểm tra lại email mới nhất từ CafeInn.",
+    "alreadyRespondedNote": "Phản hồi đầu tiên của bạn đã được ghi nhận trước đó và được giữ nguyên theo quy định (không thay đổi khi mở lại liên kết).",
+    "changeContactNote": "Cần thay đổi phản hồi? Liên hệ nhân viên CafeInn để nhận lời mời mới.",
+    "summaryTitle": "Thông tin lời mời",
+    "programLabel": "Chương trình",
+    "codeLabel": "Mã lời mời",
+    "artistLabel": "Nghệ sĩ / ban nhạc",
+    "timeLabel": "Thời gian biểu diễn",
+    "feeLabel": "Thù lao dự kiến",
+    "contentLabel": "Nội dung"
   },
   "language": "Ngôn ngữ",
   "eyebrow": "Cà phê · Âm nhạc · Học tập",
