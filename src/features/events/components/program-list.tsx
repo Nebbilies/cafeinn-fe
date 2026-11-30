@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   ActionIcon,
   Alert,
@@ -444,6 +445,14 @@ export function ProgramList() {
                                 onClick={() => setDetailId(program.id)}
                               >
                                 {t('studyRooms.actions.detail')}
+                              </Button>
+                              <Button
+                                component={Link}
+                                href={`/portal/events/${program.id}`}
+                                variant="default"
+                                size="xs"
+                              >
+                                {t('events.workspace.openInvitations')}
                               </Button>
                               <Tooltip
                                 label={t('events.programs.deleteLocked')}

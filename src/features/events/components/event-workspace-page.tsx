@@ -1,0 +1,172 @@
+'use client';
+
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { Alert, Badge, Box, Button, Group, Paper, Stack, Tabs, Text } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { ApiError } from '@/shared/api/api-error';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
+import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
+import { programErrorKey } from '../api/programs.api';
+import { useProgramDetail } from '../hooks/use-programs';
+import {
+  formatProgramCode,
+  formatVietnamDateTime,
+  formatVietnamTime,
+  formatVnd,
+  getProgramDisplayState,
+} from '../schemas/program.schema';
+import { InvitationList } from './invitation-list';
+import { displayStateColor } from './program-detail-modal';
+
+export function EventWorkspacePage({ rawId }: { rawId: string }) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+
+  const programId = /^\d+$/.test(rawId) && Number(rawId) > 0 ? Number(rawId) : null;
+  const detail = useProgramDetail(programId);
+
+  const denied =
+    detail.error instanceof ApiError &&
+    (detail.error.status === 401 || detail.error.code === 'FORBIDDEN')
+      ? detail.error
+      : null;
+
+  useEffect(() => {
+    if (denied) {
+      client.removeQueries({ queryKey: ['private'] });
+      window.location.replace(denied.status === 401 ? '/login' : '/portal');
+    }
+  }, [denied, client]);
+
+  if (denied) return null;
+
+  const program = detail.data;
+  const displayState = program ? getProgramDisplayState(program) : null;
+
+  return (
+    <>
+      <PortalPageHeader
+        title={
+          program
+            ? `${formatProgramCode(program.id)} · ${program.name}`
+            : t('portal.sections.events')
+        }
+      />
+
+      <Stack p="lg" gap="md">
+        <Group justify="space-between" wrap="wrap" gap="sm">
+          <Button
+            component={Link}
+            href="/portal/events"
+            variant="subtle"
+            size="xs"
+            leftSection={<CafeIcon name="chevron-left" size={14} />}
+          >
+            {t('events.workspace.backToEvents')}
+          </Button>
+        </Group>
+
+        {programId === null && (
+          <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
+            {t('events.programs.errors.PROGRAM_NOT_FOUND')}
+          </Alert>
+        )}
+
+        {programId !== null && detail.isPending && (
+          <Text role="status" c="dimmed">
+            {t('auth.loading')}
+          </Text>
+        )}
+
+        {programId !== null && detail.error && (
+          <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
+            <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+              <Text size="sm">
+                {t(programErrorKey(detail.error), { defaultValue: t('auth.errors.generic') })}
+              </Text>
+              <Button
+                variant="default"
+                size="xs"
+                loading={detail.isFetching}
+                onClick={() => {
+                  void detail.refetch();
+                }}
+              >
+                {t('retry')}
+              </Button>
+            </Group>
+          </Alert>
+        )}
+
+        {program && displayState && (
+          <>
+            <Paper withBorder p="md">
+              <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
+                <Box style={{ minWidth: 0, flex: 1 }}>
+                  <Group gap="xs" wrap="wrap">
+                    <Text fw={600} size="md">
+                      {program.name}
+                    </Text>
+                    <Badge variant="light" size="sm" tt="none">
+                      {t(`events.programs.kinds.${program.kind}`)}
+                    </Badge>
+                    <Badge variant="dot" size="sm" color={displayStateColor(displayState)}>
+                      {t(`events.programs.displayState.${displayState}`)}
+                    </Badge>
+                  </Group>
+                  <Text size="sm" c="dimmed" mt={4}>
+                    {formatVietnamDateTime(program.startsAt)} – {formatVietnamTime(program.endsAt)}{' '}
+                    · {t('events.programs.areaLabel', { id: program.areaId })}
+                  </Text>
+                </Box>
+                {program.specialEvent && (
+                  <Group gap="md" wrap="wrap">
+                    <Text size="sm">
+                      {t('events.programs.capacityUnit', {
+                        count: program.specialEvent.capacityLimit,
+                      })}
+                    </Text>
+                    <Text size="sm" c="dimmed">
+                      {program.specialEvent.surchargePerPerson === 0
+                        ? t('events.programs.freeLabel')
+                        : formatVnd(program.specialEvent.surchargePerPerson)}
+                    </Text>
+                  </Group>
+                )}
+              </Group>
+            </Paper>
+
+            <Tabs defaultValue="invitations">
+              <Tabs.List>
+                <Tabs.Tab value="invitations">{t('events.workspace.invitationsTab')}</Tabs.Tab>
+                <Tabs.Tab value="overview">{t('events.workspace.overviewTab')}</Tabs.Tab>
+              </Tabs.List>
+
+              <Tabs.Panel value="invitations" pt="md">
+                <InvitationList program={program} />
+              </Tabs.Panel>
+
+              <Tabs.Panel value="overview" pt="md">
+                <Paper withBorder p="md">
+                  <Stack gap="sm">
+                    <Text size="sm" c="dimmed">
+                      {t('events.programs.fields.description')}
+                    </Text>
+                    <Text size="sm">{program.description || t('auth.notProvided')}</Text>
+                    {program.kind === 'RECURRING' && (
+                      <Alert color="info" icon={<CafeIcon name="info" />}>
+                        {t('events.programs.recurringFreeNote')}
+                      </Alert>
+                    )}
+                  </Stack>
+                </Paper>
+              </Tabs.Panel>
+            </Tabs>
+          </>
+        )}
+      </Stack>
+    </>
+  );
+}
