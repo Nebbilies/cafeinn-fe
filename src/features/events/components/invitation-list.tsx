@@ -287,7 +287,7 @@ export function InvitationList({ program }: { program: Program }) {
 
   const [statusFilter, setStatusFilter] = useState<InvitationStatus | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
-  const [detailInvitation, setDetailInvitation] = useState<ArtistInvitation | null>(null);
+  const [detailInvitationId, setDetailInvitationId] = useState<number | null>(null);
   const [superseding, setSuperseding] = useState<ArtistInvitation | null>(null);
   const [resendingId, setResendingId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ color: 'success' | 'warning'; text: string } | null>(
@@ -322,6 +322,10 @@ export function InvitationList({ program }: { program: Program }) {
 
   const canSendNew = program.status !== 'CANCELLED';
   const allItems = list.data ?? [];
+  const detailInvitation =
+    detailInvitationId !== null
+      ? (allItems.find((item) => item.id === detailInvitationId) ?? null)
+      : null;
   const filteredItems = statusFilter
     ? allItems.filter((item) => item.status === statusFilter)
     : allItems;
@@ -486,7 +490,7 @@ export function InvitationList({ program }: { program: Program }) {
                                 variant="default"
                                 size="xs"
                                 leftSection={<CafeIcon name="eye" size={14} />}
-                                onClick={() => setDetailInvitation(invitation)}
+                                onClick={() => setDetailInvitationId(invitation.id)}
                               >
                                 {t('studyRooms.actions.detail')}
                               </Button>
@@ -598,7 +602,7 @@ export function InvitationList({ program }: { program: Program }) {
 
       <InvitationDetailModal
         invitation={detailInvitation}
-        onClose={() => setDetailInvitation(null)}
+        onClose={() => setDetailInvitationId(null)}
       />
 
       <SupersedeInvitationModal
