@@ -12,7 +12,9 @@ import {
   TextInput,
   Textarea,
 } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { invitationErrorKey } from '../api/invitations.api';
 import { useCreateInvitation } from '../hooks/use-invitations';
@@ -53,6 +55,7 @@ function InviteComposeBody({
   onNestedModalOpenChange?: (opened: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const client = useQueryClient();
   const createMutation = useCreateInvitation(program.id);
   const mountedRef = useRef(true);
 
@@ -68,6 +71,18 @@ function InviteComposeBody({
   const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({});
 
   const pending = createMutation.isPending;
+  const denied =
+    createMutation.error instanceof ApiError &&
+    (createMutation.error.status === 401 || createMutation.error.code === 'FORBIDDEN')
+      ? createMutation.error
+      : null;
+
+  useEffect(() => {
+    if (denied) {
+      client.removeQueries({ queryKey: ['private'] });
+      window.location.replace(denied.status === 401 ? '/login' : '/portal');
+    }
+  }, [denied, client]);
 
   useEffect(() => {
     mountedRef.current = true;
