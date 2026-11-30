@@ -67,13 +67,30 @@ test('inviteComposeFormSchema and validateInviteAgainstProgram enforce timeframe
       responseDeadline: '2027-06-14T18:00:00+07:00',
     });
 
-    // Out-of-range time check against parent program
-    const outOfRange = validateInviteAgainstProgram(
+    // Out-of-range time checks against parent program boundaries
+    const endOutOfRange = validateInviteAgainstProgram(
       { ...valid.data, endTime: '22:30' },
       sampleProgram,
       new Date('2027-06-01T00:00:00Z'),
     );
-    assert.equal(outOfRange.startTime, 'events.invitations.errors.INVITATION_TIME_OUT_OF_RANGE');
+    assert.equal(endOutOfRange.startTime, undefined);
+    assert.equal(endOutOfRange.endTime, 'events.invitations.errors.INVITATION_TIME_OUT_OF_RANGE');
+
+    const startOutOfRange = validateInviteAgainstProgram(
+      { ...valid.data, startTime: '18:30' },
+      sampleProgram,
+      new Date('2027-06-01T00:00:00Z'),
+    );
+    assert.equal(startOutOfRange.startTime, 'events.invitations.errors.INVITATION_TIME_OUT_OF_RANGE');
+    assert.equal(startOutOfRange.endTime, undefined);
+
+    const bothOutOfRange = validateInviteAgainstProgram(
+      { ...valid.data, startTime: '18:30', endTime: '22:30' },
+      sampleProgram,
+      new Date('2027-06-01T00:00:00Z'),
+    );
+    assert.equal(bothOutOfRange.startTime, 'events.invitations.errors.INVITATION_TIME_OUT_OF_RANGE');
+    assert.equal(bothOutOfRange.endTime, 'events.invitations.errors.INVITATION_TIME_OUT_OF_RANGE');
 
     // Past deadline check
     const pastDeadline = validateInviteAgainstProgram(

@@ -203,8 +203,11 @@ export function validateInviteAgainstProgram(
   const programStartMs = Date.parse(program.startsAt);
   const programEndMs = Date.parse(program.endsAt);
 
-  if (startsAtMs < programStartMs || endsAtMs > programEndMs) {
+  if (startsAtMs < programStartMs) {
     errors.startTime = 'events.invitations.errors.INVITATION_TIME_OUT_OF_RANGE';
+  }
+  if (endsAtMs > programEndMs) {
+    errors.endTime = 'events.invitations.errors.INVITATION_TIME_OUT_OF_RANGE';
   }
   if (deadlineMs <= now.getTime()) {
     errors.responseDeadlineDate = 'events.invitations.errors.deadlineInPast';
