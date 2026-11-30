@@ -110,13 +110,13 @@ export function PublicInvitationResponseView({ token }: { token: string }) {
   return (
     <Box component="main" mih="100dvh" px="md" py="lg">
       <Stack maw={390} mx="auto" gap="lg">
-        <Group justify="space-between" align="center" wrap="nowrap">
+        <Stack align="center" gap="sm">
           <BrandLogo height={72} />
-          <Group gap="xs" wrap="nowrap">
+          <Group justify="center" gap="xs" wrap="wrap">
             <LocaleSwitcher />
             <ColorSchemeSwitcher />
           </Group>
-        </Group>
+        </Stack>
 
         {state.kind === 'loading' && (
           <Paper withBorder p="lg" radius="md">
