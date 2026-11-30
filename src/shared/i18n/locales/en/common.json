@@ -406,7 +406,101 @@
         "ARTIST_HAS_HISTORY": "Cannot delete an artist contact that has invitation or schedule history.",
         "ARTIST_NOT_FOUND": "Artist contact not found."
       }
+    },
+    "workspace": {
+      "backToEvents": "Back to event programs",
+      "invitationsTab": "Performance invitations",
+      "overviewTab": "Program overview",
+      "openInvitations": "Invitations"
+    },
+    "invitations": {
+      "composeTitle": "Send performance invitation",
+      "detailTitle": "Invitation details",
+      "supersedeTitle": "Cancel / supersede invitation?",
+      "supersedeNotice": "This invitation will be marked as Superseded (history preserved) and its email response links will be deactivated. You can send a new invitation with updated terms.",
+      "noOverrideNote": "Staff cannot manually override an artist's response. To change timing, content, or fee, supersede the pending invitation and send a new offer (QD20).",
+      "cancelledProgramNote": "This program is cancelled and cannot send new invitations.",
+      "programTimeHint": "Program window: {{range}}",
+      "empty": "No performance invitations sent for this program yet.",
+      "sent": "Performance invitation created and emailed to the artist.",
+      "sentEmailFailed": "Invitation saved (Pending), but email delivery failed. You can use Resend email on this same invitation.",
+      "resent": "Invitation email resent.",
+      "resendFailed": "Email delivery failed again. The invitation remains Pending.",
+      "superseded": "Invitation marked as superseded (history preserved).",
+      "onlyPendingAction": "Only Pending invitations can be resent or superseded.",
+      "actions": {
+        "send": "Send invitation",
+        "resend": "Resend email",
+        "supersede": "Cancel invitation",
+        "confirmSupersede": "Confirm cancel"
+      },
+      "status": {
+        "PENDING": "Pending",
+        "ACCEPTED": "Accepted",
+        "DECLINED": "Declined",
+        "EXPIRED": "Expired",
+        "SUPERSEDED": "Superseded"
+      },
+      "delivery": {
+        "SENT": "Email sent",
+        "FAILED": "Email failed"
+      },
+      "fields": {
+        "code": "Invitation code",
+        "artist": "Artist / band",
+        "performanceTime": "Performance time",
+        "content": "Performance content / soundcheck",
+        "fee": "Expected fee (VND)",
+        "responseDeadline": "Response deadline",
+        "status": "Status",
+        "delivery": "Email delivery",
+        "reason": "Reason for cancelling / superseding"
+      },
+      "placeholders": {
+        "content": "e.g. Two 45-min acoustic sets, soundcheck at 18:30...",
+        "reason": "e.g. Updated performance slot or revised fee..."
+      },
+      "errors": {
+        "artistRequired": "Select an active artist or band.",
+        "contentRequired": "Enter the performance content.",
+        "contentTooLong": "Content can be at most 2,000 characters.",
+        "feeInvalid": "Fee must be a non-negative integer (VND).",
+        "deadlineAfterStart": "Response deadline cannot be after the performance start time.",
+        "deadlineInPast": "Response deadline must be in the future.",
+        "reasonRequired": "Enter a reason for cancelling this invitation.",
+        "reasonTooLong": "Reason can be at most 500 characters.",
+        "PROGRAM_NOT_FOUND": "Event program not found.",
+        "ARTIST_NOT_FOUND": "Artist contact not found.",
+        "ARTIST_INACTIVE": "This artist is Inactive and cannot receive new invitations.",
+        "INVITATION_DUPLICATE_ACTIVE": "This artist already has an overlapping Pending invitation for this program.",
+        "INVITATION_TIME_OUT_OF_RANGE": "Invitation time must fall within the program timeframe.",
+        "INVITATION_NOT_PENDING": "This invitation is no longer Pending and cannot be modified.",
+        "INVITATION_NOT_FOUND": "Invitation not found.",
+        "INVITATION_TOKEN_INVALID": "This invitation link is invalid or does not exist."
+      }
     }
+  },
+  "invitationPublic": {
+    "loading": "Recording your invitation response...",
+    "acceptedTitle": "Participation confirmed",
+    "acceptedSubtitle": "Thank you for confirming your performance at CafeInn. Your response has been recorded.",
+    "declinedTitle": "Decline recorded",
+    "declinedSubtitle": "Thank you for letting us know. CafeInn has recorded that you are unable to participate.",
+    "expiredTitle": "Link expired",
+    "expiredSubtitle": "The response deadline for this invitation has passed and no changes can be recorded.",
+    "supersededTitle": "Invitation cancelled",
+    "supersededSubtitle": "This invitation has been cancelled or superseded by CafeInn event staff.",
+    "invalidTitle": "Invalid link",
+    "invalidSubtitle": "This response link is malformed or does not exist. Please check the latest email from CafeInn.",
+    "alreadyRespondedNote": "Your first response was already recorded earlier and remains unchanged.",
+    "changeContactNote": "Need to change your response? Contact CafeInn staff to receive a new invitation.",
+    "summaryTitle": "Invitation summary",
+    "programLabel": "Program",
+    "codeLabel": "Invitation code",
+    "artistLabel": "Artist / band",
+    "timeLabel": "Performance time",
+    "feeLabel": "Expected fee",
+    "contentLabel": "Content"
   },
   "language": "Language",
   "eyebrow": "Coffee · Music · Study",

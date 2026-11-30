@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import {
   Alert,
   Anchor,
@@ -383,6 +384,15 @@ export function ProgramDetailModal({
           />
 
           <Group justify="flex-end" gap="sm">
+            <Button
+              component={Link}
+              href={`/portal/events/${program.id}`}
+              variant="light"
+              size="sm"
+              onClick={onClose}
+            >
+              {t('events.workspace.invitationsTab')}
+            </Button>
             {editable && (
               <Button
                 variant="default"
