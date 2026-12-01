@@ -340,10 +340,17 @@ export function ScheduleTimeline({ program }: { program: Program }) {
     versions[0] ??
     null;
 
-  const editable = activeVersion ? isVersionEditable(activeVersion) : false;
-  const canFinalize = activeVersion ? isLatestDraft(activeVersion, versions) : false;
-  const canOpenPublish = activeVersion?.status === 'FINALIZED' && program.status !== 'CANCELLED';
-  const canCreateVersion = program.status !== 'CANCELLED';
+  const isCancelled = program.status === 'CANCELLED';
+  const editable = activeVersion
+    ? isVersionEditable(activeVersion, versions, program.status)
+    : false;
+  const canFinalize =
+    !isCancelled && activeVersion !== null && isLatestDraft(activeVersion, versions);
+  const canOpenPublish = !isCancelled && activeVersion?.status === 'FINALIZED';
+  const canCreateVersion = !isCancelled && schedulesQuery.isSuccess;
+  const editDisabledLabel = isCancelled
+    ? t('events.schedules.cancelledProgramNotice')
+    : t('events.schedules.onlyDraftAction');
 
   const sortedSlots = activeVersion
     ? [...activeVersion.scheduleSlots].sort(
@@ -400,7 +407,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
               {activeVersion && (
                 <>
                   <Tooltip
-                    label={t('events.schedules.onlyDraftAction')}
+                    label={editDisabledLabel}
                     disabled={editable}
                     events={tooltipEvents}
                     withinPortal
@@ -489,10 +496,12 @@ export function ScheduleTimeline({ program }: { program: Program }) {
 
           {activeVersion && !editable && (
             <Alert color="info" icon={<CafeIcon name="info" />}>
-              {t('events.schedules.lockedNotice', {
-                version: activeVersion.version,
-                status: t(`events.schedules.versionStatus.${activeVersion.status}`),
-              })}
+              {isCancelled
+                ? t('events.schedules.cancelledProgramNotice')
+                : t('events.schedules.lockedNotice', {
+                    version: activeVersion.version,
+                    status: t(`events.schedules.versionStatus.${activeVersion.status}`),
+                  })}
             </Alert>
           )}
 
@@ -555,7 +564,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
             <Text role="status" c="dimmed" ta="center" py="md">
               {t('auth.loading')}
             </Text>
-          ) : !activeVersion ? (
+          ) : schedulesQuery.isError && versions.length === 0 ? null : !activeVersion ? (
             <Text c="dimmed" ta="center" py="md">
               {t('events.schedules.emptyVersions')}
             </Text>
@@ -648,7 +657,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                           <Box pos="relative">
                             <Group gap={4} wrap="nowrap">
                               <Tooltip
-                                label={t('events.schedules.onlyDraftAction')}
+                                label={editDisabledLabel}
                                 disabled={editable}
                                 events={tooltipEvents}
                                 withinPortal
@@ -671,7 +680,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                                 </Button>
                               </Tooltip>
                               <Tooltip
-                                label={t('events.schedules.onlyDraftAction')}
+                                label={editDisabledLabel}
                                 disabled={editable}
                                 events={tooltipEvents}
                                 withinPortal
@@ -700,7 +709,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                                 </Button>
                               </Tooltip>
                               <Tooltip
-                                label={t('events.schedules.onlyDraftAction')}
+                                label={editDisabledLabel}
                                 disabled={editable}
                                 events={tooltipEvents}
                                 withinPortal
@@ -730,7 +739,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                             </Group>
                             {!editable && (
                               <VisuallyHidden id={`slot-locked-${slot.id}`}>
-                                {t('events.schedules.onlyDraftAction')}
+                                {editDisabledLabel}
                               </VisuallyHidden>
                             )}
                           </Box>
@@ -746,7 +755,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
       </Paper>
 
       <CreateVersionModal
-        key={createVersionOpen ? `new-ver-${versions.length}` : 'new-ver-closed'}
+        key={createVersionOpen ? 'new-ver-open' : 'new-ver-closed'}
         opened={createVersionOpen}
         requiresReason={versions.length > 0}
         cloneSource={activeVersion}
