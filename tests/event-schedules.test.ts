@@ -6,6 +6,7 @@ import {
   createVersionReasonSchema,
   defaultSlotFormValues,
   detectScheduleGaps,
+  doesInvitationMatchSlotTime,
   isLatestDraft,
   isVersionEditable,
   publishChecklistSchema,
@@ -20,16 +21,39 @@ const sampleProgram = {
   endsAt: '2027-07-10T15:00:00.000Z', // 22:00 +07:00
 };
 
-test('isVersionEditable and isLatestDraft enforce schedule immutability and finalization guards', () => {
+test('isVersionEditable and isLatestDraft enforce QD17 latest-draft and cancelled-program guards', () => {
   const versions = [
-    { version: 1, status: 'FINALIZED' as const },
+    { version: 1, status: 'DRAFT' as const },
     { version: 2, status: 'DRAFT' as const },
   ];
-  assert.equal(isVersionEditable(versions[0]), false);
-  assert.equal(isVersionEditable(versions[1]), true);
+  assert.equal(isVersionEditable(versions[0], versions, 'DRAFT'), false);
+  assert.equal(isVersionEditable(versions[1], versions, 'DRAFT'), true);
+  assert.equal(isVersionEditable(versions[1], versions, 'CANCELLED'), false);
+  assert.equal(isVersionEditable({ version: 2, status: 'FINALIZED' }, versions, 'DRAFT'), false);
   assert.equal(isLatestDraft(versions[0], versions), false);
   assert.equal(isLatestDraft(versions[1], versions), true);
-  assert.equal(isLatestDraft({ version: 1, status: 'DRAFT' }, versions), false);
+});
+
+test('doesInvitationMatchSlotTime requires exact slot time-window match across timezone formats', () => {
+  const slot1900 = {
+    startsAt: '2027-07-10T12:00:00.000Z', // 19:00 +07:00
+    endsAt: '2027-07-10T13:00:00.000Z', // 20:00 +07:00
+  };
+  const slot2015 = {
+    startsAt: '2027-07-10T13:15:00.000Z', // 20:15 +07:00
+    endsAt: '2027-07-10T14:00:00.000Z', // 21:00 +07:00
+  };
+  const invite1900 = {
+    startsAt: '2027-07-10T19:00:00+07:00',
+    endsAt: '2027-07-10T20:00:00+07:00',
+  };
+
+  assert.equal(doesInvitationMatchSlotTime(invite1900, slot1900), true);
+  assert.equal(doesInvitationMatchSlotTime(invite1900, slot2015), false);
+  assert.equal(
+    doesInvitationMatchSlotTime({ startsAt: 'invalid', endsAt: slot1900.endsAt }, slot1900),
+    false,
+  );
 });
 
 test('detectScheduleGaps flags unhandled gaps and accepts adjacent or overlapping slots', () => {
@@ -106,7 +130,7 @@ test('scheduleSlotFormSchema and validateSlotAgainstProgram validate boundaries 
   );
 });
 
-test('canPublishChecklist allows NOT_APPLICABLE items and blocks on FAIL', () => {
+test('canPublishChecklist allows NOT_APPLICABLE items and blocks on FAIL or empty items', () => {
   const artistFreeChecklist = publishChecklistSchema.parse({
     scheduleVersionId: 2,
     canPublish: true,
@@ -128,6 +152,12 @@ test('canPublishChecklist allows NOT_APPLICABLE items and blocks on FAIL', () =>
     ],
   });
   assert.equal(canPublishChecklist(failedChecklist), false);
+
+  assert.equal(canPublishChecklist(publishChecklistSchema.parse({ items: [] })), false);
+  assert.equal(
+    canPublishChecklist(publishChecklistSchema.parse({ canPublish: true, items: [] })),
+    false,
+  );
 });
 
 test('reason schemas and scheduleVersionListSchema match BL-049 contract', () => {

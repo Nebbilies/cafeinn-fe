@@ -151,8 +151,13 @@ export const cancelProgramFormSchema = z.object({
     .max(500, 'events.schedules.errors.cancelReasonTooLong'),
 });
 
-export function isVersionEditable(version: Pick<ScheduleVersion, 'status'>): boolean {
-  return version.status === 'DRAFT';
+export function isVersionEditable(
+  version: Pick<ScheduleVersion, 'version' | 'status'>,
+  allVersions: ReadonlyArray<Pick<ScheduleVersion, 'version'>>,
+  programStatus?: Program['status'],
+): boolean {
+  if (programStatus === 'CANCELLED') return false;
+  return isLatestDraft(version, allVersions);
 }
 
 export function isLatestDraft(
@@ -165,11 +170,35 @@ export function isLatestDraft(
 }
 
 export function canPublishChecklist(checklist: PublishChecklist): boolean {
+  if (checklist.items.length === 0) return false;
   const allApplicablePass = checklist.items.every((item) => item.status !== 'FAIL');
   if (checklist.canPublish !== undefined) {
     return checklist.canPublish && allApplicablePass;
   }
   return allApplicablePass;
+}
+
+/**
+ * Returns true when an invitation's [startsAt, endsAt] matches the slot's time window.
+ * Prevents linking an artist's acceptance from one time slot to a different slot (QD20).
+ */
+export function doesInvitationMatchSlotTime(
+  invitation: { startsAt: string; endsAt: string },
+  slot: Pick<ScheduleSlot, 'startsAt' | 'endsAt'>,
+): boolean {
+  const invStart = Date.parse(invitation.startsAt);
+  const invEnd = Date.parse(invitation.endsAt);
+  const slotStart = Date.parse(slot.startsAt);
+  const slotEnd = Date.parse(slot.endsAt);
+  if (
+    Number.isNaN(invStart) ||
+    Number.isNaN(invEnd) ||
+    Number.isNaN(slotStart) ||
+    Number.isNaN(slotEnd)
+  ) {
+    return false;
+  }
+  return invStart === slotStart && invEnd === slotEnd;
 }
 
 /**
