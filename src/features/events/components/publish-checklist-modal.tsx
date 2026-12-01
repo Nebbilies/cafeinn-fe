@@ -69,7 +69,8 @@ export function PublishChecklistModal({
   }, [denied, client]);
 
   const checklist = checklistQuery.data;
-  const readyToPublish = checklist ? canPublishChecklist(checklist) : false;
+  const readyToPublish =
+    checklistQuery.isSuccess && !checklistQuery.isFetching && canPublishChecklist(checklistQuery.data);
 
   const handlePublish = async () => {
     if (!version || pending || !readyToPublish) return;
@@ -175,7 +176,7 @@ export function PublishChecklistModal({
           <Button
             size="sm"
             loading={pending}
-            disabled={!readyToPublish || checklistQuery.isFetching}
+            disabled={!readyToPublish}
             onClick={() => void handlePublish()}
           >
             {t('events.schedules.actions.confirmPublish')}
