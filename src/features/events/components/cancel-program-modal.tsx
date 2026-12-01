@@ -117,7 +117,10 @@ export function CancelProgramModal({
             maxLength={500}
             value={reason}
             error={reasonError ? t(reasonError) : undefined}
-            onChange={(e) => setReason(e.currentTarget.value)}
+            onChange={(e) => {
+              setReason(e.currentTarget.value);
+              if (reasonError) setReasonError(undefined);
+            }}
             data-autofocus
           />
 
