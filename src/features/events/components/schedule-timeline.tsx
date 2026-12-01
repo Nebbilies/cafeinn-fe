@@ -278,12 +278,23 @@ export function ScheduleTimeline({ program }: { program: Program }) {
 
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
   const [createVersionOpen, setCreateVersionOpen] = useState(false);
-  const [slotModal, setSlotModal] = useState<{ opened: boolean; slot: ScheduleSlot | null }>({
+  const [slotModal, setSlotModal] = useState<{
+    opened: boolean;
+    versionId: number | null;
+    slot: ScheduleSlot | null;
+  }>({
     opened: false,
+    versionId: null,
     slot: null,
   });
-  const [assignSlot, setAssignSlot] = useState<ScheduleSlot | null>(null);
-  const [deletingSlot, setDeletingSlot] = useState<ScheduleSlot | null>(null);
+  const [assignSlot, setAssignSlot] = useState<{
+    versionId: number;
+    slot: ScheduleSlot;
+  } | null>(null);
+  const [deletingSlot, setDeletingSlot] = useState<{
+    versionId: number;
+    slot: ScheduleSlot;
+  } | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -401,7 +412,14 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                       data-disabled={!editable || undefined}
                       aria-disabled={!editable || undefined}
                       onClick={
-                        editable ? () => setSlotModal({ opened: true, slot: null }) : undefined
+                        editable
+                          ? () =>
+                              setSlotModal({
+                                opened: true,
+                                versionId: activeVersion.id,
+                                slot: null,
+                              })
+                          : undefined
                       }
                     >
                       {t('events.schedules.actions.addSlot')}
@@ -643,7 +661,11 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                                   aria-describedby={
                                     !editable ? `slot-locked-${slot.id}` : undefined
                                   }
-                                  onClick={editable ? () => setAssignSlot(slot) : undefined}
+                                  onClick={
+                                    editable
+                                      ? () => setAssignSlot({ versionId: activeVersion.id, slot })
+                                      : undefined
+                                  }
                                 >
                                   {t('events.schedules.actions.assignArtist')}
                                 </Button>
@@ -665,7 +687,12 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                                   }
                                   onClick={
                                     editable
-                                      ? () => setSlotModal({ opened: true, slot })
+                                      ? () =>
+                                          setSlotModal({
+                                            opened: true,
+                                            versionId: activeVersion.id,
+                                            slot,
+                                          })
                                       : undefined
                                   }
                                 >
@@ -692,7 +719,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                                       ? () => {
                                           if (deleteSlotMutation.isPending) return;
                                           deleteSlotMutation.reset();
-                                          setDeletingSlot(slot);
+                                          setDeletingSlot({ versionId: activeVersion.id, slot });
                                         }
                                       : undefined
                                   }
@@ -744,9 +771,9 @@ export function ScheduleTimeline({ program }: { program: Program }) {
       <ScheduleSlotModal
         opened={slotModal.opened}
         program={program}
-        versionId={activeVersion?.id ?? null}
+        versionId={slotModal.versionId}
         slot={slotModal.slot}
-        onClose={() => setSlotModal({ opened: false, slot: null })}
+        onClose={() => setSlotModal({ opened: false, versionId: null, slot: null })}
         onSaved={() => {
           setFeedback(t('events.schedules.slotSaved'));
         }}
@@ -755,8 +782,8 @@ export function ScheduleTimeline({ program }: { program: Program }) {
       <AssignmentModal
         opened={assignSlot !== null}
         programId={program.id}
-        versionId={activeVersion?.id ?? null}
-        slot={assignSlot}
+        versionId={assignSlot?.versionId ?? null}
+        slot={assignSlot?.slot ?? null}
         onClose={() => setAssignSlot(null)}
         onAssigned={() => {
           setFeedback(t('events.schedules.artistAssigned'));
@@ -764,18 +791,24 @@ export function ScheduleTimeline({ program }: { program: Program }) {
       />
 
       <DeleteSlotModal
-        slot={deletingSlot}
+        slot={deletingSlot?.slot ?? null}
         pending={deleteSlotMutation.isPending}
         error={deleteSlotMutation.error}
         onClose={() => {
           if (!deleteSlotMutation.isPending) setDeletingSlot(null);
         }}
         onConfirm={async (slot) => {
-          if (!activeVersion) return;
+          if (!deletingSlot) return;
+          const targetVersionId = deletingSlot.versionId;
           try {
-            await deleteSlotMutation.mutateAsync({ versionId: activeVersion.id, slotId: slot.id });
+            await deleteSlotMutation.mutateAsync({
+              versionId: targetVersionId,
+              slotId: slot.id,
+            });
             if (!mountedRef.current) return;
-            setDeletingSlot((current) => (current?.id === slot.id ? null : current));
+            setDeletingSlot((current) =>
+              current?.slot.id === slot.id && current.versionId === targetVersionId ? null : current,
+            );
             setFeedback(t('events.schedules.slotDeleted'));
           } catch {
             // Error rendered in modal.
