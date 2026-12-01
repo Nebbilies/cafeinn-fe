@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Badge, Box, Button, Group, Paper, Stack, Tabs, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,12 +17,16 @@ import {
   formatVnd,
   getProgramDisplayState,
 } from '../schemas/program.schema';
+import { CancelProgramModal } from './cancel-program-modal';
 import { InvitationList } from './invitation-list';
 import { displayStateColor } from './program-detail-modal';
+import { ScheduleTimeline } from './schedule-timeline';
 
 export function EventWorkspacePage({ rawId }: { rawId: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [workspaceFeedback, setWorkspaceFeedback] = useState<string | null>(null);
 
   const programId = /^\d+$/.test(rawId) && Number(rawId) > 0 ? Number(rawId) : null;
   const detail = useProgramDetail(programId);
@@ -67,6 +71,17 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
             {t('events.workspace.backToEvents')}
           </Button>
         </Group>
+
+        {workspaceFeedback && (
+          <Alert
+            color="success"
+            withCloseButton
+            closeButtonLabel={t('studyRooms.dismiss')}
+            onClose={() => setWorkspaceFeedback(null)}
+          >
+            {workspaceFeedback}
+          </Alert>
+        )}
 
         {programId === null && (
           <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
@@ -121,28 +136,47 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
                     · {t('events.programs.areaLabel', { id: program.areaId })}
                   </Text>
                 </Box>
-                {program.specialEvent && (
-                  <Group gap="md" wrap="wrap">
-                    <Text size="sm">
-                      {t('events.programs.capacityUnit', {
-                        count: program.specialEvent.capacityLimit,
-                      })}
-                    </Text>
-                    <Text size="sm" c="dimmed">
-                      {program.specialEvent.surchargePerPerson === 0
-                        ? t('events.programs.freeLabel')
-                        : formatVnd(program.specialEvent.surchargePerPerson)}
-                    </Text>
-                  </Group>
-                )}
+
+                <Group gap="md" wrap="wrap" align="center">
+                  {program.specialEvent && (
+                    <Group gap="md" wrap="wrap">
+                      <Text size="sm">
+                        {t('events.programs.capacityUnit', {
+                          count: program.specialEvent.capacityLimit,
+                        })}
+                      </Text>
+                      <Text size="sm" c="dimmed">
+                        {program.specialEvent.surchargePerPerson === 0
+                          ? t('events.programs.freeLabel')
+                          : formatVnd(program.specialEvent.surchargePerPerson)}
+                      </Text>
+                    </Group>
+                  )}
+
+                  {program.status !== 'CANCELLED' && (
+                    <Button
+                      variant="light"
+                      color="error"
+                      size="xs"
+                      onClick={() => setCancelOpen(true)}
+                    >
+                      {t('events.schedules.actions.cancelProgram')}
+                    </Button>
+                  )}
+                </Group>
               </Group>
             </Paper>
 
-            <Tabs defaultValue="invitations">
+            <Tabs defaultValue="schedules">
               <Tabs.List>
+                <Tabs.Tab value="schedules">{t('events.workspace.schedulesTab')}</Tabs.Tab>
                 <Tabs.Tab value="invitations">{t('events.workspace.invitationsTab')}</Tabs.Tab>
                 <Tabs.Tab value="overview">{t('events.workspace.overviewTab')}</Tabs.Tab>
               </Tabs.List>
+
+              <Tabs.Panel value="schedules" pt="md">
+                <ScheduleTimeline program={program} />
+              </Tabs.Panel>
 
               <Tabs.Panel value="invitations" pt="md">
                 <InvitationList program={program} />
@@ -164,6 +198,15 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
                 </Paper>
               </Tabs.Panel>
             </Tabs>
+
+            <CancelProgramModal
+              opened={cancelOpen}
+              program={program}
+              onClose={() => setCancelOpen(false)}
+              onCancelled={() => {
+                setWorkspaceFeedback(t('events.schedules.programCancelled'));
+              }}
+            />
           </>
         )}
       </Stack>
