@@ -14,6 +14,7 @@ import { formatInvitationCode } from '../schemas/invitation.schema';
 import { formatVietnamDateTime, formatVietnamTime } from '../schemas/program.schema';
 import {
   attachAssignmentFormSchema,
+  doesInvitationMatchSlotTime,
   type ArtistAssignment,
   type ScheduleSlot,
 } from '../schemas/schedule.schema';
@@ -84,9 +85,14 @@ function AssignmentModalBody({
     onPendingChange?.(pending);
   }, [pending, onPendingChange]);
 
-  const matchingInvitations = (invitationsQuery.data ?? []).filter(
+  const artistActiveInvitations = (invitationsQuery.data ?? []).filter(
     (inv) => artistId !== null && inv.artistId === artistId && inv.status !== 'SUPERSEDED',
   );
+  const matchingInvitations = artistActiveInvitations.filter((inv) =>
+    doesInvitationMatchSlotTime(inv, slot),
+  );
+  const hasOtherTimeInvitations =
+    artistActiveInvitations.length > 0 && matchingInvitations.length === 0;
 
   if (invitationsQuery.dataUpdatedAt !== prevInvitationsUpdatedAt) {
     setPrevInvitationsUpdatedAt(invitationsQuery.dataUpdatedAt);
@@ -196,11 +202,17 @@ function AssignmentModalBody({
             value={invitationId}
             data={matchingInvitations.map((inv) => ({
               value: String(inv.id),
-              label: `${formatInvitationCode(inv.id)} · ${t(`events.invitations.status.${inv.status}`)}`,
+              label: `${formatInvitationCode(inv.id)} · ${formatVietnamTime(inv.startsAt)}–${formatVietnamTime(inv.endsAt)} · ${t(`events.invitations.status.${inv.status}`)}`,
             }))}
             onChange={setInvitationId}
             comboboxProps={{ withinPortal: false }}
           />
+        )}
+
+        {artistId !== null && hasOtherTimeInvitations && (
+          <Text size="xs" c="dimmed">
+            {t('events.schedules.noMatchingTimeInvitation')}
+          </Text>
         )}
 
         <Group justify="flex-end" gap="sm" mt="xs">
