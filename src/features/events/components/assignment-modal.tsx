@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
+import { invitationErrorKey } from '../api/invitations.api';
 import { scheduleErrorKey } from '../api/schedules.api';
 import { useProgramInvitations } from '../hooks/use-invitations';
 import { useAttachSlotAssignment } from '../hooks/use-schedules';
@@ -144,7 +145,35 @@ function AssignmentModalBody({
           onModalOpenChange={onNestedModalOpenChange}
         />
 
-        {artistId !== null && matchingInvitations.length > 0 && (
+        {invitationsQuery.isPending && (
+          <Text role="status" size="xs" c="dimmed">
+            {t('auth.loading')}
+          </Text>
+        )}
+
+        {invitationsQuery.error && (
+          <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
+            <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+              <Text size="sm">
+                {t(invitationErrorKey(invitationsQuery.error), {
+                  defaultValue: t('auth.errors.generic'),
+                })}
+              </Text>
+              <Button
+                variant="default"
+                size="xs"
+                loading={invitationsQuery.isFetching}
+                onClick={() => {
+                  void invitationsQuery.refetch();
+                }}
+              >
+                {t('retry')}
+              </Button>
+            </Group>
+          </Alert>
+        )}
+
+        {artistId !== null && invitationsQuery.isSuccess && matchingInvitations.length > 0 && (
           <Select
             label={t('events.schedules.fields.invitationLink')}
             placeholder={t('events.schedules.placeholders.invitationLink')}
