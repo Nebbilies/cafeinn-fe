@@ -173,7 +173,7 @@ function AssignmentModalBody({
           </Alert>
         )}
 
-        {artistId !== null && invitationsQuery.isSuccess && matchingInvitations.length > 0 && (
+        {artistId !== null && matchingInvitations.length > 0 && (
           <Select
             label={t('events.schedules.fields.invitationLink')}
             placeholder={t('events.schedules.placeholders.invitationLink')}
