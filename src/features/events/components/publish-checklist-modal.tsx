@@ -142,7 +142,9 @@ export function PublishChecklistModal({
             >
               {readyToPublish
                 ? t('events.schedules.publishReadyNote', { version: version.version })
-                : t('events.schedules.publishBlockedNote')}
+                : checklist.items.length === 0
+                  ? t('events.schedules.publishEmptyChecklistNote')
+                  : t('events.schedules.publishBlockedNote')}
             </Alert>
 
             <Stack gap="xs">
