@@ -409,9 +409,115 @@
     },
     "workspace": {
       "backToEvents": "Back to event programs",
+      "schedulesTab": "Program schedule",
       "invitationsTab": "Performance invitations",
       "overviewTab": "Program overview",
-      "openInvitations": "Invitations"
+      "openInvitations": "Schedule & Invites"
+    },
+    "schedules": {
+      "versionLabel": "Schedule version",
+      "versionOption": "v{{version}} · {{status}}",
+      "createVersionTitle": "Create new schedule version",
+      "createVersionNotice": "Finalized or published versions are immutable (QD17). Create a new Draft version with a reason to make changes.",
+      "cloneFromLabel": "Clone slots from current version (v{{version}})",
+      "addSlotTitle": "Add schedule slot",
+      "editSlotTitle": "Edit schedule slot",
+      "deleteSlotTitle": "Delete schedule slot?",
+      "deleteSlotNotice": "Removes this slot and its artist assignments from the current Draft version.",
+      "assignTitle": "Assign artist to slot",
+      "assignNote": "Staff cannot manually mark an artist as Participating; confirmation comes exclusively from an accepted invitation (QD20).",
+      "publishTitle": "Pre-publish checklist & publish (BM14)",
+      "publishReadyNote": "All applicable checks passed. You can publish version v{{version}} now.",
+      "publishBlockedNote": "One or more required checks failed; resolve them before publishing.",
+      "cancelProgramTitle": "Cancel event program?",
+      "cancelProgramNotice": "Cancelling blocks new bookings and check-ins, cancels unarrived held bookings, preserves checked-in history, and notifies affected artists and guests (QD26).",
+      "lockedNotice": "Version v{{version}} ({{status}}) is locked and cannot be edited directly. Create a new Draft version to make changes.",
+      "gapsWarning": "Detected {{count}} unhandled time gap(s) between slots (QD15). Fill them or mark Break/Preparation before finalizing.",
+      "emptyVersions": "No schedule versions yet. Create Draft v1 to start building the schedule.",
+      "emptySlots": "No schedule slots in this version yet.",
+      "noArtistsAssigned": "No artists attached (artist-free activities remain valid for finalization/publish)",
+      "versionCreated": "Created a new draft schedule version.",
+      "slotSaved": "Schedule slot saved.",
+      "slotDeleted": "Schedule slot deleted.",
+      "artistAssigned": "Artist assigned to schedule slot.",
+      "artistRemoved": "Artist removed from schedule slot.",
+      "finalized": "Finalized schedule version v{{version}}.",
+      "published": "Published program with schedule version v{{version}}.",
+      "programCancelled": "Event program cancelled.",
+      "onlyDraftAction": "Editing is only allowed on Draft versions.",
+      "onlyLatestDraftFinalize": "Only the latest Draft version can be finalized.",
+      "onlyFinalizedPublish": "Only a Finalized version can be published.",
+      "actions": {
+        "newVersion": "New version",
+        "addSlot": "Add slot",
+        "assignArtist": "Assign artist",
+        "removeArtist": "Remove artist",
+        "finalize": "Finalize schedule",
+        "publishCheck": "Check & Publish",
+        "confirmPublish": "Publish program",
+        "cancelProgram": "Cancel program",
+        "confirmCancelProgram": "Confirm cancellation"
+      },
+      "versionStatus": {
+        "DRAFT": "Draft",
+        "FINALIZED": "Finalized",
+        "PUBLISHED": "Published",
+        "SUPERSEDED": "Superseded"
+      },
+      "slotKind": {
+        "SOUNDCHECK": "Soundcheck",
+        "PERFORMANCE": "Performance",
+        "BREAK": "Break",
+        "PREPARATION": "Preparation"
+      },
+      "assignmentStatus": {
+        "PENDING": "Pending",
+        "PARTICIPATING": "Participating",
+        "NOT_PARTICIPATING": "Not participating"
+      },
+      "checkOutcome": {
+        "PASS": "Pass",
+        "FAIL": "Fail",
+        "NOT_APPLICABLE": "Not applicable"
+      },
+      "fields": {
+        "kind": "Slot kind",
+        "stage": "Stage / location",
+        "timeRange": "Time window",
+        "artists": "Assigned artists",
+        "invitationLink": "Linked invitation (optional)",
+        "reason": "Reason for new version",
+        "cancelReason": "Cancellation reason"
+      },
+      "placeholders": {
+        "stage": "e.g. Main acoustic stage",
+        "reason": "e.g. Adjusted soundcheck slot or replaced artist...",
+        "cancelReason": "e.g. Operational issue or unforeseen circumstances...",
+        "invitationLink": "Select an invitation (if any)"
+      },
+      "errors": {
+        "stageRequired": "Enter a stage or location.",
+        "stageTooLong": "Stage name can be at most 50 characters.",
+        "slotOutOfRange": "Slot time must fall within the program timeframe.",
+        "reasonRequired": "Enter a reason when creating a new version.",
+        "reasonTooLong": "Reason can be at most 255 characters.",
+        "cancelReasonRequired": "Enter a reason for cancelling this program.",
+        "cancelReasonTooLong": "Cancellation reason can be at most 500 characters.",
+        "PROGRAM_NOT_FOUND": "Event program not found.",
+        "SCHEDULE_VERSION_NOT_FOUND": "Schedule version not found.",
+        "SCHEDULE_REASON_REQUIRED": "A reason is required when creating a new schedule version.",
+        "SCHEDULE_VERSION_LOCKED": "Finalized or published schedule versions cannot be modified.",
+        "SLOT_STAGE_CONFLICT": "This slot overlaps another slot on the same stage.",
+        "SLOT_MUSIC_CUTOFF_EXCEEDED": "Soundcheck/Performance slot exceeds the venue music cutoff time (QD16).",
+        "ARTIST_TIME_CONFLICT": "This artist has an overlapping confirmed assignment in another active program (QD19).",
+        "ASSIGNMENT_MANUAL_CONFIRM_FORBIDDEN": "Staff cannot manually set an assignment to Participating (QD20).",
+        "SCHEDULE_NOT_LATEST": "Only the latest Draft version can be finalized.",
+        "SCHEDULE_HAS_GAPS": "Schedule has unhandled gaps; mark them as Break or Preparation (QD15).",
+        "ARTIST_NOT_CONFIRMED": "One or more assigned artists have not confirmed participation yet.",
+        "SCHEDULE_NOT_FINALIZED": "Only a Finalized version can be checked and published.",
+        "PUBLISH_CHECKLIST_FAILED": "Program did not pass all applicable BM14 publish checks.",
+        "PROGRAM_ALREADY_CANCELLED": "This program has already been cancelled."
+      }
     },
     "invitations": {
       "composeTitle": "Send performance invitation",
