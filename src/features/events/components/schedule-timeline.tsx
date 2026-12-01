@@ -203,12 +203,14 @@ function CreateVersionModal({
 
 function DeleteSlotModal({
   slot,
+  canConfirm = true,
   pending,
   error,
   onClose,
   onConfirm,
 }: {
   slot: ScheduleSlot | null;
+  canConfirm?: boolean;
   pending: boolean;
   error: unknown;
   onClose: () => void;
@@ -256,8 +258,9 @@ function DeleteSlotModal({
             color="error"
             size="sm"
             loading={pending}
+            disabled={!canConfirm}
             leftSection={<CafeIcon name="trash" />}
-            onClick={() => slot && onConfirm(slot)}
+            onClick={() => slot && canConfirm && onConfirm(slot)}
           >
             {t('studyRooms.actions.delete')}
           </Button>
@@ -351,6 +354,14 @@ export function ScheduleTimeline({ program }: { program: Program }) {
   const editDisabledLabel = isCancelled
     ? t('events.schedules.cancelledProgramNotice')
     : t('events.schedules.onlyDraftAction');
+
+  const deletingVersion = deletingSlot
+    ? (versions.find((item) => item.id === deletingSlot.versionId) ?? null)
+    : null;
+  const canConfirmDelete =
+    deletingSlot !== null &&
+    deletingVersion !== null &&
+    isVersionEditable(deletingVersion, versions, program.status);
 
   const sortedSlots = activeVersion
     ? [...activeVersion.scheduleSlots].sort(
@@ -801,6 +812,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
 
       <DeleteSlotModal
         slot={deletingSlot?.slot ?? null}
+        canConfirm={canConfirmDelete}
         pending={deleteSlotMutation.isPending}
         error={deleteSlotMutation.error}
         onClose={() => {
@@ -809,6 +821,11 @@ export function ScheduleTimeline({ program }: { program: Program }) {
         onConfirm={async (slot) => {
           if (!deletingSlot) return;
           const targetVersionId = deletingSlot.versionId;
+          const targetVersion = versions.find((item) => item.id === targetVersionId);
+          if (!targetVersion || !isVersionEditable(targetVersion, versions, program.status)) {
+            setDeletingSlot(null);
+            return;
+          }
           try {
             await deleteSlotMutation.mutateAsync({
               versionId: targetVersionId,
