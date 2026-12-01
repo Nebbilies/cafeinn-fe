@@ -54,6 +54,9 @@ function AssignmentModalBody({
   const [artistId, setArtistId] = useState<number | null>(null);
   const [invitationId, setInvitationId] = useState<string | null>(null);
   const [artistError, setArtistError] = useState<string | undefined>(undefined);
+  const [prevInvitationsUpdatedAt, setPrevInvitationsUpdatedAt] = useState(
+    invitationsQuery.dataUpdatedAt,
+  );
 
   const pending = attachMutation.isPending;
   const denied =
@@ -84,6 +87,17 @@ function AssignmentModalBody({
   const matchingInvitations = (invitationsQuery.data ?? []).filter(
     (inv) => artistId !== null && inv.artistId === artistId && inv.status !== 'SUPERSEDED',
   );
+
+  if (invitationsQuery.dataUpdatedAt !== prevInvitationsUpdatedAt) {
+    setPrevInvitationsUpdatedAt(invitationsQuery.dataUpdatedAt);
+    if (
+      invitationsQuery.isSuccess &&
+      invitationId !== null &&
+      !matchingInvitations.some((inv) => String(inv.id) === invitationId)
+    ) {
+      setInvitationId(null);
+    }
+  }
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
