@@ -280,7 +280,13 @@ export function ScheduleTimeline({ program }: { program: Program }) {
   const mountedRef = useRef(true);
 
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
-  const [createVersionOpen, setCreateVersionOpen] = useState(false);
+  const [createVersionModal, setCreateVersionModal] = useState<{
+    opened: boolean;
+    cloneSource: ScheduleVersion | null;
+  }>({
+    opened: false,
+    cloneSource: null,
+  });
   const [slotModal, setSlotModal] = useState<{
     opened: boolean;
     versionId: number | null;
@@ -355,6 +361,23 @@ export function ScheduleTimeline({ program }: { program: Program }) {
     ? t('events.schedules.cancelledProgramNotice')
     : t('events.schedules.onlyDraftAction');
 
+  const slotModalVersion =
+    slotModal.versionId !== null
+      ? (versions.find((item) => item.id === slotModal.versionId) ?? null)
+      : null;
+  const canSubmitSlot =
+    slotModal.opened &&
+    slotModalVersion !== null &&
+    isVersionEditable(slotModalVersion, versions, program.status);
+
+  const assignVersion = assignSlot
+    ? (versions.find((item) => item.id === assignSlot.versionId) ?? null)
+    : null;
+  const canSubmitAssign =
+    assignSlot !== null &&
+    assignVersion !== null &&
+    isVersionEditable(assignVersion, versions, program.status);
+
   const deletingVersion = deletingSlot
     ? (versions.find((item) => item.id === deletingSlot.versionId) ?? null)
     : null;
@@ -409,7 +432,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
                 disabled={!canCreateVersion}
                 onClick={() => {
                   createVersionMutation.reset();
-                  setCreateVersionOpen(true);
+                  setCreateVersionModal({ opened: true, cloneSource: activeVersion });
                 }}
               >
                 {t('events.schedules.actions.newVersion')}
@@ -766,21 +789,23 @@ export function ScheduleTimeline({ program }: { program: Program }) {
       </Paper>
 
       <CreateVersionModal
-        key={createVersionOpen ? 'new-ver-open' : 'new-ver-closed'}
-        opened={createVersionOpen}
-        requiresReason={versions.length > 0}
-        cloneSource={activeVersion}
+        key={createVersionModal.opened ? 'new-ver-open' : 'new-ver-closed'}
+        opened={createVersionModal.opened}
+        requiresReason={versions.length > 0 || createVersionModal.cloneSource !== null}
+        cloneSource={createVersionModal.cloneSource}
         pending={createVersionMutation.isPending}
         error={createVersionMutation.error}
         onClose={() => {
-          if (!createVersionMutation.isPending) setCreateVersionOpen(false);
+          if (!createVersionMutation.isPending) {
+            setCreateVersionModal({ opened: false, cloneSource: null });
+          }
         }}
         onConfirm={async (payload) => {
           try {
             const created = await createVersionMutation.mutateAsync(payload);
             if (!mountedRef.current) return;
             setSelectedVersionId(created.id);
-            setCreateVersionOpen(false);
+            setCreateVersionModal({ opened: false, cloneSource: null });
             setFeedback(t('events.schedules.versionCreated'));
           } catch {
             // Error rendered in modal.
@@ -793,6 +818,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
         program={program}
         versionId={slotModal.versionId}
         slot={slotModal.slot}
+        canSubmit={canSubmitSlot}
         onClose={() => setSlotModal({ opened: false, versionId: null, slot: null })}
         onSaved={() => {
           setFeedback(t('events.schedules.slotSaved'));
@@ -804,6 +830,7 @@ export function ScheduleTimeline({ program }: { program: Program }) {
         programId={program.id}
         versionId={assignSlot?.versionId ?? null}
         slot={assignSlot?.slot ?? null}
+        canSubmit={canSubmitAssign}
         onClose={() => setAssignSlot(null)}
         onAssigned={() => {
           setFeedback(t('events.schedules.artistAssigned'));
