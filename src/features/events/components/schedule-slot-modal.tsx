@@ -38,6 +38,7 @@ type ScheduleSlotModalProps = {
   program: Program;
   versionId: number | null;
   slot?: ScheduleSlot | null;
+  canSubmit?: boolean;
   onClose: () => void;
   onSaved?: (slot: ScheduleSlot) => void;
 };
@@ -48,6 +49,7 @@ function ScheduleSlotBody({
   program,
   versionId,
   slot,
+  canSubmit = true,
   onClose,
   onSaved,
   onPendingChange,
@@ -55,6 +57,7 @@ function ScheduleSlotBody({
   program: Program;
   versionId: number;
   slot?: ScheduleSlot | null;
+  canSubmit?: boolean;
   onClose: () => void;
   onSaved?: (slot: ScheduleSlot) => void;
   onPendingChange?: (pending: boolean) => void;
@@ -103,6 +106,10 @@ function ScheduleSlotBody({
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
+    if (!canSubmit) {
+      onClose();
+      return;
+    }
 
     const parsed = scheduleSlotFormSchema.safeParse({
       eventDate,
@@ -144,6 +151,12 @@ function ScheduleSlotBody({
   return (
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
+        {!canSubmit && (
+          <Alert color="warning" role="alert" icon={<CafeIcon name="info" />}>
+            {t('events.schedules.errors.SCHEDULE_VERSION_LOCKED')}
+          </Alert>
+        )}
+
         {serverError && !denied && (
           <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
             {t(scheduleErrorKey(serverError), { defaultValue: t('auth.errors.generic') })}
@@ -221,7 +234,7 @@ function ScheduleSlotBody({
           <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
             {t('foundations.cancel')}
           </Button>
-          <Button type="submit" size="sm" loading={pending}>
+          <Button type="submit" size="sm" loading={pending} disabled={!canSubmit}>
             {t('auth.save')}
           </Button>
         </Group>
@@ -238,6 +251,7 @@ export function ScheduleSlotModal({
   program,
   versionId,
   slot,
+  canSubmit = true,
   onClose,
   onSaved,
 }: ScheduleSlotModalProps) {
@@ -263,6 +277,7 @@ export function ScheduleSlotModal({
           program={program}
           versionId={versionId}
           slot={slot}
+          canSubmit={canSubmit}
           onClose={onClose}
           onSaved={onSaved}
           onPendingChange={setSaving}

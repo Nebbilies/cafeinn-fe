@@ -25,6 +25,7 @@ type AssignmentModalProps = {
   programId: number;
   versionId: number | null;
   slot: ScheduleSlot | null;
+  canSubmit?: boolean;
   onClose: () => void;
   onAssigned?: (assignment: ArtistAssignment) => void;
 };
@@ -33,6 +34,7 @@ function AssignmentModalBody({
   programId,
   versionId,
   slot,
+  canSubmit = true,
   onClose,
   onAssigned,
   onPendingChange,
@@ -41,6 +43,7 @@ function AssignmentModalBody({
   programId: number;
   versionId: number;
   slot: ScheduleSlot;
+  canSubmit?: boolean;
   onClose: () => void;
   onAssigned?: (assignment: ArtistAssignment) => void;
   onPendingChange?: (pending: boolean) => void;
@@ -108,6 +111,10 @@ function AssignmentModalBody({
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
+    if (!canSubmit) {
+      onClose();
+      return;
+    }
 
     const parsed = attachAssignmentFormSchema.safeParse({
       artistId: artistId ?? 0,
@@ -142,6 +149,12 @@ function AssignmentModalBody({
         <Alert color="info" icon={<CafeIcon name="info" />}>
           {t('events.schedules.assignNote')}
         </Alert>
+
+        {!canSubmit && (
+          <Alert color="warning" role="alert" icon={<CafeIcon name="info" />}>
+            {t('events.schedules.errors.SCHEDULE_VERSION_LOCKED')}
+          </Alert>
+        )}
 
         {attachMutation.error && !denied && (
           <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
@@ -219,7 +232,7 @@ function AssignmentModalBody({
           <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
             {t('foundations.cancel')}
           </Button>
-          <Button type="submit" size="sm" loading={pending}>
+          <Button type="submit" size="sm" loading={pending} disabled={!canSubmit}>
             {t('events.schedules.actions.assignArtist')}
           </Button>
         </Group>
@@ -237,6 +250,7 @@ export function AssignmentModal({
   programId,
   versionId,
   slot,
+  canSubmit = true,
   onClose,
   onAssigned,
 }: AssignmentModalProps) {
@@ -265,6 +279,7 @@ export function AssignmentModal({
           programId={programId}
           versionId={versionId}
           slot={slot}
+          canSubmit={canSubmit}
           onClose={onClose}
           onAssigned={onAssigned}
           onPendingChange={setSaving}
