@@ -9,6 +9,7 @@
 .nav { display: flex; justify-content: center; align-items: center; gap: .5rem; height: 4.5rem; padding: .5rem; }
 .group { display: flex; margin: 0; padding: 0; list-style: none; }
 .logo { display: flex; flex: 0 0 2.5rem; justify-content: center; border-radius: var(--mantine-radius-md); }
+.logo img { border-radius: var(--mantine-radius-sm); }
 .logo:focus-visible { outline: 2px solid var(--cafe-border-focus); outline-offset: 2px; }
 
 .item {

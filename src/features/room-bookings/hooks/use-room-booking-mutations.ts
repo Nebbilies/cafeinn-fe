@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { roomBookingKeys } from '../api/room-bookings.queries';
+import { apiErrorCode, roomBookingKeys, slotErrorCodes } from '../api/room-bookings.queries';
 import {
   cancelGuestBooking, createOnlineBooking, lookupBookings, requestEmailVerification,
 } from '../api/public-room-bookings.api';
@@ -20,6 +20,12 @@ async function refreshBookings(client: QueryClient, booking?: RoomBooking) {
   ]);
 }
 
+/** A lost slot means the cached grid is stale; other errors (wrong code, invalid input) change nothing. */
+function refreshAfterSlotError(client: QueryClient, error: unknown) {
+  const code = apiErrorCode(error);
+  if (code && slotErrorCodes.has(code)) void refreshBookings(client);
+}
+
 export function useRequestEmailVerification() {
   return useMutation({ mutationFn: requestEmailVerification });
 }
@@ -28,7 +34,8 @@ export function useCreateOnlineBooking() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: createOnlineBooking,
-    onSettled: () => refreshBookings(client),
+    onSuccess: () => refreshBookings(client),
+    onError: (error) => refreshAfterSlotError(client, error),
   });
 }
 
@@ -43,7 +50,11 @@ export function useCancelGuestBooking() {
 
 export function useCreateStaffBooking() {
   const client = useQueryClient();
-  return useMutation({ mutationFn: createStaffBooking, onSettled: (booking) => refreshBookings(client, booking) });
+  return useMutation({
+    mutationFn: createStaffBooking,
+    onSuccess: (booking) => refreshBookings(client, booking),
+    onError: (error) => refreshAfterSlotError(client, error),
+  });
 }
 
 export function useCancelRoomBooking() {
