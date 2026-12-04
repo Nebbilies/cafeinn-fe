@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { simulateRequest } from '../src/features/room-bookings/api/fixture-backend.ts';
-import { roomBookingErrorKey, roomBookingKeys } from '../src/features/room-bookings/api/room-bookings.queries.ts';
+import { remainingAttempts, roomBookingErrorKey, roomBookingKeys } from '../src/features/room-bookings/api/room-bookings.queries.ts';
 import { RoomBookingError } from '../src/features/room-bookings/api/room-booking-store.ts';
 import { emptyRoomBookingCriteria } from '../src/features/room-bookings/room-booking-list.ts';
 import { ApiError } from '../src/shared/api/api-error.ts';
@@ -20,6 +20,8 @@ test('stable error codes map to translation keys; anything else is generic', () 
   assert.equal(roomBookingErrorKey(new ApiError(400, 'OTP_EXPIRED')), 'roomBookings.apiErrors.OTP_EXPIRED');
   assert.equal(roomBookingErrorKey(new ApiError(500, 'SOMETHING_ELSE')), 'roomBookings.apiErrors.generic');
   assert.equal(roomBookingErrorKey(new Error('boom')), 'roomBookings.apiErrors.generic');
+  assert.equal(remainingAttempts(new RoomBookingError(400, 'OTP_INVALID', { remainingAttempts: 3 })), 3);
+  assert.equal(remainingAttempts(new ApiError(400, 'OTP_INVALID')), null);
 });
 
 test('query keys include every input that changes the result', () => {

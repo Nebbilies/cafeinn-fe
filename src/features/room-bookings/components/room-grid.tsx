@@ -78,7 +78,8 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, o
     const start = Math.max(minutesIntoDay(date, block.start), open) - open;
     const end = Math.min(minutesIntoDay(date, block.end), open + span) - open;
     if (end <= start) return null;
-    return { left: `calc(var(--grid-cell) * ${start / hours.slotMinutes})`, width: `calc(var(--grid-cell) * ${(end - start) / hours.slotMinutes})` };
+    // Percentages of the row, so blocks stay aligned when the cells stretch to fill a wide screen.
+    return { left: `${(start / span) * 100}%`, width: `${((end - start) / span) * 100}%` };
   };
 
   return (

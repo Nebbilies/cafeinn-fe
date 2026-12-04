@@ -1,0 +1,31 @@
+/* Figma "Customer top bar" (KH07 8686:4000): 72px bar, 80×56 items, 40px mark in the middle. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--cafe-border-default);
+  background: var(--cafe-background-surface);
+}
+.nav { display: flex; justify-content: center; align-items: center; gap: .5rem; height: 4.5rem; padding: .5rem; }
+.group { display: flex; margin: 0; padding: 0; list-style: none; }
+.logo { display: flex; flex: 0 0 2.5rem; justify-content: center; border-radius: var(--mantine-radius-md); }
+.logo:focus-visible { outline: 2px solid var(--cafe-border-focus); outline-offset: 2px; }
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .1875rem;
+  width: 5rem;
+  height: 3.5rem;
+  padding: .25rem .125rem;
+  border-radius: var(--mantine-radius-md);
+  color: var(--cafe-text-dimmed);
+  text-decoration: none;
+}
+a.item:hover { background: var(--cafe-background-hover); }
+.item:focus-visible { outline: 2px solid var(--cafe-border-focus); outline-offset: -2px; }
+.item[data-active] { background: var(--cafe-background-primary-light); color: var(--cafe-text-primary); }
+.item[aria-disabled='true'] { cursor: default; }
+.icon { display: flex; justify-content: center; align-items: center; width: 1.5rem; height: 1.5rem; }
+.label { overflow: hidden; max-width: 100%; font-size: .6875rem; font-weight: 500; line-height: 1rem; white-space: nowrap; text-overflow: ellipsis; }

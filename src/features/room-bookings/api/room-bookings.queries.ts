@@ -62,9 +62,20 @@ export const slotErrorCodes = new Set(['ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'GUE
 
 /** Translation key for an API error; unknown errors fall back to a generic message. */
 export function roomBookingErrorKey(error: unknown): string {
-  return error instanceof ApiError && knownErrorCodes.has(error.code) ? `roomBookings.apiErrors.${error.code}` : 'roomBookings.apiErrors.generic';
+  return apiErrorKey(error instanceof ApiError ? error.code : null);
+}
+
+/** Translation key for a stable error code (also used for codes passed back in the URL). */
+export function apiErrorKey(code: string | null): string {
+  return code && knownErrorCodes.has(code) ? `roomBookings.apiErrors.${code}` : 'roomBookings.apiErrors.generic';
 }
 
 export function apiErrorCode(error: unknown): string | null {
   return error instanceof ApiError ? error.code : null;
+}
+
+/** Attempts left after a wrong verification code, when the error reports it. */
+export function remainingAttempts(error: unknown): number | null {
+  if (!(error instanceof ApiError) || !('remainingAttempts' in error)) return null;
+  return typeof error.remainingAttempts === 'number' ? error.remainingAttempts : null;
 }

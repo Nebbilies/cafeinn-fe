@@ -697,7 +697,8 @@
       "roomCharge": "Tiền phòng dự kiến",
       "guest": "Khách",
       "guestCount": "Số người",
-      "channel": "Kênh đặt"
+      "channel": "Kênh đặt",
+      "code": "Mã đặt"
     },
     "form": {
       "name": "Họ tên",
@@ -792,6 +793,59 @@
       "detailFor": "Chi tiết lượt đặt {{code}}",
       "detailTitle": "Chi tiết lượt đặt",
       "paginationLabel": "Phân trang danh sách lượt đặt"
+    },
+    "guest": {
+      "title": "Đặt phòng",
+      "lookupLink": "Tra cứu lượt đặt",
+      "outsideWindow": "Chỉ nhận đặt phòng từ {{first}} đến {{last}}.",
+      "backToToday": "Về hôm nay",
+      "book": "Đặt phòng",
+      "verifyAndBook": "Xác thực và đặt phòng",
+      "backToSchedule": "Quay lại lịch",
+      "backToRooms": "Về phòng học",
+      "bookedTitle": "Lượt đặt {{code}}",
+      "emailFailed": "Đã đặt phòng nhưng chưa gửi được email xác nhận. Hãy ghi lại mã {{code}} hoặc tra cứu lại sau.",
+      "invalidTitle": "Khung giờ không còn hợp lệ",
+      "invalid": {
+        "INVALID_TIME_RANGE": "Khung giờ trong đường dẫn không hợp lệ. Chọn lại trên lịch.",
+        "OUTSIDE_WINDOW": "Ngày này nằm ngoài thời gian nhận đặt phòng.",
+        "PAST": "Khung giờ này đã bắt đầu hoặc đã qua.",
+        "UNAVAILABLE": "Khung giờ này vừa có người đặt hoặc phòng đang bảo trì.",
+        "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng.",
+        "CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
+        "NOT_FOUND": "Không tìm thấy phòng phù hợp với số người đã chọn."
+      }
+    },
+    "verify": {
+      "bookingTitle": "Xác thực đặt phòng",
+      "lookupTitle": "Xác thực email",
+      "sentTo": "Mã gửi đến {{email}}",
+      "heading": "Nhập mã 6 chữ số",
+      "code": "Mã xác thực",
+      "back": "Quay lại",
+      "resend": "Gửi lại mã",
+      "submit": "Xác thực và tiếp tục",
+      "resent": "Đã gửi mã mới. Mã cũ không còn dùng được."
+    },
+    "lookup": {
+      "title": "Tra cứu lượt đặt",
+      "description": "Xác thực email để xem thông tin của bạn.",
+      "emailHeading": "Email đặt chỗ",
+      "sendCode": "Gửi mã xác thực",
+      "resultFor": "Lượt đặt phòng của {{email}}",
+      "empty": "Không có lượt đặt phòng nào với email này.",
+      "cancelClosed": "Đã quá hạn hủy trực tuyến. Liên hệ quán để được hỗ trợ.",
+      "another": "Tra cứu email khác"
     }
+  },
+  "customer": {
+    "nav": {
+      "label": "Điều hướng khách",
+      "menu": "Thực đơn",
+      "events": "Sự kiện",
+      "rooms": "Đặt phòng",
+      "contact": "Liên hệ"
+    },
+    "comingSoon": "Sắp ra mắt"
   }
 }

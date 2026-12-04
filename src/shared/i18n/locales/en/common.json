@@ -700,7 +700,8 @@
       "roomCharge": "Estimated room charge",
       "guest": "Guest",
       "guestCount": "Guests",
-      "channel": "Channel"
+      "channel": "Channel",
+      "code": "Booking code"
     },
     "form": {
       "name": "Full name",
@@ -796,6 +797,59 @@
       "detailFor": "Details of booking {{code}}",
       "detailTitle": "Booking details",
       "paginationLabel": "Booking list pagination"
+    },
+    "guest": {
+      "title": "Book a room",
+      "lookupLink": "Find my bookings",
+      "outsideWindow": "Bookings are accepted from {{first}} to {{last}}.",
+      "backToToday": "Back to today",
+      "book": "Book room",
+      "verifyAndBook": "Verify and book",
+      "backToSchedule": "Back to schedule",
+      "backToRooms": "Back to rooms",
+      "bookedTitle": "Booking {{code}}",
+      "emailFailed": "Your room is booked, but the confirmation email could not be sent. Note the code {{code}} or look it up later.",
+      "invalidTitle": "This time is no longer valid",
+      "invalid": {
+        "INVALID_TIME_RANGE": "The time in the link is invalid. Choose again on the schedule.",
+        "OUTSIDE_WINDOW": "This date is outside the booking period.",
+        "PAST": "This time has already started or passed.",
+        "UNAVAILABLE": "This time was just booked or the room is under maintenance.",
+        "BELOW_MINIMUM_DURATION": "The time is shorter than the minimum duration for this room.",
+        "CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
+        "NOT_FOUND": "No room matches the selected guest count."
+      }
+    },
+    "verify": {
+      "bookingTitle": "Verify booking",
+      "lookupTitle": "Verify email",
+      "sentTo": "Code sent to {{email}}",
+      "heading": "Enter the 6-digit code",
+      "code": "Verification code",
+      "back": "Back",
+      "resend": "Resend code",
+      "submit": "Verify and continue",
+      "resent": "A new code was sent. The previous code no longer works."
+    },
+    "lookup": {
+      "title": "Find my bookings",
+      "description": "Verify your email to see your bookings.",
+      "emailHeading": "Booking email",
+      "sendCode": "Send verification code",
+      "resultFor": "Room bookings for {{email}}",
+      "empty": "No room bookings were found for this email.",
+      "cancelClosed": "Online cancellation has closed. Contact the cafe for help.",
+      "another": "Use another email"
     }
+  },
+  "customer": {
+    "nav": {
+      "label": "Guest navigation",
+      "menu": "Menu",
+      "events": "Events",
+      "rooms": "Rooms",
+      "contact": "Contact"
+    },
+    "comingSoon": "Coming soon"
   }
 }

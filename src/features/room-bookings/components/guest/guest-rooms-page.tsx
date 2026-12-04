@@ -1,0 +1,131 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Button, Loader, Text } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { apiErrorKey } from '../../api/room-bookings.queries';
+import { useFormatDuration } from '../../hooks/use-format-duration';
+import { useGridSelection } from '../../hooks/use-grid-selection';
+import { useNow } from '../../hooks/use-now';
+import { useRoomAvailability } from '../../hooks/use-room-availability';
+import {
+  daySlots, estimatePrice, formatLocalDate, isDateInWindow, isLocalDate, maxGuestCount, selectionRange, vietnamDate,
+  type LocalDate,
+} from '../../room-schedule';
+import { RoomDateControls } from '../room-date-controls';
+import { RoomGrid, RoomGridLegend, type GridRoom } from '../room-grid';
+import { SelectionSummary } from '../selection-summary';
+import classes from '../room-booking.module.css';
+
+export const guestRoomsPath = '/rooms';
+export const guestLookupPath = '/bookings';
+
+export function parseGuests(value: string | null): number {
+  const guests = Number(value);
+  return Number.isInteger(guests) && guests >= 1 ? guests : 1;
+}
+
+export function roomsHref(date: LocalDate, guests: number, error?: string) {
+  const query = new URLSearchParams({ date, guests: String(guests) });
+  if (error) query.set('error', error);
+  return `${guestRoomsPath}?${query}`;
+}
+
+/** KH07 "Đặt phòng": date and guest controls, availability grid and selection summary. State lives in the URL. */
+export function GuestRoomsPage() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const params = useSearchParams();
+  const formatMoney = useFormatMoney();
+  const formatDuration = useFormatDuration();
+  const now = useNow();
+  const today = vietnamDate(now);
+  const dateParam = params.get('date');
+  const date = isLocalDate(dateParam) ? dateParam : today;
+  const guests = parseGuests(params.get('guests'));
+  const returnedError = params.get('error');
+  const grid = useGridSelection(`${date}:${guests}`);
+  const availability = useRoomAvailability(date, guests);
+
+  const data = availability.data?.date === date ? availability.data : undefined;
+  const slots = data ? daySlots(data) : [];
+  const inWindow = data ? isDateInWindow(date, data.bookingWindow) : true;
+  const room = data?.rooms.find((item) => item.id === grid.selection.selection?.roomId);
+  const range = grid.selection.selection && room ? selectionRange(grid.selection.selection, date, slots) : null;
+  const gridRooms: GridRoom[] = (data?.rooms ?? []).map((item) => ({
+    ...item,
+    blocks: item.busy.map((busy, index) => ({ key: `${index}-${busy.start}`, ...busy, tone: 'busy' as const, label: t('roomBookings.cell.busy') })),
+  }));
+
+  const navigate = (nextDate: LocalDate, nextGuests: number) => router.replace(roomsHref(nextDate, nextGuests), { scroll: false });
+  const errorKey = grid.selection.error ? `roomBookings.selection.errors.${grid.selection.error}` : returnedError && !grid.selection.anchor ? apiErrorKey(returnedError) : null;
+
+  return (
+    <div className={classes.page}>
+      <div className={classes.pageHeading}>
+        <Text component="h1" className={classes.pageTitle}>{t('roomBookings.guest.title')}</Text>
+        <Button component={Link} href={guestLookupPath} variant="default" size="md" className={classes.headingAction}>{t('roomBookings.guest.lookupLink')}</Button>
+      </div>
+      <RoomDateControls
+        date={date}
+        range={data?.bookingWindow ?? null}
+        guests={guests}
+        maxGuests={Math.max(guests, data ? maxGuestCount(data.rooms) : guests)}
+        size="guest"
+        onDateChange={(value) => navigate(value, guests)}
+        onGuestsChange={(value) => navigate(date, value)}
+      />
+      {availability.isError && !data ? (
+        <div className={classes.stateBox} role="alert">
+          <Text size="sm">{t('roomBookings.grid.error')}</Text>
+          <Button variant="default" size="md" onClick={() => availability.refetch()}>{t('roomBookings.grid.retry')}</Button>
+        </div>
+      ) : !data ? (
+        <div className={classes.stateBox}><Loader size="sm" aria-label={t('roomBookings.grid.loading')} /></div>
+      ) : !inWindow ? (
+        <div className={classes.stateBox} role="alert">
+          <Text size="sm">{t('roomBookings.guest.outsideWindow', { first: formatLocalDate(data.bookingWindow.firstDate), last: formatLocalDate(data.bookingWindow.lastDate) })}</Text>
+          <Button variant="default" size="md" onClick={() => navigate(data.bookingWindow.firstDate, guests)}>{t('roomBookings.guest.backToToday')}</Button>
+        </div>
+      ) : data.rooms.length === 0 ? (
+        <div className={classes.stateBox}><Text size="sm">{t('roomBookings.grid.noRooms', { count: guests })}</Text></div>
+      ) : (
+        <>
+          <RoomGrid
+            variant="guest"
+            date={date}
+            hours={data}
+            rooms={gridRooms}
+            now={now}
+            selection={grid.selection}
+            label={t('roomBookings.grid.label', { date: formatLocalDate(date) })}
+            onCellSelect={(cell, cells) => {
+              const target = data.rooms.find((item) => item.id === cell.roomId);
+              grid.select(cell, { cells, minimumDurationMinutes: target?.minimumDurationMinutes ?? data.slotMinutes, slotMinutes: data.slotMinutes });
+            }}
+          />
+          <RoomGridLegend variant="guest" />
+        </>
+      )}
+      <SelectionSummary
+        title={range && room ? `${room.code} · ${room.name} · ${range.startTime}–${range.endTime}` : null}
+        detail={range && room ? t('roomBookings.selection.detail', { duration: formatDuration(range.minutes), price: formatMoney(estimatePrice(room.hourlyRate, range.minutes)) }) : null}
+        errorKey={errorKey}
+        actions={range && room ? (
+          <>
+            <Button variant="default" size="md" onClick={grid.clear}>{t('roomBookings.selection.clear')}</Button>
+            <Button
+              size="md"
+              component={Link}
+              href={`${guestRoomsPath}/${room.id}?${new URLSearchParams({ date, start: range.startTime, end: range.endTime, guests: String(guests) })}`}
+            >
+              {t('roomBookings.selection.continue')}
+            </Button>
+          </>
+        ) : null}
+      />
+    </div>
+  );
+}

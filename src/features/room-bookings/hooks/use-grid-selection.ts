@@ -15,7 +15,10 @@ export function useGridSelection(resetKey: string) {
   const selection = state.key === resetKey ? state.value : emptySelection;
   return {
     selection,
-    select: (cell: CellRef, context: SelectionContext) => setState({ key: resetKey, value: selectCell(selection, cell, context) }),
+    select: (cell: CellRef, context: SelectionContext) => setState((current) => ({
+      key: resetKey,
+      value: selectCell(current.key === resetKey ? current.value : emptySelection, cell, context),
+    })),
     clear: () => setState({ key: resetKey, value: emptySelection }),
   };
 }
