@@ -675,6 +675,123 @@
       "hours": "{{count}} giờ",
       "minutes": "{{count}} phút",
       "hoursMinutes": "{{hours}} giờ {{minutes}} phút"
+    },
+    "close": "Đóng",
+    "loading": "Đang tải…",
+    "bookedToast": "Đã đặt phòng · {{code}}",
+    "cancelledToast": "Đã hủy đặt phòng · {{code}}",
+    "noShowToast": "Đã đánh dấu không đến · {{code}}",
+    "fields": {
+      "date": "Ngày",
+      "time": "Khung giờ",
+      "capacity": "Sức chứa",
+      "capacityValue": "Tối đa {{count}} người",
+      "referenceRate": "Đơn giá tham khảo",
+      "perHour": "{{amount}} / giờ",
+      "estimate": "Giá dự kiến",
+      "booking": "Lượt đặt",
+      "room": "Phòng",
+      "contact": "Người đặt",
+      "status": "Trạng thái",
+      "rate": "Đơn giá",
+      "roomCharge": "Tiền phòng dự kiến",
+      "guest": "Khách",
+      "guestCount": "Số người",
+      "channel": "Kênh đặt"
+    },
+    "form": {
+      "name": "Họ tên",
+      "email": "Email",
+      "emailOptional": "Email (không bắt buộc)",
+      "phone": "Số điện thoại",
+      "guestCount": "Số người",
+      "note": "Không thu tiền trước. Kiểm tra lại lịch khi xác nhận."
+    },
+    "errors": {
+      "nameRequired": "Nhập họ tên.",
+      "nameTooLong": "Họ tên tối đa 100 ký tự.",
+      "phoneRequired": "Nhập số điện thoại.",
+      "phoneInvalid": "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.",
+      "emailRequired": "Nhập email.",
+      "emailInvalid": "Email không hợp lệ.",
+      "emailTooLong": "Email tối đa 100 ký tự.",
+      "guestCount": "Số người từ 1 đến {{max}}.",
+      "codeFormat": "Mã xác thực gồm 6 chữ số."
+    },
+    "cancel": {
+      "title": "Hủy đặt phòng?",
+      "confirm": "Xác nhận hủy",
+      "action": "Hủy đặt phòng"
+    },
+    "status": {
+      "HELD": "Đã đặt",
+      "CHECKED_IN": "Đã nhận phòng",
+      "CANCELLED": "Đã hủy",
+      "NO_SHOW": "Không đến"
+    },
+    "channel": {
+      "ONLINE": "Trực tuyến",
+      "STAFF_ASSISTED": "Nhân viên đặt hộ"
+    },
+    "apiErrors": {
+      "generic": "Không thực hiện được. Thử lại sau.",
+      "ROOM_UNAVAILABLE": "Phòng đang bảo trì hoặc không còn nhận đặt. Chọn phòng khác.",
+      "SLOT_CONFLICT": "Khung giờ vừa có người đặt. Chọn khung giờ khác.",
+      "GUEST_OVERLAP": "Khách đã có lượt đặt trùng khung giờ này.",
+      "CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
+      "INVALID_TIME_RANGE": "Khung giờ không hợp lệ hoặc đã qua. Chọn lại.",
+      "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng.",
+      "OTP_INVALID": "Mã xác thực không đúng.",
+      "OTP_EXPIRED": "Mã xác thực đã hết hạn. Gửi lại mã.",
+      "OTP_ATTEMPTS_EXCEEDED": "Nhập sai quá số lần cho phép. Gửi lại mã mới.",
+      "EMAIL_SEND_FAILED": "Không gửi được email. Thử lại sau.",
+      "BOOKING_NOT_CANCELLABLE": "Lượt đặt này không còn hủy được.",
+      "BOOKING_NOT_FOUND": "Không tìm thấy lượt đặt.",
+      "LOOKUP_EXPIRED": "Phiên tra cứu đã hết hạn. Xác thực email lại.",
+      "VALIDATION_ERROR": "Thông tin chưa hợp lệ. Kiểm tra lại.",
+      "remainingAttempts": "Còn {{count}} lần thử."
+    },
+    "staff": {
+      "scheduleTitle": "Lịch phòng học",
+      "listLink": "Danh sách lượt đặt",
+      "assist": "Đặt phòng hộ",
+      "contacts": "Liên hệ người đặt",
+      "noContacts": "Không có lượt đặt nào trong ngày.",
+      "assistedTitle": "Đặt phòng hộ",
+      "confirmBooking": "Xác nhận đặt phòng",
+      "actionsTitle": "Chi tiết lượt thuê",
+      "markNoShow": "Đánh dấu không đến",
+      "noActions": "Lượt đặt này không còn thao tác nào.",
+      "outsideWindow": "Chỉ đặt được từ hôm nay đến 6 ngày tới.",
+      "heldBlock": "{{code}} · {{name}} · {{time}}. Mở chi tiết"
+    },
+    "list": {
+      "title": "Danh sách lượt đặt",
+      "scheduleLink": "Lịch phòng",
+      "sort": "Sắp xếp",
+      "sortOptions": {
+        "start-desc": "Giờ bắt đầu mới nhất",
+        "start-asc": "Giờ bắt đầu cũ nhất",
+        "code-desc": "Mã đặt giảm dần",
+        "code-asc": "Mã đặt tăng dần"
+      },
+      "allStatuses": "Tất cả trạng thái",
+      "allRooms": "Tất cả phòng",
+      "search": "Tìm mã đặt hoặc phòng",
+      "columns": {
+        "code": "Mã đặt",
+        "room": "Phòng",
+        "time": "Thời gian",
+        "contact": "Người đặt / SĐT",
+        "guests": "Số người",
+        "status": "Trạng thái",
+        "actions": "Thao tác"
+      },
+      "empty": "Không tìm thấy lượt đặt phù hợp.",
+      "detail": "Chi tiết",
+      "detailFor": "Chi tiết lượt đặt {{code}}",
+      "detailTitle": "Chi tiết lượt đặt",
+      "paginationLabel": "Phân trang danh sách lượt đặt"
     }
   }
 }

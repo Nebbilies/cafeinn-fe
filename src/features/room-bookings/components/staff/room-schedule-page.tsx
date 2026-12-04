@@ -1,0 +1,198 @@
+'use client';
+
+import { useCallback, useState } from 'react';
+import Link from 'next/link';
+import { Button, Loader, Paper, Stack, Text } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
+import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
+import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { PortalPageHeader } from '@/features/portal';
+import { apiErrorCode, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
+import { isSelectionStillFree, useGridSelection } from '../../hooks/use-grid-selection';
+import { useFormatDuration } from '../../hooks/use-format-duration';
+import { useNow } from '../../hooks/use-now';
+import { useCreateStaffBooking } from '../../hooks/use-room-booking-mutations';
+import { useRoomSchedule } from '../../hooks/use-room-schedule';
+import {
+  daySlots, estimatePrice, formatLocalDate, formatTimeRange, isDateInWindow, maxGuestCount, selectionRange, vietnamDate,
+  type LocalDate,
+} from '../../room-schedule';
+import type { RoomScheduleBlock, RoomScheduleRoom } from '../../schemas/room-booking.schema';
+import type { BookingContact } from '../booking-contact-form';
+import type { BookingSlot } from '../booking-slot-summary';
+import { RoomDateControls } from '../room-date-controls';
+import { RoomGrid, RoomGridLegend, type GridBlock, type GridRoom } from '../room-grid';
+import { SelectionSummary } from '../selection-summary';
+import { AssistedBookingDialog } from './assisted-booking-dialog';
+import { BookingActionsDialog } from './booking-actions-dialog';
+import { ContactsPanel } from './contacts-panel';
+import classes from './staff.module.css';
+
+export const roomBookingListPath = '/portal/study-room-bookings/list';
+export const roomSchedulePath = '/portal/study-room-bookings';
+
+/**
+ * BH08 "Lịch phòng học": the day's grid with booking codes and rentals, contacts of the day's
+ * held bookings, staff-assisted booking (BH09) and the held-booking actions (BH10).
+ */
+export function RoomSchedulePage() {
+  const { t } = useTranslation();
+  const formatMoney = useFormatMoney();
+  const formatDuration = useFormatDuration();
+  const now = useNow();
+  const [date, setDate] = useState<LocalDate>(() => vietnamDate(new Date()));
+  const [guests, setGuests] = useState(1);
+  const [assisting, setAssisting] = useState(false);
+  const [actionsFor, setActionsFor] = useState<number | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [toast, setToast] = useState<FeedbackMessage | null>(null);
+  const grid = useGridSelection(`${date}:${guests}`);
+  const schedule = useRoomSchedule(date, guests);
+  const createBooking = useCreateStaffBooking();
+  const closeToast = useCallback(() => setToast(null), []);
+
+  const data = schedule.data?.date === date ? schedule.data : undefined;
+  const hours = data ?? null;
+  const slots = hours ? daySlots(hours) : [];
+  const selectedRoom = data?.rooms.find((room) => room.id === grid.selection.selection?.roomId);
+  const range = grid.selection.selection && data ? selectionRange(grid.selection.selection, date, slots) : null;
+  const stale = Boolean(range && data && !isSelectionStillFree(grid.selection, selectedRoom && { status: selectedRoom.status, busy: selectedRoom.blocks }, date, slots, now));
+  const inWindow = data ? isDateInWindow(date, data.bookingWindow) : false;
+  const canBook = Boolean(range && selectedRoom && !stale && inWindow);
+
+  const errorKey = grid.selection.error
+    ? `roomBookings.selection.errors.${grid.selection.error}`
+    : stale ? 'roomBookings.selection.errors.RANGE_UNAVAILABLE'
+      : range && data && !inWindow ? 'roomBookings.staff.outsideWindow'
+        : pageError;
+
+  const slot: BookingSlot | null = assisting && range && selectedRoom ? { room: selectedRoom, date, ...range } : null;
+
+  const changeDate = (value: LocalDate) => { setDate(value); setPageError(null); };
+  const changeGuests = (value: number) => { setGuests(value); setPageError(null); };
+
+  const blockFor = (block: RoomScheduleBlock, index: number): GridBlock => {
+    const time = formatTimeRange(block.start, block.end);
+    if (block.status === 'HELD' && block.bookingId !== null) {
+      const bookingId = block.bookingId;
+      return {
+        key: `booking-${bookingId}`,
+        start: block.start,
+        end: block.end,
+        tone: 'held',
+        label: block.bookingCode ?? '',
+        description: t('roomBookings.staff.heldBlock', { code: block.bookingCode, name: block.contactName, time }),
+        onClick: () => { createBooking.reset(); setActionsFor(bookingId); },
+      };
+    }
+    const label = block.status === 'IN_USE' ? t('roomBookings.legend.in-use') : t('roomBookings.legend.awaiting');
+    return { key: `${block.kind}-${index}-${block.start}`, start: block.start, end: block.end, tone: block.status === 'IN_USE' ? 'in-use' : 'awaiting', label, description: `${label} · ${time}` };
+  };
+  const gridRooms: GridRoom[] = (data?.rooms ?? []).map((room: RoomScheduleRoom) => ({ ...room, blocks: room.blocks.map(blockFor) }));
+
+  const submitBooking = (contact: BookingContact) => {
+    if (!range || !selectedRoom) return;
+    createBooking.mutate(
+      { roomId: selectedRoom.id, start: range.start, end: range.end, ...contact },
+      {
+        onSuccess: (booking) => {
+          setAssisting(false);
+          grid.clear();
+          createBooking.reset();
+          setToast({ id: Date.now(), text: t('roomBookings.bookedToast', { code: booking.code }) });
+        },
+        onError: (error) => {
+          const code = apiErrorCode(error);
+          if (code && slotErrorCodes.has(code) && code !== 'CAPACITY_EXCEEDED') {
+            // The slot is gone: back to the refreshed grid with the reason.
+            setAssisting(false);
+            grid.clear();
+            setPageError(roomBookingErrorKey(error));
+            createBooking.reset();
+          }
+        },
+      },
+    );
+  };
+
+  return (
+    <>
+      <PortalPageHeader
+        title={t('roomBookings.staff.scheduleTitle')}
+        actions={(
+          <>
+            <Button component={Link} href={roomBookingListPath} variant="default" size="sm">{t('roomBookings.staff.listLink')}</Button>
+            <Button size="sm" leftSection={<CafeIcon name="plus" />} disabled={!canBook} onClick={() => { createBooking.reset(); setAssisting(true); }}>
+              {t('roomBookings.staff.assist')}
+            </Button>
+          </>
+        )}
+      />
+      <div className={classes.workspace}>
+        <Paper withBorder radius="md" className={classes.calendar}>
+          <RoomDateControls
+            date={date}
+            range={null}
+            guests={guests}
+            maxGuests={data ? maxGuestCount(data.rooms) : Math.max(guests, 1)}
+            size="staff"
+            onDateChange={changeDate}
+            onGuestsChange={changeGuests}
+          />
+          {schedule.isError && !data ? (
+            <Stack className={classes.state} gap="sm" align="flex-start" role="alert">
+              <Text size="sm">{t('roomBookings.grid.error')}</Text>
+              <Button variant="default" size="sm" onClick={() => schedule.refetch()}>{t('roomBookings.grid.retry')}</Button>
+            </Stack>
+          ) : !data ? (
+            <Stack className={classes.state} gap="sm" align="center"><Loader size="sm" aria-label={t('roomBookings.grid.loading')} /></Stack>
+          ) : data.rooms.length === 0 ? (
+            <Text size="sm" c="dimmed" className={classes.state}>{t('roomBookings.grid.noRooms', { count: guests })}</Text>
+          ) : (
+            <RoomGrid
+              variant="staff"
+              date={date}
+              hours={data}
+              rooms={gridRooms}
+              now={now}
+              selection={grid.selection}
+              label={t('roomBookings.grid.label', { date: formatLocalDate(date) })}
+              onCellSelect={(cell, cells) => {
+                setPageError(null);
+                const room = data.rooms.find((item) => item.id === cell.roomId);
+                grid.select(cell, { cells, minimumDurationMinutes: room?.minimumDurationMinutes ?? data.slotMinutes, slotMinutes: data.slotMinutes });
+              }}
+            />
+          )}
+          <RoomGridLegend variant="staff" />
+          {data && <ContactsPanel contacts={data.contacts} />}
+        </Paper>
+        <SelectionSummary
+          title={range && selectedRoom ? `${selectedRoom.code} · ${selectedRoom.name} · ${range.startTime}–${range.endTime}` : null}
+          detail={range && selectedRoom ? t('roomBookings.selection.detail', { duration: formatDuration(range.minutes), price: formatMoney(estimatePrice(selectedRoom.hourlyRate, range.minutes)) }) : null}
+          errorKey={errorKey}
+          actions={<Button variant="default" size="sm" onClick={grid.clear}>{t('roomBookings.selection.clear')}</Button>}
+        />
+      </div>
+
+      <AssistedBookingDialog
+        slot={slot}
+        guestCount={guests}
+        submitting={createBooking.isPending}
+        error={createBooking.error ? t(roomBookingErrorKey(createBooking.error)) : null}
+        onClose={() => setAssisting(false)}
+        onSubmit={submitBooking}
+      />
+      <BookingActionsDialog
+        bookingId={actionsFor}
+        onClose={() => setActionsFor(null)}
+        onDone={(action, booking) => {
+          setActionsFor(null);
+          setToast({ id: Date.now(), text: t(action === 'cancelled' ? 'roomBookings.cancelledToast' : 'roomBookings.noShowToast', { code: booking.code }) });
+        }}
+      />
+      <FeedbackToast message={toast} onClose={closeToast} />
+    </>
+  );
+}

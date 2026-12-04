@@ -1,0 +1,35 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  emptySelection, roomCellStates, selectCell,
+  type CellRef, type DaySlot, type Interval, type LocalDate, type RoomStatus, type SelectionContext, type SelectionState,
+} from '../room-schedule';
+
+/**
+ * Two-tap grid selection. Changing `resetKey` (date and guest count) clears it, as the
+ * specification requires, without an effect.
+ */
+export function useGridSelection(resetKey: string) {
+  const [state, setState] = useState<{ key: string; value: SelectionState }>({ key: resetKey, value: emptySelection });
+  const selection = state.key === resetKey ? state.value : emptySelection;
+  return {
+    selection,
+    select: (cell: CellRef, context: SelectionContext) => setState({ key: resetKey, value: selectCell(selection, cell, context) }),
+    clear: () => setState({ key: resetKey, value: emptySelection }),
+  };
+}
+
+/** True while every selected cell is still free after a refetch (someone else may have booked). */
+export function isSelectionStillFree(
+  selection: SelectionState,
+  room: { status: RoomStatus; busy: readonly Interval[] } | undefined,
+  date: LocalDate,
+  slots: readonly DaySlot[],
+  now: Date,
+) {
+  const range = selection.selection;
+  if (!range || !room) return false;
+  const cells = roomCellStates(room, date, slots, now);
+  return cells.slice(range.startIndex, range.endIndex + 1).every((cell) => cell === 'free');
+}
