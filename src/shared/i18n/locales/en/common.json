@@ -2,7 +2,6 @@
   "auth": {
     "staffId": "Staff ID",
     "actions": "Actions",
-
     "sortName": "Sort by name",
     "detail": "Details",
     "employeeDetails": "Employee details",
@@ -81,6 +80,20 @@
       "audit-log": "History"
     }
   },
+  "shared": {
+    "dismiss": "Dismiss notification",
+    "pagination": {
+      "summary": "{{start}}–{{end}} of {{total}} results",
+      "empty": "0 results",
+      "pageSize": "{{count}} rows / page",
+      "pageSizeLabel": "Rows per page",
+      "page": "Page {{page}}",
+      "first": "First page",
+      "previous": "Previous page",
+      "next": "Next page",
+      "last": "Last page"
+    }
+  },
   "studyRooms": {
     "title": "Study rooms and rates",
     "add": "Add room",
@@ -149,19 +162,7 @@
     "close": "Close",
     "saved": "Changes saved.",
     "deleted": "Room deleted.",
-    "dismiss": "Dismiss notification",
-    "pagination": {
-      "label": "Room list pagination",
-      "summary": "{{start}}–{{end}} of {{total}} results",
-      "empty": "0 results",
-      "pageSize": "{{count}} rows / page",
-      "pageSizeLabel": "Rows per page",
-      "page": "Page {{page}}",
-      "first": "First page",
-      "previous": "Previous page",
-      "next": "Next page",
-      "last": "Last page"
-    }
+    "paginationLabel": "Room list pagination"
   },
   "foundations": {
     "colorScheme": "Color scheme",

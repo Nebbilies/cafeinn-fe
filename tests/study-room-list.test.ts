@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  countActiveFilters, emptyStudyRoomFilters, getCapacityOptions, nextStudyRoomCode, paginate, queryStudyRooms,
+  countActiveFilters, emptyStudyRoomFilters, getCapacityOptions, nextStudyRoomCode, queryStudyRooms,
 } from '../src/features/study-rooms/study-room-list.ts';
+import { paginate } from '../src/shared/utils/list-query.ts';
 import { studyRoomFixtures } from '../src/features/study-rooms/fixtures/study-rooms.fixture.ts';
 import { validateStudyRoomForm } from '../src/features/study-rooms/schemas/study-room.schema.ts';
 

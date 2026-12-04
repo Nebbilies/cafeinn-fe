@@ -3,13 +3,15 @@
 import { useEffect } from 'react';
 import { Notification } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { CafeIcon } from '@/shared/ui/cafe-icon';
-import classes from './study-rooms.module.css';
+import { CafeIcon } from './cafe-icon';
+import classes from './feedback-toast.module.css';
 
 const autoCloseMs = 4000;
 
+export type FeedbackMessage = { id: number; text: string; tone?: 'info' | 'warning' };
+
 /** Short confirmation after a change; the live region stays mounted so screen readers announce it. */
-export function FeedbackToast({ message, onClose }: { message: { id: number; text: string } | null; onClose: () => void }) {
+export function FeedbackToast({ message, onClose }: { message: FeedbackMessage | null; onClose: () => void }) {
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -21,7 +23,15 @@ export function FeedbackToast({ message, onClose }: { message: { id: number; tex
   return (
     <div role="status" aria-live="polite" className={classes.toast}>
       {message && (
-        <Notification key={message.id} role="presentation" icon={<CafeIcon name="info" size={20} />} classNames={{ icon: classes.toastIcon }} withBorder onClose={onClose} closeButtonProps={{ 'aria-label': t('studyRooms.dismiss') }}>
+        <Notification
+          key={message.id}
+          role="presentation"
+          icon={<CafeIcon name="info" size={20} />}
+          classNames={{ icon: message.tone === 'warning' ? classes.warningIcon : classes.infoIcon }}
+          withBorder
+          onClose={onClose}
+          closeButtonProps={{ 'aria-label': t('shared.dismiss') }}
+        >
           {message.text}
         </Notification>
       )}

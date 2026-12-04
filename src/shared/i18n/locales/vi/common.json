@@ -2,7 +2,6 @@
   "auth": {
     "staffId": "Mã NV",
     "actions": "Thao tác",
-
     "sortName": "Sắp xếp theo tên",
     "detail": "Chi tiết",
     "employeeDetails": "Chi tiết nhân viên",
@@ -81,6 +80,20 @@
       "audit-log": "Lịch sử"
     }
   },
+  "shared": {
+    "dismiss": "Đóng thông báo",
+    "pagination": {
+      "summary": "{{start}}–{{end}} trong {{total}} kết quả",
+      "empty": "0 kết quả",
+      "pageSize": "{{count}} dòng / trang",
+      "pageSizeLabel": "Số dòng mỗi trang",
+      "page": "Trang {{page}}",
+      "first": "Trang đầu",
+      "previous": "Trang trước",
+      "next": "Trang sau",
+      "last": "Trang cuối"
+    }
+  },
   "studyRooms": {
     "title": "Phòng học và bảng giá",
     "add": "Thêm phòng",
@@ -149,19 +162,7 @@
     "close": "Đóng",
     "saved": "Đã lưu thay đổi.",
     "deleted": "Đã xóa phòng.",
-    "dismiss": "Đóng thông báo",
-    "pagination": {
-      "label": "Phân trang danh sách phòng",
-      "summary": "{{start}}–{{end}} trong {{total}} kết quả",
-      "empty": "0 kết quả",
-      "pageSize": "{{count}} dòng / trang",
-      "pageSizeLabel": "Số dòng mỗi trang",
-      "page": "Trang {{page}}",
-      "first": "Trang đầu",
-      "previous": "Trang trước",
-      "next": "Trang sau",
-      "last": "Trang cuối"
-    }
+    "paginationLabel": "Phân trang danh sách phòng"
   },
   "foundations": {
     "colorScheme": "Giao diện",
