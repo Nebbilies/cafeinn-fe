@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+// Run the scheduling math on a machine clock far from Vietnam to catch accidental local-time use.
+process.env.TZ = 'America/Los_Angeles';
+
+const {
+  addDays,
+  bookingWindow,
+  daySlots,
+  emptySelection,
+  estimatePrice,
+  formatTime,
+  intervalsOverlap,
+  isDateInWindow,
+  maxGuestCount,
+  parseTime,
+  roomCellStates,
+  roomsForGuests,
+  selectCell,
+  selectionRange,
+  toInstant,
+  validateRequestedSlot,
+  vietnamDate,
+  vietnamMinutes,
+} = await import('../src/features/room-bookings/room-schedule.ts');
+
+const hours = { opensAt: '07:00', closesAt: '23:00', slotMinutes: 30 };
+const slots = daySlots(hours);
+
+test('builds 32 half-hour slots from 07:00 to 23:00', () => {
+  assert.equal(slots.length, 32);
+  assert.deepEqual(slots[0], { index: 0, startMinutes: 420, endMinutes: 450, label: '07:00' });
+  assert.equal(slots.at(-1)?.label, '22:30');
+  assert.equal(slots.at(-1)?.endMinutes, parseTime('23:00'));
+  assert.equal(formatTime(parseTime('08:30')), '08:30');
+});
+
+test('converts between instants and Vietnam calendar time regardless of the machine time zone', () => {
+  // 2026-12-04 23:30 UTC is already 2026-12-05 06:30 in Vietnam.
+  const instant = new Date('2026-12-04T23:30:00.000Z');
+  assert.equal(vietnamDate(instant), '2026-12-05');
+  assert.equal(vietnamMinutes(instant), 6 * 60 + 30);
+  assert.equal(toInstant('2026-12-05', parseTime('07:00')), '2026-12-05T00:00:00.000Z');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+});
+
+test('treats intervals as half-open so adjacent bookings do not overlap', () => {
+  const a = { start: '2026-12-05T01:00:00.000Z', end: '2026-12-05T03:00:00.000Z' };
+  assert.equal(intervalsOverlap(a, { start: '2026-12-05T03:00:00.000Z', end: '2026-12-05T04:00:00.000Z' }), false);
+  assert.equal(intervalsOverlap(a, { start: '2026-12-05T00:00:00.000Z', end: '2026-12-05T01:00:00.000Z' }), false);
+  assert.equal(intervalsOverlap(a, { start: '2026-12-05T02:59:00.000Z', end: '2026-12-05T04:00:00.000Z' }), true);
+  assert.equal(intervalsOverlap(a, { start: '2026-12-05T01:30:00.000Z', end: '2026-12-05T02:00:00.000Z' }), true);
+});
+
+test('limits booking to today through today + 6', () => {
+  const window = bookingWindow('2026-12-04', 7);
+  assert.deepEqual(window, { firstDate: '2026-12-04', lastDate: '2026-12-10' });
+  assert.equal(isDateInWindow('2026-12-10', window), true);
+  assert.equal(isDateInWindow('2026-12-11', window), false);
+  assert.equal(isDateInWindow('2026-12-03', window), false);
+});
+
+const room = { id: 1, status: 'ACTIVE' as const, capacity: 6, busy: [{ start: toInstant('2026-12-05', parseTime('10:00')), end: toInstant('2026-12-05', parseTime('11:00')) }] };
+
+test('derives free, busy, maintenance and past cells', () => {
+  const now = new Date(toInstant('2026-12-05', parseTime('08:10')));
+  const cells = roomCellStates(room, '2026-12-05', slots, now);
+  assert.deepEqual(cells.slice(0, 4), ['past', 'past', 'past', 'free']); // 08:00 cell has started
+  assert.deepEqual(cells.slice(6, 9), ['busy', 'busy', 'free']); // 10:00, 10:30 busy; 11:00 free
+  assert.ok(roomCellStates({ ...room, status: 'MAINTENANCE' }, '2026-12-05', slots, now).every((cell) => cell === 'maintenance'));
+  assert.ok(roomCellStates(room, '2026-12-04', slots, now).every((cell) => cell === 'past'));
+});
+
+test('selects a range with a start tap and an end tap in the same room', () => {
+  const cells = roomCellStates(room, '2026-12-05', slots, new Date(toInstant('2026-12-05', parseTime('07:00'))));
+  const context = { cells, minimumDurationMinutes: 60, slotMinutes: 30 };
+  const anchored = selectCell(emptySelection, { roomId: 1, index: 2 }, context);
+  assert.deepEqual(anchored, { anchor: { roomId: 1, index: 2 }, selection: null, error: null });
+  const done = selectCell(anchored, { roomId: 1, index: 5 }, context);
+  assert.deepEqual(done.selection, { roomId: 1, startIndex: 2, endIndex: 5 });
+  assert.deepEqual(selectionRange(done.selection!, '2026-12-05', slots), {
+    start: toInstant('2026-12-05', parseTime('08:00')),
+    end: toInstant('2026-12-05', parseTime('10:00')),
+    startTime: '08:00',
+    endTime: '10:00',
+    minutes: 120,
+  });
+  // A reversed end tap still selects the same range.
+  assert.deepEqual(selectCell(selectCell(emptySelection, { roomId: 1, index: 5 }, context), { roomId: 1, index: 2 }, context).selection, done.selection);
+  // A third tap starts a new selection.
+  assert.deepEqual(selectCell(done, { roomId: 1, index: 10 }, context), { anchor: { roomId: 1, index: 10 }, selection: null, error: null });
+  // An end tap in another room restarts there.
+  assert.deepEqual(selectCell(anchored, { roomId: 2, index: 3 }, { ...context }).anchor, { roomId: 2, index: 3 });
+});
+
+test('rejects selections over unavailable cells or below the minimum duration', () => {
+  const cells = roomCellStates(room, '2026-12-05', slots, new Date(toInstant('2026-12-05', parseTime('08:10'))));
+  const context = { cells, minimumDurationMinutes: 60, slotMinutes: 30 };
+  assert.deepEqual(selectCell(emptySelection, { roomId: 1, index: 0 }, context), { anchor: null, selection: null, error: 'UNAVAILABLE_CELL' });
+  assert.deepEqual(selectCell(emptySelection, { roomId: 1, index: 6 }, context).error, 'UNAVAILABLE_CELL');
+  const anchored = selectCell(emptySelection, { roomId: 1, index: 4 }, context);
+  assert.deepEqual(selectCell(anchored, { roomId: 1, index: 8 }, context), { anchor: null, selection: null, error: 'RANGE_UNAVAILABLE' });
+  assert.deepEqual(selectCell(anchored, { roomId: 1, index: 4 }, context), { anchor: null, selection: null, error: 'BELOW_MINIMUM_DURATION' });
+  assert.deepEqual(selectCell(anchored, { roomId: 1, index: 5 }, context).selection, { roomId: 1, startIndex: 4, endIndex: 5 });
+});
+
+test('estimates the price from the hourly rate and selected minutes', () => {
+  assert.equal(estimatePrice(80_000, 120), 160_000);
+  assert.equal(estimatePrice(60_000, 90), 90_000);
+  assert.equal(estimatePrice(100_000, 30), 50_000);
+});
+
+test('hides rooms below the guest count and caps guests at the largest active room', () => {
+  const rooms = [
+    { id: 1, capacity: 6, status: 'ACTIVE' as const },
+    { id: 2, capacity: 4, status: 'ACTIVE' as const },
+    { id: 3, capacity: 12, status: 'MAINTENANCE' as const },
+  ];
+  assert.deepEqual(roomsForGuests(rooms, 5).map((item) => item.id), [1, 3]);
+  assert.deepEqual(roomsForGuests(rooms, 7).map((item) => item.id), [3]);
+  assert.equal(maxGuestCount(rooms), 6);
+  assert.equal(maxGuestCount([]), 1);
+});
+
+test('validates a requested slot from the URL against hours, horizon, duration and availability', () => {
+  const now = new Date(toInstant('2026-12-05', parseTime('08:10')));
+  const window = bookingWindow('2026-12-05', 7);
+  const base = { room, date: '2026-12-05', startTime: '08:30', endTime: '09:30', guests: 4, hours, window, now, minimumDurationMinutes: 60 };
+  assert.deepEqual(validateRequestedSlot(base), { ok: true, start: toInstant('2026-12-05', parseTime('08:30')), end: toInstant('2026-12-05', parseTime('09:30')), minutes: 60 });
+  assert.deepEqual(validateRequestedSlot({ ...base, startTime: '08:00' }), { ok: false, reason: 'PAST' });
+  assert.deepEqual(validateRequestedSlot({ ...base, startTime: '09:30', endTime: '10:30' }), { ok: false, reason: 'UNAVAILABLE' });
+  assert.deepEqual(validateRequestedSlot({ ...base, endTime: '09:00' }), { ok: false, reason: 'BELOW_MINIMUM_DURATION' });
+  assert.deepEqual(validateRequestedSlot({ ...base, endTime: '23:30' }), { ok: false, reason: 'INVALID_TIME_RANGE' });
+  assert.deepEqual(validateRequestedSlot({ ...base, startTime: '08:45' }), { ok: false, reason: 'INVALID_TIME_RANGE' });
+  assert.deepEqual(validateRequestedSlot({ ...base, date: '2026-12-12' }), { ok: false, reason: 'OUTSIDE_WINDOW' });
+  assert.deepEqual(validateRequestedSlot({ ...base, guests: 7 }), { ok: false, reason: 'CAPACITY_EXCEEDED' });
+  assert.deepEqual(validateRequestedSlot({ ...base, room: { ...room, status: 'MAINTENANCE' } }), { ok: false, reason: 'UNAVAILABLE' });
+});
