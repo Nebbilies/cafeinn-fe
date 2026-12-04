@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { simulateRequest } from '../src/features/room-bookings/api/fixture-backend.ts';
+import { roomBookingErrorKey, roomBookingKeys } from '../src/features/room-bookings/api/room-bookings.queries.ts';
+import { RoomBookingError } from '../src/features/room-bookings/api/room-booking-store.ts';
+import { emptyRoomBookingCriteria } from '../src/features/room-bookings/room-booking-list.ts';
+import { ApiError } from '../src/shared/api/api-error.ts';
+
+test('fixture requests can be cancelled through the query signal', async () => {
+  const controller = new AbortController();
+  const pending = simulateRequest(() => 'never', controller.signal, 50);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  await assert.rejects(simulateRequest(() => 'never', controller.signal, 0), { name: 'AbortError' });
+  assert.equal(await simulateRequest(() => 'done', undefined, 0), 'done');
+});
+
+test('stable error codes map to translation keys; anything else is generic', () => {
+  assert.equal(roomBookingErrorKey(new RoomBookingError(409, 'SLOT_CONFLICT')), 'roomBookings.apiErrors.SLOT_CONFLICT');
+  assert.equal(roomBookingErrorKey(new ApiError(400, 'OTP_EXPIRED')), 'roomBookings.apiErrors.OTP_EXPIRED');
+  assert.equal(roomBookingErrorKey(new ApiError(500, 'SOMETHING_ELSE')), 'roomBookings.apiErrors.generic');
+  assert.equal(roomBookingErrorKey(new Error('boom')), 'roomBookings.apiErrors.generic');
+});
+
+test('query keys include every input that changes the result', () => {
+  assert.deepEqual(roomBookingKeys.availabilityFor('2026-12-05', 4), ['public', 'room-availability', '2026-12-05', 4]);
+  assert.deepEqual(roomBookingKeys.scheduleFor('2026-12-05', 1), ['private', 'room-schedule', '2026-12-05', 1]);
+  assert.deepEqual(roomBookingKeys.list({ ...emptyRoomBookingCriteria, search: 'DP' }).at(-1), { ...emptyRoomBookingCriteria, search: 'DP' });
+});

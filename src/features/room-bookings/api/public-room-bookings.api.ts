@@ -1,0 +1,34 @@
+import {
+  bookingLookupSchema, emailVerificationSchema, onlineBookingResultSchema, roomAvailabilitySchema, roomBookingSchema,
+  type BookingLookup, type EmailVerification, type OnlineBookingResult, type RoomAvailability, type RoomBooking,
+} from '../schemas/room-booking.schema.ts';
+import type { OnlineBookingInput, VerificationPurpose } from '../types/room-booking.types.ts';
+import { simulateRequest } from './fixture-backend.ts';
+
+// Guest endpoints (proposed contract). Backed by the fixture store until the backend exists:
+// replace each body with a `requestJson` call to keep hooks and components unchanged.
+
+/** GET /public/room-availability?date&guestCount */
+export async function getRoomAvailability(query: { date: string; guestCount: number }, signal?: AbortSignal): Promise<RoomAvailability> {
+  return roomAvailabilitySchema.parse(await simulateRequest((backend) => backend.getAvailability(query.date, query.guestCount), signal));
+}
+
+/** POST /public/email-verifications */
+export async function requestEmailVerification(body: { email: string; purpose: VerificationPurpose }): Promise<EmailVerification> {
+  return emailVerificationSchema.parse(await simulateRequest((backend) => backend.requestVerification(body.email, body.purpose)));
+}
+
+/** POST /public/room-bookings: verifies the code and holds the room atomically. */
+export async function createOnlineBooking(body: OnlineBookingInput): Promise<OnlineBookingResult> {
+  return onlineBookingResultSchema.parse(await simulateRequest((backend) => backend.createOnlineBooking(body)));
+}
+
+/** POST /public/booking-lookups */
+export async function lookupBookings(body: { email: string; verificationCode: string }): Promise<BookingLookup> {
+  return bookingLookupSchema.parse(await simulateRequest((backend) => backend.lookupBookings(body.email, body.verificationCode)));
+}
+
+/** POST /public/room-bookings/:id/cancel (lookup token) */
+export async function cancelGuestBooking(body: { bookingId: number; token: string }): Promise<RoomBooking> {
+  return roomBookingSchema.parse(await simulateRequest((backend) => backend.cancelAsGuest(body.bookingId, body.token)));
+}
