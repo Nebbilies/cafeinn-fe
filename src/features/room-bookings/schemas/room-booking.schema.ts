@@ -1,0 +1,147 @@
+import { z } from 'zod';
+
+// DTO schemas follow the proposed contract in docs/study-room-booking.md. API functions parse
+// responses with them so a contract drift fails at the boundary instead of inside components.
+
+const isoInstant = z.iso.datetime({ offset: true });
+const localDate = z.iso.date();
+const interval = z.object({ start: isoInstant, end: isoInstant });
+
+export const roomStatusSchema = z.enum(['ACTIVE', 'MAINTENANCE']);
+export const roomBookingStatusSchema = z.enum(['HELD', 'CHECKED_IN', 'CANCELLED', 'NO_SHOW']);
+export const roomBookingStatuses = roomBookingStatusSchema.options;
+export const bookingActionSchema = z.enum(['CANCEL', 'MARK_NO_SHOW']);
+export const bookingChannelSchema = z.enum(['ONLINE', 'STAFF_ASSISTED']);
+
+const bookingWindowSchema = z.object({ firstDate: localDate, lastDate: localDate });
+const roomSummarySchema = z.object({
+  id: z.number().int(),
+  code: z.string(),
+  name: z.string(),
+  capacity: z.number().int().positive(),
+  hourlyRate: z.number().int().nonnegative(),
+  minimumDurationMinutes: z.number().int().positive(),
+  status: roomStatusSchema,
+});
+const dayScheduleFields = {
+  date: localDate,
+  opensAt: z.string().regex(/^\d{2}:\d{2}$/),
+  closesAt: z.string().regex(/^\d{2}:\d{2}$/),
+  slotMinutes: z.number().int().positive(),
+  /** Dates that accept new bookings (proposal; see "Backend gaps"). */
+  bookingWindow: bookingWindowSchema,
+};
+
+/** Guest view: busy intervals only, no booking codes or contacts. */
+export const roomAvailabilitySchema = z.object({
+  ...dayScheduleFields,
+  rooms: z.array(roomSummarySchema.extend({ busy: z.array(interval) }).strict()),
+});
+
+export const roomScheduleBlockSchema = interval.extend({
+  kind: z.enum(['BOOKING', 'RENTAL']),
+  bookingId: z.number().int().nullable(),
+  bookingCode: z.string().nullable(),
+  status: z.enum(['HELD', 'IN_USE', 'AWAITING_READY']),
+  contactName: z.string().nullable(),
+  phone: z.string().nullable(),
+});
+
+export const roomScheduleSchema = z.object({
+  ...dayScheduleFields,
+  rooms: z.array(roomSummarySchema.extend({ blocks: z.array(roomScheduleBlockSchema) })),
+  contacts: z.array(z.object({
+    bookingId: z.number().int(),
+    bookingCode: z.string(),
+    roomCode: z.string(),
+    roomName: z.string(),
+    contactName: z.string(),
+    phone: z.string(),
+    start: isoInstant,
+    end: isoInstant,
+  })),
+});
+
+export const roomBookingSchema = z.object({
+  id: z.number().int(),
+  code: z.string(),
+  room: z.object({ id: z.number().int(), code: z.string(), name: z.string() }),
+  contactName: z.string(),
+  phone: z.string(),
+  email: z.string().nullable(),
+  channel: bookingChannelSchema,
+  guestCount: z.number().int().positive(),
+  expectedCheckinAt: isoInstant,
+  expectedCheckoutAt: isoInstant,
+  status: roomBookingStatusSchema,
+  estimatedAmount: z.number().int().nonnegative(),
+  hourlyRate: z.number().int().nonnegative(),
+  allowedActions: z.array(bookingActionSchema),
+});
+
+export const emailVerificationSchema = z.object({ maskedEmail: z.string(), expiresAt: isoInstant });
+export const onlineBookingResultSchema = z.object({ booking: roomBookingSchema, confirmationEmailSent: z.boolean() });
+export const bookingLookupSchema = z.object({ token: z.string(), expiresAt: isoInstant, bookings: z.array(roomBookingSchema) });
+export const roomBookingPageSchema = z.object({
+  items: z.array(roomBookingSchema),
+  pagination: z.object({ page: z.number().int(), pageSize: z.number().int(), total: z.number().int(), pageCount: z.number().int() }),
+});
+
+export type RoomAvailability = z.infer<typeof roomAvailabilitySchema>;
+export type RoomAvailabilityRoom = RoomAvailability['rooms'][number];
+export type RoomSchedule = z.infer<typeof roomScheduleSchema>;
+export type RoomScheduleRoom = RoomSchedule['rooms'][number];
+export type RoomScheduleBlock = z.infer<typeof roomScheduleBlockSchema>;
+export type RoomScheduleContact = RoomSchedule['contacts'][number];
+export type RoomBooking = z.infer<typeof roomBookingSchema>;
+export type RoomBookingStatus = z.infer<typeof roomBookingStatusSchema>;
+export type BookingAction = z.infer<typeof bookingActionSchema>;
+export type BookingChannel = z.infer<typeof bookingChannelSchema>;
+export type EmailVerification = z.infer<typeof emailVerificationSchema>;
+export type OnlineBookingResult = z.infer<typeof onlineBookingResultSchema>;
+export type BookingLookup = z.infer<typeof bookingLookupSchema>;
+export type RoomBookingPage = z.infer<typeof roomBookingPageSchema>;
+
+// Contact forms (KH09 online, BH09 staff-assisted). Messages are translation keys.
+
+/** Removes spaces and dots so "090 123.4567" and "0901234567" compare equal. */
+export function normalizePhone(value: string): string {
+  return value.replace(/[\s.]/g, '');
+}
+
+const nameField = z.string().trim().min(1, 'roomBookings.errors.nameRequired').max(100, 'roomBookings.errors.nameTooLong');
+const phoneField = z.string().trim()
+  .min(1, 'roomBookings.errors.phoneRequired')
+  .refine((value) => /^0\d{9}$/.test(normalizePhone(value)), 'roomBookings.errors.phoneInvalid');
+const emailFormat = z.string().trim().max(100, 'roomBookings.errors.emailTooLong').pipe(z.email('roomBookings.errors.emailInvalid'));
+
+export function bookingContactSchema({ channel, maxGuests }: { channel: BookingChannel; maxGuests: number }) {
+  return z.object({
+    contactName: nameField,
+    phone: phoneField,
+    email: channel === 'ONLINE'
+      ? z.string().trim().min(1, 'roomBookings.errors.emailRequired').pipe(emailFormat)
+      : z.string().trim().transform((value) => value || null).pipe(z.union([z.null(), emailFormat])),
+    guestCount: z.number('roomBookings.errors.guestCount').int('roomBookings.errors.guestCount')
+      .min(1, 'roomBookings.errors.guestCount').max(maxGuests, 'roomBookings.errors.guestCount'),
+  });
+}
+
+export type BookingContactField = 'contactName' | 'phone' | 'email' | 'guestCount';
+export type BookingContactErrors = Partial<Record<BookingContactField, string>>;
+export type BookingContactValues = { contactName: string; phone: string; email: string; guestCount: number | string };
+
+export function validateBookingContact(values: BookingContactValues, options: { channel: BookingChannel; maxGuests: number }) {
+  const guestCount = typeof values.guestCount === 'string' && /^\d+$/.test(values.guestCount) ? Number(values.guestCount) : values.guestCount;
+  const result = bookingContactSchema(options).safeParse({ ...values, guestCount });
+  if (result.success) return { data: result.data, errors: {} as BookingContactErrors };
+  const errors: BookingContactErrors = {};
+  for (const issue of result.error.issues) {
+    const field = issue.path[0] as BookingContactField;
+    errors[field] ??= issue.message;
+  }
+  return { data: null, errors };
+}
+
+export const verificationCodeSchema = z.string().trim().regex(/^\d{6}$/, 'roomBookings.errors.codeFormat');
+export const lookupEmailSchema = z.string().trim().min(1, 'roomBookings.errors.emailRequired').pipe(emailFormat);

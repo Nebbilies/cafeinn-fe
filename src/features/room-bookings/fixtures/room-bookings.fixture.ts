@@ -1,0 +1,105 @@
+import { studyRoomFixtures } from '../../study-rooms/index.ts';
+import { addDays, parseTime, toInstant, vietnamDate, vietnamMinutes } from '../room-schedule.ts';
+import type { BookingChannel, RoomBookingStatus } from '../schemas/room-booking.schema.ts';
+import type { RoomBookingPolicy } from '../types/room-booking.types.ts';
+
+/**
+ * Temporary business values. The backend owns every one of them; they are collected here so
+ * they can be replaced in one place. See "Backend gaps" in docs/study-room-booking.md.
+ */
+export const roomBookingFixturePolicy: RoomBookingPolicy = {
+  opensAt: '07:00',
+  closesAt: '23:00',
+  slotMinutes: 30,
+  bookingHorizonDays: 7,
+  guestCancelDeadlineMinutes: 360,
+  holdExpiryMinutes: 45,
+  otpValidityMinutes: 10,
+  otpMaxAttempts: 5,
+  lookupTokenMinutes: 15,
+  defaultMinimumDurationMinutes: 60,
+};
+
+/** Every fixture verification code is accepted only when it equals this value. */
+export const fixtureVerificationCode = '123456';
+/** Addresses containing this marker simulate a failed confirmation email (UC-031 A20). */
+export const failingEmailMarker = 'fail-email';
+
+export type FixtureRoom = {
+  id: number; code: string; name: string; capacity: number; hourlyRate: number;
+  minimumDurationMinutes: number; status: 'ACTIVE' | 'MAINTENANCE';
+};
+
+export type FixtureBooking = {
+  id: number; roomId: number; contactName: string; phone: string; email: string | null;
+  channel: BookingChannel; guestCount: number; start: string; end: string; status: RoomBookingStatus;
+};
+
+/** Rental produced by check-in/checkout (BL-057); shown here only to render the staff grid states. */
+export type FixtureRental = {
+  id: number; roomId: number; bookingId: number | null; contactName: string | null; phone: string | null;
+  start: string; end: string; state: 'IN_USE' | 'AWAITING_READY';
+};
+
+/** BL-054 rooms plus the backend's minimum duration, which the room form does not edit yet. */
+export function fixtureRooms(policy: RoomBookingPolicy = roomBookingFixturePolicy): FixtureRoom[] {
+  return studyRoomFixtures.map(({ id, code, name, capacity, hourlyRate, status }) => ({
+    id, code, name, capacity, hourlyRate, status, minimumDurationMinutes: policy.defaultMinimumDurationMinutes,
+  }));
+}
+
+type SampleRow = [dayOffset: number, roomId: number, start: string, end: string, status: RoomBookingStatus, name: string, phone: string, email: string | null, guests: number, channel: BookingChannel];
+
+// Names and times follow the BH08Bookings sample (Figma 8900:979), placed relative to today.
+const sampleRows: SampleRow[] = [
+  [0, 1, '14:00', '16:00', 'HELD', 'Nguyễn Minh Anh', '090 123 4567', 'minhanh@example.com', 4, 'ONLINE'],
+  [-1, 5, '16:00', '18:00', 'NO_SHOW', 'Trần An', '091 234 5678', 'tran.an@example.com', 6, 'ONLINE'],
+  [-2, 1, '14:00', '16:00', 'CANCELLED', 'Lê Hoài Nam', '093 345 6789', null, 3, 'STAFF_ASSISTED'],
+  [1, 2, '09:00', '11:00', 'HELD', 'Phạm Thu Hà', '094 456 7890', 'thuha@example.com', 2, 'ONLINE'],
+  [1, 5, '16:00', '18:00', 'HELD', 'Vũ Minh Anh', '096 567 8901', null, 4, 'STAFF_ASSISTED'],
+  [2, 1, '14:00', '16:00', 'HELD', 'Đỗ Quang Huy', '097 678 9012', 'quanghuy@example.com', 5, 'ONLINE'],
+  [2, 2, '09:00', '11:00', 'CANCELLED', 'Bùi Thanh Mai', '098 789 0123', 'thanhmai@example.com', 2, 'ONLINE'],
+  [3, 6, '16:00', '18:00', 'HELD', 'Ngô Tuấn Anh', '032 890 1234', null, 8, 'STAFF_ASSISTED'],
+  [0, 6, '19:00', '21:00', 'HELD', 'Đặng Ngọc Linh', '033 901 2345', 'ngoclinh@example.com', 6, 'ONLINE'],
+  [4, 2, '09:00', '11:00', 'HELD', 'Lý Gia Hân', '034 012 3456', 'giahan@example.com', 3, 'ONLINE'],
+  [5, 5, '16:00', '18:00', 'HELD', 'Trịnh Đức Anh', '035 123 4567', null, 4, 'STAFF_ASSISTED'],
+  [6, 1, '08:00', '10:00', 'HELD', 'Nguyễn Minh Anh', '090 123 4567', 'minhanh@example.com', 4, 'ONLINE'],
+  [-1, 4, '10:00', '12:00', 'CANCELLED', 'Phạm Thu Hà', '094 456 7890', 'thuha@example.com', 2, 'ONLINE'],
+  [3, 7, '13:00', '15:00', 'HELD', 'Đỗ Quang Huy', '097 678 9012', 'quanghuy@example.com', 6, 'ONLINE'],
+];
+
+/** Seed data generated around `now`, so today's grid always has bookings and live rentals. */
+export function createFixtureSeed(now: Date, policy: RoomBookingPolicy = roomBookingFixturePolicy) {
+  const today = vietnamDate(now);
+  const bookings: FixtureBooking[] = sampleRows.map(([dayOffset, roomId, start, end, status, contactName, phone, email, guestCount, channel], index) => {
+    const date = addDays(today, dayOffset);
+    return {
+      id: index + 1, roomId, contactName, phone, email, channel, guestCount, status,
+      start: toInstant(date, parseTime(start)), end: toInstant(date, parseTime(end)),
+    };
+  });
+  const rentals: FixtureRental[] = [];
+  // Live blocks around the current time: a checked-in booking, a room awaiting readiness and
+  // a booking that has just started (so staff can mark it as a no-show).
+  const open = parseTime(policy.opensAt);
+  const close = parseTime(policy.closesAt);
+  const slot = policy.slotMinutes;
+  const current = Math.floor(vietnamMinutes(now) / slot) * slot;
+  const at = (minutes: number) => toInstant(today, minutes);
+  if (current - slot >= open && current + 3 * slot <= close) {
+    const checkedIn: FixtureBooking = {
+      id: bookings.length + 1, roomId: 2, contactName: 'Nguyễn Lan', phone: '092 222 3333', email: 'nguyenlan@example.com',
+      channel: 'ONLINE', guestCount: 3, start: at(current - slot), end: at(current + 3 * slot), status: 'CHECKED_IN',
+    };
+    const justStarted: FixtureBooking = {
+      id: bookings.length + 2, roomId: 7, contactName: 'Vũ Hoàng Long', phone: '039 444 5555', email: null,
+      channel: 'STAFF_ASSISTED', guestCount: 5, start: at(current), end: at(current + 3 * slot), status: 'HELD',
+    };
+    bookings.push(checkedIn, justStarted);
+    rentals.push(
+      { id: 1, roomId: 2, bookingId: checkedIn.id, contactName: checkedIn.contactName, phone: checkedIn.phone, start: checkedIn.start, end: checkedIn.end, state: 'IN_USE' },
+      { id: 2, roomId: 4, bookingId: null, contactName: null, phone: null, start: at(current - slot), end: at(current + slot), state: 'AWAITING_READY' },
+    );
+  }
+  return { bookings, rentals };
+}
