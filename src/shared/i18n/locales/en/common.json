@@ -624,5 +624,59 @@
   "onlineDescription": "The service is responding normally.",
   "offlineDescription": "The service cannot be reached. Please try again.",
   "retry": "Check again",
-  "note": "A startup page for checking the foundation. Connection status does not confirm database readiness."
+  "note": "A startup page for checking the foundation. Connection status does not confirm database readiness.",
+  "roomBookings": {
+    "guests_one": "{{count}} guest",
+    "guests_other": "{{count}} guests",
+    "grid": {
+      "room": "Room",
+      "maintenance": "Maintenance · Unavailable",
+      "label": "Room schedule for {{date}}",
+      "loading": "Loading the room schedule…",
+      "error": "The room schedule could not be loaded.",
+      "retry": "Try again",
+      "noRooms": "No room fits {{count}} guests. Try fewer guests."
+    },
+    "cell": {
+      "free": "Free",
+      "busy": "Busy",
+      "maintenance": "Maintenance",
+      "past": "Past"
+    },
+    "legend": {
+      "label": "Schedule legend",
+      "free": "Free",
+      "busy": "Busy",
+      "maintenance": "Maintenance",
+      "selected": "Selected",
+      "held": "Booked",
+      "in-use": "In use",
+      "awaiting": "Awaiting ready"
+    },
+    "controls": {
+      "previousDay": "Previous day",
+      "nextDay": "Next day",
+      "date": "Date",
+      "fewerGuests": "Fewer guests",
+      "moreGuests": "More guests"
+    },
+    "selection": {
+      "none": "No time selected",
+      "instruction": "Select a start cell and an end cell in the same room.",
+      "detail": "{{duration}} · Estimated {{price}}",
+      "clear": "Clear",
+      "continue": "Continue",
+      "errors": {
+        "UNAVAILABLE_CELL": "This cell cannot be selected. Choose a free cell.",
+        "RANGE_UNAVAILABLE": "The range includes busy, maintenance or past time. Choose again.",
+        "BELOW_MINIMUM_DURATION": "The range is shorter than the room's minimum duration. Choose a longer range."
+      }
+    },
+    "duration": {
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "minutes": "{{count}} min",
+      "hoursMinutes": "{{hours}} h {{minutes}} min"
+    }
+  }
 }

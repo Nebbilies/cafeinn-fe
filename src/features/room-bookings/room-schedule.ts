@@ -59,6 +59,22 @@ export function toInstant(date: LocalDate, minutes: number): string {
   return new Date(Date.parse(`${date}T00:00:00.000Z`) + (minutes - vietnamOffsetMinutes) * minuteMs).toISOString();
 }
 
+/** `24/10/2026`, the date format used across the design in both languages. */
+export function formatLocalDate(date: LocalDate): string {
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+/** `14:00–16:00` in Vietnam time. */
+export function formatTimeRange(start: string, end: string): string {
+  return `${formatTime(vietnamMinutes(new Date(start)))}–${formatTime(vietnamMinutes(new Date(end)))}`;
+}
+
+/** Minutes from midnight of `date` (Vietnam) to an instant; may be negative or exceed a day. */
+export function minutesIntoDay(date: LocalDate, instant: string): number {
+  return (Date.parse(instant) - Date.parse(toInstant(date, 0))) / minuteMs;
+}
+
 export function daySlots({ opensAt, closesAt, slotMinutes }: OpeningHours): DaySlot[] {
   const open = parseTime(opensAt);
   const close = parseTime(closesAt);

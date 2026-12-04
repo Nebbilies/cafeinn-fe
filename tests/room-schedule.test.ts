@@ -138,3 +138,11 @@ test('validates a requested slot from the URL against hours, horizon, duration a
   assert.deepEqual(validateRequestedSlot({ ...base, guests: 7 }), { ok: false, reason: 'CAPACITY_EXCEEDED' });
   assert.deepEqual(validateRequestedSlot({ ...base, room: { ...room, status: 'MAINTENANCE' } }), { ok: false, reason: 'UNAVAILABLE' });
 });
+
+test('formats dates and time ranges in Vietnam time', async () => {
+  const { formatLocalDate, formatTimeRange, minutesIntoDay } = await import('../src/features/room-bookings/room-schedule.ts');
+  assert.equal(formatLocalDate('2026-10-24'), '24/10/2026');
+  assert.equal(formatTimeRange(toInstant('2026-10-24', parseTime('14:00')), toInstant('2026-10-24', parseTime('16:00'))), '14:00–16:00');
+  assert.equal(minutesIntoDay('2026-10-24', toInstant('2026-10-24', parseTime('07:30'))), 450);
+  assert.equal(minutesIntoDay('2026-10-24', toInstant('2026-10-25', 0)), 24 * 60);
+});

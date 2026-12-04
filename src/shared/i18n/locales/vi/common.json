@@ -624,5 +624,57 @@
   "onlineDescription": "Dịch vụ đang phản hồi bình thường.",
   "offlineDescription": "Chưa thể kết nối đến dịch vụ. Vui lòng thử lại.",
   "retry": "Kiểm tra lại",
-  "note": "Trang khởi động để kiểm tra nền tảng. Trạng thái kết nối không xác nhận cơ sở dữ liệu đã sẵn sàng."
+  "note": "Trang khởi động để kiểm tra nền tảng. Trạng thái kết nối không xác nhận cơ sở dữ liệu đã sẵn sàng.",
+  "roomBookings": {
+    "guests": "{{count}} người",
+    "grid": {
+      "room": "Phòng",
+      "maintenance": "Bảo trì · Không khả dụng",
+      "label": "Lịch phòng ngày {{date}}",
+      "loading": "Đang tải lịch phòng…",
+      "error": "Không tải được lịch phòng.",
+      "retry": "Thử lại",
+      "noRooms": "Không có phòng phù hợp với {{count}} người. Hãy giảm số người."
+    },
+    "cell": {
+      "free": "Trống",
+      "busy": "Bận",
+      "maintenance": "Bảo trì",
+      "past": "Đã qua"
+    },
+    "legend": {
+      "label": "Chú giải lịch phòng",
+      "free": "Trống",
+      "busy": "Bận",
+      "maintenance": "Bảo trì",
+      "selected": "Đang chọn",
+      "held": "Đã đặt",
+      "in-use": "Đang dùng",
+      "awaiting": "Chờ sẵn sàng"
+    },
+    "controls": {
+      "previousDay": "Ngày trước",
+      "nextDay": "Ngày sau",
+      "date": "Ngày",
+      "fewerGuests": "Giảm số người",
+      "moreGuests": "Tăng số người"
+    },
+    "selection": {
+      "none": "Chưa chọn khung giờ",
+      "instruction": "Chọn ô bắt đầu và ô cuối trên cùng một phòng.",
+      "detail": "{{duration}} · Giá dự kiến {{price}}",
+      "clear": "Bỏ chọn",
+      "continue": "Tiếp tục",
+      "errors": {
+        "UNAVAILABLE_CELL": "Ô này không thể chọn. Hãy chọn một ô trống.",
+        "RANGE_UNAVAILABLE": "Khung giờ có ô đã bận, bảo trì hoặc đã qua. Hãy chọn lại.",
+        "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng. Hãy chọn dài hơn."
+      }
+    },
+    "duration": {
+      "hours": "{{count}} giờ",
+      "minutes": "{{count}} phút",
+      "hoursMinutes": "{{hours}} giờ {{minutes}} phút"
+    }
+  }
 }

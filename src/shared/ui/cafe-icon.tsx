@@ -2,8 +2,8 @@ import type { CSSProperties } from 'react';
 import classes from './cafe-icon.module.css';
 
 export const cafeIconNames = [
-  'chevron-down', 'chevron-left', 'chevron-right', 'chevrons-left', 'chevrons-right',
-  'eye', 'info', 'pencil', 'plus', 'trash',
+  'calendar', 'chevron-down', 'chevron-left', 'chevron-right', 'chevrons-left', 'chevrons-right',
+  'eye', 'info', 'menu-book', 'minus', 'pencil', 'phone', 'plus', 'room', 'trash',
 ] as const;
 
 export type CafeIconName = (typeof cafeIconNames)[number];
