@@ -91,6 +91,19 @@ export function initialExtensionTarget(rental: RoomRental): string {
   return stepExpectedCheckout(rental.expectedCheckoutAt, 2);
 }
 
+export type RentalActionResult = 'extended' | 'moved' | 'checkedOut' | 'ready';
+
+/** Toast text (key and values) after a rental action, for the schedule and list pages. */
+export function rentalActionToast(action: RentalActionResult, rental: RoomRental): { key: string; values: Record<string, string> } {
+  const keys: Record<RentalActionResult, string> = {
+    extended: 'roomBookings.rental.extend.toast',
+    moved: 'roomBookings.rental.move.toast',
+    checkedOut: 'roomBookings.rental.checkout.toast',
+    ready: 'roomBookings.rental.readyToast',
+  };
+  return { key: keys[action], values: { room: rental.room.code, time: formatInstantTime(rental.expectedCheckoutAt) } };
+}
+
 /** D11: what the checkout dialog shows after confirmation, read from the returned rental only. */
 export function checkoutResultView(rental: RoomRental) {
   if (rental.checkedOutAt === null || rental.billing === null) return null;

@@ -26,7 +26,9 @@ import { RoomDateControls } from '../room-date-controls';
 import { RoomGrid, RoomGridLegend, type GridBlock, type GridRoom } from '../room-grid';
 import { SelectionSummary } from '../selection-summary';
 import { AssistedBookingDialog } from './assisted-booking-dialog';
+import { rentalActionToast } from '../../rental-view';
 import { BookingActionsDialog } from './booking-actions-dialog';
+import { RoomRentalDialog } from './room-rental-dialog';
 import { ContactsPanel } from './contacts-panel';
 import classes from './staff.module.css';
 
@@ -46,6 +48,7 @@ export function RoomSchedulePage() {
   const [guests, setGuests] = useState(1);
   const [dialog, setDialog] = useState<'booking' | 'walkIn' | null>(null);
   const [actionsFor, setActionsFor] = useState<number | null>(null);
+  const [rentalFor, setRentalFor] = useState<number | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const grid = useGridSelection(`${date}:${guests}`);
@@ -93,8 +96,19 @@ export function RoomSchedulePage() {
         onClick: () => { createBooking.reset(); walkIn.reset(); setActionsFor(bookingId); },
       };
     }
-    const label = block.status === 'IN_USE' ? t('roomBookings.legend.in-use') : t('roomBookings.legend.awaiting');
-    return { key: `${block.kind}-${index}-${block.start}`, start: block.start, end: block.end, tone: block.status === 'IN_USE' ? 'in-use' : 'awaiting', label, description: `${label} · ${time}` };
+    const status = block.status === 'IN_USE' ? t('roomBookings.legend.in-use') : t('roomBookings.legend.awaiting');
+    // BH08: "DP001 · Đang dùng" for a booked rental, "Đang dùng" for a walk-in, "Chờ sẵn sàng" after checkout.
+    const label = block.status === 'IN_USE' && block.bookingCode ? `${block.bookingCode} · ${status}` : status;
+    const rentalId = block.rentalId;
+    return {
+      key: rentalId === null ? `${block.kind}-${index}-${block.start}` : `rental-${rentalId}`,
+      start: block.start,
+      end: block.end,
+      tone: block.status === 'IN_USE' ? 'in-use' : 'awaiting',
+      label,
+      description: [label, block.contactName, time].filter(Boolean).join(' · '),
+      onClick: rentalId === null ? undefined : () => { createBooking.reset(); walkIn.reset(); setRentalFor(rentalId); },
+    };
   };
   const gridRooms: GridRoom[] = (data?.rooms ?? []).map((room: RoomScheduleRoom) => ({ ...room, blocks: room.blocks.map(blockFor) }));
 
@@ -132,6 +146,7 @@ export function RoomSchedulePage() {
           setDialog(null);
           grid.clear();
           walkIn.reset();
+          setRentalFor(rental.id);
           setToast({ id: Date.now(), text: t('roomBookings.rental.walkIn.toast', { room: rental.room.code }) });
         },
         onError: (error) => {
@@ -235,6 +250,20 @@ export function RoomSchedulePage() {
         onDone={(action, booking) => {
           setActionsFor(null);
           setToast({ id: Date.now(), text: t(action === 'cancelled' ? 'roomBookings.cancelledToast' : 'roomBookings.noShowToast', { code: booking.code }) });
+        }}
+        onCheckedIn={(rental) => {
+          setActionsFor(null);
+          setRentalFor(rental.id);
+          setToast({ id: Date.now(), text: t('roomBookings.rental.checkIn.toast', { room: rental.room.code }) });
+        }}
+      />
+      <RoomRentalDialog
+        rentalId={rentalFor}
+        onClose={() => setRentalFor(null)}
+        onDone={(action, rental) => {
+          const toast = rentalActionToast(action, rental);
+          setRentalFor(rental.id);
+          setToast({ id: Date.now(), text: t(toast.key, toast.values) });
         }}
       />
       <FeedbackToast message={toast} onClose={closeToast} />

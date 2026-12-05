@@ -3,7 +3,7 @@ import test from 'node:test';
 
 const {
   bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, comingSoonKey, initialExtensionTarget,
-  formatInstantTime, moveReasonKey, readyBlockerKey, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
+  formatInstantTime, moveReasonKey, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
 } = await import('../src/features/room-bookings/rental-view.ts');
 
 type Rental = Parameters<typeof rentalDialogButtons>[0];
@@ -88,4 +88,11 @@ test('the checkout result reads the returned rental only, never a preview', () =
   const preview = { at: '2026-12-05T04:29:50.000Z', actualMinutes: 119, billableMinutes: 120, roomCharge: 999, itemsAmount: 0, total: 999 };
   const view = checkoutResultView(Object.assign({}, checkedOut, { preview }));
   assert.deepEqual(view, { checkedOutAt: '2026-12-05T04:30:00.000Z', actualMinutes: 120, billableMinutes: 120, amount: 120_000, orderCode: 'DH003', orderTotal: 120_000 });
+});
+
+test('toasts after rental actions name the room, or the new end for an extension', () => {
+  assert.deepEqual(rentalActionToast('extended', inUse), { key: 'roomBookings.rental.extend.toast', values: { room: 'P02', time: '11:30' } });
+  assert.equal(rentalActionToast('moved', inUse).key, 'roomBookings.rental.move.toast');
+  assert.equal(rentalActionToast('checkedOut', checkedOut).key, 'roomBookings.rental.checkout.toast');
+  assert.equal(rentalActionToast('ready', completed).key, 'roomBookings.rental.readyToast');
 });

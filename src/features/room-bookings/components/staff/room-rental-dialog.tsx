@@ -7,15 +7,15 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useRoomRental } from '../../hooks/use-room-rental';
 import { useConfirmRoomReady } from '../../hooks/use-room-rental-mutations';
-import { checkoutResultView, rentalDialogButtons, rentalStatusKey, type RentalButtonId } from '../../rental-view';
+import {
+  checkoutResultView, rentalDialogButtons, rentalStatusKey, type RentalActionResult, type RentalButtonId,
+} from '../../rental-view';
 import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
 import type { RoomRental } from '../../schemas/room-rental.schema';
 import { CheckoutDialog } from './checkout-dialog';
 import { ExtendRentalDialog } from './extend-rental-dialog';
 import { MoveRentalDialog } from './move-rental-dialog';
 import { ActionButton, DetailRows } from './rental-dialog-parts';
-
-export type RentalActionResult = 'extended' | 'moved' | 'checkedOut' | 'ready';
 
 type RoomRentalDialogProps = {
   rentalId: number | null;
