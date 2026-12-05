@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '@/shared/api/api-error';
 import { downloadRevenue, readReport } from '../api/report.api';
 import { metricsSchema, revenueSchema } from '../api/report.schema';
 import { cafeTimeZone, currentPeriod, periodParams } from '../report-period';
@@ -49,6 +50,10 @@ function RevenueBrowser({ accountId }: { accountId: number }) {
 
 type ReportProps = { accountId: number; params: string };
 
+function isForbidden(error: unknown) {
+  return error instanceof ApiError && (error.status === 403 || error.code === 'FORBIDDEN');
+}
+
 function CashReport({ accountId, params }: ReportProps) {
   const { t, i18n } = useTranslation('reports');
   const query = useQuery({
@@ -60,6 +65,7 @@ function CashReport({ accountId, params }: ReportProps) {
     mutationFn: (format: 'csv' | 'json') => downloadRevenue(params, format),
     onSuccess: () => client.invalidateQueries({ queryKey: ['private', 'audit-log', accountId] }),
   });
+  if (isForbidden(query.error)) return <Text role="alert">{t('common:auth.errors.FORBIDDEN')}</Text>;
   const data = query.data;
   if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
@@ -86,6 +92,7 @@ function OperationalMetrics({ accountId, params }: ReportProps) {
     queryKey: ['private', 'reports', accountId, 'metrics', params],
     queryFn: ({ signal }) => readReport('/reports/operational-metrics', params, metricsSchema, signal),
   });
+  if (isForbidden(query.error)) return <Text role="alert">{t('common:auth.errors.FORBIDDEN')}</Text>;
   const data = query.data;
   if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
