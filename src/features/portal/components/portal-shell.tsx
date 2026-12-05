@@ -34,6 +34,15 @@ export function PortalShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (session.data !== undefined && !session.data?.permissions.includes('users.manage'))
       client.removeQueries({ queryKey: ['private', 'employees'] });
+    if (session.data !== undefined) {
+      for (const [feature, grant] of [['reports', 'reports.read'], ['audit-log', 'audit.read']]) {
+        client.removeQueries({
+          queryKey: ['private', feature],
+          predicate: query => !session.data?.roles.includes('ADMIN') ||
+            !session.data.permissions.includes(grant) || query.queryKey[2] !== session.data.id,
+        });
+      }
+    }
     if (destination) router.replace(destination);
   }, [client, destination, router, session.data]);
   const signOut = useMutation({
@@ -42,6 +51,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
       await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
       client.setQueryData(sessionQuery.queryKey, null);
       client.removeQueries({ queryKey: ['private', 'employees'] });
+      client.removeQueries({ queryKey: ['private', 'reports'] });
+      client.removeQueries({ queryKey: ['private', 'audit-log'] });
     },
   });
   const logoutAction = (
