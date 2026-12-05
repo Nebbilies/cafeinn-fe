@@ -2,7 +2,6 @@
   "auth": {
     "staffId": "Staff ID",
     "actions": "Actions",
-
     "sortName": "Sort by name",
     "detail": "Details",
     "employeeDetails": "Employee details",
@@ -81,6 +80,20 @@
       "audit-log": "History"
     }
   },
+  "shared": {
+    "dismiss": "Dismiss notification",
+    "pagination": {
+      "summary": "{{start}}–{{end}} of {{total}} results",
+      "empty": "0 results",
+      "pageSize": "{{count}} rows / page",
+      "pageSizeLabel": "Rows per page",
+      "page": "Page {{page}}",
+      "first": "First page",
+      "previous": "Previous page",
+      "next": "Next page",
+      "last": "Last page"
+    }
+  },
   "studyRooms": {
     "title": "Study rooms and rates",
     "add": "Add room",
@@ -149,19 +162,7 @@
     "close": "Close",
     "saved": "Changes saved.",
     "deleted": "Room deleted.",
-    "dismiss": "Dismiss notification",
-    "pagination": {
-      "label": "Room list pagination",
-      "summary": "{{start}}–{{end}} of {{total}} results",
-      "empty": "0 results",
-      "pageSize": "{{count}} rows / page",
-      "pageSizeLabel": "Rows per page",
-      "page": "Page {{page}}",
-      "first": "First page",
-      "previous": "Previous page",
-      "next": "Next page",
-      "last": "Last page"
-    }
+    "paginationLabel": "Room list pagination"
   },
   "foundations": {
     "colorScheme": "Color scheme",
@@ -623,5 +624,232 @@
   "onlineDescription": "The service is responding normally.",
   "offlineDescription": "The service cannot be reached. Please try again.",
   "retry": "Check again",
-  "note": "A startup page for checking the foundation. Connection status does not confirm database readiness."
+  "note": "A startup page for checking the foundation. Connection status does not confirm database readiness.",
+  "roomBookings": {
+    "guests_one": "{{count}} guest",
+    "guests_other": "{{count}} guests",
+    "grid": {
+      "room": "Room",
+      "maintenance": "Maintenance · Unavailable",
+      "label": "Room schedule for {{date}}",
+      "loading": "Loading the room schedule…",
+      "error": "The room schedule could not be loaded.",
+      "retry": "Try again",
+      "noRooms": "No room fits {{count}} guests. Try fewer guests."
+    },
+    "cell": {
+      "free": "Free",
+      "busy": "Busy",
+      "maintenance": "Maintenance",
+      "past": "Past"
+    },
+    "legend": {
+      "label": "Schedule legend",
+      "free": "Free",
+      "busy": "Busy",
+      "maintenance": "Maintenance",
+      "selected": "Selected",
+      "held": "Booked",
+      "in-use": "In use",
+      "awaiting": "Awaiting ready"
+    },
+    "controls": {
+      "previousDay": "Previous day",
+      "nextDay": "Next day",
+      "date": "Date",
+      "fewerGuests": "Fewer guests",
+      "moreGuests": "More guests"
+    },
+    "selection": {
+      "none": "No time selected",
+      "instruction": "Select a start cell and an end cell in the same room.",
+      "detail": "{{duration}} · Estimated {{price}}",
+      "clear": "Clear",
+      "continue": "Continue",
+      "errors": {
+        "UNAVAILABLE_CELL": "This cell cannot be selected. Choose a free cell.",
+        "RANGE_UNAVAILABLE": "The range includes busy, maintenance or past time. Choose again.",
+        "BELOW_MINIMUM_DURATION": "The range is shorter than the room's minimum duration. Choose a longer range."
+      }
+    },
+    "duration": {
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "minutes": "{{count}} min",
+      "hoursMinutes": "{{hours}} h {{minutes}} min"
+    },
+    "close": "Close",
+    "loading": "Loading…",
+    "bookedToast": "Room booked · {{code}}",
+    "cancelledToast": "Booking cancelled · {{code}}",
+    "noShowToast": "Marked as no-show · {{code}}",
+    "fields": {
+      "date": "Date",
+      "time": "Time",
+      "capacity": "Capacity",
+      "capacityValue_one": "Up to {{count}} guest",
+      "capacityValue_other": "Up to {{count}} guests",
+      "referenceRate": "Reference rate",
+      "perHour": "{{amount}} / hour",
+      "estimate": "Estimated price",
+      "booking": "Booking",
+      "room": "Room",
+      "contact": "Booked by",
+      "status": "Status",
+      "rate": "Rate",
+      "roomCharge": "Estimated room charge",
+      "guest": "Guest",
+      "guestCount": "Guests",
+      "channel": "Channel",
+      "code": "Booking code"
+    },
+    "form": {
+      "name": "Full name",
+      "email": "Email",
+      "emailOptional": "Email (optional)",
+      "phone": "Phone number",
+      "guestCount": "Guests",
+      "note": "No prepayment. Availability is checked again when you confirm."
+    },
+    "errors": {
+      "nameRequired": "Enter a name.",
+      "nameTooLong": "Name must be at most 100 characters.",
+      "phoneRequired": "Enter a phone number.",
+      "phoneInvalid": "Phone number must have 10 digits starting with 0.",
+      "emailRequired": "Enter an email.",
+      "emailInvalid": "Enter a valid email.",
+      "emailTooLong": "Email must be at most 100 characters.",
+      "guestCount": "Guests must be between 1 and {{max}}.",
+      "codeFormat": "The code has 6 digits."
+    },
+    "cancel": {
+      "title": "Cancel booking?",
+      "confirm": "Confirm cancellation",
+      "action": "Cancel booking"
+    },
+    "status": {
+      "HELD": "Booked",
+      "CHECKED_IN": "Checked in",
+      "CANCELLED": "Cancelled",
+      "NO_SHOW": "No-show"
+    },
+    "channel": {
+      "ONLINE": "Online",
+      "STAFF_ASSISTED": "Staff-assisted"
+    },
+    "apiErrors": {
+      "generic": "Something went wrong. Try again later.",
+      "ROOM_UNAVAILABLE": "The room is under maintenance or no longer accepts bookings. Choose another room.",
+      "SLOT_CONFLICT": "Someone just booked this time. Choose another time.",
+      "GUEST_OVERLAP": "This guest already has a booking at this time.",
+      "CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
+      "INVALID_TIME_RANGE": "The time is invalid or has passed. Choose again.",
+      "BELOW_MINIMUM_DURATION": "The time is shorter than the minimum duration for this room.",
+      "OTP_INVALID": "The verification code is incorrect.",
+      "OTP_EXPIRED": "The verification code has expired. Send a new code.",
+      "OTP_ATTEMPTS_EXCEEDED": "Too many incorrect attempts. Send a new code.",
+      "EMAIL_SEND_FAILED": "The email could not be sent. Try again later.",
+      "BOOKING_NOT_CANCELLABLE": "This booking can no longer be cancelled.",
+      "BOOKING_NOT_FOUND": "Booking not found.",
+      "LOOKUP_EXPIRED": "The lookup session has expired. Verify your email again.",
+      "VALIDATION_ERROR": "Some details are invalid. Check and try again.",
+      "remainingAttempts_one": "{{count}} attempt left.",
+      "remainingAttempts_other": "{{count}} attempts left."
+    },
+    "staff": {
+      "scheduleTitle": "Study room schedule",
+      "listLink": "Booking list",
+      "assist": "Book for guest",
+      "contacts": "Booking contacts",
+      "noContacts": "No bookings on this day.",
+      "assistedTitle": "Book for guest",
+      "confirmBooking": "Confirm booking",
+      "actionsTitle": "Rental details",
+      "markNoShow": "Mark as no-show",
+      "noActions": "No actions are available for this booking.",
+      "outsideWindow": "Bookings are only accepted from today through the next 6 days.",
+      "heldBlock": "{{code}} · {{name}} · {{time}}. Open details"
+    },
+    "list": {
+      "title": "Booking list",
+      "scheduleLink": "Room schedule",
+      "sort": "Sort",
+      "sortOptions": {
+        "start-desc": "Latest start time",
+        "start-asc": "Earliest start time",
+        "code-desc": "Booking code, descending",
+        "code-asc": "Booking code, ascending"
+      },
+      "allStatuses": "All statuses",
+      "allRooms": "All rooms",
+      "search": "Search booking code or room",
+      "columns": {
+        "code": "Code",
+        "room": "Room",
+        "time": "Time",
+        "contact": "Booked by / Phone",
+        "guests": "Guests",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "empty": "No matching bookings found.",
+      "detail": "Details",
+      "detailFor": "Details of booking {{code}}",
+      "detailTitle": "Booking details",
+      "paginationLabel": "Booking list pagination"
+    },
+    "guest": {
+      "title": "Book a room",
+      "lookupLink": "Find my bookings",
+      "outsideWindow": "Bookings are accepted from {{first}} to {{last}}.",
+      "backToToday": "Back to today",
+      "book": "Book room",
+      "verifyAndBook": "Verify and book",
+      "backToSchedule": "Back to schedule",
+      "backToRooms": "Back to rooms",
+      "bookedTitle": "Booking {{code}}",
+      "emailFailed": "Your room is booked, but the confirmation email could not be sent. Note the code {{code}} or look it up later.",
+      "invalidTitle": "This time is no longer valid",
+      "invalid": {
+        "INVALID_TIME_RANGE": "The time in the link is invalid. Choose again on the schedule.",
+        "OUTSIDE_WINDOW": "This date is outside the booking period.",
+        "PAST": "This time has already started or passed.",
+        "UNAVAILABLE": "This time was just booked or the room is under maintenance.",
+        "BELOW_MINIMUM_DURATION": "The time is shorter than the minimum duration for this room.",
+        "CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
+        "NOT_FOUND": "No room matches the selected guest count."
+      }
+    },
+    "verify": {
+      "bookingTitle": "Verify booking",
+      "lookupTitle": "Verify email",
+      "sentTo": "Code sent to {{email}}",
+      "heading": "Enter the 6-digit code",
+      "code": "Verification code",
+      "back": "Back",
+      "resend": "Resend code",
+      "submit": "Verify and continue",
+      "resent": "A new code was sent. The previous code no longer works."
+    },
+    "lookup": {
+      "title": "Find my bookings",
+      "description": "Verify your email to see your bookings.",
+      "emailHeading": "Booking email",
+      "sendCode": "Send verification code",
+      "resultFor": "Room bookings for {{email}}",
+      "empty": "No room bookings were found for this email.",
+      "cancelClosed": "Online cancellation has closed. Contact the cafe for help.",
+      "another": "Use another email"
+    }
+  },
+  "customer": {
+    "nav": {
+      "label": "Guest navigation",
+      "menu": "Menu",
+      "events": "Events",
+      "rooms": "Rooms",
+      "contact": "Contact"
+    },
+    "comingSoon": "Coming soon"
+  }
 }

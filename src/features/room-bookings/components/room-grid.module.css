@@ -1,0 +1,84 @@
+/* Room grid (Figma "Room grid/customer" 9106:1163 and "Room grid/staff" in BH08 8685:2488). */
+.grid {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--cafe-border-default);
+  border-radius: var(--mantine-radius-md);
+  background: var(--cafe-background-surface);
+}
+
+.labels { flex: 0 0 var(--grid-labels); background: var(--cafe-background-surface); }
+.cornerHeader, .axis { height: 3rem; }
+.cornerHeader { display: flex; align-items: center; padding: .5rem; font-size: var(--mantine-font-size-sm); font-weight: 500; }
+.roomLabel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .1875rem;
+  height: 3.5rem;
+  padding: .5rem;
+  border-top: 1px solid var(--cafe-border-default);
+}
+.roomName { overflow: hidden; font-size: var(--mantine-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
+.roomCapacity { font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
+
+.viewport { flex: 1; min-width: 0; overflow-x: auto; border-left: 1px solid var(--cafe-border-default); overscroll-behavior-x: contain; }
+.timeline { width: calc(var(--grid-cell) * var(--grid-slots)); min-width: 100%; }
+.axis { display: flex; }
+.axisLabel {
+  flex: 1 0 var(--grid-cell);
+  align-self: center;
+  overflow: visible;
+  font-size: .625rem;
+  line-height: 1.4;
+  color: var(--cafe-text-dimmed);
+  text-align: center;
+  white-space: nowrap;
+}
+.grid[data-variant='staff'] .axisLabel { text-align: start; }
+
+.row { position: relative; height: 3.5rem; border-top: 1px solid var(--cafe-border-default); }
+.cells { display: flex; height: 100%; }
+.cell {
+  flex: 1 0 var(--grid-cell);
+  height: 100%;
+  border-right: 1px solid var(--cafe-border-default);
+  background: var(--cafe-background-surface);
+}
+.cell:last-child { border-right: 0; }
+.cell[data-state='free']:hover { background: var(--cafe-background-hover); }
+.cell[data-state='past'] { background: var(--cafe-background-disabled); cursor: not-allowed; }
+.cell[data-state='maintenance'] { cursor: not-allowed; }
+.cell[data-selected] { position: relative; z-index: 1; background: var(--cafe-background-primary-light); box-shadow: inset 0 0 0 2px var(--cafe-border-focus); }
+.cell:focus-visible { position: relative; z-index: 3; outline: 2px solid var(--cafe-border-focus); outline-offset: -2px; }
+
+.block, .maintenance {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  display: block;
+  overflow: hidden;
+  padding: 0 .375rem;
+  line-height: 3.5rem;
+  font-size: var(--mantine-font-size-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.block { text-align: center; border-right: 1px solid var(--cafe-border-default); }
+.block[data-tone='busy'], .block[data-tone='held'] { background: var(--cafe-background-primary-light); color: var(--cafe-text-primary); }
+.block[data-tone='in-use'] { background: var(--cafe-background-body); color: var(--cafe-text-default); }
+.block[data-tone='awaiting'] { background: var(--cafe-background-filled); color: var(--cafe-text-dimmed); }
+button.block { pointer-events: auto; cursor: pointer; }
+button.block:hover { background: var(--cafe-background-primary-light-hover); }
+button.block:focus-visible { outline: 2px solid var(--cafe-border-focus); outline-offset: -2px; }
+.maintenance { left: 0; right: 0; padding-inline: .5rem; background: var(--cafe-background-filled); color: var(--cafe-text-dimmed); }
+
+.legend { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; list-style: none; font-size: var(--mantine-font-size-sm); color: var(--cafe-text-dimmed); }
+.legend li { display: flex; align-items: center; gap: .375rem; }
+.swatch { width: .75rem; height: .75rem; border: 1px solid var(--cafe-border-default); border-radius: .1875rem; background: var(--cafe-background-surface); }
+.swatch[data-swatch='busy'], .swatch[data-swatch='held'] { background: var(--cafe-background-primary-light); }
+.swatch[data-swatch='in-use'] { background: var(--cafe-background-body); }
+.swatch[data-swatch='awaiting'], .swatch[data-swatch='maintenance'] { background: var(--cafe-background-filled); }
+.swatch[data-swatch='selected'] { border-color: var(--cafe-border-focus); background: var(--cafe-background-primary-light); }

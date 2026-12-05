@@ -4,7 +4,7 @@ import { Badge, Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import type { StudyRoom } from '../types/study-room.types.ts';
-import { useFormatMoney } from '../hooks/use-format-money.ts';
+import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import classes from './study-rooms.module.css';
 
 type RoomDialogProps = { room: StudyRoom | undefined; onClose: () => void };

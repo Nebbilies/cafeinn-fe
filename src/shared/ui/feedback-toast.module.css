@@ -1,0 +1,3 @@
+.toast { position: fixed; top: 5rem; left: 50%; z-index: 400; width: min(24.5rem, calc(100vw - 2rem)); transform: translateX(-50%); }
+.infoIcon { background: transparent; color: var(--cafe-status-info); }
+.warningIcon { background: transparent; color: var(--cafe-status-warning); }

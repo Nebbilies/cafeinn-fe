@@ -19,19 +19,12 @@
 .rowButtonSection { margin-inline-end: .375rem; }
 .empty { padding-block: 2.5rem; text-align: center; color: var(--cafe-text-dimmed); }
 
-.pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.paginationSummary { flex: 1; min-width: 10rem; }
-.pageLabel { min-width: 4.625rem; text-align: center; }
-
 .filterPanel { display: flex; flex-direction: column; gap: .75rem; width: 18.75rem; }
 
 .detailList { margin: 0; }
 .detailRow { display: grid; grid-template-columns: 9rem 1fr; align-items: center; min-height: 3rem; border-bottom: 1px solid var(--cafe-border-default); }
 .detailRow dt { color: var(--cafe-text-dimmed); font-size: var(--mantine-font-size-sm); }
 .detailRow dd { margin: 0; font-size: var(--mantine-font-size-sm); overflow-wrap: anywhere; }
-
-.toastIcon { background: transparent; color: var(--cafe-status-info); }
-.toast { position: fixed; top: 5rem; left: 50%; z-index: 400; width: min(24.5rem, calc(100vw - 2rem)); transform: translateX(-50%); }
 
 @media (max-width: 47.999em) {
   .workspace { padding: 1rem; }

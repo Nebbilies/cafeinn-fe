@@ -8,15 +8,16 @@ import { PortalPageHeader } from '@/features/portal';
 import type { StudyRoom, StudyRoomInput } from '../types/study-room.types.ts';
 import { studyRoomFixtures } from '../fixtures/study-rooms.fixture.ts';
 import {
-  emptyStudyRoomFilters, getCapacityOptions, nextStudyRoomCode, paginate, queryStudyRooms,
+  emptyStudyRoomFilters, getCapacityOptions, nextStudyRoomCode, queryStudyRooms, studyRoomPageSizes,
   type StudyRoomFilters, type StudyRoomPageSize, type StudyRoomSort,
 } from '../study-room-list.ts';
 import { StudyRoomToolbar } from './study-room-toolbar';
 import { StudyRoomTable } from './study-room-table';
-import { StudyRoomPagination } from './study-room-pagination';
+import { ListPagination } from '@/shared/ui/list-pagination';
+import { paginate } from '@/shared/utils/list-query';
 import { StudyRoomFormModal } from './study-room-form-modal';
 import { StudyRoomDeleteModal, StudyRoomDetailModal, StudyRoomMaintenanceModal } from './study-room-dialogs';
-import { FeedbackToast } from './feedback-toast';
+import { FeedbackToast } from '@/shared/ui/feedback-toast';
 import classes from './study-rooms.module.css';
 
 type Dialog =
@@ -88,7 +89,7 @@ export function StudyRoomsPage() {
             onEdit={(room) => setDialog({ kind: 'edit', roomId: room.id })}
             onDelete={(room) => setDialog({ kind: 'delete', roomId: room.id })}
           />
-          <StudyRoomPagination slice={slice} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={resetPage(setPageSize)} />
+          <ListPagination summary={slice} pageSize={pageSize} pageSizes={studyRoomPageSizes} label={t('studyRooms.paginationLabel')} onPageChange={setPage} onPageSizeChange={resetPage(setPageSize)} />
         </Paper>
       </div>
 
