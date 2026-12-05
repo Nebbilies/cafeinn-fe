@@ -3,7 +3,7 @@ import test from 'node:test';
 
 const {
   bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, comingSoonKey, initialExtensionTarget,
-  formatInstantTime, moveReasonKey, splitDialogButtons, walkInEstimateMinutes, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
+  checkoutPreviewChargeView, formatInstantTime, moveReasonKey, splitDialogButtons, walkInEstimateMinutes, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
 } = await import('../src/features/room-bookings/rental-view.ts');
 
 type Rental = Parameters<typeof rentalDialogButtons>[0];
@@ -128,4 +128,14 @@ test('BH10 buttons: up to two actions share the close row; three or more put the
   // Held booking with all three actions: no-show and cancel above, check-in with close below.
   assert.deepEqual(rows(bookingDialogButtons(held)), [['cancel', 'markNoShow'], ['checkIn']]);
   assert.deepEqual(rows(bookingDialogButtons({ ...held, allowedActions: ['CHECK_IN', 'CANCEL'] })), [['cancel', 'checkIn']]);
+});
+
+test('the checkout preview shows this rental as a part when the order already holds earlier rentals', () => {
+  const preview = { at: '2026-12-05T03:10:00.000Z', actualMinutes: 0, billableMinutes: 15, roomCharge: 60_000, itemsAmount: 0, total: 60_000 };
+  // After a transfer the open order already holds 45,000 for P02 (R12): this rental is 15,000.
+  const transferred: Rental = { ...inUse, order: { ...order, roomCharge: 45_000, total: 45_000 } };
+  assert.deepEqual(checkoutPreviewChargeView(transferred, preview), { roomCharge: 60_000, rentalCharge: 15_000, partOfOrder: true });
+  // One rental only (no order yet, or nothing billed on it): the short line.
+  assert.deepEqual(checkoutPreviewChargeView(inUse, { ...preview, roomCharge: 120_000 }), { roomCharge: 120_000, rentalCharge: 120_000, partOfOrder: false });
+  assert.equal(checkoutPreviewChargeView({ ...inUse, order: { ...order, roomCharge: 0 } }, preview).partOfOrder, false);
 });

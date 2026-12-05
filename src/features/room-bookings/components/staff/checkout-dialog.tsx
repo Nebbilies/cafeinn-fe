@@ -6,7 +6,7 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useCheckoutPreview } from '../../hooks/use-room-rental';
 import { useCheckOutRoomRental } from '../../hooks/use-room-rental-mutations';
-import { formatInstantTime } from '../../rental-view';
+import { checkoutPreviewChargeView, formatInstantTime } from '../../rental-view';
 import type { RoomRental } from '../../schemas/room-rental.schema';
 import { DetailRows, FeedbackLine } from './rental-dialog-parts';
 
@@ -47,7 +47,8 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
   }
   if (!preview.data) return <Group justify="center" py="xl"><Loader size="sm" aria-label={t('roomBookings.loading')} /></Group>;
 
-  const { at, actualMinutes, billableMinutes, roomCharge, itemsAmount, total } = preview.data;
+  const { at, actualMinutes, billableMinutes, itemsAmount, total } = preview.data;
+  const charge = checkoutPreviewChargeView(rental, preview.data);
   return (
     <Stack gap="md">
       <DetailRows rows={[
@@ -55,8 +56,12 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
         [t('roomBookings.rental.checkout.at'), formatInstantTime(at)],
         [t('roomBookings.rental.checkout.roomCharge', { block: rental.snapshot.roundingBlockMinutes }), (
           <Stack key="charge" gap={0}>
-            <span>{formatMoney(roomCharge)}</span>
-            <Text span size="xs" c="dimmed">{t('roomBookings.rental.fields.billing', { billable: billableMinutes, actual: actualMinutes })}</Text>
+            <span>{formatMoney(charge.roomCharge)}</span>
+            <Text span size="xs" c="dimmed">
+              {charge.partOfOrder
+                ? t('roomBookings.rental.fields.billingPart', { amount: formatMoney(charge.rentalCharge), billable: billableMinutes, actual: actualMinutes })
+                : t('roomBookings.rental.fields.billing', { billable: billableMinutes, actual: actualMinutes })}
+            </Text>
           </Stack>
         )],
         [t('roomBookings.rental.fields.itemsAmount'), formatMoney(itemsAmount)],

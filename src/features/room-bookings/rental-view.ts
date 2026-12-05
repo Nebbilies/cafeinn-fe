@@ -1,7 +1,7 @@
 import { formatTime, vietnamMinutes } from './room-schedule.ts';
 import type { RoomBooking } from './schemas/room-booking.schema.ts';
 import type {
-  CheckInBlocker, MoveTargetReason, ReadyBlocker, RoomRental,
+  CheckInBlocker, CheckoutPreview, MoveTargetReason, ReadyBlocker, RoomRental,
 } from './schemas/room-rental.schema.ts';
 
 // Pure view model for the BH10 dialogs. It only maps server fields (allowedActions, blockers,
@@ -123,6 +123,16 @@ export function rentalActionToast(action: RentalActionResult, rental: RoomRental
     ready: 'roomBookings.rental.readyToast',
   };
   return { key: keys[action], values: { room: rental.room.code, time: formatInstantTime(rental.expectedCheckoutAt) } };
+}
+
+/**
+ * Room charge row of the checkout preview. The preview's roomCharge includes the earlier rentals
+ * already billed on the same order (transfers); this rental's part is the difference to the open
+ * order's roomCharge, both server values. Same line as BH10 after checkout ("Lượt này …").
+ */
+export function checkoutPreviewChargeView(rental: RoomRental, preview: CheckoutPreview) {
+  const earlier = rental.order?.roomCharge ?? 0;
+  return { roomCharge: preview.roomCharge, rentalCharge: preview.roomCharge - earlier, partOfOrder: earlier > 0 };
 }
 
 /** D11: what the checkout dialog shows after confirmation, read from the returned rental only. */
