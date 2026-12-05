@@ -54,7 +54,7 @@ function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: R
         </Group>
       </Group>
       <FeedbackLine message={extend.error ? t(roomBookingErrorKey(extend.error)) : null} />
-      <Button size="md" fullWidth loading={extend.isPending} onClick={() => extend.mutate({ id: rental.id, expectedCheckoutAt: target }, { onSuccess: onDone })} data-autofocus>
+      <Button size="md" fullWidth loading={extend.isPending} onClick={() => extend.mutate({ id: rental.id, expectedCheckoutAt: target }, { onSuccess: onDone })}>
         {t('roomBookings.rental.extend.confirm')}
       </Button>
     </Stack>

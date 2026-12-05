@@ -64,7 +64,7 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
       ]} />
       <Text size="sm" c="dimmed">{t('roomBookings.rental.checkout.previewNote')}</Text>
       <FeedbackLine message={checkOut.error ? t(roomBookingErrorKey(checkOut.error)) : null} />
-      <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => checkOut.mutate(rental.id, { onSuccess: onDone })} data-autofocus>
+      <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => checkOut.mutate(rental.id, { onSuccess: onDone })}>
         {t('roomBookings.rental.checkout.confirm')}
       </Button>
     </Stack>

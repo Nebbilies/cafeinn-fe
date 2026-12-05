@@ -5,7 +5,7 @@ import { RoomBookingError } from '../src/features/room-bookings/api/room-booking
 import {
   apiErrorKey, errorReadyBlockers, errorMoveReason, rentalDataErrorCodes, roomBookingErrorKey,
 } from '../src/features/room-bookings/api/room-bookings.queries.ts';
-import { roomRentalKeys } from '../src/features/room-bookings/api/room-rentals.queries.ts';
+import { checkoutPreviewQueryOptions, moveOptionsQueryOptions, roomRentalKeys } from '../src/features/room-bookings/api/room-rentals.queries.ts';
 import { getRoomSchedule } from '../src/features/room-bookings/api/staff-room-bookings.api.ts';
 import {
   checkInRoomBooking, checkOutRoomRental, confirmRoomReady, extendRoomRental, getCheckoutPreview, getMoveOptions,
@@ -57,6 +57,12 @@ test('rental query keys are private and include the id', () => {
   assert.deepEqual(roomRentalKeys.moveOptions(7), ['private', 'room-rentals', 'move-options', 7]);
   assert.deepEqual(roomRentalKeys.checkoutPreview(7), ['private', 'room-rentals', 'checkout-preview', 7]);
   assert.deepEqual(roomRentalKeys.all, ['private', 'room-rentals']);
+});
+
+test('the checkout preview refreshes every 30 seconds while fetched; move options do not poll', () => {
+  assert.equal(checkoutPreviewQueryOptions(7).refetchInterval, 30_000);
+  assert.equal(checkoutPreviewQueryOptions(7).gcTime, 0);
+  assert.equal(moveOptionsQueryOptions(7).refetchInterval, undefined);
 });
 
 test('new rental error codes map to translation keys and carry their details', () => {

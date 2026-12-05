@@ -25,6 +25,14 @@ export function moveOptionsQueryOptions(id: number) {
   return queryOptions({ queryKey: roomRentalKeys.moveOptions(id), queryFn: ({ signal }) => getMoveOptions(id, signal), ...dialogCache });
 }
 
+/** The preview time is taken when it is fetched, so it is refreshed while the dialog stays open. */
+export const checkoutPreviewRefreshMs = 30_000;
+
 export function checkoutPreviewQueryOptions(id: number) {
-  return queryOptions({ queryKey: roomRentalKeys.checkoutPreview(id), queryFn: ({ signal }) => getCheckoutPreview(id, signal), ...dialogCache });
+  return queryOptions({
+    queryKey: roomRentalKeys.checkoutPreview(id),
+    queryFn: ({ signal }) => getCheckoutPreview(id, signal),
+    ...dialogCache,
+    refetchInterval: checkoutPreviewRefreshMs,
+  });
 }
