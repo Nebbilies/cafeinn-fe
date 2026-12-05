@@ -1,3 +1,4 @@
+import { formatTime, vietnamMinutes } from './room-schedule.ts';
 import type { RoomBooking } from './schemas/room-booking.schema.ts';
 import type {
   CheckInBlocker, MoveTargetReason, ReadyBlocker, RoomRental,
@@ -73,6 +74,11 @@ export function rentalStatusKey(rental: RoomRental): string {
 export function bookingStatusKey(booking: RoomBooking): string {
   const ended = booking.rental?.status === 'CHECKED_OUT' || booking.rental?.status === 'COMPLETED';
   return ended ? 'roomBookings.status.CHECKED_OUT' : `roomBookings.status.${booking.status}`;
+}
+
+/** "14:05" in Vietnam time for an instant. */
+export function formatInstantTime(iso: string): string {
+  return formatTime(vietnamMinutes(new Date(iso)));
 }
 
 /** Moves a proposed expected checkout by 30-minute steps; the server validates the target (R9). */

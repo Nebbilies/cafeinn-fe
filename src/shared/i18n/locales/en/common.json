@@ -910,7 +910,8 @@
         "title": "Check in",
         "guestCount": "Actual guests",
         "confirm": "Confirm check-in",
-        "toast": "Checked in · {{room}}"
+        "toast": "Checked in · {{room}}",
+        "guestCountInvalid": "Enter at least 1 guest, within the room capacity."
       },
       "extend": {
         "title": "Extend rental",

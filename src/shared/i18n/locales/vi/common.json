@@ -906,7 +906,8 @@
         "title": "Nhận phòng",
         "guestCount": "Số người thực tế",
         "confirm": "Xác nhận nhận phòng",
-        "toast": "Đã nhận phòng · {{room}}"
+        "toast": "Đã nhận phòng · {{room}}",
+        "guestCountInvalid": "Nhập số người từ 1 trở lên; không vượt sức chứa của phòng."
       },
       "extend": {
         "title": "Gia hạn phòng",

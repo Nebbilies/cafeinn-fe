@@ -3,7 +3,7 @@ import test from 'node:test';
 
 const {
   bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, comingSoonKey, initialExtensionTarget,
-  moveReasonKey, readyBlockerKey, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
+  formatInstantTime, moveReasonKey, readyBlockerKey, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
 } = await import('../src/features/room-bookings/rental-view.ts');
 
 type Rental = Parameters<typeof rentalDialogButtons>[0];
@@ -80,6 +80,7 @@ test('the extension dialog proposes the end + 60 minutes and steps by 30; the se
   assert.equal(initialExtensionTarget(inUse), '2026-12-05T05:30:00.000Z');
   assert.equal(stepExpectedCheckout('2026-12-05T05:30:00.000Z', 1), '2026-12-05T06:00:00.000Z');
   assert.equal(stepExpectedCheckout('2026-12-05T05:30:00.000Z', -3), '2026-12-05T04:00:00.000Z');
+  assert.equal(formatInstantTime('2026-12-05T05:30:40.000Z'), '12:30'); // Vietnam time, seconds hidden
 });
 
 test('the checkout result reads the returned rental only, never a preview', () => {
