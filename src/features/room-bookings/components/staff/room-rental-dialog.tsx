@@ -125,7 +125,7 @@ function RentalDetails({ rental }: { rental: RoomRental }) {
     [t('roomBookings.fields.room'), `${rental.room.code} · ${rental.room.name}`],
     [t('roomBookings.fields.date'), date],
     [t('roomBookings.fields.time'), formatTimeRange(rental.checkedInAt, rental.checkedOutAt ?? rental.expectedCheckoutAt)],
-    [t('roomBookings.fields.booking'), rental.booking?.code ?? t('roomBookings.rental.walkIn')],
+    [t('roomBookings.fields.booking'), rental.booking?.code ?? t('roomBookings.rental.walkIn.title')],
     [t('roomBookings.fields.contact'), `${rental.contactName} · ${rental.phone}`],
     [t('roomBookings.rental.fields.guestCount'), String(rental.guestCount)],
   ];

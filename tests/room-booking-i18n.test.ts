@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { sep } from 'node:path';
 import test from 'node:test';
 
 const {
@@ -57,4 +58,16 @@ test('every key the rental view model and error mapping return exists in both la
   assert.ok(has(vi, bookingStatusKey({ status: 'HELD', rental: null } as never)));
   assert.ok(has(vi, rentalStatusKey({ status: 'IN_USE' } as never)));
   assert.deepEqual(bookingDialogButtons({ allowedActions: [], checkInBlocker: null } as never), []);
+});
+
+test('every literal roomBookings key used in the feature components resolves to a text in both languages', () => {
+  const dir = new URL('../src/features/room-bookings/components/', import.meta.url);
+  const files = (readdirSync(dir, { recursive: true }) as string[]).filter((file) => file.endsWith('.tsx'));
+  const used = new Set<string>();
+  for (const file of files) {
+    for (const match of readFileSync(new URL(file.split(sep).join('/'), dir), 'utf8').matchAll(/\bt\('(roomBookings\.[\w.-]+)'/g)) used.add(match[1]);
+  }
+  assert.ok(used.size > 50);
+  assert.deepEqual([...used].filter((key) => !has(vi, key)), [], 'missing or not a text in vi');
+  assert.deepEqual([...used].filter((key) => !has(en, key)), [], 'missing or not a text in en');
 });
