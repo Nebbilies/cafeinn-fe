@@ -144,9 +144,10 @@ test('staff can cancel any held booking and mark no-show once the start has pass
   const { store, advance } = setup('08:00');
   const { booking } = bookOnline(store, { start: at('09:00'), end: at('11:00') });
   assert.deepEqual(store.getBooking(booking.id).allowedActions, ['CANCEL']);
+  assert.equal(store.getBooking(booking.id).checkInBlocker, 'TOO_EARLY');
   rejects(() => store.markNoShow(booking.id), 'BOOKING_NOT_CANCELLABLE');
   advance(60);
-  assert.deepEqual(store.getBooking(booking.id).allowedActions, ['CANCEL', 'MARK_NO_SHOW']);
+  assert.deepEqual(store.getBooking(booking.id).allowedActions, ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW']); // R3/R4: inside the check-in window, room free
   assert.equal(store.markNoShow(booking.id).status, 'NO_SHOW');
   // The rest of the time is free again.
   assert.deepEqual(store.getAvailability(today, 1).rooms.find((room) => room.id === 1)?.busy, []);

@@ -1,29 +1,82 @@
 import {
-  roomBookingFixturePolicy, type FixtureBooking, type FixtureRental, type FixtureRoom,
+  roomBookingFixturePolicy, type FixtureBooking, type FixtureOrder, type FixtureRental, type FixtureRoom,
 } from '../fixtures/room-bookings.fixture.ts';
-import { vietnamDate } from '../room-schedule.ts';
+import { intervalsOverlap, toInstant, vietnamDate, vietnamMinutes, type Interval } from '../room-schedule.ts';
+import type { CheckInBlocker, RoomRentalStatus } from '../schemas/room-rental.schema.ts';
 import type { RoomBookingPolicy } from '../types/room-booking.types.ts';
 
 export type FixtureStateOptions = {
   now: () => Date;
   rooms: FixtureRoom[];
-  seed: { bookings: FixtureBooking[]; rentals: FixtureRental[] };
+  seed: { bookings: FixtureBooking[]; rentals: FixtureRental[]; orders?: FixtureOrder[] };
   policy?: RoomBookingPolicy;
 };
 
+/** Why a room cannot take a new rental right now (R4), apart from held bookings. */
+export type RoomBlocker = 'ROOM_UNAVAILABLE' | 'ROOM_OCCUPIED' | 'ROOM_NOT_READY';
+
 export const minuteMs = 60_000;
 export const bookingCode = (id: number) => `DP${String(id).padStart(3, '0')}`;
+export const orderCode = (id: number) => `DH${String(id).padStart(3, '0')}`;
+
+const nextIdAfter = (items: { id: number }[]) => Math.max(0, ...items.map((item) => item.id)) + 1;
+
+export function rentalStatus(rental: FixtureRental): RoomRentalStatus {
+  if (rental.checkedOutAt === null) return 'IN_USE';
+  return rental.readyConfirmedAt === null ? 'CHECKED_OUT' : 'COMPLETED';
+}
 
 /**
  * Mutable in-memory data shared by the fixture booking and rental stores, so that both see the
- * same rooms, bookings and rentals within one browser tab.
+ * same rooms, bookings, rentals and orders within one browser tab.
  */
 export function createFixtureState({ now, rooms, seed, policy = roomBookingFixturePolicy }: FixtureStateOptions) {
   const bookings: FixtureBooking[] = seed.bookings.map((booking) => ({ ...booking }));
   const rentals: FixtureRental[] = seed.rentals.map((rental) => ({ ...rental }));
-  let nextBookingId = Math.max(0, ...bookings.map((booking) => booking.id)) + 1;
+  const orders: FixtureOrder[] = (seed.orders ?? []).map((order) => ({ ...order, rentalIds: [...order.rentalIds] }));
+  let nextBookingId = nextIdAfter(bookings);
+  let nextRentalId = nextIdAfter(rentals);
+  let nextOrderId = nextIdAfter(orders);
 
   const time = () => now().getTime();
+  const nowIso = () => now().toISOString();
+  const today = () => vietnamDate(now());
+  const roomById = (id: number) => rooms.find((room) => room.id === id);
+
+  /** End of the 30-minute cell that contains the current time. */
+  function currentCellEnd() {
+    const slot = policy.slotMinutes;
+    return toInstant(today(), Math.floor(vietnamMinutes(now()) / slot) * slot + slot);
+  }
+
+  const later = (a: string, b: string) => (Date.parse(a) >= Date.parse(b) ? a : b);
+
+  /** R18: time a rental keeps its room busy; null once the room was confirmed ready. */
+  function rentalInterval(rental: FixtureRental): Interval | null {
+    switch (rentalStatus(rental)) {
+      case 'IN_USE': return { start: rental.checkedInAt, end: later(rental.expectedCheckoutAt, nowIso()) };
+      case 'CHECKED_OUT': return { start: rental.checkedInAt, end: later(rental.checkedOutAt!, currentCellEnd()) };
+      case 'COMPLETED': return null;
+    }
+  }
+
+  const heldBookings = () => bookings.filter((booking) => booking.status === 'HELD');
+
+  /** R4: maintenance, a guest still inside, or a room not yet confirmed ready. */
+  function roomBlocker(roomId: number): RoomBlocker | null {
+    const room = roomById(roomId);
+    if (!room || room.status !== 'ACTIVE') return 'ROOM_UNAVAILABLE';
+    const live = rentals.filter((rental) => rental.roomId === roomId).map(rentalStatus);
+    if (live.includes('IN_USE')) return 'ROOM_OCCUPIED';
+    if (live.includes('CHECKED_OUT')) return 'ROOM_NOT_READY';
+    return null;
+  }
+
+  /** R4: `[now, end)` must not overlap another held booking of the room. */
+  function overlapsHeld(roomId: number, end: string, exceptBookingId: number | null = null) {
+    const interval = { start: nowIso(), end };
+    return heldBookings().some((booking) => booking.roomId === roomId && booking.id !== exceptBookingId && intervalsOverlap(booking, interval));
+  }
 
   return {
     now,
@@ -31,17 +84,48 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
     policy,
     bookings,
     rentals,
+    orders,
     time,
-    today: () => vietnamDate(now()),
-    roomById: (id: number) => rooms.find((room) => room.id === id),
+    nowIso,
+    today,
+    roomById,
     takeBookingId: () => nextBookingId++,
+    takeRentalId: () => nextRentalId++,
+    takeOrderId: () => nextOrderId++,
     activeBookings: () => bookings.filter((booking) => booking.status === 'HELD' || booking.status === 'CHECKED_IN'),
+    heldBookings,
+    rentalInterval,
+    roomBlocker,
+    overlapsHeld,
 
     /** Lazy hold expiry: an unattended hold becomes NO_SHOW after the grace period. */
     expireHolds() {
       for (const booking of bookings) {
         if (booking.status === 'HELD' && time() >= Date.parse(booking.start) + policy.holdExpiryMinutes * minuteMs) booking.status = 'NO_SHOW';
       }
+    },
+
+    /**
+     * R3/R4/R4a: why a held booking cannot be checked in now. The window comes first, so a
+     * booking for a later day never reports the room's current state.
+     */
+    checkInBlocker(booking: FixtureBooking): CheckInBlocker | null {
+      if (booking.status !== 'HELD') return null;
+      if (time() < Date.parse(booking.start) - policy.checkInEarlyMinutes * minuteMs) return 'TOO_EARLY';
+      return roomBlocker(booking.roomId) ?? (overlapsHeld(booking.roomId, booking.end, booking.id) ? 'SLOT_CONFLICT' : null);
+    },
+
+    /** The booking's latest rental (a transfer adds rentals to the same booking). */
+    latestRental(bookingId: number) {
+      return rentals.filter((rental) => rental.bookingId === bookingId).sort((a, b) => b.id - a.id)[0];
+    },
+
+    /** Busy intervals of a room for availability, conflicts and the staff grid. */
+    occupiedIntervals(roomId: number): Interval[] {
+      return [
+        ...heldBookings().filter((booking) => booking.roomId === roomId),
+        ...rentals.filter((rental) => rental.roomId === roomId).map(rentalInterval).filter((interval) => interval !== null),
+      ];
     },
   };
 }

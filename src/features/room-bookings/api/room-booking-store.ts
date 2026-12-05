@@ -16,7 +16,7 @@ import type {
   OnlineBookingInput, RoomBookingListCriteria, StaffBookingInput, VerificationPurpose,
 } from '../types/room-booking.types.ts';
 import {
-  bookingCode, createFixtureState, minuteMs, type FixtureState, type FixtureStateOptions,
+  bookingCode, createFixtureState, minuteMs, rentalStatus, type FixtureState, type FixtureStateOptions,
 } from './room-fixture-state.ts';
 
 /** API error carrying the stable code; `remainingAttempts` accompanies `OTP_INVALID`. */
@@ -54,11 +54,16 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
     if (booking.status !== 'HELD') return [];
     const start = Date.parse(booking.start);
     if (audience === 'guest') return time() <= start - policy.guestCancelDeadlineMinutes * minuteMs ? ['CANCEL'] : [];
-    return time() >= start ? ['CANCEL', 'MARK_NO_SHOW'] : ['CANCEL'];
+    return [
+      ...(state.checkInBlocker(booking) === null ? ['CHECK_IN' as const] : []),
+      'CANCEL',
+      ...(time() >= start ? ['MARK_NO_SHOW' as const] : []),
+    ];
   }
 
   function toDto(booking: FixtureBooking, audience: Audience): RoomBooking {
     const room = roomById(booking.roomId)!;
+    const rental = audience === 'staff' ? state.latestRental(booking.id) : undefined;
     const minutes = (Date.parse(booking.end) - Date.parse(booking.start)) / minuteMs;
     return {
       id: booking.id,
@@ -75,23 +80,28 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
       estimatedAmount: estimatePrice(room.hourlyRate, minutes),
       hourlyRate: room.hourlyRate,
       allowedActions: allowedActions(booking, audience),
-      checkInBlocker: null,
-      rental: null,
+      checkInBlocker: audience === 'staff' ? state.checkInBlocker(booking) : null,
+      rental: rental ? { id: rental.id, status: rentalStatus(rental) } : null,
     };
   }
 
   const dayInterval = (date: LocalDate): Interval => ({ start: toInstant(date, 0), end: toInstant(date, 24 * 60) });
-  // A checked-in booking is represented on the grid by its rental.
+  // A checked-in booking is represented on the grid by its rental (R18).
+  const rentalBlocks = (roomId: number, range: Interval) => rentals.filter((rental) => rental.roomId === roomId).flatMap((rental): RoomScheduleBlock[] => {
+    const interval = state.rentalInterval(rental);
+    if (!interval || !intervalsOverlap(interval, range)) return [];
+    return [{
+      kind: 'RENTAL', ...interval, bookingId: rental.bookingId,
+      bookingCode: rental.bookingId === null ? null : bookingCode(rental.bookingId), rentalId: rental.id,
+      status: rentalStatus(rental) === 'IN_USE' ? 'IN_USE' : 'AWAITING_READY', contactName: rental.contactName, phone: rental.phone,
+    }];
+  });
   const roomBlocks = (roomId: number, range: Interval): RoomScheduleBlock[] => [
     ...bookings.filter((booking) => booking.roomId === roomId && booking.status === 'HELD' && intervalsOverlap(booking, range)).map((booking): RoomScheduleBlock => ({
       kind: 'BOOKING', start: booking.start, end: booking.end, bookingId: booking.id, bookingCode: bookingCode(booking.id), rentalId: null,
       status: 'HELD', contactName: booking.contactName, phone: booking.phone,
     })),
-    ...rentals.filter((rental) => rental.roomId === roomId && intervalsOverlap(rental, range)).map((rental): RoomScheduleBlock => ({
-      kind: 'RENTAL', start: rental.start, end: rental.end, bookingId: rental.bookingId,
-      bookingCode: rental.bookingId === null ? null : bookingCode(rental.bookingId), rentalId: rental.id,
-      status: rental.state, contactName: rental.contactName, phone: rental.phone,
-    })),
+    ...rentalBlocks(roomId, range),
   ].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 
   const roomSummary = ({ id, code, name, capacity, hourlyRate, minimumDurationMinutes, status }: FixtureRoom) => (
@@ -137,8 +147,7 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
     if (input.guestCount > room.capacity) throw new RoomBookingError(400, 'CAPACITY_EXCEEDED');
     if (endMinutes - startMinutes < room.minimumDurationMinutes) throw new RoomBookingError(400, 'BELOW_MINIMUM_DURATION');
     const interval = { start: start.toISOString(), end: end.toISOString() };
-    const roomBusy = [...activeBookings().filter((booking) => booking.roomId === room.id), ...rentals.filter((rental) => rental.roomId === room.id)];
-    if (roomBusy.some((busy) => intervalsOverlap(busy, interval))) throw new RoomBookingError(409, 'SLOT_CONFLICT');
+    if (state.occupiedIntervals(room.id).some((busy) => intervalsOverlap(busy, interval))) throw new RoomBookingError(409, 'SLOT_CONFLICT');
     const phone = normalizePhone(parsed.data.phone);
     const email = parsed.data.email;
     if (activeBookings().some((booking) => intervalsOverlap(booking, interval) && (normalizePhone(booking.phone) === phone || sameEmail(booking.email, email)))) {
