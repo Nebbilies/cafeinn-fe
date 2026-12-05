@@ -3,7 +3,7 @@ import test from 'node:test';
 
 const {
   bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, comingSoonKey, initialExtensionTarget,
-  formatInstantTime, moveReasonKey, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
+  formatInstantTime, moveReasonKey, walkInEstimateMinutes, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
 } = await import('../src/features/room-bookings/rental-view.ts');
 
 type Rental = Parameters<typeof rentalDialogButtons>[0];
@@ -109,4 +109,11 @@ test('toasts after rental actions name the room, or the new end for an extension
   assert.equal(rentalActionToast('moved', inUse).key, 'roomBookings.rental.move.toast');
   assert.equal(rentalActionToast('checkedOut', checkedOut).key, 'roomBookings.rental.checkout.toast');
   assert.equal(rentalActionToast('ready', completed).key, 'roomBookings.rental.readyToast');
+});
+
+test('the walk-in estimate uses the selected cells and the room minimum, not the minutes left', () => {
+  // 10:11 with cells 10:00–11:00: 60 minutes (not 49, which gave 81,667 at 100,000/h).
+  assert.equal(walkInEstimateMinutes(60, 60), 60);
+  assert.equal(walkInEstimateMinutes(30, 60), 60); // billing applies the minimum (R6)
+  assert.equal(walkInEstimateMinutes(120, 60), 120);
 });

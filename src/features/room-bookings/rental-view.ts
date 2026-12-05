@@ -91,6 +91,14 @@ export function initialExtensionTarget(rental: RoomRental): string {
   return stepExpectedCheckout(rental.expectedCheckoutAt, 2);
 }
 
+/**
+ * Minutes behind the walk-in "Giá dự kiến": the selected cells, at least the room minimum, which
+ * billing applies (R6). The minutes left until the end would give an odd, too-low amount.
+ */
+export function walkInEstimateMinutes(selectedMinutes: number, minimumDurationMinutes: number): number {
+  return Math.max(selectedMinutes, minimumDurationMinutes);
+}
+
 export type RentalActionResult = 'extended' | 'moved' | 'checkedOut' | 'ready';
 
 /** Toast text (key and values) after a rental action, for the schedule and list pages. */

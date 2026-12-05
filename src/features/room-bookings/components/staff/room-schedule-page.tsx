@@ -26,7 +26,7 @@ import { RoomDateControls } from '../room-date-controls';
 import { RoomGrid, RoomGridLegend, type GridBlock, type GridRoom } from '../room-grid';
 import { SelectionSummary } from '../selection-summary';
 import { AssistedBookingDialog } from './assisted-booking-dialog';
-import { rentalActionToast } from '../../rental-view';
+import { rentalActionToast, walkInEstimateMinutes } from '../../rental-view';
 import { BookingActionsDialog } from './booking-actions-dialog';
 import { RoomRentalDialog } from './room-rental-dialog';
 import { ContactsPanel } from './contacts-panel';
@@ -76,7 +76,7 @@ export function RoomSchedulePage() {
         : pageError;
 
   const slot: BookingSlot | null = dialog && range && selectedRoom
-    ? { room: selectedRoom, date, ...range, ...(dialog === 'walkIn' ? { start: now.toISOString(), minutes: Math.max(1, Math.ceil((Date.parse(range.end) - now.getTime()) / 60_000)) } : {}) }
+    ? { room: selectedRoom, date, ...range, ...(dialog === 'walkIn' ? { start: now.toISOString(), minutes: walkInEstimateMinutes(range.minutes, selectedRoom.minimumDurationMinutes) } : {}) }
     : null;
 
   const changeDate = (value: LocalDate) => { setDate(value); setPageError(null); };
@@ -223,7 +223,10 @@ export function RoomSchedulePage() {
           title={range && selectedRoom ? `${selectedRoom.code} · ${selectedRoom.name} · ${range.startTime}–${range.endTime}` : null}
           detail={range && selectedRoom
             ? [
-              t('roomBookings.selection.detail', { duration: formatDuration(range.minutes), price: formatMoney(estimatePrice(selectedRoom.hourlyRate, range.minutes)) }),
+              t('roomBookings.selection.detail', {
+                duration: formatDuration(range.minutes),
+                price: formatMoney(estimatePrice(selectedRoom.hourlyRate, walkInOnly ? walkInEstimateMinutes(range.minutes, selectedRoom.minimumDurationMinutes) : range.minutes)),
+              }),
               ...(walkInOnly ? [t('roomBookings.rental.walkIn.onlyWalkIn')] : []),
             ].join(' · ')
             : null}
