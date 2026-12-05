@@ -14,7 +14,8 @@
 .field dd { margin: 0; overflow-wrap: anywhere; }
 
 .detailList { margin: 0; }
-.detailRow { display: grid; grid-template-columns: 10rem 1fr; gap: 1rem; align-items: center; min-height: 3rem; }
+/* BH10 rows (Figma 9078:964): label and value about 41px high. */
+.detailRow { display: grid; grid-template-columns: 10rem 1fr; gap: 1rem; align-items: center; padding-block: var(--mantine-spacing-xs); }
 .detailRow dt { color: var(--cafe-text-dimmed); font-size: var(--mantine-font-size-sm); }
 .detailRow dd { margin: 0; font-size: var(--mantine-font-size-sm); overflow-wrap: anywhere; }
 

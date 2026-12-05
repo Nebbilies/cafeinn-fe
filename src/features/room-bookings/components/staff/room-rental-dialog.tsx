@@ -15,7 +15,7 @@ import type { RoomRental } from '../../schemas/room-rental.schema';
 import { CheckoutDialog } from './checkout-dialog';
 import { ExtendRentalDialog } from './extend-rental-dialog';
 import { MoveRentalDialog } from './move-rental-dialog';
-import { ActionButton, DetailRows } from './rental-dialog-parts';
+import { DetailRows, DialogActions, DialogRoomTitle } from './rental-dialog-parts';
 
 type RoomRentalDialogProps = {
   rentalId: number | null;
@@ -79,27 +79,28 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
         ) : !rental ? (
           <Group justify="center" py="xl"><Loader size="sm" aria-label={t('roomBookings.loading')} /></Group>
         ) : (
-          <Stack gap="lg">
+          <Stack gap="md">
+            <DialogRoomTitle room={rental.room} />
             <RentalDetails rental={rental} />
             {ready.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(ready.error))}</Text>}
-            <Group justify="flex-end" align="flex-start" gap="sm">
-              {rentalDialogButtons(rental).map((button) => (
-                <ActionButton
-                  key={button.id}
-                  label={t(buttonLabels[button.id])}
-                  reasonKey={button.reasonKey}
-                  size={button.id === 'extend' || button.id === 'move' ? 'xs' : 'sm'}
-                  variant={button.id === 'checkOut' || button.id === 'confirmReady' ? 'filled' : 'default'}
-                  loading={button.id === 'confirmReady' && ready.isPending}
-                  onClick={() => press(button.id)}
-                  data-autofocus={button.id === returnTo || undefined}
-                />
-              ))}
-              <Button variant="default" size="sm" onClick={close} data-autofocus>
-                {rental.status === 'IN_USE' ? t('roomBookings.close') : t('roomBookings.rental.backToSchedule')}
-              </Button>
-            </Group>
-            {rental.status === 'CHECKED_OUT' && <Text size="sm" c="dimmed" ta="right">{t('roomBookings.rental.notReady')}</Text>}
+            <DialogActions
+              actions={rentalDialogButtons(rental).map((button) => ({
+                id: button.id,
+                label: t(buttonLabels[button.id]),
+                reasonKey: button.reasonKey,
+                onClick: () => press(button.id),
+                buttonProps: {
+                  variant: button.id === 'checkOut' || button.id === 'confirmReady' ? 'filled' : 'default',
+                  loading: button.id === 'confirmReady' && ready.isPending,
+                  'data-autofocus': button.id === returnTo || undefined,
+                },
+              }))}
+              closeButton={(
+                <Button variant="default" size="sm" onClick={close} data-autofocus>
+                  {rental.status === 'IN_USE' ? t('roomBookings.close') : t('roomBookings.rental.backToSchedule')}
+                </Button>
+              )}
+            />
           </Stack>
         )}
       </Modal>
@@ -119,10 +120,11 @@ function RentalDetails({ rental }: { rental: RoomRental }) {
     <Group key="status" gap="xs">
       <span>{t(rentalStatusKey(rental))}</span>
       {rental.overstay && <Badge color="var(--cafe-status-warning)" variant="light" size="sm">{t('roomBookings.rental.overstay')}</Badge>}
+      {/* D6 "Phòng chưa sẵn sàng", next to the status instead of under the buttons. */}
+      {rental.status === 'CHECKED_OUT' && <Badge color="var(--cafe-text-dimmed)" variant="light" size="sm">{t('roomBookings.rental.notReady')}</Badge>}
     </Group>
   );
   const common: [string, ReactNode][] = [
-    [t('roomBookings.fields.room'), `${rental.room.code} · ${rental.room.name}`],
     [t('roomBookings.fields.date'), date],
     [t('roomBookings.fields.time'), formatTimeRange(rental.checkedInAt, rental.checkedOutAt ?? rental.expectedCheckoutAt)],
     [t('roomBookings.fields.booking'), rental.booking?.code ?? t('roomBookings.rental.walkIn.title')],

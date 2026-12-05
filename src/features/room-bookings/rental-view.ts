@@ -63,6 +63,19 @@ export function bookingDialogButtons(booking: RoomBooking): DialogButton<Booking
   ];
 }
 
+const primaryButtons: ReadonlySet<string> = new Set(['checkIn', 'checkOut', 'confirmReady']);
+
+/**
+ * Rows of BH10 action buttons at 560px; the close button always ends the last row. Up to two
+ * actions fit beside it; with three or more, the secondary actions get their own row above and the
+ * primary action (check-in, checkout, ready) stays with the close button.
+ */
+export function splitDialogButtons<Button extends { id: string }>(buttons: Button[]): Button[][] {
+  const secondary = buttons.filter((button) => !primaryButtons.has(button.id));
+  const primary = buttons.filter((button) => primaryButtons.has(button.id));
+  return buttons.length >= 3 ? [secondary, primary] : [[...secondary, ...primary]];
+}
+
 /** D7 status texts for a rental. */
 export function rentalStatusKey(rental: RoomRental): string {
   if (rental.status !== 'CHECKED_OUT') return `roomBookings.rental.status.${rental.status}`;

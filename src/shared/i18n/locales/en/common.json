@@ -865,6 +865,7 @@
       "ORDER_CANCELLATION_PENDING": "Order cancellation pending"
     },
     "rental": {
+      "disabledReason": "{{action}}: {{reason}}",
       "comingSoon": "Coming soon",
       "overstay": "Past expected checkout",
       "walkIn": {

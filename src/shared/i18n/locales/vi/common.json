@@ -861,6 +861,7 @@
       "ORDER_CANCELLATION_PENDING": "Đơn đang chờ hủy"
     },
     "rental": {
+      "disabledReason": "{{action}}: {{reason}}",
       "comingSoon": "Sắp ra mắt",
       "overstay": "Quá giờ dự kiến",
       "walkIn": {
