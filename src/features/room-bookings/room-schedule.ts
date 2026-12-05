@@ -12,7 +12,8 @@ export type Interval = { start: string; end: string };
 export type OpeningHours = { opensAt: string; closesAt: string; slotMinutes: number };
 export type BookingWindow = { firstDate: LocalDate; lastDate: LocalDate };
 export type DaySlot = { index: number; startMinutes: number; endMinutes: number; label: string };
-export type CellState = 'free' | 'busy' | 'maintenance' | 'past';
+/** `current` (the started cell, free) only appears with `allowCurrentCell` (staff walk-in, D12). */
+export type CellState = 'free' | 'busy' | 'maintenance' | 'past' | 'current';
 export type RoomStatus = 'ACTIVE' | 'MAINTENANCE';
 
 const datePartsFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -100,17 +101,24 @@ export function isDateInWindow(date: LocalDate, window: BookingWindow): boolean 
 
 type ScheduleRoom = { status: RoomStatus; busy: readonly Interval[] };
 
-export function roomCellStates(room: ScheduleRoom, date: LocalDate, slots: readonly DaySlot[], now: Date): CellState[] {
+export type CellStateOptions = { allowCurrentCell?: boolean };
+
+export function roomCellStates(room: ScheduleRoom, date: LocalDate, slots: readonly DaySlot[], now: Date, options: CellStateOptions = {}): CellState[] {
   return slots.map((slot) => {
     if (room.status === 'MAINTENANCE') return 'maintenance';
     const cell = { start: toInstant(date, slot.startMinutes), end: toInstant(date, slot.endMinutes) };
-    if (Date.parse(cell.start) < now.getTime()) return 'past';
-    return room.busy.some((interval) => intervalsOverlap(cell, interval)) ? 'busy' : 'free';
+    const busy = room.busy.some((interval) => intervalsOverlap(cell, interval));
+    if (Date.parse(cell.start) < now.getTime()) {
+      const started = now.getTime() < Date.parse(cell.end);
+      return options.allowCurrentCell && started && !busy ? 'current' : 'past';
+    }
+    return busy ? 'busy' : 'free';
   });
 }
 
 export type CellRef = { roomId: number; index: number };
-export type Selection = { roomId: number; startIndex: number; endIndex: number };
+/** `walkInOnly`: the range starts at the current cell, so only a walk-in check-in can use it (R6). */
+export type Selection = { roomId: number; startIndex: number; endIndex: number; walkInOnly?: true };
 export type SelectionError = 'UNAVAILABLE_CELL' | 'RANGE_UNAVAILABLE' | 'BELOW_MINIMUM_DURATION';
 export type SelectionState = { anchor: CellRef | null; selection: Selection | null; error: SelectionError | null };
 export type SelectionContext = { cells: readonly CellState[]; minimumDurationMinutes: number; slotMinutes: number };
@@ -126,14 +134,19 @@ const rejected = (error: SelectionError): SelectionState => ({ anchor: null, sel
  */
 export function selectCell(state: SelectionState, cell: CellRef, context: SelectionContext): SelectionState {
   const anchor = state.selection ? null : state.anchor;
+  const selectable = (index: number) => context.cells[index] === 'free' || context.cells[index] === 'current';
   if (!anchor || anchor.roomId !== cell.roomId) {
-    return context.cells[cell.index] === 'free' ? { anchor: cell, selection: null, error: null } : rejected('UNAVAILABLE_CELL');
+    return selectable(cell.index) ? { anchor: cell, selection: null, error: null } : rejected('UNAVAILABLE_CELL');
   }
   const startIndex = Math.min(anchor.index, cell.index);
   const endIndex = Math.max(anchor.index, cell.index);
+  // Only the first cell may be the current one (a walk-in starts now, R6).
+  const walkIn = context.cells[startIndex] === 'current';
   for (let index = startIndex; index <= endIndex; index += 1) {
-    if (context.cells[index] !== 'free') return rejected('RANGE_UNAVAILABLE');
+    if (context.cells[index] !== 'free' && !(walkIn && index === startIndex)) return rejected('RANGE_UNAVAILABLE');
   }
+  // A walk-in is billed with the minimum instead (R6); bookings keep the minimum duration.
+  if (walkIn) return { anchor: null, selection: { roomId: cell.roomId, startIndex, endIndex, walkInOnly: true }, error: null };
   if ((endIndex - startIndex + 1) * context.slotMinutes < context.minimumDurationMinutes) return rejected('BELOW_MINIMUM_DURATION');
   return { anchor: null, selection: { roomId: cell.roomId, startIndex, endIndex }, error: null };
 }

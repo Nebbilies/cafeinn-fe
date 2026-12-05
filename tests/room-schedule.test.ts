@@ -146,3 +146,32 @@ test('formats dates and time ranges in Vietnam time', async () => {
   assert.equal(minutesIntoDay('2026-10-24', toInstant('2026-10-24', parseTime('07:30'))), 450);
   assert.equal(minutesIntoDay('2026-10-24', toInstant('2026-10-25', 0)), 24 * 60);
 });
+
+// BL-057 D12: on the staff grid only, the started cell can begin a walk-in selection.
+
+test('the current cell is selectable only with the walk-in option and only when free', () => {
+  const now = new Date(toInstant('2026-12-05', parseTime('08:10')));
+  assert.deepEqual(roomCellStates(room, '2026-12-05', slots, now).slice(1, 4), ['past', 'past', 'free']); // default unchanged
+  const walkIn = roomCellStates(room, '2026-12-05', slots, now, { allowCurrentCell: true });
+  assert.deepEqual(walkIn.slice(0, 4), ['past', 'past', 'current', 'free']); // 08:00 cell contains 08:10
+  const busyNow = { ...room, busy: [{ start: toInstant('2026-12-05', parseTime('07:30')), end: toInstant('2026-12-05', parseTime('08:10')) }] };
+  assert.equal(roomCellStates(busyNow, '2026-12-05', slots, now, { allowCurrentCell: true })[2], 'past'); // an overstay until now: not selectable
+  assert.equal(roomCellStates({ ...room, status: 'MAINTENANCE' }, '2026-12-05', slots, now, { allowCurrentCell: true })[2], 'maintenance');
+  assert.ok(!roomCellStates(room, '2026-12-04', slots, now, { allowCurrentCell: true }).includes('current'));
+});
+
+test('a selection may start, never end or pass through, at the current cell; the minimum is relaxed', () => {
+  const now = new Date(toInstant('2026-12-05', parseTime('08:10')));
+  const cells = roomCellStates(room, '2026-12-05', slots, now, { allowCurrentCell: true });
+  const context = { cells, minimumDurationMinutes: 60, slotMinutes: 30 };
+  const anchored = selectCell(emptySelection, { roomId: 1, index: 2 }, context);
+  assert.deepEqual(anchored.anchor, { roomId: 1, index: 2 });
+  assert.deepEqual(selectCell(anchored, { roomId: 1, index: 2 }, context).selection, { roomId: 1, startIndex: 2, endIndex: 2, walkInOnly: true }); // 30 min < 60
+  assert.deepEqual(selectCell(anchored, { roomId: 1, index: 4 }, context).selection, { roomId: 1, startIndex: 2, endIndex: 4, walkInOnly: true });
+  const reversed = selectCell(selectCell(emptySelection, { roomId: 1, index: 4 }, context), { roomId: 1, index: 2 }, context);
+  assert.deepEqual(reversed.selection, { roomId: 1, startIndex: 2, endIndex: 4, walkInOnly: true });
+  assert.equal(selectCell(anchored, { roomId: 1, index: 6 }, context).error, 'RANGE_UNAVAILABLE'); // 10:00 is busy
+  const future = selectCell(selectCell(emptySelection, { roomId: 1, index: 3 }, context), { roomId: 1, index: 3 }, context);
+  assert.deepEqual([future.selection, future.error], [null, 'BELOW_MINIMUM_DURATION']); // future starts keep the minimum
+  assert.deepEqual(selectCell(selectCell(emptySelection, { roomId: 1, index: 3 }, context), { roomId: 1, index: 4 }, context).selection, { roomId: 1, startIndex: 3, endIndex: 4 });
+});
