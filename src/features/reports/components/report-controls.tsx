@@ -6,11 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
+import { canAccessSection } from '@/features/portal/portal-navigation';
 
 export function ReportPage({ section, children }: { section: 'revenue' | 'audit-log'; children: (accountId: number) => ReactNode }) {
   const { t } = useTranslation();
   const session = useQuery(sessionQuery);
-  if (!session.data?.roles.includes('ADMIN')) return <Text role="alert">{t('auth.errors.FORBIDDEN')}</Text>;
+  if (!session.data || !canAccessSection(session.data, section)) return <Text role="alert">{t('auth.errors.FORBIDDEN')}</Text>;
   return <>
     <PortalPageHeader title={t('portal.sections.' + section)} />
     <Stack p="md" key={session.data.id}>{children(session.data.id)}</Stack>
