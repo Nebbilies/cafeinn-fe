@@ -34,4 +34,8 @@ export type RoomBookingPolicy = {
   otpMaxAttempts: number;
   lookupTokenMinutes: number;
   defaultMinimumDurationMinutes: number;
+  /** How early a held booking may be checked in (R3). */
+  checkInEarlyMinutes: number;
+  /** Billing block, configuration key KHOI_LAM_TRON_PHUT (R1). */
+  roundingBlockMinutes: number;
 };

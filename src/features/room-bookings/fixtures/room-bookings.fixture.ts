@@ -18,6 +18,8 @@ export const roomBookingFixturePolicy: RoomBookingPolicy = {
   otpMaxAttempts: 5,
   lookupTokenMinutes: 15,
   defaultMinimumDurationMinutes: 60,
+  checkInEarlyMinutes: 15,
+  roundingBlockMinutes: 15,
 };
 
 /** Every fixture verification code is accepted only when it equals this value. */

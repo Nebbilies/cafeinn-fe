@@ -92,6 +92,8 @@ export function createRoomBookingStore({ now, rooms, seed, policy = roomBookingF
       estimatedAmount: estimatePrice(room.hourlyRate, minutes),
       hourlyRate: room.hourlyRate,
       allowedActions: allowedActions(booking, audience),
+      checkInBlocker: null,
+      rental: null,
     };
   }
 
@@ -100,12 +102,12 @@ export function createRoomBookingStore({ now, rooms, seed, policy = roomBookingF
   // A checked-in booking is represented on the grid by its rental.
   const roomBlocks = (roomId: number, range: Interval): RoomScheduleBlock[] => [
     ...bookings.filter((booking) => booking.roomId === roomId && booking.status === 'HELD' && intervalsOverlap(booking, range)).map((booking): RoomScheduleBlock => ({
-      kind: 'BOOKING', start: booking.start, end: booking.end, bookingId: booking.id, bookingCode: bookingCode(booking.id),
+      kind: 'BOOKING', start: booking.start, end: booking.end, bookingId: booking.id, bookingCode: bookingCode(booking.id), rentalId: null,
       status: 'HELD', contactName: booking.contactName, phone: booking.phone,
     })),
     ...rentals.filter((rental) => rental.roomId === roomId && intervalsOverlap(rental, range)).map((rental): RoomScheduleBlock => ({
       kind: 'RENTAL', start: rental.start, end: rental.end, bookingId: rental.bookingId,
-      bookingCode: rental.bookingId === null ? null : bookingCode(rental.bookingId),
+      bookingCode: rental.bookingId === null ? null : bookingCode(rental.bookingId), rentalId: rental.id,
       status: rental.state, contactName: rental.contactName, phone: rental.phone,
     })),
   ].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
