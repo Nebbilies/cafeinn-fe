@@ -115,7 +115,7 @@ Source "owner" means the owner decision of 2026-12-05.
 | D8 | Out-of-scope buttons | "Gọi món cho phòng" and "Thanh toán" render disabled in their Figma positions, with the hint "Sắp ra mắt", regardless of `allowedActions`. | Owner |
 | D9 | Feedback line | The message line in the sub-dialogs is empty by default and shows API errors. | Figma finding |
 | D10 | Billing source | The UI never computes billing. Amounts come from the server (the fixture store). The fixture billing function stands in for the backend and is never imported by components. | Data-fetching guideline |
-| D11 | Preview versus result | The checkout dialog shows the preview (`GET …/checkout-preview`) before confirmation. After confirmation it shows **only** the `checkedOutAt` and `billing.amount` returned by the checkout call, never the preview numbers. The two may differ: time passes between the calls and can cross a 15-minute block boundary. Example: preview at 15:14:50 shows 75 minutes, 100,000 ₫; confirmation reaches the server at 15:15:10 and records 90 minutes, 120,000 ₫. The result is the truth. | Owner (step 2); UC-036 A04 |
+| D11 | Preview versus result | The checkout dialog shows the preview (`GET …/checkout-preview`) before confirmation. After confirmation it shows **only** the `checkedOutAt` and `billing.amount` returned by the checkout call, never the preview numbers. The two may differ: time passes between the calls and can cross a 15-minute block boundary. Example (check-in 14:00:00): preview at 15:15:50 shows 75 minutes, 100,000 ₫; confirmation reaches the server at 15:16:10 and records 90 minutes, 120,000 ₫. The result is the truth. | Owner (step 2); UC-036 A04 |
 | D12 | Grid current cell | On the staff grid only, the cell that contains the current time can start a walk-in selection. "Đặt phòng hộ" still requires a future start. | Owner; Q9 |
 
 ## Lifecycle
@@ -225,7 +225,7 @@ All endpoints require `sales.manage`. Instants are ISO strings, and money is int
 | `POST /room-rentals/:id/extend` | `{ expectedCheckoutAt }` (absolute target) | `RoomRental` | R9 |
 | `GET /room-rentals/:id/move-options` | — | `{ rooms: [{ id, code, name, capacity, available, reason }], currentCharge }` | Transfer dialog |
 | `POST /room-rentals/:id/move` | `{ roomId }` | `{ from: RoomRental, to: RoomRental }` | R11 |
-| `GET /room-rentals/:id/checkout-preview` | — | `{ at, actualMinutes, billableMinutes, roomCharge, itemsAmount, total }` | Checkout dialog; informative only (D11) |
+| `GET /room-rentals/:id/checkout-preview` | — | `{ at, actualMinutes, billableMinutes, roomCharge, itemsAmount, total }` | Checkout dialog; informative only (D11). `actualMinutes` and `billableMinutes` are for this rental; `roomCharge` also includes the charges of earlier rentals on the same order (transfers), so `total = roomCharge + itemsAmount` |
 | `POST /room-rentals/:id/check-out` | none | `RoomRental` with `billing` | R15; idempotent |
 | `POST /room-rentals/:id/ready` | none | `RoomRental` | R16 |
 

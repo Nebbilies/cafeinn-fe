@@ -27,7 +27,7 @@ function setup(time: string, seed: Partial<Seed> = {}) {
   const bookings = createRoomBookingStore(state);
   const rentals = createRoomRentalStore(state);
   const set = (value: string) => { clock.value = new Date(at(value)); };
-  return { bookings, rentals, clock, set };
+  return { bookings, rentals, clock, set, state };
 }
 
 const heldBooking = (overrides: Partial<FixtureBooking> = {}): FixtureBooking => ({
@@ -208,4 +208,210 @@ test('check-in close to closing time keeps Vietnam dates on a UTC−8 device', (
   const rental = rentals.checkIn(1, { guestCount: 2 });
   assert.deepEqual([rental.checkedInAt, rental.expectedCheckoutAt], [at('21:50'), at('23:00')]);
   assert.equal(rental.estimatedAmount, 100_000); // 70 → 75 minutes
+});
+
+// Part 2: extension, transfer, checkout and readiness.
+
+function rejectsWith(action: () => unknown, code: string, details: Record<string, unknown>) {
+  assert.throws(action, (error: unknown) => error instanceof RoomBookingError && error.code === code
+    && Object.entries(details).every(([key, value]) => assert.deepEqual((error as unknown as Record<string, unknown>)[key], value) === undefined));
+}
+
+/** P01 booking 14:00–16:00 checked in at 14:00 with five guests; extra seed rows are added. */
+function checkedInAt14(seed: Partial<Seed> = {}) {
+  const context = setup('14:00', { ...seed, bookings: [heldBooking(), ...(seed.bookings ?? [])] });
+  const rental = context.rentals.checkIn(1, { guestCount: 5 });
+  const at2 = (time: string) => {
+    const [hours, minutes, seconds = '0'] = time.split(':');
+    context.clock.value = new Date(Date.parse(at(`${hours}:${minutes}`)) + Number(seconds) * 1000);
+  };
+  return { ...context, rental, setSeconds: at2 };
+}
+
+test('E9 checkout records the charge once; a retry returns the stored result', () => {
+  const { bookings, rentals, rental, set } = checkedInAt14();
+  set('16:00');
+  const result = rentals.checkOut(rental.id);
+  assert.doesNotThrow(() => roomRentalSchema.parse(result));
+  assert.deepEqual([result.status, result.endReason, result.checkedOutAt], ['CHECKED_OUT', 'CHECKED_OUT', at('16:00')]);
+  assert.deepEqual(result.billing, { actualMinutes: 120, billableMinutes: 120, amount: 160_000 });
+  assert.deepEqual(result.order, { id: 1, code: 'DH001', status: 'OPEN', roomCharge: 160_000, itemsAmount: 0, paidAmount: 0, total: 160_000 });
+  assert.deepEqual([result.readyBlockers, result.allowedActions], [['ORDER_UNPAID'], ['CHECK_OUT']]);
+  set('16:20');
+  assert.deepEqual(rentals.checkOut(rental.id), result);
+  const booking = bookings.getBooking(1);
+  assert.deepEqual([booking.status, booking.rental], ['CHECKED_IN', { id: rental.id, status: 'CHECKED_OUT' }]);
+  rejects(() => rentals.checkOut(99), 'RENTAL_NOT_FOUND');
+});
+
+test('E10 a later room rate change never touches the snapshot', () => {
+  const { bookings, rentals, rental, set, state } = checkedInAt14();
+  set('15:00');
+  const room = state.rooms.find((item) => item.id === 1)!;
+  room.hourlyRate = 100_000; // BL-054 edit
+  set('16:00');
+  assert.equal(rentals.checkOut(rental.id).billing?.amount, 160_000);
+  const next = bookings.createStaffBooking({ roomId: 1, start: at('17:00'), end: at('18:00'), guestCount: 2, contactName: 'Lê Văn B', phone: '0933333333', email: null });
+  assert.equal(next.estimatedAmount, 100_000);
+});
+
+test('extension moves the expected checkout in 30-minute steps inside opening hours, without money', () => {
+  const later = heldBooking({ id: 2, start: at('17:00'), end: at('18:00'), contactName: 'Lê Văn B', phone: '0933333333' });
+  const { rentals, rental, set } = checkedInAt14({ bookings: [later] });
+  assert.ok(rental.allowedActions.includes('EXTEND'));
+  set('14:30');
+  const extended = rentals.extendRental(rental.id, { expectedCheckoutAt: at('16:30') });
+  assert.deepEqual([extended.expectedCheckoutAt, extended.billing, extended.order, extended.estimatedAmount], [at('16:30'), null, null, 200_000]);
+  assert.equal(rentals.extendRental(rental.id, { expectedCheckoutAt: at('15:30') }).expectedCheckoutAt, at('15:30')); // −30 twice
+  rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: at('16:45') }), 'INVALID_EXTENSION');
+  rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: at('14:30') }), 'INVALID_EXTENSION');
+  rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: at('14:00') }), 'INVALID_EXTENSION');
+  rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: at('23:30') }), 'INVALID_EXTENSION');
+  rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: 'later' }), 'INVALID_EXTENSION');
+  rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: at('17:30') }), 'SLOT_CONFLICT');
+  const touching = rentals.extendRental(rental.id, { expectedCheckoutAt: at('17:00') });
+  assert.equal(touching.expectedCheckoutAt, at('17:00'));
+  assert.ok(touching.allowedActions.includes('EXTEND')); // shortening is still possible
+  set('17:00');
+  rentals.checkOut(rental.id);
+  rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: at('17:30') }), 'RENTAL_NOT_IN_USE');
+});
+
+test('extension is not offered when no other 30-minute target is left', () => {
+  const late = heldBooking({ start: at('22:00'), end: at('23:00') });
+  const { rentals, set } = setup('21:50', { bookings: [late] });
+  const rental = rentals.checkIn(1, { guestCount: 2 });
+  assert.ok(rental.allowedActions.includes('EXTEND')); // 22:30 is a valid shorter target
+  set('22:40');
+  assert.deepEqual(rentals.getRental(rental.id).allowedActions, ['MOVE', 'CHECK_OUT']);
+});
+
+/** Rooms around P01 for transfer tests: P04 not ready, P08 occupied, P09 held from 15:00. */
+const transferSeed = (): Partial<Seed> => ({
+  bookings: [heldBooking({ id: 2, roomId: 9, start: at('15:00'), end: at('16:00'), contactName: 'Lê Văn B', phone: '0933333333' })],
+  rentals: [
+    rentalSeed({ id: 10, roomId: 4, checkedOutAt: at('09:00'), endReason: 'CHECKED_OUT', billing: { actualMinutes: 60, billableMinutes: 60, amount: 80_000 }, orderId: 10 }),
+    rentalSeed({ id: 11, roomId: 8, expectedCheckoutAt: at('18:00') }),
+  ],
+  orders: [{ id: 10, rentalIds: [10], status: 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: 0 }],
+});
+
+test('E11 transfer ends the old rental without minimum and starts a new one on the same order', () => {
+  const { bookings, rentals, rental, set } = checkedInAt14(transferSeed());
+  set('14:20');
+  const options = rentals.moveOptions(rental.id);
+  const reasonOf = (code: string) => options.rooms.find((room) => room.code === code);
+  assert.equal(options.currentCharge, 40_000);
+  assert.equal(reasonOf('P01'), undefined); // the current room is not offered
+  assert.deepEqual(reasonOf('P06'), { id: 6, code: 'P06', name: 'Phòng Mây', capacity: 8, available: true, reason: null });
+  assert.deepEqual(
+    ['P02', 'P03', 'P04', 'P08', 'P09'].map((code) => reasonOf(code)?.reason),
+    ['CAPACITY_EXCEEDED', 'ROOM_UNAVAILABLE', 'ROOM_NOT_READY', 'ROOM_OCCUPIED', 'SLOT_CONFLICT'],
+  );
+  for (const [roomId, reason] of [[2, 'CAPACITY_EXCEEDED'], [3, 'ROOM_UNAVAILABLE'], [4, 'ROOM_NOT_READY'], [8, 'ROOM_OCCUPIED'], [9, 'SLOT_CONFLICT'], [99, 'ROOM_UNAVAILABLE']] as const) {
+    rejectsWith(() => rentals.moveRental(rental.id, { roomId }), 'MOVE_TARGET_UNAVAILABLE', { reason });
+  }
+  rejects(() => rentals.moveRental(rental.id, { roomId: 1 }), 'VALIDATION_ERROR');
+
+  const { from, to } = rentals.moveRental(rental.id, { roomId: 6 });
+  assert.deepEqual([from.status, from.endReason, from.checkedOutAt, from.movedToRentalId], ['CHECKED_OUT', 'MOVED', at('14:20'), to.id]);
+  assert.deepEqual(from.billing, { actualMinutes: 20, billableMinutes: 30, amount: 40_000 });
+  assert.deepEqual([from.readyBlockers, from.allowedActions], [[], ['CHECK_OUT', 'CONFIRM_READY']]); // R16a
+  assert.deepEqual([to.status, to.room.code, to.checkedInAt, to.expectedCheckoutAt, to.movedFromRentalId], ['IN_USE', 'P06', at('14:20'), at('16:00'), from.id]);
+  assert.deepEqual([to.booking, to.contactName, to.guestCount], [{ id: 1, code: 'DP001' }, 'Nguyễn Minh Anh', 5]);
+  assert.deepEqual(to.snapshot, { hourlyRate: 80_000, minimumDurationMinutes: 30, roundingBlockMinutes: 15 }); // not P06's 100,000
+  assert.deepEqual([from.order?.code, to.order?.code, to.order?.roomCharge], ['DH011', 'DH011', 40_000]);
+  assert.deepEqual(bookings.getBooking(1).rental, { id: to.id, status: 'IN_USE' });
+  rejects(() => rentals.moveRental(from.id, { roomId: 7 }), 'RENTAL_NOT_IN_USE');
+
+  set('16:10');
+  const done = rentals.checkOut(to.id);
+  assert.deepEqual(done.billing, { actualMinutes: 110, billableMinutes: 120, amount: 160_000 });
+  assert.deepEqual([done.order?.roomCharge, done.order?.total, rentals.getRental(from.id).order?.total], [200_000, 200_000, 200_000]);
+});
+
+test('the old room blocks check-in until it is confirmed ready, which R16a allows at once', () => {
+  const { rentals, rental, set } = checkedInAt14();
+  set('14:20');
+  const { from } = rentals.moveRental(rental.id, { roomId: 6 });
+  rejects(() => rentals.walkIn({ ...walkIn, roomId: 1, expectedCheckoutAt: at('15:00') }), 'ROOM_NOT_READY');
+  const ready = rentals.confirmReady(from.id);
+  assert.deepEqual([ready.status, ready.allowedActions, ready.order?.paidAmount], ['COMPLETED', [], 0]); // order still unpaid
+  assert.equal(rentals.walkIn({ ...walkIn, roomId: 1, expectedCheckoutAt: at('15:00') }).room.code, 'P01');
+});
+
+/** Bills a transfer chain through the store and returns each rental's minimum and billing. */
+function storeChain(moves: Array<[time: string, roomId: number]>, out: string) {
+  const { rentals, rental, set } = checkedInAt14();
+  let current = rental;
+  const ended = [];
+  for (const [time, roomId] of moves) {
+    set(time);
+    const { from, to } = rentals.moveRental(current.id, { roomId });
+    ended.push(from);
+    current = to;
+  }
+  set(out);
+  const last = rentals.checkOut(current.id);
+  const chain = [...ended, last].map((item) => ({ minimum: item.snapshot.minimumDurationMinutes, ...item.billing! }));
+  return { chain, total: last.order!.roomCharge };
+}
+
+test('E11–E13 through the store: the remaining minimum is fixed at each transfer', () => {
+  assert.deepEqual(storeChain([['14:20', 6]], '16:10'), {
+    chain: [{ minimum: 60, actualMinutes: 20, billableMinutes: 30, amount: 40_000 }, { minimum: 30, actualMinutes: 110, billableMinutes: 120, amount: 160_000 }],
+    total: 200_000,
+  });
+  assert.deepEqual(storeChain([['15:50', 6]], '16:00'), {
+    chain: [{ minimum: 60, actualMinutes: 110, billableMinutes: 120, amount: 160_000 }, { minimum: 0, actualMinutes: 10, billableMinutes: 15, amount: 20_000 }],
+    total: 180_000,
+  });
+  assert.deepEqual(storeChain([['14:20', 6], ['14:40', 7]], '15:30'), {
+    chain: [
+      { minimum: 60, actualMinutes: 20, billableMinutes: 30, amount: 40_000 },
+      { minimum: 30, actualMinutes: 20, billableMinutes: 30, amount: 40_000 },
+      { minimum: 0, actualMinutes: 50, billableMinutes: 60, amount: 80_000 },
+    ],
+    total: 160_000,
+  });
+});
+
+test('ready needs a settled order without pending items; checkout never sets it', () => {
+  const { bookings, rentals, rental, set, state } = checkedInAt14();
+  rejectsWith(() => rentals.confirmReady(rental.id), 'ROOM_NOT_READY_TO_CONFIRM', { readyBlockers: [] });
+  set('16:00');
+  const out = rentals.checkOut(rental.id);
+  assert.equal(out.status, 'CHECKED_OUT');
+  rejectsWith(() => rentals.confirmReady(rental.id), 'ROOM_NOT_READY_TO_CONFIRM', { readyBlockers: ['ORDER_UNPAID'] });
+  const order = state.orders.find((item) => item.id === out.order!.id)!;
+  Object.assign(order, { status: 'PAID', paidAmount: 160_000, pendingItems: 1 }); // BL-060 payment, BL-058 item
+  assert.deepEqual(rentals.getRental(rental.id).readyBlockers, ['ITEMS_PENDING']);
+  order.pendingItems = 0;
+  assert.deepEqual(rentals.getRental(rental.id).allowedActions, ['CHECK_OUT', 'CONFIRM_READY']);
+  const ready = rentals.confirmReady(rental.id);
+  assert.deepEqual([ready.status, ready.allowedActions, ready.readyBlockers], ['COMPLETED', [], []]);
+  assert.deepEqual(rentals.confirmReady(rental.id), ready); // a retry changes nothing
+  assert.deepEqual(blocksOf(bookings, 1), []);
+  assert.equal(rentals.walkIn({ ...walkIn, roomId: 1, expectedCheckoutAt: at('17:00') }).status, 'IN_USE');
+});
+
+test('D11 the preview and the result can differ across a block boundary', () => {
+  const { rentals, rental, setSeconds } = checkedInAt14();
+  setSeconds('15:15:50');
+  assert.deepEqual(rentals.checkoutPreview(rental.id), {
+    at: new Date(Date.parse(at('15:15')) + 50_000).toISOString(), actualMinutes: 75, billableMinutes: 75, roomCharge: 100_000, itemsAmount: 0, total: 100_000,
+  });
+  setSeconds('15:16:10');
+  const result = rentals.checkOut(rental.id);
+  assert.deepEqual([result.billing?.billableMinutes, result.billing?.amount], [90, 120_000]);
+  rejects(() => rentals.checkoutPreview(rental.id), 'RENTAL_NOT_IN_USE');
+});
+
+test('the preview of a moved guest includes the charges already on the order', () => {
+  const { rentals, rental, set } = checkedInAt14();
+  set('14:20');
+  const { to } = rentals.moveRental(rental.id, { roomId: 6 });
+  set('16:10');
+  const preview = rentals.checkoutPreview(to.id);
+  assert.deepEqual([preview.actualMinutes, preview.billableMinutes, preview.roomCharge, preview.total], [110, 120, 200_000, 200_000]);
 });

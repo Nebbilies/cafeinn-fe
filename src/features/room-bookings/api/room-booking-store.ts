@@ -12,6 +12,7 @@ import {
   type BookingAction, type BookingLookup, type EmailVerification, type OnlineBookingResult,
   type RoomAvailability, type RoomBooking, type RoomBookingPage, type RoomSchedule, type RoomScheduleBlock,
 } from '../schemas/room-booking.schema.ts';
+import type { MoveTargetReason, ReadyBlocker } from '../schemas/room-rental.schema.ts';
 import type {
   OnlineBookingInput, RoomBookingListCriteria, StaffBookingInput, VerificationPurpose,
 } from '../types/room-booking.types.ts';
@@ -19,13 +20,22 @@ import {
   bookingCode, createFixtureState, minuteMs, rentalStatus, type FixtureState, type FixtureStateOptions,
 } from './room-fixture-state.ts';
 
-/** API error carrying the stable code; `remainingAttempts` accompanies `OTP_INVALID`. */
+type RoomBookingErrorDetails = { remainingAttempts?: number; reason?: MoveTargetReason; readyBlockers?: ReadyBlocker[] };
+
+/**
+ * API error carrying the stable code. `remainingAttempts` accompanies `OTP_INVALID`, `reason`
+ * accompanies `MOVE_TARGET_UNAVAILABLE` and `readyBlockers` `ROOM_NOT_READY_TO_CONFIRM`.
+ */
 export class RoomBookingError extends ApiError {
   readonly remainingAttempts?: number;
+  readonly reason?: MoveTargetReason;
+  readonly readyBlockers?: ReadyBlocker[];
 
-  constructor(status: number, code: string, details: { remainingAttempts?: number } = {}) {
+  constructor(status: number, code: string, details: RoomBookingErrorDetails = {}) {
     super(status, code);
     this.remainingAttempts = details.remainingAttempts;
+    this.reason = details.reason;
+    this.readyBlockers = details.readyBlockers;
   }
 }
 

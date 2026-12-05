@@ -1,9 +1,12 @@
-import type { FixtureRental } from '../fixtures/room-bookings.fixture.ts';
-import { estimateRentalAmount } from '../fixtures/room-rental-billing.ts';
-import { parseTime, toInstant, vietnamMinutes } from '../room-schedule.ts';
+import type { FixtureOrder, FixtureRental } from '../fixtures/room-bookings.fixture.ts';
+import { billRental, carryOverSnapshot, estimateRentalAmount } from '../fixtures/room-rental-billing.ts';
+import { intervalsOverlap, parseTime, toInstant, vietnamDate, vietnamMinutes, type Interval } from '../room-schedule.ts';
+
+const intervalsOverlapOrNull = (a: Interval | null, b: Interval) => a !== null && intervalsOverlap(a, b);
 import { bookingContactSchema } from '../schemas/room-booking.schema.ts';
 import type {
-  ReadyBlocker, RentalAction, RentalOrder, RentalSnapshot, RoomRental,
+  CheckoutPreview, MoveOptions, MoveResult, MoveTargetReason, ReadyBlocker, RentalAction, RentalEndReason, RentalOrder,
+  RentalSnapshot, RoomRental,
 } from '../schemas/room-rental.schema.ts';
 import { RoomBookingError } from './room-booking-store.ts';
 import {
@@ -36,7 +39,8 @@ export function createRoomRentalStore(state: FixtureState) {
 
   /** R16: readiness needs a settled source order without pending items. */
   function readyBlockers(rental: FixtureRental): ReadyBlocker[] {
-    if (rentalStatus(rental) !== 'CHECKED_OUT') return [];
+    // R16a: a moved-from rental is ready once staff checked the room; the order follows the guest.
+    if (rentalStatus(rental) !== 'CHECKED_OUT' || rental.endReason === 'MOVED') return [];
     const order = orderOf(rental);
     const pendingItems = orders.find((item) => item.id === rental.orderId)?.pendingItems ?? 0;
     return [
@@ -47,7 +51,11 @@ export function createRoomRentalStore(state: FixtureState) {
 
   function allowedActions(rental: FixtureRental): RentalAction[] {
     switch (rentalStatus(rental)) {
-      case 'IN_USE': return ['CHECK_OUT'];
+      case 'IN_USE': return [
+        ...(extensionTargets(rental).length > 0 ? ['EXTEND' as const] : []),
+        ...(moveTargets(rental).some((room) => room.available) ? ['MOVE' as const] : []),
+        'CHECK_OUT',
+      ];
       case 'CHECKED_OUT': return ['CHECK_OUT', ...(readyBlockers(rental).length === 0 ? ['CONFIRM_READY' as const] : [])];
       case 'COMPLETED': return [];
     }
@@ -115,10 +123,76 @@ export function createRoomRentalStore(state: FixtureState) {
     }
   }
 
-  function startRental(fields: Pick<FixtureRental, 'roomId' | 'bookingId' | 'contactName' | 'phone' | 'guestCount' | 'expectedCheckoutAt'>) {
+  function findInUse(id: number) {
+    const rental = findRental(id);
+    if (rentalStatus(rental) !== 'IN_USE') throw new RoomBookingError(409, 'RENTAL_NOT_IN_USE');
+    return rental;
+  }
+
+  const checkInDayMinutes = (rental: FixtureRental, instant: number) => (instant - Date.parse(toInstant(vietnamDate(new Date(rental.checkedInAt)), 0))) / minuteMs;
+
+  /** R9 grid and hour limits; the overlap check (SLOT_CONFLICT) is separate. */
+  function isExtensionTarget(rental: FixtureRental, target: number) {
+    const minutes = checkInDayMinutes(rental, target);
+    return !Number.isNaN(target) && target > time() && minutes <= parseTime(policy.closesAt)
+      && (minutes - parseTime(policy.opensAt)) % policy.slotMinutes === 0;
+  }
+
+  /** R4 overlap with held bookings and other rentals of the room over `[now, end)`. */
+  function overlapsRoom(rental: FixtureRental, end: string) {
+    const interval = { start: nowIso(), end };
+    return state.overlapsHeld(rental.roomId, end)
+      || rentals.some((other) => other !== rental && other.roomId === rental.roomId && intervalsOverlapOrNull(state.rentalInterval(other), interval));
+  }
+
+  /** Valid targets other than the current value; only the nearest two can be valid if later ones are. */
+  function extensionTargets(rental: FixtureRental) {
+    const slotMs = policy.slotMinutes * minuteMs;
+    const base = Date.parse(rental.expectedCheckoutAt);
+    const first = base + Math.floor((time() - base) / slotMs + 1) * slotMs; // nearest grid point after now
+    return [first, first + slotMs]
+      .filter((target) => target !== base && isExtensionTarget(rental, target) && !overlapsRoom(rental, new Date(target).toISOString()));
+  }
+
+  /** R11: every other room with the reason it cannot take the guests now. */
+  function moveTargets(rental: FixtureRental): MoveOptions['rooms'] {
+    return state.rooms.filter((room) => room.id !== rental.roomId).map((room) => {
+      const reason = moveBlocker(rental, room.id);
+      return { id: room.id, code: room.code, name: room.name, capacity: room.capacity, available: reason === null, reason };
+    });
+  }
+
+  function moveBlocker(rental: FixtureRental, roomId: number): MoveTargetReason | null {
+    const blocker = state.roomBlocker(roomId);
+    if (blocker) return blocker;
+    if (roomById(roomId)!.capacity < rental.guestCount) return 'CAPACITY_EXCEEDED';
+    return state.overlapsHeld(roomId, rental.expectedCheckoutAt) ? 'SLOT_CONFLICT' : null;
+  }
+
+  function bill(rental: FixtureRental, endReason: RentalEndReason) {
+    if (!(time() > Date.parse(rental.checkedInAt))) throw new RoomBookingError(409, 'CHECKOUT_FAILED');
+    return billRental({ checkedInAt: rental.checkedInAt, checkedOutAt: nowIso(), snapshot: rental.snapshot, endReason });
+  }
+
+  /** R8: the first transfer or checkout creates the order; later rentals join it. */
+  function attachToOrder(rental: FixtureRental): FixtureOrder {
+    let order = orders.find((item) => item.id === rental.orderId);
+    if (!order) {
+      order = { id: state.takeOrderId(), rentalIds: [], status: 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: 0 };
+      orders.push(order);
+      rental.orderId = order.id;
+    }
+    if (!order.rentalIds.includes(rental.id)) order.rentalIds.push(rental.id);
+    return order;
+  }
+
+  type StartFields = Pick<FixtureRental, 'roomId' | 'bookingId' | 'contactName' | 'phone' | 'guestCount' | 'expectedCheckoutAt'>
+    & Partial<Pick<FixtureRental, 'snapshot' | 'movedFromRentalId' | 'orderId'>>;
+
+  function startRental(fields: StartFields) {
     const rental: FixtureRental = {
-      id: state.takeRentalId(), ...fields, checkedInAt: nowIso(), checkedOutAt: null, snapshot: snapshotOf(fields.roomId),
-      endReason: null, billing: null, movedFromRentalId: null, movedToRentalId: null, orderId: null, readyConfirmedAt: null,
+      snapshot: snapshotOf(fields.roomId), movedFromRentalId: null, orderId: null, ...fields,
+      id: state.takeRentalId(), checkedInAt: nowIso(), checkedOutAt: null, endReason: null, billing: null, movedToRentalId: null, readyConfirmedAt: null,
     };
     rentals.push(rental);
     return rental;
@@ -160,6 +234,72 @@ export function createRoomRentalStore(state: FixtureState) {
         roomId: room.id, bookingId: null, contactName: parsed.data.contactName, phone: parsed.data.phone,
         guestCount: parsed.data.guestCount, expectedCheckoutAt,
       }));
+    },
+
+    /** R9/R10: a new absolute expected checkout; no money changes before checkout. */
+    extendRental(id: number, { expectedCheckoutAt }: { expectedCheckoutAt: string }): RoomRental {
+      const rental = findInUse(id);
+      const target = Date.parse(expectedCheckoutAt);
+      if (!isExtensionTarget(rental, target)) throw new RoomBookingError(400, 'INVALID_EXTENSION');
+      const end = new Date(target).toISOString();
+      if (overlapsRoom(rental, end)) throw new RoomBookingError(409, 'SLOT_CONFLICT');
+      rental.expectedCheckoutAt = end;
+      return toDto(rental);
+    },
+
+    moveOptions(id: number): MoveOptions {
+      const rental = findInUse(id);
+      const currentCharge = time() > Date.parse(rental.checkedInAt) ? bill(rental, 'MOVED').amount : 0;
+      return { rooms: moveTargets(rental), currentCharge };
+    },
+
+    /** R11/R12: end the old rental (no minimum) and continue in the new room on the same order. */
+    moveRental(id: number, { roomId }: { roomId: number }): MoveResult {
+      const rental = findInUse(id);
+      if (roomId === rental.roomId) throw new RoomBookingError(400, 'VALIDATION_ERROR');
+      const reason = roomById(roomId) ? moveBlocker(rental, roomId) : 'ROOM_UNAVAILABLE';
+      if (reason) throw new RoomBookingError(409, 'MOVE_TARGET_UNAVAILABLE', { reason });
+      const billing = bill(rental, 'MOVED');
+      const order = attachToOrder(rental);
+      const next = startRental({
+        roomId, bookingId: rental.bookingId, contactName: rental.contactName, phone: rental.phone, guestCount: rental.guestCount,
+        expectedCheckoutAt: rental.expectedCheckoutAt, snapshot: carryOverSnapshot(rental.snapshot, billing),
+        movedFromRentalId: rental.id, orderId: order.id,
+      });
+      order.rentalIds.push(next.id);
+      Object.assign(rental, { checkedOutAt: nowIso(), endReason: 'MOVED', billing, movedToRentalId: next.id });
+      return { from: toDto(rental), to: toDto(next) };
+    },
+
+    /** Informative only (D11): what checkout would record now, with the order's other charges. */
+    checkoutPreview(id: number): CheckoutPreview {
+      const rental = findInUse(id);
+      const billing = bill(rental, 'CHECKED_OUT');
+      const order = orderOf(rental);
+      const roomCharge = (order?.roomCharge ?? 0) + billing.amount;
+      const itemsAmount = order?.itemsAmount ?? 0;
+      return { at: nowIso(), actualMinutes: billing.actualMinutes, billableMinutes: billing.billableMinutes, roomCharge, itemsAmount, total: roomCharge + itemsAmount };
+    },
+
+    /** R15: idempotent; the stored time and charge are returned on retry. */
+    checkOut(id: number): RoomRental {
+      const rental = findRental(id);
+      if (rentalStatus(rental) !== 'IN_USE') return toDto(rental);
+      const billing = bill(rental, 'CHECKED_OUT');
+      attachToOrder(rental);
+      Object.assign(rental, { checkedOutAt: nowIso(), endReason: 'CHECKED_OUT', billing });
+      return toDto(rental);
+    },
+
+    /** R16/R16a: staff confirm the room is ready; a retry on a completed rental changes nothing. */
+    confirmReady(id: number): RoomRental {
+      const rental = findRental(id);
+      const status = rentalStatus(rental);
+      if (status === 'COMPLETED') return toDto(rental);
+      const blockers = readyBlockers(rental);
+      if (status !== 'CHECKED_OUT' || blockers.length > 0) throw new RoomBookingError(409, 'ROOM_NOT_READY_TO_CONFIRM', { readyBlockers: blockers });
+      rental.readyConfirmedAt = nowIso();
+      return toDto(rental);
     },
   };
 }
