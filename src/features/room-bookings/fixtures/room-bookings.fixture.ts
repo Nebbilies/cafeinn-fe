@@ -95,8 +95,9 @@ export function createFixtureSeed(now: Date, policy: RoomBookingPolicy = roomBoo
   });
   const rentals: FixtureRental[] = [];
   const orders: FixtureOrder[] = [];
-  // Live blocks around the current time: a checked-in booking, a room awaiting readiness and
-  // a booking that has just started (so staff can check it in or mark it as a no-show).
+  // Live items around the current time (the demo in docs/study-room-check-in-out.md): a booking
+  // that has just started (check-in or no-show), a checked-in booking (extend, transfer, checkout),
+  // a checked-out room with an unpaid order (ready blocked) and one with a paid order (ready allowed).
   const open = parseTime(policy.opensAt);
   const close = parseTime(policy.closesAt);
   const slot = policy.slotMinutes;
@@ -120,16 +121,16 @@ export function createFixtureSeed(now: Date, policy: RoomBookingPolicy = roomBoo
       ...fields, checkedOutAt: null, snapshot: snapshotOf(fields.roomId), endReason: null, billing: null,
       movedFromRentalId: null, movedToRentalId: null, orderId: null, readyConfirmedAt: null,
     });
-    /** A walk-in rental checked out at the start of the current cell, with its order. */
-    const checkedOutWalkIn = (fields: Parameters<typeof rental>[0], order: Omit<FixtureOrder, 'id' | 'rentalIds'>) => {
+    /** A walk-in rental checked out at the start of the current cell, with its order (paid or not; BL-060). */
+    const checkedOutWalkIn = (fields: Parameters<typeof rental>[0], paid: boolean): FixtureRental => {
       const base = rental(fields);
       const checkedOutAt = at(current);
+      const billing = billRental({ checkedInAt: base.checkedInAt, checkedOutAt, snapshot: base.snapshot, endReason: 'CHECKED_OUT' });
       const orderId = orders.length + 1;
-      orders.push({ id: orderId, rentalIds: [base.id], ...order });
-      return {
-        ...base, checkedOutAt, endReason: 'CHECKED_OUT' as const, orderId,
-        billing: billRental({ checkedInAt: base.checkedInAt, checkedOutAt, snapshot: base.snapshot, endReason: 'CHECKED_OUT' }),
-      };
+      orders.push({
+        id: orderId, rentalIds: [base.id], status: paid ? 'PAID' : 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: paid ? billing.amount : 0,
+      });
+      return { ...base, checkedOutAt, endReason: 'CHECKED_OUT', orderId, billing };
     };
     rentals.push(
       rental({
@@ -139,8 +140,13 @@ export function createFixtureSeed(now: Date, policy: RoomBookingPolicy = roomBoo
       checkedOutWalkIn({
         id: 2, roomId: 4, bookingId: null, contactName: 'Trần Quốc Bảo', phone: '091 555 6666', guestCount: 2,
         checkedInAt: at(current - slot), expectedCheckoutAt: at(current + slot),
-      }, { status: 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: 0 }),
+      }, false),
+      checkedOutWalkIn({
+        id: 3, roomId: 5, bookingId: null, contactName: 'Lê Minh Châu', phone: '098 777 8888', guestCount: 3,
+        checkedInAt: at(current - slot), expectedCheckoutAt: at(current + slot),
+      }, true),
     );
+    // P08 stays free: the walk-in and transfer target of the demo.
   }
   return { bookings, rentals, orders };
 }

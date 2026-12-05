@@ -415,3 +415,72 @@ test('the preview of a moved guest includes the charges already on the order', (
   const preview = rentals.checkoutPreview(to.id);
   assert.deepEqual([preview.actualMinutes, preview.billableMinutes, preview.roomCharge, preview.total], [110, 120, 200_000, 200_000]);
 });
+
+// Seed: the same-day demo of the rental flow (spec "Fixture limitations and demo seed").
+
+const { createFixtureSeed } = await import('../src/features/room-bookings/fixtures/room-bookings.fixture.ts');
+
+function seeded(time: string) {
+  const clock = { value: new Date(at(time)) };
+  const state = createFixtureState({ now: () => clock.value, rooms: fixtureRooms(), seed: createFixtureSeed(clock.value) });
+  const set = (value: string) => { clock.value = new Date(at(value)); };
+  return { bookings: createRoomBookingStore(state), rentals: createRoomRentalStore(state), state, set };
+}
+
+const rentalIdOn = (store: ReturnType<typeof seeded>['bookings'], code: string) => store.getSchedule(today, 1).rooms.find((room) => room.code === code)!.blocks.find((block) => block.kind === 'RENTAL')?.rentalId;
+
+test('the seed demonstrates every step of the rental flow at 10:10', () => {
+  const { bookings, rentals } = seeded('10:10');
+  const schedule = bookings.getSchedule(today, 1);
+  const blocks = (code: string) => schedule.rooms.find((room) => room.code === code)!.blocks.map((block) => block.status);
+  assert.deepEqual([blocks('P02'), blocks('P04'), blocks('P05'), blocks('P07'), blocks('P08')], [['IN_USE'], ['AWAITING_READY'], ['AWAITING_READY'], ['HELD'], []]);
+
+  const p07 = bookings.getBooking(schedule.rooms.find((room) => room.code === 'P07')!.blocks[0].bookingId!);
+  assert.deepEqual([p07.allowedActions, p07.checkInBlocker], [['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW'], null]);
+
+  const p02 = rentals.getRental(rentalIdOn(bookings, 'P02')!);
+  assert.deepEqual([p02.status, p02.checkInType, p02.allowedActions], ['IN_USE', 'BOOKED', ['EXTEND', 'MOVE', 'CHECK_OUT']]);
+  assert.ok(rentals.moveOptions(p02.id).rooms.some((room) => room.code === 'P08' && room.available));
+
+  const p04 = rentals.getRental(rentalIdOn(bookings, 'P04')!);
+  assert.deepEqual([p04.status, p04.checkInType, p04.readyBlockers, p04.allowedActions], ['CHECKED_OUT', 'WALK_IN', ['ORDER_UNPAID'], ['CHECK_OUT']]);
+  assert.deepEqual([p04.billing?.amount, p04.order?.status, p04.order?.paidAmount], [80_000, 'OPEN', 0]); // 30 minutes, minimum 60
+
+  const p05 = rentals.getRental(rentalIdOn(bookings, 'P05')!);
+  assert.deepEqual([p05.status, p05.readyBlockers, p05.allowedActions], ['CHECKED_OUT', [], ['CHECK_OUT', 'CONFIRM_READY']]);
+  assert.deepEqual([p05.order?.status, p05.order?.paidAmount, p05.order?.total], ['PAID', 60_000, 60_000]);
+
+  assert.equal(rentals.walkIn({ ...walkIn, roomId: 8, expectedCheckoutAt: at('11:00') }).status, 'IN_USE'); // P08 is free now
+  assert.equal(bookings.listBookings({ page: 1, pageSize: 10, search: '', status: null, roomId: null, sort: 'start-desc' }).pagination.total, 16);
+});
+
+test('outside 07:30–21:30 the seed has bookings only', () => {
+  const { bookings, state } = seeded('22:00');
+  assert.deepEqual(state.rentals, []);
+  assert.ok(bookings.getSchedule(today, 1).rooms.every((room) => room.blocks.every((block) => block.kind === 'BOOKING')));
+});
+
+test('seeded transfers carry the remaining minimum (E12- and E13-shaped, P02 at 60,000 ₫/h from 09:30)', () => {
+  // E13 shape: two transfers; the minimum falls 60 → 15 → 0.
+  const twice = seeded('10:10');
+  const first = twice.rentals.moveRental(rentalIdOn(twice.bookings, 'P02')!, { roomId: 8 });
+  twice.set('10:20');
+  const second = twice.rentals.moveRental(first.to.id, { roomId: 6 });
+  twice.set('10:30');
+  const last = twice.rentals.checkOut(second.to.id);
+  assert.deepEqual(
+    [first.from, second.from, last].map((rental) => [rental.snapshot.minimumDurationMinutes, rental.billing?.billableMinutes, rental.billing?.amount]),
+    [[60, 45, 45_000], [15, 15, 15_000], [0, 15, 15_000]],
+  );
+  assert.equal(last.order?.roomCharge, 75_000);
+  assert.deepEqual([first.from.readyBlockers, first.from.allowedActions], [[], ['CHECK_OUT', 'CONFIRM_READY']]); // R16a
+
+  // E12 shape: one transfer after the minimum is used up; the new rental owes no minimum.
+  const late = seeded('10:10');
+  late.set('10:40');
+  const move = late.rentals.moveRental(rentalIdOn(late.bookings, 'P02')!, { roomId: 8 });
+  late.set('10:50');
+  const out = late.rentals.checkOut(move.to.id);
+  assert.deepEqual([move.from.billing?.billableMinutes, move.to.snapshot.minimumDurationMinutes, out.billing?.billableMinutes], [75, 0, 15]);
+  assert.equal(out.order?.roomCharge, 90_000); // 75,000 + 15,000
+});
