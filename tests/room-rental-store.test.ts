@@ -316,7 +316,8 @@ test('E11 transfer ends the old rental without minimum and starts a new one on t
   const { from, to } = rentals.moveRental(rental.id, { roomId: 6 });
   assert.deepEqual([from.status, from.endReason, from.checkedOutAt, from.movedToRentalId], ['CHECKED_OUT', 'MOVED', at('14:20'), to.id]);
   assert.deepEqual(from.billing, { actualMinutes: 20, billableMinutes: 30, amount: 40_000 });
-  assert.deepEqual([from.readyBlockers, from.allowedActions], [[], ['CHECK_OUT', 'CONFIRM_READY']]); // R16a
+  assert.deepEqual([from.readyBlockers, from.allowedActions], [[], ['CONFIRM_READY']]); // R16a; checkout belongs to the new rental
+  assert.deepEqual(rentals.checkOut(from.id), from); // stored result, nothing written
   assert.deepEqual([to.status, to.room.code, to.checkedInAt, to.expectedCheckoutAt, to.movedFromRentalId], ['IN_USE', 'P06', at('14:20'), at('16:00'), from.id]);
   assert.deepEqual([to.booking, to.contactName, to.guestCount], [{ id: 1, code: 'DP001' }, 'Nguyễn Minh Anh', 5]);
   assert.deepEqual(to.snapshot, { hourlyRate: 80_000, minimumDurationMinutes: 30, roundingBlockMinutes: 15 }); // not P06's 100,000
@@ -473,7 +474,7 @@ test('seeded transfers carry the remaining minimum (E12- and E13-shaped, P02 at 
     [[60, 45, 45_000], [15, 15, 15_000], [0, 15, 15_000]],
   );
   assert.equal(last.order?.roomCharge, 75_000);
-  assert.deepEqual([first.from.readyBlockers, first.from.allowedActions], [[], ['CHECK_OUT', 'CONFIRM_READY']]); // R16a
+  assert.deepEqual([first.from.readyBlockers, first.from.allowedActions], [[], ['CONFIRM_READY']]); // R16a
 
   // E12 shape: one transfer after the minimum is used up; the new rental owes no minimum.
   const late = seeded('10:10');

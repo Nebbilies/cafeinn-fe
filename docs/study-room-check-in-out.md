@@ -157,7 +157,7 @@ The backend returns the actions and the blocker reasons. The UI renders exactly 
 | Booking `HELD` | `CHECK_IN`, `CANCEL`, `MARK_NO_SHOW` | `CHECK_IN` requires R3 and R4. When `CHECK_IN` is missing because of R3/R4, `checkInBlocker` carries the reason (R4a). `CANCEL` and `MARK_NO_SHOW` work as in BL-056. |
 | Booking `CHECKED_IN`, `CANCELLED`, `NO_SHOW` | none | — |
 | Rental `IN_USE` | `EXTEND`, `MOVE`, `CHECK_OUT` | `EXTEND`: a valid 30-minute target exists (R9). `MOVE`: at least one candidate room (R11). `CHECK_OUT`: always. |
-| Rental `CHECKED_OUT` | `CHECK_OUT` (returns the stored result), `CONFIRM_READY` | `CONFIRM_READY` only when `readyBlockers` is empty (R16). A rental that ended by transfer (`endReason: MOVED`) never has blockers, so `CONFIRM_READY` is allowed right after the transfer (R16a). The UI shows no checkout button in this state; the action stays allowed so that retries are safe. |
+| Rental `CHECKED_OUT` | Ended by checkout: `CHECK_OUT` (returns the stored result), `CONFIRM_READY`. Ended by transfer (`endReason: MOVED`): `CONFIRM_READY` only | `CONFIRM_READY` only when `readyBlockers` is empty (R16). A rental that ended by transfer never has blockers, so `CONFIRM_READY` is allowed right after the transfer (R16a); it never offers `CHECK_OUT`, because checkout belongs to the rental it moved to, and a checkout call on it returns the stored result without writing anything (owner, 2026-12-05). The UI shows no checkout button in this state; for a rental that ended by checkout the action stays allowed so that retries are safe. |
 | Rental `COMPLETED` | none | — |
 
 - `checkInBlocker` (booking, `HELD` only, otherwise null): `ROOM_OCCUPIED` (previous rental still `IN_USE`), `ROOM_NOT_READY` (previous rental `CHECKED_OUT`), `ROOM_UNAVAILABLE` (maintenance), `SLOT_CONFLICT`, `TOO_EARLY` (before the check-in window). A booking past the window is already `NO_SHOW`. When several reasons apply, the server reports the first in this order: `TOO_EARLY`, then the room state (`ROOM_UNAVAILABLE`, `ROOM_OCCUPIED`, `ROOM_NOT_READY`), then `SLOT_CONFLICT`. The window comes first so that a booking for a later day never reports the room's current state (owner, 2026-12-05). Guest responses always carry `null`.
@@ -263,7 +263,7 @@ Additive changes to the BL-056 DTOs:
 
 ### Error codes
 
-New codes: `CHECK_IN_NOT_ALLOWED` (wrong status or outside the window), `ROOM_OCCUPIED`, `ROOM_NOT_READY`, `RENTAL_NOT_FOUND`, `RENTAL_NOT_IN_USE`, `INVALID_EXTENSION` (outside opening hours, not a 30-minute step, or before now), `MOVE_TARGET_UNAVAILABLE` (with `reason`), `ROOM_NOT_READY_TO_CONFIRM` (with `readyBlockers`), `CHECKOUT_FAILED` (A09).
+New codes: `CHECK_IN_NOT_ALLOWED` (wrong status or outside the window), `ROOM_OCCUPIED`, `ROOM_NOT_READY`, `RENTAL_NOT_FOUND`, `RENTAL_NOT_IN_USE`, `INVALID_EXTENSION` (outside opening hours, not a 30-minute step, or before now), `MOVE_TARGET_UNAVAILABLE` (with `reason`), `ROOM_NOT_READY_TO_CONFIRM` (with `readyBlockers`), `CHECKOUT_FAILED` (UC-036 A05: the checkout or transfer time is not later than check-in; A09: the write failed; owner, 2026-12-05).
 
 Reused codes: `SLOT_CONFLICT` (also for extension overlap; owner, Q-API), `ROOM_UNAVAILABLE`, `CAPACITY_EXCEEDED`, `VALIDATION_ERROR`, `BOOKING_NOT_FOUND`. Unknown codes show the generic message.
 

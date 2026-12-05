@@ -56,7 +56,11 @@ export function createRoomRentalStore(state: FixtureState) {
         ...(moveTargets(rental).some((room) => room.available) ? ['MOVE' as const] : []),
         'CHECK_OUT',
       ];
-      case 'CHECKED_OUT': return ['CHECK_OUT', ...(readyBlockers(rental).length === 0 ? ['CONFIRM_READY' as const] : [])];
+      // A moved-from rental is never checked out again: checkout belongs to the rental it moved to.
+      case 'CHECKED_OUT': return [
+        ...(rental.endReason === 'MOVED' ? [] : ['CHECK_OUT' as const]),
+        ...(readyBlockers(rental).length === 0 ? ['CONFIRM_READY' as const] : []),
+      ];
       case 'COMPLETED': return [];
     }
   }
@@ -281,7 +285,7 @@ export function createRoomRentalStore(state: FixtureState) {
       return { at: nowIso(), actualMinutes: billing.actualMinutes, billableMinutes: billing.billableMinutes, roomCharge, itemsAmount, total: roomCharge + itemsAmount };
     },
 
-    /** R15: idempotent; the stored time and charge are returned on retry. */
+    /** R15: idempotent; the stored time and charge are returned on retry, also for a moved-from rental. */
     checkOut(id: number): RoomRental {
       const rental = findRental(id);
       if (rentalStatus(rental) !== 'IN_USE') return toDto(rental);
