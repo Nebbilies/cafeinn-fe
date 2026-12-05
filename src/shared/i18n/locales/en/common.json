@@ -895,6 +895,7 @@
         "total": "Total",
         "snapshot": "Locked rate {{rate}} / hour · Minimum {{minimum}} min · Rounded to {{block}} min",
         "billing": "{{billable}} billable min · actual {{actual}} min",
+        "billingPart": "This rental {{amount}} · {{billable}} billable min · actual {{actual}} min",
         "movedTo": "Moved to another rental"
       },
       "buttons": {

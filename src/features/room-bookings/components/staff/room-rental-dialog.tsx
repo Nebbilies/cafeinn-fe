@@ -157,8 +157,12 @@ function RentalDetails({ rental }: { rental: RoomRental }) {
       [t('roomBookings.rental.fields.order'), result.orderCode ?? '—'],
       [t('roomBookings.rental.fields.roomCharge'), (
         <Stack key="charge" gap={0}>
-          <span>{formatMoney(result.amount)}</span>
-          <Text span size="xs" c="dimmed">{t('roomBookings.rental.fields.billing', { billable: result.billableMinutes, actual: result.actualMinutes })}</Text>
+          <span>{formatMoney(result.orderRoomCharge ?? result.amount)}</span>
+          <Text span size="xs" c="dimmed">
+            {result.partOfOrder
+              ? t('roomBookings.rental.fields.billingPart', { amount: formatMoney(result.amount), billable: result.billableMinutes, actual: result.actualMinutes })
+              : t('roomBookings.rental.fields.billing', { billable: result.billableMinutes, actual: result.actualMinutes })}
+          </Text>
         </Stack>
       )],
       [t('roomBookings.rental.fields.itemsAmount'), formatMoney(rental.order?.itemsAmount ?? 0)],

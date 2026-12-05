@@ -891,6 +891,7 @@
         "total": "Tổng cộng",
         "snapshot": "Đơn giá chốt {{rate}} / giờ · Tối thiểu {{minimum}} phút · Làm tròn {{block}} phút",
         "billing": "{{billable}} phút tính tiền · thực tế {{actual}} phút",
+        "billingPart": "Lượt này {{amount}} · {{billable}} phút tính tiền · thực tế {{actual}} phút",
         "movedTo": "Đã chuyển sang lượt khác"
       },
       "buttons": {

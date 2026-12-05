@@ -87,7 +87,21 @@ test('the checkout result reads the returned rental only, never a preview', () =
   assert.equal(checkoutResultView(inUse), null);
   const preview = { at: '2026-12-05T04:29:50.000Z', actualMinutes: 119, billableMinutes: 120, roomCharge: 999, itemsAmount: 0, total: 999 };
   const view = checkoutResultView(Object.assign({}, checkedOut, { preview }));
-  assert.deepEqual(view, { checkedOutAt: '2026-12-05T04:30:00.000Z', actualMinutes: 120, billableMinutes: 120, amount: 120_000, orderCode: 'DH003', orderTotal: 120_000 });
+  assert.deepEqual(view, {
+    checkedOutAt: '2026-12-05T04:30:00.000Z', actualMinutes: 120, billableMinutes: 120, amount: 120_000,
+    orderCode: 'DH003', orderRoomCharge: 120_000, orderTotal: 120_000, partOfOrder: false,
+  });
+});
+
+test('after a transfer the room charge row shows the order, and this rental as a part of it', () => {
+  // P02 45,000 then P08 15,000 on one order (R12): the rows must add up to the total.
+  const second: Rental = {
+    ...checkedOut, billing: { actualMinutes: 0, billableMinutes: 15, amount: 15_000 },
+    order: { ...order, roomCharge: 60_000, total: 60_000 },
+  };
+  const view = checkoutResultView(second)!;
+  assert.deepEqual([view.orderRoomCharge, view.amount, view.partOfOrder, view.orderTotal], [60_000, 15_000, true, 60_000]);
+  assert.equal(checkoutResultView({ ...second, order: null })!.partOfOrder, false);
 });
 
 test('toasts after rental actions name the room, or the new end for an extension', () => {

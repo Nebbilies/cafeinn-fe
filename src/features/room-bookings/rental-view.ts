@@ -113,6 +113,9 @@ export function checkoutResultView(rental: RoomRental) {
     billableMinutes: rental.billing.billableMinutes,
     amount: rental.billing.amount,
     orderCode: rental.order?.code ?? null,
+    // The order's room charge; after a transfer it also holds the earlier rentals (R12).
+    orderRoomCharge: rental.order?.roomCharge ?? null,
     orderTotal: rental.order?.total ?? null,
+    partOfOrder: rental.order !== null && rental.order.roomCharge !== rental.billing.amount,
   };
 }
