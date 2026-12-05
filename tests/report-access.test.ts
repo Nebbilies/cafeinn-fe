@@ -11,6 +11,46 @@ function createClient(context: TestContext) {
 }
 
 for (const report of ['revenue', 'metrics'] as const) {
+  test(`${report} repeated denial leaves the mounted retry idle and can recover`, async context => {
+    const client = createClient(context);
+    const accessKey = reportAccessOptions(1).queryKey;
+    client.setQueryData(accessKey, true);
+    let denied = true;
+    let attempts = 0;
+    const signals: AbortSignal[] = [];
+    const observer = new QueryObserver(client, {
+      ...reportQueryOptions(client, 1, report, 'first', async signal => {
+        attempts++;
+        signals.push(signal);
+        if (denied) throw new ApiError(403);
+        return { amount: 100 };
+      }),
+      enabled: false,
+      retry: 3,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    context.after(unsubscribe);
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const pending = observer.refetch();
+      assert.equal(observer.getCurrentResult().isFetching, true);
+      const result = await pending;
+      assert.equal(result.fetchStatus, 'idle');
+      assert.equal(observer.getCurrentResult().isFetching, false);
+      assert.equal(attempts, attempt);
+      assert.equal(signals[attempt - 1]?.aborted, true);
+      assert.equal(client.getQueryData(accessKey), true);
+      assert.equal(client.getQueryCache().findAll({ queryKey: ['private', 'reports', 1] }).length, 0);
+    }
+
+    denied = false;
+    const recovered = await observer.refetch();
+    assert.deepEqual(recovered.data, { amount: 100 });
+    assert.equal(recovered.fetchStatus, 'idle');
+    assert.equal(client.getQueryData(accessKey), false);
+    assert.equal(attempts, 4);
+  });
+
   for (const error of [new ApiError(403), new ApiError(400, 'FORBIDDEN')]) {
     test(`${report} denial (${error.status}/${error.code}) removes only that account's report cache`, async context => {
       const client = createClient(context);

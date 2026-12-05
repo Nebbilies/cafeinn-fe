@@ -29,8 +29,10 @@ export function reportQueryOptions<T>(
       } catch (error) {
         if (!signal.aborted && error instanceof ApiError && (error.status === 403 || error.code === 'FORBIDDEN')) {
           client.setQueryData(accessKey, true);
-          // Removal also cancels in-flight requests and retries for every filter and tab.
-          client.removeQueries({ queryKey: ['private', 'reports', accountId] });
+          // Explicit cancellation lets mounted retry observers return to idle after eviction.
+          const queries = { queryKey: ['private', 'reports', accountId] };
+          void client.cancelQueries(queries, { revert: false });
+          client.removeQueries(queries);
         }
         throw error;
       }
