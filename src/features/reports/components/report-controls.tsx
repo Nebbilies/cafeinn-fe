@@ -37,8 +37,8 @@ export function ReportTable({ title, columns, rows }: { title: string; columns: 
   </Paper>;
 }
 
-export function QueryStatus({ failed, retry }: { failed: boolean; retry: () => void }) {
+export function QueryStatus({ failed, retry, refresh = false }: { failed: boolean; retry: () => void; refresh?: boolean }) {
   const { t } = useTranslation();
   if (!failed) return <Text role="status">{t('auth.loading')}</Text>;
-  return <Group><Text role="alert">{t('reports:error')}</Text><Button variant="light" onClick={retry}>{t('auth.retry')}</Button></Group>;
+  return <Group><Text role="alert">{t(refresh ? 'reports:refreshError' : 'reports:error')}</Text><Button variant="light" onClick={retry}>{t('auth.retry')}</Button></Group>;
 }

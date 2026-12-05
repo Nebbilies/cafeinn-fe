@@ -40,6 +40,7 @@
   "quantity": "Số lượng",
   "empty": "Không có dữ liệu trong kỳ đã chọn.",
   "error": "Không thể tải dữ liệu.",
+  "refreshError": "Không thể cập nhật báo cáo. Đang hiển thị dữ liệu đã tải trước đó.",
   "exportError": "Không thể xuất báo cáo.",
   "events": "Sự kiện",
   "event": "Sự kiện",

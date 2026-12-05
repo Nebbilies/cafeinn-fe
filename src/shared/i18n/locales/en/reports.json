@@ -40,6 +40,7 @@
   "quantity": "Quantity",
   "empty": "No records for the selected period.",
   "error": "Could not load data.",
+  "refreshError": "Could not refresh the report. Showing the last loaded data.",
   "exportError": "Could not export report.",
   "events": "Events",
   "event": "Event",

@@ -61,11 +61,12 @@ function CashReport({ accountId, params }: ReportProps) {
     onSuccess: () => client.invalidateQueries({ queryKey: ['private', 'audit-log', accountId] }),
   });
   const data = query.data;
-  if (!data || query.isError) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
+  if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
   const date = new Intl.DateTimeFormat(i18n.language, { timeZone: cafeTimeZone, dateStyle: 'short', timeStyle: 'short' });
   const keys = ['totalCollections', 'totalRefunds', 'netCollection', 'uniqueOrdersCount', 'averageOrderValue'] as const;
   return <Stack>
+    {query.isError && <QueryStatus failed refresh retry={() => query.refetch()} />}
     <Group>{(['csv', 'json'] as const).map(format => <Button key={format} variant="light" disabled={download.isPending} onClick={() => download.mutate(format)}>{t('export')} {format.toUpperCase()}</Button>)}</Group>
     {download.isError && <Text role="alert">{t('exportError')}</Text>}
     <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }}>{keys.map(key => <Paper key={key} withBorder p="md">
@@ -86,10 +87,11 @@ function OperationalMetrics({ accountId, params }: ReportProps) {
     queryFn: ({ signal }) => readReport('/reports/operational-metrics', params, metricsSchema, signal),
   });
   const data = query.data;
-  if (!data || query.isError) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
+  if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
   const rate = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 });
   return <Stack>
+    {query.isError && <QueryStatus failed refresh retry={() => query.refetch()} />}
     <Paper withBorder p="md"><Text>{t('prep')}</Text><Text fw={600}>{data.averagePreparationMinutes?.toLocaleString(i18n.language) ?? t('empty')}</Text></Paper>
     <ReportTable title={t('events')} columns={['event', 'bookings', 'arrivals', 'noShowRate', 'revenue']} rows={data.events.map(r => [r.name, r.bookings, r.arrivals, rate.format(r.noShowRate), money.format(r.revenue)])} />
     <ReportTable title={t('roomUtilization')} columns={['room', 'slot', 'rate']} rows={data.roomUtilization.map(r => [r.room, r.slot, rate.format(r.utilizationRate)])} />
