@@ -1,15 +1,23 @@
 import { createFixtureSeed, fixtureRooms } from '../fixtures/room-bookings.fixture.ts';
-import { createRoomBookingStore, type RoomBookingStore } from './room-booking-store.ts';
+import { createRoomBookingStore } from './room-booking-store.ts';
+import { createFixtureState } from './room-fixture-state.ts';
 
-// Temporary backend used by the *.api.ts files until the booking endpoints exist. One store per
-// browser tab, shared by the guest and staff pages; it resets on reload.
+// Temporary backend used by the *.api.ts files until the booking endpoints exist. One state per
+// browser tab, shared by the guest and staff pages and by every fixture store; it resets on reload.
 
-let store: RoomBookingStore | undefined;
-
-function fixtureStore() {
+function createFixtureBackend() {
   const now = () => new Date();
-  store ??= createRoomBookingStore({ now, rooms: fixtureRooms(), seed: createFixtureSeed(now()) });
-  return store;
+  const state = createFixtureState({ now, rooms: fixtureRooms(), seed: createFixtureSeed(now()) });
+  return { ...createRoomBookingStore(state) };
+}
+
+export type FixtureBackend = ReturnType<typeof createFixtureBackend>;
+
+let backend: FixtureBackend | undefined;
+
+function fixtureBackend() {
+  backend ??= createFixtureBackend();
+  return backend;
 }
 
 const latencyMs = 250;
@@ -19,13 +27,13 @@ function abortError() {
 }
 
 /** Runs a fixture operation after a short, cancellable delay, like a network request. */
-export function simulateRequest<T>(operation: (backend: RoomBookingStore) => T, signal?: AbortSignal, delay = latencyMs): Promise<T> {
+export function simulateRequest<T>(operation: (backend: FixtureBackend) => T, signal?: AbortSignal, delay = latencyMs): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(abortError());
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       try {
-        resolve(operation(fixtureStore()));
+        resolve(operation(fixtureBackend()));
       } catch (error) {
         reject(error);
       }

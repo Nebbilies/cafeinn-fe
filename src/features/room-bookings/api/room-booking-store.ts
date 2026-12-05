@@ -1,7 +1,6 @@
 import { ApiError } from '../../../shared/api/api-error.ts';
 import {
-  failingEmailMarker, fixtureVerificationCode, roomBookingFixturePolicy,
-  type FixtureBooking, type FixtureRental, type FixtureRoom,
+  failingEmailMarker, fixtureVerificationCode, type FixtureBooking, type FixtureRoom,
 } from '../fixtures/room-bookings.fixture.ts';
 import { queryRoomBookings } from '../room-booking-list.ts';
 import {
@@ -14,8 +13,11 @@ import {
   type RoomAvailability, type RoomBooking, type RoomBookingPage, type RoomSchedule, type RoomScheduleBlock,
 } from '../schemas/room-booking.schema.ts';
 import type {
-  OnlineBookingInput, RoomBookingListCriteria, RoomBookingPolicy, StaffBookingInput, VerificationPurpose,
+  OnlineBookingInput, RoomBookingListCriteria, StaffBookingInput, VerificationPurpose,
 } from '../types/room-booking.types.ts';
+import {
+  bookingCode, createFixtureState, minuteMs, type FixtureState, type FixtureStateOptions,
+} from './room-fixture-state.ts';
 
 /** API error carrying the stable code; `remainingAttempts` accompanies `OTP_INVALID`. */
 export class RoomBookingError extends ApiError {
@@ -28,15 +30,7 @@ export class RoomBookingError extends ApiError {
 }
 
 type Audience = 'guest' | 'staff';
-type StoreOptions = {
-  now: () => Date;
-  rooms: FixtureRoom[];
-  seed: { bookings: FixtureBooking[]; rentals: FixtureRental[] };
-  policy?: RoomBookingPolicy;
-};
 
-const minuteMs = 60_000;
-const bookingCode = (id: number) => `DP${String(id).padStart(3, '0')}`;
 const sameEmail = (a: string | null, b: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 const maskEmail = (email: string) => {
   const [local, domain] = email.trim().split('@');
@@ -47,25 +41,14 @@ const maskEmail = (email: string) => {
  * In-memory stand-in for the booking backend. It applies the specification's rules so the UI
  * can be exercised end to end; the real backend remains the authority once endpoints exist.
  */
-export function createRoomBookingStore({ now, rooms, seed, policy = roomBookingFixturePolicy }: StoreOptions) {
-  const bookings: FixtureBooking[] = seed.bookings.map((booking) => ({ ...booking }));
-  const rentals: FixtureRental[] = seed.rentals.map((rental) => ({ ...rental }));
+export function createRoomBookingStore(options: FixtureStateOptions | FixtureState) {
+  const state = 'expireHolds' in options ? options : createFixtureState(options);
+  const { rooms, policy, bookings, rentals, time, today, roomById, activeBookings, expireHolds } = state;
   const codes = new Map<string, { code: string; expiresAt: number; attempts: number }>();
   const lookups = new Map<string, { email: string; expiresAt: number }>();
-  let nextId = Math.max(0, ...bookings.map((booking) => booking.id)) + 1;
   let nextToken = 1;
 
-  const time = () => now().getTime();
-  const today = () => vietnamDate(now());
   const window = () => bookingWindow(today(), policy.bookingHorizonDays);
-  const roomById = (id: number) => rooms.find((room) => room.id === id);
-
-  /** Lazy hold expiry: an unattended hold becomes NO_SHOW after the grace period. */
-  function expireHolds() {
-    for (const booking of bookings) {
-      if (booking.status === 'HELD' && time() >= Date.parse(booking.start) + policy.holdExpiryMinutes * minuteMs) booking.status = 'NO_SHOW';
-    }
-  }
 
   function allowedActions(booking: FixtureBooking, audience: Audience): BookingAction[] {
     if (booking.status !== 'HELD') return [];
@@ -98,7 +81,6 @@ export function createRoomBookingStore({ now, rooms, seed, policy = roomBookingF
   }
 
   const dayInterval = (date: LocalDate): Interval => ({ start: toInstant(date, 0), end: toInstant(date, 24 * 60) });
-  const activeBookings = () => bookings.filter((booking) => booking.status === 'HELD' || booking.status === 'CHECKED_IN');
   // A checked-in booking is represented on the grid by its rental.
   const roomBlocks = (roomId: number, range: Interval): RoomScheduleBlock[] => [
     ...bookings.filter((booking) => booking.roomId === roomId && booking.status === 'HELD' && intervalsOverlap(booking, range)).map((booking): RoomScheduleBlock => ({
@@ -163,7 +145,7 @@ export function createRoomBookingStore({ now, rooms, seed, policy = roomBookingF
       throw new RoomBookingError(409, 'GUEST_OVERLAP');
     }
     const booking: FixtureBooking = {
-      id: nextId++, roomId: room.id, contactName: parsed.data.contactName, phone: parsed.data.phone, email, channel,
+      id: state.takeBookingId(), roomId: room.id, contactName: parsed.data.contactName, phone: parsed.data.phone, email, channel,
       guestCount: parsed.data.guestCount, ...interval, status: 'HELD',
     };
     bookings.push(booking);
