@@ -47,10 +47,13 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   const query = useRoomRental(rentalId);
   const ready = useConfirmRoomReady();
   const [sub, setSub] = useState<SubDialog | null>(null);
+  // The button that opened the last sub-dialog gets focus back when BH10 reopens.
+  const [returnTo, setReturnTo] = useState<SubDialog | null>(null);
   const rental = rentalId !== null && query.data?.id === rentalId ? query.data : null;
 
   const close = () => {
     setSub(null);
+    setReturnTo(null);
     ready.reset();
     onClose();
   };
@@ -62,7 +65,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   const press = (id: RentalButtonId) => {
     if (!rental) return;
     if (id === 'confirmReady') ready.mutate(rental.id, { onSuccess: finish('ready') });
-    else if (id === 'extend' || id === 'move' || id === 'checkOut') setSub(id);
+    else if (id === 'extend' || id === 'move' || id === 'checkOut') { setSub(id); setReturnTo(id); }
   };
 
   return (
@@ -89,6 +92,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
                   variant={button.id === 'checkOut' || button.id === 'confirmReady' ? 'filled' : 'default'}
                   loading={button.id === 'confirmReady' && ready.isPending}
                   onClick={() => press(button.id)}
+                  data-autofocus={button.id === returnTo || undefined}
                 />
               ))}
               <Button variant="default" size="sm" onClick={close} data-autofocus>

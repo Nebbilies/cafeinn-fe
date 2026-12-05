@@ -39,11 +39,14 @@ export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }
   const noShow = useMarkRoomBookingNoShow();
   const [confirming, setConfirming] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
+  // The button that opened the last sub-dialog gets focus back when BH10 reopens.
+  const [returnTo, setReturnTo] = useState<'checkIn' | 'cancel' | null>(null);
   const booking = bookingId !== null && query.data?.id === bookingId ? query.data : null;
 
   const close = () => {
     setConfirming(false);
     setCheckingIn(false);
+    setReturnTo(null);
     cancel.reset();
     noShow.reset();
     onClose();
@@ -94,14 +97,15 @@ export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }
                 </Button>
               )}
               {can('cancel') && (
-                <Button variant="default" size="sm" disabled={noShow.isPending} onClick={() => { cancel.reset(); setConfirming(true); }}>
+                <Button variant="default" size="sm" disabled={noShow.isPending} onClick={() => { cancel.reset(); setConfirming(true); setReturnTo('cancel'); }} data-autofocus={returnTo === 'cancel' || undefined}>
                   {t('roomBookings.cancel.action')}
                 </Button>
               )}
               {checkIn && (
                 <ActionButton
                   label={t('roomBookings.rental.buttons.checkIn')} reasonKey={checkIn.reasonKey} size="sm"
-                  disabled={noShow.isPending} onClick={() => setCheckingIn(true)}
+                  disabled={noShow.isPending} onClick={() => { setCheckingIn(true); setReturnTo('checkIn'); }}
+                  data-autofocus={returnTo === 'checkIn' || undefined}
                 />
               )}
               <Button variant="default" size="sm" onClick={close} data-autofocus>{t('roomBookings.close')}</Button>
