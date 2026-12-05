@@ -21,7 +21,7 @@ Routes:
 
 Code lives in `src/features/room-bookings/`. Guest routes share the `src/app/(guest)` layout with `CustomerTopBar` (`src/shared/ui/customer-top-bar.tsx`). The static portal routes take precedence over `/portal/[section]`, and the portal navigation matches by prefix, so the list page keeps "Đặt phòng học" active.
 
-Out of scope: check-in, extension, room transfer and checkout (BL-057, including "Nhận phòng" and item charges in BH10), payments, event bookings in the guest lookup (BL-052), the operating-policy screen (BL-040), real email delivery, and the backend.
+Out of scope: check-in, extension, room transfer and checkout (BL-057, see [study-room-check-in-out.md](study-room-check-in-out.md)), payments, event bookings in the guest lookup (BL-052), the operating-policy screen (BL-040), real email delivery, and the backend.
 
 ## Business rules
 
@@ -120,7 +120,8 @@ Fixture adapter (`api/room-booking-store.ts`, `fixtures/room-bookings.fixture.ts
 
 - BH08's page title follows Figma ("Lịch phòng học"); the planning notes said "Lịch phòng".
 - KH09's phone label has an asterisk; the design shows the field without one. The phone requirement conflicts with that design.
-- BH10 omits "Nhận phòng" and "Tiền món" (BL-057). It adds a "Người đặt" row (name · phone), and the list detail dialog adds guest count and channel so staff can call the guest.
+- BH10 adds a "Người đặt" row (name · phone), and the list detail dialog adds guest count and channel so staff can call the guest. BL-057 adds "Nhận phòng" and "Tiền món" and compacts BH10: the room line is the content title, disabled reasons sit in one caption line above the buttons, and with all three actions the buttons take two rows (decision D16 in [study-room-check-in-out.md](study-room-check-in-out.md)).
+- Detail rows (`.detailRow`, shared by BH10 and the list detail dialog) use `padding-block: var(--mantine-spacing-xs)` instead of `min-height: 3rem` since BL-057, about 41px per row.
 - The guest count in KH09/BH09 is an editable number field (1…room capacity) starting from the grid filter; the design shows it as text.
 - "Đặt phòng hộ" on the list page links to the schedule, because a booking needs a slot selected on the grid.
 - The room filter on the list uses the rooms returned by the schedule request until a room list endpoint is agreed.
@@ -147,8 +148,8 @@ The frontend runs on the temporary values below. Each needs confirmation or a re
 | 9 | Lookup token | 15 minutes, used only for cancellation | Confirm lifetime and transport (header or body); `LOOKUP_EXPIRED` when expired. Lookup returns bookings made with that email only, so staff bookings without email are not found. |
 | 10 | Atomic create | Verify code + re-check + hold in one transaction | Confirm; a failed confirmation email must not undo the booking (`confirmationEmailSent: false`). |
 | 11 | `hourlyRate` on bookings | Returned with each booking for BH10 | Not in the original DTO proposal; confirm or provide another source. |
-| 12 | Rental blocks in the staff schedule | `IN_USE` and `AWAITING_READY` blocks from rental data | Agree on how BL-057 rental data is returned with bookings. |
-| 13 | Checked-out state | No value; the design sample shows "Đã trả phòng" | `RoomBookingStatus` has no checked-out value. Derive it from the rental's `checkedOutAt` or add a status. |
+| 12 | Rental blocks in the staff schedule | `IN_USE` and `AWAITING_READY` blocks from rental data | Agree on how BL-057 rental data is returned with bookings. Continued as G15 in [study-room-check-in-out.md](study-room-check-in-out.md#backend-gaps). |
+| 13 | Checked-out state | No value; the design sample shows "Đã trả phòng" | `RoomBookingStatus` has no checked-out value. Derive it from the rental's `checkedOutAt` or add a status. Continued as G3 in [study-room-check-in-out.md](study-room-check-in-out.md#backend-gaps). |
 | 14 | Room list for staff filters | Taken from the schedule response | Provide a room list endpoint or confirm reuse. |
 | 15 | Idempotency | Mutations do not retry | Add idempotency keys if the client should retry create, cancel or no-show after network errors. |
 | 16 | Privacy | Guest availability has busy intervals only | Confirm the public endpoint never returns codes, names, phones or emails. |

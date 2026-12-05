@@ -1,6 +1,6 @@
 # Study room check-in, extension, transfer and checkout (BL-057)
 
-Status: **approved specification, 2026-12-05.** The owner approved the scope and answered the open questions on 2026-12-05. Implementation follows the plan for BL-057. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
+Status: **UI implemented with a fixture-backed adapter, 2026-12-05.** The owner approved the scope and answered the open questions on 2026-12-05. No HTTP calls are made for rentals: the rental store shares the in-memory fixture state of BL-056 in the browser and resets on reload. Results are under [Verification](#verification). Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
 ## Scope
 
@@ -58,16 +58,16 @@ Guest routes do not change. Guest availability still returns busy intervals only
 
 ## Design references
 
-Figma file: https://www.figma.com/design/uFGpsRjt8VmGoUInMn4XNA, page "Cafe · Prototype · Bán hàng & Phòng học". The Figma MCP refuses this file because the account has a view-only seat. Node texts, prototype variables and prototype actions were read from a local `.fig` export instead, so screenshots were not checked.
+Figma file: https://www.figma.com/design/uFGpsRjt8VmGoUInMn4XNA, page "Cafe · Prototype · Bán hàng & Phòng học". The Figma MCP refuses this file because the account has a view-only seat. Node texts, prototype variables and prototype actions were read from a local `.fig` export instead, so screenshots were not checked. The BH10 layout (D16) follows the node structure and the owner's review of browser screenshots.
 
 | Screen | Node | Content read | Used for |
 | --- | --- | --- | --- |
-| BH10 · Dialog · 5 trạng thái, "Chi tiết lượt thuê" (560px) | `8685:2919`, content `9078:964` | Rows: room line, Ngày, Khung giờ, Mã đặt, Trạng thái, Đơn giá, Tiền phòng dự kiến, Tiền món. Buttons shown per state: Nhận phòng, Gọi món cho phòng, Gia hạn, Trả phòng và thanh toán, Thanh toán, Xác nhận phòng sẵn sàng (default and Disabled), Hủy đặt phòng, Đánh dấu không đến | `RoomRentalDialog` (in use, checked out) and the existing `BookingActionsDialog` (held) |
+| BH10 · Dialog · 5 trạng thái, "Chi tiết lượt thuê" (560px) | `8685:2919`, content `9078:964` | Rows: room line, Ngày, Khung giờ, Mã đặt, Trạng thái, Đơn giá, Tiền phòng dự kiến, Tiền món. Buttons shown per state: Nhận phòng, Gọi món cho phòng, Gia hạn, Trả phòng và thanh toán, Thanh toán, Xác nhận phòng sẵn sàng (default and Disabled), Hủy đặt phòng, Đánh dấu không đến | `RoomRentalDialog` (in use, checked out) and `BookingActionsDialog` (held), sharing `DialogRoomTitle`, `DetailRows` and `DialogActions` from `rental-dialog-parts.tsx` |
 | State variables `BH10`, `BH10InUse`, `BH10InUseWithOrder`, `BH10InUseExtended`, `BH10InUseExtendedOrder` | `8877:3616`…`8877:3800` | Boolean prototype switches. Texts come from shared variables (`ctx/*` in "Cafe · Room grid · 3 rooms") | State mapping below |
-| BH10Extend · Dialog · 2 trạng thái, "Gia hạn phòng" (480px) | `8685:3089`, content `9078:1168` | Phòng, Giờ kết thúc mới, −30 phút, +30 phút, Xác nhận gia hạn, message line | `ExtendRentalDialog`; pattern for the transfer and check-in dialogs |
+| BH10Extend · Dialog · 2 trạng thái, "Gia hạn phòng" (480px) | `8685:3089`, content `9078:1168` | Phòng, Giờ kết thúc mới, −30 phút, +30 phút, Xác nhận gia hạn, message line | `ExtendRentalDialog`; pattern for `MoveRentalDialog` and `CheckInDialog` |
 | BH10Checkout · Dialog · 4 trạng thái, "Trả phòng" (480px) | `8685:3214`, content `9078:1363` | Phòng, Giờ trả thực tế with −5 phút / +5 phút, "Tiền phòng · Làm tròn 15 phút", Tổng cộng, Xác nhận trả và thanh toán, message line | `CheckoutDialog` (with deviations) |
-| BH10Paid · Dialog · 4 trạng thái, "Biên lai phòng học" (560px) | `8706:9281`, content `9078:1557` | Room line, Ngày, Khung giờ, Lượt đặt, Đơn hàng (DH003), Tiền phòng, Tiền món, Đã thu, Xác nhận phòng sẵn sàng (Disabled variant `9409:241`), "Về lịch · Phòng chưa sẵn sàng" | Layout of the checked-out state |
-| BH08 · Lịch phòng | `8685:2488` | Per booking strip: `showReserved` "DP001", `showUse` "DP001 · Đang dùng", `showLock` "Chờ sẵn sàng"; legend "Đang dùng", "Chờ sẵn sàng" | Rental blocks |
+| BH10Paid · Dialog · 4 trạng thái, "Biên lai phòng học" (560px) | `8706:9281`, content `9078:1557` | Room line, Ngày, Khung giờ, Lượt đặt, Đơn hàng (DH003), Tiền phòng, Tiền món, Đã thu, Xác nhận phòng sẵn sàng (Disabled variant `9409:241`), "Về lịch · Phòng chưa sẵn sàng" | Checked-out state of `RoomRentalDialog` |
+| BH08 · Lịch phòng | `8685:2488` | Per booking strip: `showReserved` "DP001", `showUse` "DP001 · Đang dùng", `showLock` "Chờ sẵn sàng"; legend "Đang dùng", "Chờ sẵn sàng" | Rental blocks drawn by `RoomGrid` on `RoomSchedulePage` |
 | Flow "Thuê phòng học" in "Cafe · Luồng nghiệp vụ hiện hành · Phase 2" | `9388:30421` | Chọn ô 30 phút → Nhận phòng → Gia hạn / Trả phòng → Tính tiền theo chính sách → Xác nhận sẵn sàng riêng | Overall flow |
 
 ### Prototype logic
@@ -107,7 +107,7 @@ Source "owner" means the owner decision of 2026-12-05.
 | --- | --- | --- | --- |
 | D1 | Check-in guest count | "Nhận phòng" in BH10 opens a 480px dialog "Nhận phòng" in the BH10Extend pattern. It shows the room line and booking code, a NumberInput "Số người thực tế" (1…capacity; starts at the booked count, which may be exceeded up to capacity), the server line "Đơn giá chốt 80.000 ₫ / giờ · Tối thiểu 60 phút · Làm tròn 15 phút", and the button "Xác nhận nhận phòng". Deviation: Figma has no input. | Owner (scope); Q14 |
 | D2 | Walk-in | The BH08 action "Nhận phòng" is enabled for a valid walk-in selection (R6). It opens BH09 titled "Nhận phòng trực tiếp", with name and phone required, the email field hidden, and "Số người thực tế". The button reads "Nhận phòng". Deviation: no Figma screen. | Owner (scope); Q9 |
-| D3 | Transfer dialog | "Chuyển phòng" (480px, BH10Extend pattern) shows: Phòng hiện tại; a Select "Phòng mới" listing the backend's move options, with unavailable rooms disabled and their reason; "Tiền phòng hiện tại (tạm tính)" from the server; the message line; and "Xác nhận chuyển phòng". There is no rate row, because the rate does not change (R12). BH10 adds a "Chuyển phòng" button (xs, default) next to "Gia hạn" in the in-use state. Deviation: no Figma screen. | Owner (scope, Q5, Q19) |
+| D3 | Transfer dialog | "Chuyển phòng" (480px, BH10Extend pattern) shows: Phòng hiện tại; a Select "Phòng mới" listing the backend's move options, with unavailable rooms disabled and their reason; "Tiền phòng hiện tại (tạm tính)" from the server; the message line; and "Xác nhận chuyển phòng". There is no rate row, because the rate does not change (R12). BH10 adds a "Chuyển phòng" button (default variant) next to "Gia hạn" in the in-use state. Deviation: no Figma screen. | Owner (scope, Q5, Q19) |
 | D4 | Checkout time | The −5 / +5 phút controls are removed. "Giờ trả thực tế" shows the server time from the preview and cannot be edited. | Owner; Q10 |
 | D5 | Checkout labels | Until BL-060, the BH10 button "Trả phòng và thanh toán" reads **"Trả phòng"**, and the checkout dialog's confirm button reads **"Xác nhận trả phòng"**. After success the dialog shows the checked-out BH10; it does not navigate to BH05. Deviation from the Figma labels. | Owner; Q16 |
 | D6 | Checked-out state | Uses the BH10Paid content layout (Lượt đặt, Đơn hàng, Tiền phòng, Tiền món, Đã thu, ready button, "Về lịch · Phòng chưa sẵn sàng") inside the "Chi tiết lượt thuê" dialog. The receipt title is not used until BL-060. | Spec review |
@@ -117,6 +117,15 @@ Source "owner" means the owner decision of 2026-12-05.
 | D10 | Billing source | The UI never computes billing. Amounts come from the server (the fixture store). The fixture billing function stands in for the backend and is never imported by components. | Data-fetching guideline |
 | D11 | Preview versus result | The checkout dialog shows the preview (`GET …/checkout-preview`) before confirmation. After confirmation it shows **only** the `checkedOutAt` and `billing.amount` returned by the checkout call, never the preview numbers. The two may differ: time passes between the calls and can cross a 15-minute block boundary. Example (check-in 14:00:00): preview at 15:15:50 shows 75 minutes, 100,000 ₫; confirmation reaches the server at 15:16:10 and records 90 minutes, 120,000 ₫. The result is the truth. | Owner (step 2); UC-036 A04 |
 | D12 | Grid current cell | On the staff grid only, the cell that contains the current time can start a walk-in selection. "Đặt phòng hộ" still requires a future start. | Owner; Q9 |
+| D13 | Moved-from rental status | A `CHECKED_OUT` rental with `endReason: MOVED` reads **"Đã chuyển phòng · Chờ sẵn sàng"**; with the D7 labels it would read "Đã thu" while its order is unpaid. It shows only the ready button (R16a), no payment button. | Owner (stop 2) |
+| D14 | Walk-in estimate | "Giá dự kiến" in the walk-in dialog and the selection panel uses `max(selected cells, room minimum)` at the room rate (`walkInEstimateMinutes`). The selection always starts at the current cell, so the time row reads now–end while the estimate covers the selected cells. The minutes left until the end gave odd, too-low amounts (49 minutes → 81,667 ₫ at 100,000 ₫/h). | Owner (step 12) |
+| D15 | Focus | Buttons that write data are never autofocused, so Enter right after opening cannot confirm (checkout and extension; inputs may take focus, as in check-in and transfer). Escape in a sub-dialog closes only that dialog; BH10 reopens with focus on the button that opened it. The checkout preview refetches every 30 seconds while its dialog is open and not confirmed. | Owner (step 12) |
+| D16 | Compact BH10 | BH10 (rental and held booking) fits 1280×800 without scrolling: the room line is the content title and the "Phòng" row is gone; detail rows are about 41px (`padding-block: var(--mantine-spacing-xs)`, shared with the read-only booking detail); the reasons of disabled buttons form one caption line above the buttons ("Thanh toán: Sắp ra mắt · Xác nhận phòng sẵn sàng: Chưa thu tiền"), each part referenced by its button's `aria-describedby`; buttons are right-aligned and end with "Đóng" / "Về lịch". Up to two actions share the close row; with three or more, the secondary actions get a row above and the primary action (check-in, checkout, ready) stays with the close button (`splitDialogButtons`). "Phòng chưa sẵn sàng" (D6) becomes a badge next to the status instead of a line under the buttons. | Owner (step 12 review) |
+| D17 | Short blocks | Grid blocks keep the BH08 labels and truncate with an ellipsis when the interval is short ("Ch…"); the full text ("Chờ sẵn sàng · Trần Quốc Bảo · 09:30–10:30") is the block's tooltip and accessible name. | Owner (step 12) |
+| D18 | Room charge after a transfer | On a checked-out rental, "Tiền phòng" shows the order's room charge, so the rows add up to "Tổng cộng"; when the order also holds earlier rentals the line below reads "Lượt này 15.000 ₫ · 15 phút tính tiền · thực tế 0 phút". The checkout preview uses the same line; its part is the preview's `roomCharge` minus the open order's `roomCharge`, both server values (`checkoutPreviewChargeView`). One rental keeps the short line. | Owner (step 12) |
+| D19 | Check-in dialog as built | D1 is built without the snapshot line and without an upper bound: the booking DTO has no room capacity, so the server answers `CAPACITY_EXCEEDED`, and the dialog shows the booking's rate. The full snapshot line appears in BH10 after check-in. A walk-in rental's "Lượt đặt" row reads "Nhận phòng trực tiếp". | Owner (stop 2) |
+| D20 | After an action | Check-in, walk-in and transfer open BH10 on the new rental with a toast. Checkout returns to the checked-out BH10; there is no separate result screen (D5, D11). Button helpers return visible buttons only. "Đã thu" versus "Chờ thanh toán" is read from `order.paidAmount >= order.total`. A started cell that is busy stays `past` and cannot be selected. | Owner (stop 2) |
+| D21 | Implementation choices | The walk-in relaxation (no minimum, `walkInOnly`) lives in the pure `selectCell` behind the `allowCurrentCell` option; the default grid behavior is unchanged. Move options and the checkout preview use `gcTime: 0`, so a closed dialog keeps no stale data. Rental mutations do not wait for invalidation; the BL-056 booking hooks are unchanged. `resetFixtureBackend(now?)` exists as a test seam. | Owner (stop 2) |
 
 ## Lifecycle
 
@@ -271,7 +280,7 @@ Walk-in reuses `INVALID_TIME_RANGE` (BL-056) when `expectedCheckoutAt` is not on
 
 ### Cache and invalidation
 
-- Query keys: `roomRentalKeys.detail(id)` = `['private', 'room-rentals', 'detail', id]`, `moveOptions(id)` and `checkoutPreview(id)`. The preview and move options use `staleTime: 0` and refetch every time their dialog opens. After confirmation the preview is discarded (D11).
+- Query keys: `roomRentalKeys.detail(id)` = `['private', 'room-rentals', 'detail', id]`, `moveOptions(id)` and `checkoutPreview(id)`. The preview and move options use `staleTime: 0` and `gcTime: 0` and are fetched only while their dialog is open. The preview also refetches every 30 seconds (D15) and stops once confirmation starts. After confirmation the preview is discarded (D11).
 - On success of check-in, walk-in, extension, transfer, checkout or ready: put the returned rental into its detail key (both rentals for a transfer), then invalidate `availability`, `schedule`, `bookings` (list and detail) and `room-rentals`. Mutations settle without waiting for unrelated refetches, as in BL-056.
 - Errors that mean the data changed underneath (`SLOT_CONFLICT`, `ROOM_OCCUPIED`, `ROOM_NOT_READY`, `RENTAL_NOT_IN_USE`, `MOVE_TARGET_UNAVAILABLE`, `CHECK_IN_NOT_ALLOWED`) also invalidate the rental detail and the schedule.
 - Retries: only checkout is retry-safe by contract (R15), so it may retry once after a network error. Every other mutation does not retry until idempotency keys exist (BL-056 gap #15, G13).
@@ -297,11 +306,12 @@ The live items are only created when the current time leaves room inside opening
 | `schemas/room-booking.schema.ts` | Additive fields above; new `schemas/room-rental.schema.ts` | Existing schema tests unchanged; new parse tests |
 | `fixtures/room-bookings.fixture.ts` | `FixtureRental` becomes a full rental (snapshot, times, status, end reason, order id); fixture orders; policy adds `checkInEarlyMinutes: 15` and `roundingBlockMinutes: 15`; seed per the table above | The existing seed test keeps its assertions |
 | `api/room-booking-store.ts` (285 lines) | Shared mutable state moves to a fixture state module used by both the booking store and a new rental store; billing is a pure fixture function; blocks and conflicts follow R4/R18 | All BL-056 store tests pass unchanged |
-| `BookingActionsDialog` (held) | Adds "Nhận phòng" (from `CHECK_IN`, or disabled with `checkInBlocker`) and the "Tiền món 0 ₫" row | Cancel and no-show unchanged |
+| `BookingActionsDialog` (held) | Adds "Nhận phòng" (from `CHECK_IN`, or disabled with `checkInBlocker`) and the "Tiền món 0 ₫" row; compact layout of D16 (room title, two button rows when all three actions apply); focus returns to "Hủy đặt phòng" after its confirmation is dismissed | Cancel and no-show behavior unchanged; browser regression |
+| `room-booking.module.css` `.detailRow` | Rows use `padding-block: var(--mantine-spacing-xs)` instead of `min-height: 3rem` (about 41px instead of 48px); this also tightens the read-only `BookingDetailDialog` of the list | Browser regression |
 | New dialogs | `RoomRentalDialog`, `CheckInDialog`, `ExtendRentalDialog`, `MoveRentalDialog`, `CheckoutDialog` | View-model tests and browser checks |
 | `RoomSchedulePage` / `RoomGrid` | Rental blocks open `RoomRentalDialog`; walk-in action; current cell selectable for walk-in on the staff grid (D12) | Guest grid unchanged |
-| `RoomBookingsListPage` | "Chi tiết" on `CHECKED_IN` opens `RoomRentalDialog`; status "Đã trả phòng" from `rental.status`; the status filter is unchanged (G3) | List tests extended |
-| i18n (vi/en) | Keys for statuses, dialogs, errors, blockers, "Sắp ra mắt" | A key-parity test for `roomBookings` |
+| `RoomBookingsListPage` | "Chi tiết" on `CHECKED_IN` opens `RoomRentalDialog`; status "Đã trả phòng" from `rental.status`; the status filter is unchanged (G3) | `bookingStatusKey` tests; browser checks |
+| i18n (vi/en) | Keys for statuses, dialogs, errors, blockers, "Sắp ra mắt" | A key-parity test for `roomBookings`, and a test that every literal `roomBookings` key used in the feature components resolves to a text |
 | `docs/study-room-booking.md` | The out-of-scope note points here; gaps #12 and #13 reference this spec | — |
 
 ## Tests
@@ -359,3 +369,29 @@ New gaps, continuing BL-056 gaps #1–#16:
 | G14 | Minimum duration source | 60 for every room (#6) | Still needed for the snapshot. |
 | G15 | Rental schedule blocks (#12) | Blocks per R18 with `rentalId` | Confirm the intervals and fields. |
 | G16 | Held booking blocked by its room | `checkInBlocker` on the booking DTO; no remedy | Return `checkInBlocker`, and decide how to serve such guests (Q18). |
+
+## Verification
+
+- `npm run lint`, `npm run typecheck`, `npm test` (138 tests; BL-057 adds `tests/room-rental-schema.test.ts`, `tests/room-rental-billing.test.ts`, `tests/room-rental-store.test.ts`, `tests/room-rental-api.test.ts`, `tests/rental-view.test.ts` and `tests/room-booking-i18n.test.ts`, and extends `tests/room-schedule.test.ts` and `tests/room-booking-store.test.ts`) and `npm run build` pass. The store and scheduling tests run with `TZ=America/Los_Angeles`.
+- Browser checks: dev server, headless Edge driven by Playwright, 1280×800 for staff and 390×844 for guests. The clock is fixed with Playwright `page.clock.install` at 10:10 Asia/Ho_Chi_Minh, with timers running, so the live demo seed exists whatever the real time is; `page.clock.setSystemTime` moves it for the time-dependent cases. `GET /auth/session` is answered by `page.route`. No application code was changed for the checks.
+
+| # | Scenario | Result |
+| --- | --- | --- |
+| 1 | BH08: P02 "DP015 · Đang dùng", P04 and P05 "Chờ sẵn sàng", P07 held, P08 free with the current-cell marker | Pass |
+| 2 | P07 BH10 → "Nhận phòng" → 5 guests → BH10 in use; grid "DP016 · Đang dùng"; list "Đã nhận phòng" | Pass |
+| 3 | P02 extension to 12:30 into a held booking → `SLOT_CONFLICT` in the feedback line; −30 and confirm → block ends 12:00 | Pass |
+| 4 | P02 transfer to P08: P02 "Chờ sẵn sàng", P08 in use; the P02 rental reads "Đã chuyển phòng · Chờ sẵn sàng" on order DH003 and can be confirmed ready at once although the order is unpaid (R16a); its block disappears | Pass |
+| 5 | P08 checkout: preview with "Lượt này 15.000 ₫ …", confirmation → checked-out BH10 with the order's room charge 60,000 ₫ and ready disabled "Chưa thu tiền" | Pass after fixes (D18) |
+| 6 | P05 ready → block disappears; P04 stays disabled | Pass |
+| 7 | Walk-in on P09 from the current cell: "Đặt phòng hộ" disabled, "Nhận phòng" enabled, BH09 without email, estimate 100,000 ₫ → "Đang dùng" | Pass after fixes (D14, D19) |
+| 8 | A held booking at 12:00 in P04 (not ready), clock at 11:50 → "Nhận phòng" disabled with "Phòng chưa được xác nhận sẵn sàng." | Pass |
+| 9 | Enter right after the checkout dialog opens does not check out; Escape in the check-in, extension, checkout and cancel dialogs keeps BH10 and returns focus to the opening button | Pass after fixes (D15) |
+| 10 | Preview "Giờ trả thực tế" moves from 10:10 to 10:11 after 30 seconds | Pass |
+| 11 | P02 after its expected end (clock 11:40) → "Quá giờ dự kiến" | Pass |
+| 12 | English: nothing overflows the 480px check-in, extension, transfer and checkout dialogs or the 560px BH10; Dark scheme for BH08 and BH10 | Pass |
+| 13 | BH10 (rental in use, checked out, moved, held booking) fits 1280×800 without scrolling (D16) | Pass |
+| 14 | BL-055/056 regression: guest grid at 390×844 without current cells or horizontal overflow; online booking with OTP; assisted booking with email; cancel; no-show; list status filter, search and detail | Pass |
+| 15 | BL-054 `/portal/study-rooms` renders | Pass |
+| 16 | No console errors other than the pre-existing missing `favicon.ico` | Pass |
+
+- Not checked: the checkout retry after a network error (the fixture cannot produce one, and the checked-out BH10 has no checkout button; the stored-result rule R15 is covered by store tests); the "Quá giờ dự kiến" badge color in Dark (checked in Light only); real touch and drag input on the grid (clicks only).
