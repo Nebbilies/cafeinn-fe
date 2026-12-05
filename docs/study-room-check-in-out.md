@@ -145,7 +145,7 @@ Source "owner" means the owner decision of 2026-12-05.
 | `IN_USE` | Transfer | `CHECKED_OUT` (`endReason: MOVED`) | Charge without minimum recorded on the order; new `IN_USE` rental with the same snapshot, order and booking; audit `ROOM_MOVED` |
 | `IN_USE` | Checkout | `CHECKED_OUT` (`endReason: CHECKED_OUT`) | Charge recorded once on the order (created if missing); audit `ROOM_CHECKED_OUT` |
 | `CHECKED_OUT` | Checkout again | `CHECKED_OUT` | None: the stored result is returned (UC-036 A03) |
-| `CHECKED_OUT` | Confirm ready (allowed) | `COMPLETED` | The room accepts the next check-in |
+| `CHECKED_OUT` | Confirm ready (allowed; always for a moved-from rental, R16a) | `COMPLETED` | The room accepts the next check-in |
 | `CHECKED_OUT` | Confirm ready (not allowed) | `CHECKED_OUT` | Error `ROOM_NOT_READY_TO_CONFIRM` with blockers (UC-036 A15) |
 
 ### `allowedActions` and blockers
@@ -157,10 +157,10 @@ The backend returns the actions and the blocker reasons. The UI renders exactly 
 | Booking `HELD` | `CHECK_IN`, `CANCEL`, `MARK_NO_SHOW` | `CHECK_IN` requires R3 and R4. When `CHECK_IN` is missing because of R3/R4, `checkInBlocker` carries the reason (R4a). `CANCEL` and `MARK_NO_SHOW` work as in BL-056. |
 | Booking `CHECKED_IN`, `CANCELLED`, `NO_SHOW` | none | — |
 | Rental `IN_USE` | `EXTEND`, `MOVE`, `CHECK_OUT` | `EXTEND`: a valid 30-minute target exists (R9). `MOVE`: at least one candidate room (R11). `CHECK_OUT`: always. |
-| Rental `CHECKED_OUT` | `CHECK_OUT` (returns the stored result), `CONFIRM_READY` | `CONFIRM_READY` only when `readyBlockers` is empty (R16). The UI shows no checkout button in this state; the action stays allowed so that retries are safe. |
+| Rental `CHECKED_OUT` | `CHECK_OUT` (returns the stored result), `CONFIRM_READY` | `CONFIRM_READY` only when `readyBlockers` is empty (R16). A rental that ended by transfer (`endReason: MOVED`) never has blockers, so `CONFIRM_READY` is allowed right after the transfer (R16a). The UI shows no checkout button in this state; the action stays allowed so that retries are safe. |
 | Rental `COMPLETED` | none | — |
 
-- `checkInBlocker` (booking, `HELD` only, otherwise null): `ROOM_OCCUPIED` (previous rental still `IN_USE`), `ROOM_NOT_READY` (previous rental `CHECKED_OUT`), `ROOM_UNAVAILABLE` (maintenance), `SLOT_CONFLICT`, `TOO_EARLY` (before the check-in window). A booking past the window is already `NO_SHOW`.
+- `checkInBlocker` (booking, `HELD` only, otherwise null): `ROOM_OCCUPIED` (previous rental still `IN_USE`), `ROOM_NOT_READY` (previous rental `CHECKED_OUT`), `ROOM_UNAVAILABLE` (maintenance), `SLOT_CONFLICT`, `TOO_EARLY` (before the check-in window). A booking past the window is already `NO_SHOW`. When several reasons apply, the server reports the first in this order: `TOO_EARLY`, then the room state (`ROOM_UNAVAILABLE`, `ROOM_OCCUPIED`, `ROOM_NOT_READY`), then `SLOT_CONFLICT`. The window comes first so that a booking for a later day never reports the room's current state (owner, 2026-12-05). Guest responses always carry `null`.
 - `readyBlockers` (rental): `ORDER_UNPAID`, `ITEMS_PENDING`, plus `ORDER_CANCELLATION_PENDING`, reserved for BL-062.
 - "Xác nhận phòng sẵn sàng" is enabled when the action is allowed. It is disabled, showing the blocker reason, when the rental is `CHECKED_OUT` with blockers, and hidden otherwise. "Nhận phòng" works the same way: enabled with `CHECK_IN`, disabled with the `checkInBlocker` reason, hidden when neither is present.
 
@@ -185,11 +185,12 @@ Times are in `Asia/Ho_Chi_Minh`, and all time math uses the existing helpers, in
 | R12 | **Transfer keeps the rate and carries the remaining minimum.** The new rental copies `hourlyRate` and `roundingBlockMinutes` from the rental it replaces, which in turn came from the first check-in; the new room's current rate is not used. Its `minimumDurationMinutes` is the minimum still owed: `max(0, first rental's minimum − sum of billableMinutes of every earlier rental in the transfer chain)`, which equals `max(0, replaced rental's minimum − replaced rental's billableMinutes)`. The server computes it at transfer time and stores it in the new rental's snapshot, so checkout needs no special logic. | Owner (Q5; Q19, 2026-12-05), backlog "chốt giá/quy tắc lúc nhận" |
 | R13 | **Billable duration.** `actual` = checkout − check-in, in whole minutes with seconds dropped. For a rental that ends by checkout (`endReason: CHECKED_OUT`): `billable = ceilToBlock(max(actual, minimumDurationMinutes), roundingBlockMinutes)`. For a rental that ends by transfer (`endReason: MOVED`): `billable = ceilToBlock(actual, roundingBlockMinutes)`, with **no minimum**. The 30-minute grid cell is not a billing unit. | UC-036 A06; owner (scope, Q5, Q7) |
 | R14 | **Charge** = `round(hourlyRate × billable / 60)`, rounded once on the total, half up, to whole đồng. | Owner (Q8); ERD note 5 |
-| R15 | **Checkout** (UC-036). The server takes its own time; the client sends none. In one transaction: an already checked-out rental returns the stored result and nothing is written (A03); a rental that is not `IN_USE`, or a time that is not later than check-in, is rejected (A05); otherwise the server computes R13/R14, sets `gio_tra` and `thanh_tien`, attaches the rental to the source order (creating a `PhongHoc` order if needed) and sets `CHECKED_OUT` (A08). A failed write keeps nothing (A09). Recording the charge is not payment. | UC-036; owner |
+| R15 | **Checkout** (UC-036). The server takes its own time; the client sends none. In one transaction: an already checked-out rental returns the stored result and nothing is written (A03): the stored `gio_tra`/`thanh_tien` is the result returned on retry, never a recomputation (owner, 2026-12-05); a rental that is not `IN_USE`, or a time that is not later than check-in, is rejected (A05); otherwise the server computes R13/R14, sets `gio_tra` and `thanh_tien`, attaches the rental to the source order (creating a `PhongHoc` order if needed) and sets `CHECKED_OUT` (A08). A failed write keeps nothing (A09). Recording the charge is not payment. | UC-036; owner |
 | R16 | **Ready confirmation** is separate and manual. It is allowed only for a `CHECKED_OUT` rental whose source order has no amount due and no pending items. Otherwise the server returns `ROOM_NOT_READY_TO_CONFIRM` with `readyBlockers`. Neither checkout nor payment ever sets it. Pressing the button means staff have physically checked the room. Afterwards the rental is `COMPLETED` and the room accepts the next check-in. | Backlog; UC-036 A11–A18; prototype; owner (Q6) |
+| R16a | **Ready after a transfer.** A rental that ended by transfer (`endReason: MOVED`) has no order-based blockers: its `readyBlockers` is always empty, so `CONFIRM_READY` is allowed right after the transfer, and staff confirm once they have checked the room. The order stays open and is attached to the rental now in use in the new room, so the amount is not lost; items in preparation are served in the new room. A rental that ends by checkout still follows R16 (`ORDER_UNPAID`, `ITEMS_PENDING`). | Owner (2026-12-05); UC-036 A11–A14 apply to checkout |
 | R17 | **Early checkout** is billed by R13; the minimum applies. The unused remainder of the planned interval becomes free for **new bookings** at once (R18), but check-in into the room still requires the ready confirmation (R4). **Overstay** is billed by actual time, with no automatic surcharge; BH10 shows "Quá giờ dự kiến". | Owner (Q3) |
 | R18 | **Schedule blocks** and occupied time for availability and conflicts: an `IN_USE` rental occupies `[checkedInAt, max(expectedCheckoutAt, now))`, labeled "DPxxx · Đang dùng" (walk-in: "Đang dùng"); a `CHECKED_OUT` rental occupies `[checkedInAt, max(checkedOutAt, end of the current 30-minute cell))`, labeled "Chờ sẵn sàng"; a `COMPLETED` rental draws no block. | Owner (Q12); BH08; prototype |
-| R19 | **Privacy** is unchanged: guest availability contains intervals only. | BL-055 |
+| R19 | **Privacy** is unchanged: guest availability contains intervals only. Booking DTOs returned to guests (lookup, online booking) always carry `rental: null` and `checkInBlocker: null`, and never `CHECK_IN`; these fields are staff data. | BL-055; owner (2026-12-05) |
 | R20 | **Concurrency.** Every mutation re-reads and locks the rental and the room on the server (UC-036 A02). A stale `allowedActions` in the UI leads only to an error and a refresh. | UC-036; data-fetching guideline |
 
 ### Billing examples
@@ -266,6 +267,8 @@ New codes: `CHECK_IN_NOT_ALLOWED` (wrong status or outside the window), `ROOM_OC
 
 Reused codes: `SLOT_CONFLICT` (also for extension overlap; owner, Q-API), `ROOM_UNAVAILABLE`, `CAPACITY_EXCEEDED`, `VALIDATION_ERROR`, `BOOKING_NOT_FOUND`. Unknown codes show the generic message.
 
+Walk-in reuses `INVALID_TIME_RANGE` (BL-056) when `expectedCheckoutAt` is not on the 30-minute grid, not after now, after closing time, or when the current time is outside opening hours (owner, 2026-12-05).
+
 ### Cache and invalidation
 
 - Query keys: `roomRentalKeys.detail(id)` = `['private', 'room-rentals', 'detail', id]`, `moveOptions(id)` and `checkoutPreview(id)`. The preview and move options use `staleTime: 0` and refetch every time their dialog opens. After confirmation the preview is discarded (D11).
@@ -313,7 +316,7 @@ Store and fixture tests (injected clock; `TZ=America/Los_Angeles` as in the sche
 - **Extension:** +30 and −30; non-30 step, past 23:00 and before now → `INVALID_EXTENSION`; overlap with the next `HELD` booking → `SLOT_CONFLICT`; touching boundaries allowed (half-open intervals); no money change.
 - **Transfer** (E11): two rentals on one order; the old rental is `CHECKED_OUT` with `endReason: MOVED` and no minimum; the new rental copies the rate and block and carries the remaining minimum (E11–E13); occupied, not ready, maintenance or too small targets are rejected; the old room blocks check-in until ready.
 - **Walk-in:** required name and phone; no booking; selection from the current cell; conflicts.
-- **Ready:** blocked with `ORDER_UNPAID` or `ITEMS_PENDING`; allowed for a paid order; never set by checkout; `COMPLETED` frees the room.
+- **Ready:** blocked with `ORDER_UNPAID` or `ITEMS_PENDING`; allowed for a paid order; allowed right after a transfer for the moved-from rental while the order is unpaid (R16a); never set by checkout; `COMPLETED` frees the room.
 - **Blocks:** intervals and labels per R18; overstay grows to now; `COMPLETED` draws nothing; guest availability has no contacts; a cell after an early checkout becomes bookable.
 - **Seed:** every item of the demo table exists when the clock is inside the live window.
 - **Time zones:** a check-in near 23:00 Vietnam time with the device in UTC−8.
