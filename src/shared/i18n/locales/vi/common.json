@@ -640,7 +640,8 @@
       "free": "Trống",
       "busy": "Bận",
       "maintenance": "Bảo trì",
-      "past": "Đã qua"
+      "past": "Đã qua",
+      "current": "Bây giờ"
     },
     "legend": {
       "label": "Chú giải lịch phòng",
@@ -728,7 +729,8 @@
       "HELD": "Đã đặt",
       "CHECKED_IN": "Đã nhận phòng",
       "CANCELLED": "Đã hủy",
-      "NO_SHOW": "Không đến"
+      "NO_SHOW": "Không đến",
+      "CHECKED_OUT": "Đã trả phòng"
     },
     "channel": {
       "ONLINE": "Trực tuyến",
@@ -750,7 +752,16 @@
       "BOOKING_NOT_FOUND": "Không tìm thấy lượt đặt.",
       "LOOKUP_EXPIRED": "Phiên tra cứu đã hết hạn. Xác thực email lại.",
       "VALIDATION_ERROR": "Thông tin chưa hợp lệ. Kiểm tra lại.",
-      "remainingAttempts": "Còn {{count}} lần thử."
+      "remainingAttempts": "Còn {{count}} lần thử.",
+      "CHECK_IN_NOT_ALLOWED": "Lượt đặt không còn nhận phòng được: sai trạng thái hoặc ngoài giờ nhận phòng.",
+      "ROOM_OCCUPIED": "Phòng đang có khách.",
+      "ROOM_NOT_READY": "Phòng chưa được xác nhận sẵn sàng.",
+      "RENTAL_NOT_FOUND": "Không tìm thấy lượt thuê.",
+      "RENTAL_NOT_IN_USE": "Lượt thuê này đã trả phòng.",
+      "INVALID_EXTENSION": "Không thể gia hạn: giờ kết thúc phải sau hiện tại, theo bước 30 phút và trong giờ mở cửa.",
+      "MOVE_TARGET_UNAVAILABLE": "Phòng mới không còn nhận được khách. Chọn phòng khác.",
+      "ROOM_NOT_READY_TO_CONFIRM": "Chưa thể xác nhận phòng sẵn sàng.",
+      "CHECKOUT_FAILED": "Không ghi được việc trả phòng. Thử lại."
     },
     "staff": {
       "scheduleTitle": "Lịch phòng học",
@@ -836,6 +847,105 @@
       "empty": "Không có lượt đặt phòng nào với email này.",
       "cancelClosed": "Đã quá hạn hủy trực tuyến. Liên hệ quán để được hỗ trợ.",
       "another": "Tra cứu email khác"
+    },
+    "checkInBlockers": {
+      "ROOM_OCCUPIED": "Phòng đang có khách.",
+      "ROOM_NOT_READY": "Phòng chưa được xác nhận sẵn sàng.",
+      "ROOM_UNAVAILABLE": "Phòng đang bảo trì.",
+      "SLOT_CONFLICT": "Trùng với lượt đặt khác của phòng.",
+      "TOO_EARLY": "Chưa đến giờ nhận phòng (sớm nhất 15 phút trước giờ đặt)."
+    },
+    "readyBlockers": {
+      "ORDER_UNPAID": "Chưa thu tiền",
+      "ITEMS_PENDING": "Còn món chưa giao",
+      "ORDER_CANCELLATION_PENDING": "Đơn đang chờ hủy"
+    },
+    "rental": {
+      "comingSoon": "Sắp ra mắt",
+      "overstay": "Quá giờ dự kiến",
+      "walkIn": {
+        "title": "Nhận phòng trực tiếp",
+        "submit": "Nhận phòng",
+        "action": "Nhận phòng",
+        "onlyWalkIn": "Khung giờ bắt đầu từ bây giờ chỉ dùng để nhận phòng trực tiếp.",
+        "toast": "Đã nhận phòng trực tiếp · {{room}}"
+      },
+      "notReady": "Phòng chưa sẵn sàng",
+      "backToSchedule": "Về lịch",
+      "status": {
+        "IN_USE": "Đang sử dụng",
+        "CHECKED_OUT_UNPAID": "Đã trả · Chờ thanh toán",
+        "CHECKED_OUT_PAID": "Đã thu · Chờ sẵn sàng",
+        "MOVED": "Đã chuyển phòng · Chờ sẵn sàng",
+        "COMPLETED": "Hoàn tất"
+      },
+      "fields": {
+        "checkedInAt": "Giờ nhận",
+        "expectedCheckout": "Giờ trả dự kiến",
+        "checkedOutAt": "Giờ trả thực tế",
+        "guestCount": "Số người",
+        "order": "Đơn hàng",
+        "roomCharge": "Tiền phòng",
+        "itemsAmount": "Tiền món",
+        "paidAmount": "Đã thu",
+        "total": "Tổng cộng",
+        "snapshot": "Đơn giá chốt {{rate}} / giờ · Tối thiểu {{minimum}} phút · Làm tròn {{block}} phút",
+        "billing": "{{billable}} phút tính tiền · thực tế {{actual}} phút",
+        "movedTo": "Đã chuyển sang lượt khác"
+      },
+      "buttons": {
+        "checkIn": "Nhận phòng",
+        "orderItems": "Gọi món cho phòng",
+        "extend": "Gia hạn",
+        "move": "Chuyển phòng",
+        "checkOut": "Trả phòng",
+        "pay": "Thanh toán",
+        "confirmReady": "Xác nhận phòng sẵn sàng"
+      },
+      "checkIn": {
+        "title": "Nhận phòng",
+        "guestCount": "Số người thực tế",
+        "confirm": "Xác nhận nhận phòng",
+        "toast": "Đã nhận phòng · {{room}}"
+      },
+      "extend": {
+        "title": "Gia hạn phòng",
+        "newEnd": "Giờ kết thúc mới",
+        "minus": "−30 phút",
+        "plus": "+30 phút",
+        "confirm": "Xác nhận gia hạn",
+        "toast": "Đã gia hạn đến {{time}}"
+      },
+      "move": {
+        "title": "Chuyển phòng",
+        "currentRoom": "Phòng hiện tại",
+        "newRoom": "Phòng mới",
+        "pick": "Chọn phòng",
+        "currentCharge": "Tiền phòng hiện tại (tạm tính)",
+        "confirm": "Xác nhận chuyển phòng",
+        "noTargets": "Không có phòng nào nhận được khách lúc này.",
+        "option": "{{code}} · {{name}} · {{capacity}} người",
+        "unavailableOption": "{{code}} · {{name}} · {{reason}}",
+        "toast": "Đã chuyển sang {{room}}"
+      },
+      "moveReasons": {
+        "ROOM_OCCUPIED": "Đang có khách",
+        "ROOM_NOT_READY": "Chưa sẵn sàng",
+        "ROOM_UNAVAILABLE": "Bảo trì",
+        "SLOT_CONFLICT": "Trùng lượt đặt",
+        "CAPACITY_EXCEEDED": "Không đủ chỗ"
+      },
+      "checkout": {
+        "title": "Trả phòng",
+        "at": "Giờ trả thực tế",
+        "roomCharge": "Tiền phòng · Làm tròn {{block}} phút",
+        "total": "Tổng cộng",
+        "confirm": "Xác nhận trả phòng",
+        "previewNote": "Số tiền tạm tính. Hệ thống chốt theo thời điểm xác nhận.",
+        "resultNote": "Đã ghi tiền phòng vào đơn {{order}}.",
+        "toast": "Đã trả phòng · {{room}}"
+      },
+      "readyToast": "Phòng {{room}} đã sẵn sàng"
     }
   },
   "customer": {
