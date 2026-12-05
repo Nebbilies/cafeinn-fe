@@ -1,0 +1,30 @@
+import { queryOptions } from '@tanstack/react-query';
+import { getCheckoutPreview, getMoveOptions, getRoomRental } from './staff-room-rentals.api.ts';
+
+export const roomRentalKeys = {
+  all: ['private', 'room-rentals'] as const,
+  detail: (id: number) => [...roomRentalKeys.all, 'detail', id] as const,
+  moveOptions: (id: number) => [...roomRentalKeys.all, 'move-options', id] as const,
+  checkoutPreview: (id: number) => [...roomRentalKeys.all, 'checkout-preview', id] as const,
+};
+
+export function roomRentalQueryOptions(id: number) {
+  return queryOptions({
+    queryKey: roomRentalKeys.detail(id),
+    queryFn: ({ signal }) => getRoomRental(id, signal),
+    staleTime: 15_000,
+    retry: false,
+  });
+}
+
+// Move options and the checkout preview depend on the current time and room states: always
+// fetch them fresh when their dialog opens, and drop them as soon as it closes.
+const dialogCache = { staleTime: 0, gcTime: 0, retry: false } as const;
+
+export function moveOptionsQueryOptions(id: number) {
+  return queryOptions({ queryKey: roomRentalKeys.moveOptions(id), queryFn: ({ signal }) => getMoveOptions(id, signal), ...dialogCache });
+}
+
+export function checkoutPreviewQueryOptions(id: number) {
+  return queryOptions({ queryKey: roomRentalKeys.checkoutPreview(id), queryFn: ({ signal }) => getCheckoutPreview(id, signal), ...dialogCache });
+}

@@ -6,8 +6,7 @@ import { createRoomRentalStore } from './room-rental-store.ts';
 // Temporary backend used by the *.api.ts files until the booking endpoints exist. One state per
 // browser tab, shared by the guest and staff pages and by every fixture store; it resets on reload.
 
-function createFixtureBackend() {
-  const now = () => new Date();
+function createFixtureBackend(now: () => Date = () => new Date()) {
   const state = createFixtureState({ now, rooms: fixtureRooms(), seed: createFixtureSeed(now()) });
   return { ...createRoomBookingStore(state), ...createRoomRentalStore(state) };
 }
@@ -15,6 +14,11 @@ function createFixtureBackend() {
 export type FixtureBackend = ReturnType<typeof createFixtureBackend>;
 
 let backend: FixtureBackend | undefined;
+
+/** Starts a fresh fixture backend, optionally on a fixed clock (tests and demos). */
+export function resetFixtureBackend(now?: () => Date) {
+  backend = createFixtureBackend(now);
+}
 
 function fixtureBackend() {
   backend ??= createFixtureBackend();

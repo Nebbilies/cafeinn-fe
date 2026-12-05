@@ -1,5 +1,8 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/api/api-error.ts';
+import {
+  moveTargetReasonSchema, readyBlockerSchema, type MoveTargetReason, type ReadyBlocker,
+} from '../schemas/room-rental.schema.ts';
 import type { RoomBookingListCriteria } from '../types/room-booking.types.ts';
 import { getRoomAvailability } from './public-room-bookings.api.ts';
 import { getRoomBooking, getRoomSchedule, listRoomBookings } from './staff-room-bookings.api.ts';
@@ -55,7 +58,13 @@ const knownErrorCodes = new Set([
   'ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'GUEST_OVERLAP', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE', 'BELOW_MINIMUM_DURATION',
   'OTP_INVALID', 'OTP_EXPIRED', 'OTP_ATTEMPTS_EXCEEDED', 'EMAIL_SEND_FAILED', 'BOOKING_NOT_CANCELLABLE', 'BOOKING_NOT_FOUND',
   'LOOKUP_EXPIRED', 'VALIDATION_ERROR',
+  // BL-057 rentals
+  'CHECK_IN_NOT_ALLOWED', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_FOUND', 'RENTAL_NOT_IN_USE', 'INVALID_EXTENSION',
+  'MOVE_TARGET_UNAVAILABLE', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED',
 ]);
+
+/** Rental errors that mean the data changed underneath: refresh the rental and the schedule. */
+export const rentalDataErrorCodes = new Set(['SLOT_CONFLICT', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_IN_USE', 'MOVE_TARGET_UNAVAILABLE', 'CHECK_IN_NOT_ALLOWED']);
 
 /** Errors that mean the chosen slot is no longer bookable: the guest must pick again. */
 export const slotErrorCodes = new Set(['ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'GUEST_OVERLAP', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE', 'BELOW_MINIMUM_DURATION']);
@@ -72,6 +81,20 @@ export function apiErrorKey(code: string | null): string {
 
 export function apiErrorCode(error: unknown): string | null {
   return error instanceof ApiError ? error.code : null;
+}
+
+/** Why a transfer target was refused (`MOVE_TARGET_UNAVAILABLE`), when the error reports it. */
+export function errorMoveReason(error: unknown): MoveTargetReason | null {
+  if (!(error instanceof ApiError) || !('reason' in error)) return null;
+  const parsed = moveTargetReasonSchema.safeParse(error.reason);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Blockers reported with `ROOM_NOT_READY_TO_CONFIRM`; empty when the error carries none. */
+export function errorReadyBlockers(error: unknown): ReadyBlocker[] {
+  if (!(error instanceof ApiError) || !('readyBlockers' in error)) return [];
+  const parsed = readyBlockerSchema.array().safeParse(error.readyBlockers);
+  return parsed.success ? parsed.data : [];
 }
 
 /** Attempts left after a wrong verification code, when the error reports it. */
