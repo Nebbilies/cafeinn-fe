@@ -1,0 +1,99 @@
+import type { RoomBooking } from './schemas/room-booking.schema.ts';
+import type {
+  CheckInBlocker, MoveTargetReason, ReadyBlocker, RoomRental,
+} from './schemas/room-rental.schema.ts';
+
+// Pure view model for the BH10 dialogs. It only maps server fields (allowedActions, blockers,
+// statuses, amounts) to buttons and translation keys; it never decides eligibility or money.
+
+export type RentalButtonId = 'orderItems' | 'extend' | 'move' | 'checkOut' | 'pay' | 'confirmReady';
+export type BookingButtonId = 'checkIn' | 'cancel' | 'markNoShow';
+export type DialogButton<Id extends string> = { id: Id; disabled: boolean; reasonKey: string | null };
+
+/** Hint for buttons of later backlog items (D8): ordering for a room (BL-058), payment (BL-060). */
+export const comingSoonKey = 'roomBookings.rental.comingSoon';
+
+const minuteMs = 60_000;
+const enabled = <Id extends string>(id: Id): DialogButton<Id> => ({ id, disabled: false, reasonKey: null });
+const blocked = <Id extends string>(id: Id, reasonKey: string): DialogButton<Id> => ({ id, disabled: true, reasonKey });
+
+export const readyBlockerKey = (code: ReadyBlocker) => `roomBookings.readyBlockers.${code}`;
+export const checkInBlockerKey = (code: CheckInBlocker) => `roomBookings.checkInBlockers.${code}`;
+export const moveReasonKey = (code: MoveTargetReason) => `roomBookings.rental.moveReasons.${code}`;
+
+const isPaid = (rental: RoomRental) => rental.order !== null && rental.order.paidAmount >= rental.order.total;
+
+/**
+ * Visible BH10 buttons for a rental, in their Figma positions. An action the server allows is
+ * enabled; "ready" with server blockers is disabled with the first reason; anything else is hidden.
+ */
+export function rentalDialogButtons(rental: RoomRental): DialogButton<RentalButtonId>[] {
+  const can = (action: RoomRental['allowedActions'][number]) => rental.allowedActions.includes(action);
+  switch (rental.status) {
+    case 'IN_USE':
+      return [
+        blocked('orderItems', comingSoonKey),
+        ...(can('EXTEND') ? [enabled('extend' as const)] : []),
+        ...(can('MOVE') ? [enabled('move' as const)] : []),
+        ...(can('CHECK_OUT') ? [enabled('checkOut' as const)] : []),
+      ];
+    case 'CHECKED_OUT': {
+      const ready = can('CONFIRM_READY')
+        ? [enabled('confirmReady' as const)]
+        : rental.readyBlockers.length > 0 ? [blocked('confirmReady' as const, readyBlockerKey(rental.readyBlockers[0]))] : [];
+      // Checkout stays allowed for safe retries but never gets a button (spec "allowedActions").
+      return [...(rental.endReason === 'CHECKED_OUT' && !isPaid(rental) ? [blocked('pay' as const, comingSoonKey)] : []), ...ready];
+    }
+    case 'COMPLETED':
+      return [];
+  }
+}
+
+/** Visible BH10 buttons for a held booking: check-in (or why not), cancel, no-show. */
+export function bookingDialogButtons(booking: RoomBooking): DialogButton<BookingButtonId>[] {
+  const can = (action: RoomBooking['allowedActions'][number]) => booking.allowedActions.includes(action);
+  const checkIn = can('CHECK_IN')
+    ? [enabled('checkIn' as const)]
+    : booking.checkInBlocker ? [blocked('checkIn' as const, checkInBlockerKey(booking.checkInBlocker))] : [];
+  return [
+    ...checkIn,
+    ...(can('CANCEL') ? [enabled('cancel' as const)] : []),
+    ...(can('MARK_NO_SHOW') ? [enabled('markNoShow' as const)] : []),
+  ];
+}
+
+/** D7 status texts for a rental. */
+export function rentalStatusKey(rental: RoomRental): string {
+  if (rental.status !== 'CHECKED_OUT') return `roomBookings.rental.status.${rental.status}`;
+  if (rental.endReason === 'MOVED') return 'roomBookings.rental.status.MOVED';
+  return isPaid(rental) ? 'roomBookings.rental.status.CHECKED_OUT_PAID' : 'roomBookings.rental.status.CHECKED_OUT_UNPAID';
+}
+
+/** Booking status text; "Đã trả phòng" is shown from the rental, it is not a booking status (G3). */
+export function bookingStatusKey(booking: RoomBooking): string {
+  const ended = booking.rental?.status === 'CHECKED_OUT' || booking.rental?.status === 'COMPLETED';
+  return ended ? 'roomBookings.status.CHECKED_OUT' : `roomBookings.status.${booking.status}`;
+}
+
+/** Moves a proposed expected checkout by 30-minute steps; the server validates the target (R9). */
+export function stepExpectedCheckout(iso: string, steps: number): string {
+  return new Date(Date.parse(iso) + steps * 30 * minuteMs).toISOString();
+}
+
+/** The extension dialog opens at the current expected end + 60 minutes (R9). */
+export function initialExtensionTarget(rental: RoomRental): string {
+  return stepExpectedCheckout(rental.expectedCheckoutAt, 2);
+}
+
+/** D11: what the checkout dialog shows after confirmation, read from the returned rental only. */
+export function checkoutResultView(rental: RoomRental) {
+  if (rental.checkedOutAt === null || rental.billing === null) return null;
+  return {
+    checkedOutAt: rental.checkedOutAt,
+    actualMinutes: rental.billing.actualMinutes,
+    billableMinutes: rental.billing.billableMinutes,
+    amount: rental.billing.amount,
+    orderCode: rental.order?.code ?? null,
+    orderTotal: rental.order?.total ?? null,
+  };
+}
