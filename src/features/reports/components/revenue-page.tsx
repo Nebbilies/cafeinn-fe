@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { ApiError } from '@/shared/api/api-error';
 import { downloadRevenue, readReport } from '../api/report.api';
 import { metricsSchema, revenueSchema } from '../api/report.schema';
+import { useReport } from '../hooks/use-report';
 import { cafeTimeZone, currentPeriod, periodParams } from '../report-period';
 import { PeriodFields, QueryStatus, ReportPage, ReportTable } from './report-controls';
 
@@ -50,22 +50,23 @@ function RevenueBrowser({ accountId }: { accountId: number }) {
 
 type ReportProps = { accountId: number; params: string };
 
-function isForbidden(error: unknown) {
-  return error instanceof ApiError && (error.status === 403 || error.code === 'FORBIDDEN');
+function ReportAccessDenied({ retry, pending }: { retry: () => void; pending: boolean }) {
+  const { t } = useTranslation();
+  return <Group>
+    <Text role="alert">{t('auth.errors.FORBIDDEN')}</Text>
+    <Button variant="light" loading={pending} onClick={retry}>{t('auth.retry')}</Button>
+  </Group>;
 }
 
 function CashReport({ accountId, params }: ReportProps) {
   const { t, i18n } = useTranslation('reports');
-  const query = useQuery({
-    queryKey: ['private', 'reports', accountId, 'revenue', params],
-    queryFn: ({ signal }) => readReport('/reports/revenue', params, revenueSchema, signal),
-  });
+  const query = useReport(accountId, 'revenue', params, signal => readReport('/reports/revenue', params, revenueSchema, signal));
   const client = useQueryClient();
   const download = useMutation({
     mutationFn: (format: 'csv' | 'json') => downloadRevenue(params, format),
     onSuccess: () => client.invalidateQueries({ queryKey: ['private', 'audit-log', accountId] }),
   });
-  if (isForbidden(query.error)) return <Text role="alert">{t('common:auth.errors.FORBIDDEN')}</Text>;
+  if (query.denied) return <ReportAccessDenied retry={() => query.refetch()} pending={query.isFetching} />;
   const data = query.data;
   if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
@@ -88,11 +89,8 @@ function CashReport({ accountId, params }: ReportProps) {
 
 function OperationalMetrics({ accountId, params }: ReportProps) {
   const { t, i18n } = useTranslation('reports');
-  const query = useQuery({
-    queryKey: ['private', 'reports', accountId, 'metrics', params],
-    queryFn: ({ signal }) => readReport('/reports/operational-metrics', params, metricsSchema, signal),
-  });
-  if (isForbidden(query.error)) return <Text role="alert">{t('common:auth.errors.FORBIDDEN')}</Text>;
+  const query = useReport(accountId, 'metrics', params, signal => readReport('/reports/operational-metrics', params, metricsSchema, signal));
+  if (query.denied) return <ReportAccessDenied retry={() => query.refetch()} pending={query.isFetching} />;
   const data = query.data;
   if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
