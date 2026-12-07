@@ -2,12 +2,11 @@
 
 import { useState } from 'react';
 import { Button, Code, Drawer, Group, Pagination, Stack, Text, TextInput } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { PeriodFields, QueryStatus, ReportPage, ReportTable } from '@/features/reports/components/report-controls';
-import { readReport } from '@/features/reports/api/report.api';
+import { PeriodFields, QueryStatus, ReportAccessDenied, ReportPage, ReportTable } from '@/features/reports/components/report-controls';
 import { cafeTimeZone, currentPeriod, periodParams } from '@/features/reports/report-period';
-import { auditPageSchema, type AuditEntry } from '../api/audit-log.schema';
+import type { AuditEntry } from '../api/audit-log.schema';
+import { useAuditLog } from '../hooks/use-audit-log';
 
 export function AuditLogPage() {
   return <ReportPage section="audit-log">{id => <AuditBrowser accountId={id} />}</ReportPage>;
@@ -26,10 +25,11 @@ function AuditBrowser({ accountId }: { accountId: number }) {
   params.set('page', String(page));
   params.set('pageSize', '20');
   const search = params.toString();
-  const query = useQuery({
-    queryKey: ['private', 'audit-log', accountId, search],
-    queryFn: ({ signal }) => readReport('/audit-logs', search, auditPageSchema, signal),
-  });
+  const query = useAuditLog(accountId, search);
+  if (query.denied) {
+    if (selected !== null) setSelected(null);
+    return <ReportAccessDenied retry={() => query.refetch()} pending={query.isFetching} />;
+  }
   const total = query.data?.pagination.totalPages;
   if (total !== undefined && page > Math.max(1, total)) setPage(Math.max(1, total));
   const date = new Intl.DateTimeFormat(i18n.language, { timeZone: cafeTimeZone, dateStyle: 'short', timeStyle: 'medium' });

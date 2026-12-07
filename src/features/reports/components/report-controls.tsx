@@ -42,3 +42,11 @@ export function QueryStatus({ failed, retry, refresh = false }: { failed: boolea
   if (!failed) return <Text role="status">{t('auth.loading')}</Text>;
   return <Group><Text role="alert">{t(refresh ? 'reports:refreshError' : 'reports:error')}</Text><Button variant="light" onClick={retry}>{t('auth.retry')}</Button></Group>;
 }
+
+export function ReportAccessDenied({ retry, pending }: { retry: () => void; pending: boolean }) {
+  const { t } = useTranslation();
+  return <Group>
+    <Text role="alert">{t('auth.errors.FORBIDDEN')}</Text>
+    <Button variant="light" loading={pending} onClick={retry}>{t('auth.retry')}</Button>
+  </Group>;
+}

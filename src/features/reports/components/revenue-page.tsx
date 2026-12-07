@@ -8,7 +8,7 @@ import { downloadRevenue, readReport } from '../api/report.api';
 import { metricsSchema, revenueSchema } from '../api/report.schema';
 import { useReport } from '../hooks/use-report';
 import { cafeTimeZone, currentPeriod, periodParams } from '../report-period';
-import { PeriodFields, QueryStatus, ReportPage, ReportTable } from './report-controls';
+import { PeriodFields, QueryStatus, ReportAccessDenied, ReportPage, ReportTable } from './report-controls';
 
 export function RevenuePage() {
   return <ReportPage section="revenue">{id => <RevenueBrowser accountId={id} />}</ReportPage>;
@@ -49,14 +49,6 @@ function RevenueBrowser({ accountId }: { accountId: number }) {
 }
 
 type ReportProps = { accountId: number; params: string };
-
-function ReportAccessDenied({ retry, pending }: { retry: () => void; pending: boolean }) {
-  const { t } = useTranslation();
-  return <Group>
-    <Text role="alert">{t('auth.errors.FORBIDDEN')}</Text>
-    <Button variant="light" loading={pending} onClick={retry}>{t('auth.retry')}</Button>
-  </Group>;
-}
 
 function CashReport({ accountId, params }: ReportProps) {
   const { t, i18n } = useTranslation('reports');
