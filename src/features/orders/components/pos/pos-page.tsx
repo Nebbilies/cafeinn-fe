@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useReducer, useState } from 'react';
+import { useCallback, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
@@ -103,8 +103,15 @@ export function PosPage() {
     setMessage({ tone: 'error', text: t(orderErrorKey(error)) });
   };
 
+  // The pending state renders a tick after mutate(), so a fast double click would send the draft
+  // (or a line change) twice; these guards drop the repeat synchronously.
+  const confirming = useRef(false);
+  const changingLines = useRef(new Set<number>());
+
   const submit = () => {
-    if (!context || confirm.disabled) return;
+    if (!context || confirm.disabled || confirming.current) return;
+    confirming.current = true;
+    const settled = () => { confirming.current = false; };
     const lines = draftToOrderLines(draft, iceText);
     const count = draftUnits(draft);
     const requestId = crypto.randomUUID();
@@ -114,10 +121,11 @@ export function PosPage() {
       setToast({ id: Date.now(), text: t('orders.pos.toast.sent', { count, code: result.code }) });
     };
     if (context.serviceType === 'TAKEAWAY' && context.orderId !== null) {
-      addItems.mutate({ orderId: context.orderId, lines, requestId }, { onSuccess: sent, onError: (error) => showError(error, order) });
+      addItems.mutate({ orderId: context.orderId, lines, requestId }, { onSettled: settled, onSuccess: sent, onError: (error) => showError(error, order) });
       return;
     }
     place.mutate({ context: orderContextOf(context), lines, requestId }, {
+      onSettled: settled,
       onSuccess: ({ order: result }) => {
         sent(result);
         if (context.serviceType === 'TAKEAWAY') { setTakeawayDraft(false); router.replace(`${posPath}?order=${result.id}`); }
@@ -127,12 +135,16 @@ export function PosPage() {
   };
 
   const changeSent = (item: OrderItem, quantity: number) => {
-    if (!order) return;
+    if (!order || changingLines.current.has(item.id)) return;
+    changingLines.current.add(item.id);
     resetFeedback();
-    change.mutate({ orderId: order.id, itemId: item.id, quantity, requestId: crypto.randomUUID() }, {
-      onSuccess: (result) => setToast({ id: Date.now(), text: t('orders.pos.toast.updated', { code: result.code }) }),
-      onError: (error) => showError(error, order),
-    });
+    // mutateAsync settles every call; mutate() would skip the callbacks of an earlier line still in flight.
+    change.mutateAsync({ orderId: order.id, itemId: item.id, quantity, requestId: crypto.randomUUID() })
+      .then(
+        (result) => setToast({ id: Date.now(), text: t('orders.pos.toast.updated', { code: result.code }) }),
+        (error: unknown) => showError(error, order),
+      )
+      .finally(() => { changingLines.current.delete(item.id); });
   };
 
   const addProduct = (item: MenuItem) => { setRejectedItemId(null); dispatch({ type: 'add', item }); };

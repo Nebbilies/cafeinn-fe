@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { PortalPageHeader } from '@/features/portal';
@@ -27,6 +27,9 @@ export function PreparationPage() {
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
   const prepare = usePrepareItems();
+  // The disabled state renders a tick after mutate(), so a fast double click would send a second
+  // operation for units the first one already prepared; this guard drops it synchronously.
+  const inFlight = useRef(false);
   const error = prepare.error && prepare.variables?.orderId === selectedId ? t(orderErrorKey(prepare.error)) : null;
 
   const select = (orderId: number) => {
@@ -36,7 +39,10 @@ export function PreparationPage() {
 
   // One operation id per click; the hook's single retry reuses it (R15).
   const run = (input: PrepareItemsInput) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     prepare.mutate(input, {
+      onSettled: () => { inFlight.current = false; },
       onSuccess: ({ order, alreadyProcessed }) => setToast({
         id: Date.now(),
         text: t(alreadyProcessed ? 'orders.preparation.toast.repeated' : 'orders.preparation.toast.prepared', { code: order.code }),
