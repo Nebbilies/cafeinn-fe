@@ -1,5 +1,22 @@
-import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { accessControlledQuery } from '../../../shared/api/query-access.ts';
+import { mutationOptions, queryOptions, type QueryClient } from '@tanstack/react-query';
+import { sessionQuery } from '../../auth/api/auth.api.ts';
+import { accessControlledQuery, handleAccessError } from '../../../shared/api/query-access.ts';
+
+export function revenueExportOptions(
+  client: QueryClient,
+  accountId: number,
+  request: (format: 'csv' | 'json') => Promise<void>,
+) {
+  return mutationOptions({
+    mutationFn: request,
+    onMutate: () => client.getQueryData(sessionQuery.queryKey)?.sessionGeneration,
+    onError: (error, _format, generation) => {
+      if (!generation || generation !== client.getQueryData(sessionQuery.queryKey)?.sessionGeneration) return;
+      handleAccessError(client, ['private', 'reports', accountId], reportAccessOptions(accountId).queryKey, error);
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['private', 'audit-log', accountId] }),
+  });
+}
 
 export function reportAccessOptions(accountId: number) {
   return queryOptions({

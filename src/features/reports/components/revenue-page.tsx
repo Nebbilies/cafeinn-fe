@@ -4,10 +4,8 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { sessionQuery } from '@/features/auth/api/auth.api';
-import { handleAccessError } from '@/shared/api/query-access';
 import { downloadRevenue, readReport } from '../api/report.api';
-import { reportAccessOptions } from '../api/report.queries';
+import { revenueExportOptions } from '../api/report.queries';
 import { metricsSchema, revenueSchema } from '../api/report.schema';
 import { useReport } from '../hooks/use-report';
 import { cafeTimeZone, currentPeriod, periodParams } from '../report-period';
@@ -57,15 +55,7 @@ function CashReport({ accountId, params }: ReportProps) {
   const { t, i18n } = useTranslation('reports');
   const query = useReport(accountId, 'revenue', params, signal => readReport('/reports/revenue', params, revenueSchema, signal));
   const client = useQueryClient();
-  const download = useMutation({
-    mutationFn: (format: 'csv' | 'json') => downloadRevenue(params, format),
-    onMutate: () => client.getQueryData(sessionQuery.queryKey),
-    onError: (error, _format, session) => {
-      if (!session || session !== client.getQueryData(sessionQuery.queryKey)) return;
-      handleAccessError(client, ['private', 'reports', accountId], reportAccessOptions(accountId).queryKey, error);
-    },
-    onSuccess: () => client.invalidateQueries({ queryKey: ['private', 'audit-log', accountId] }),
-  });
+  const download = useMutation(revenueExportOptions(client, accountId, format => downloadRevenue(params, format)));
   if (query.denied) return <ReportAccessDenied retry={() => query.refetch()} pending={query.isFetching} />;
   const data = query.data;
   if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { MutationObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
+import { sessionQuery, signIn } from '../src/features/auth/api/auth.api.ts';
 import { ApiError } from '../src/shared/api/api-error.ts';
 import { handleAccessError } from '../src/shared/api/query-access.ts';
-import { reportAccessOptions, reportQueryOptions } from '../src/features/reports/api/report.queries.ts';
+import { reportAccessOptions, reportQueryOptions, revenueExportOptions } from '../src/features/reports/api/report.queries.ts';
+
+const staff = { id: 1, fullName: 'Staff', roles: ['Admin'], permissions: ['reports.view'] };
 
 function createClient(context: TestContext) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -12,8 +15,11 @@ function createClient(context: TestContext) {
 }
 
 for (const status of [401, 403]) {
-  test(`export ${status} clears the account's cached reports and cancels pending refreshes`, async context => {
+  test(`export ${status} after a session refetch clears reports and cancels pending refreshes`, async context => {
     const client = createClient(context);
+    let response = staff;
+    context.mock.method(globalThis, 'fetch', async () => Response.json(response));
+    const session = await client.fetchQuery(sessionQuery);
     const scope = ['private', 'reports', 1];
     const accessKey = reportAccessOptions(1).queryKey;
     for (const report of ['revenue', 'metrics']) {
@@ -33,7 +39,21 @@ for (const status of [401, 403]) {
     }));
     const cancelled = assert.rejects(refresh);
 
-    handleAccessError(client, scope, accessKey, new ApiError(status));
+    const exportStarted = Promise.withResolvers<void>();
+    const exportResponse = Promise.withResolvers<void>();
+    const mutation = new MutationObserver(client, revenueExportOptions(client, 1, () => {
+      exportStarted.resolve();
+      return exportResponse.promise;
+    }));
+    const error = new ApiError(status);
+    const failed = assert.rejects(mutation.mutate('csv'), error);
+    await exportStarted.promise;
+    response = { ...staff, fullName: 'Updated staff', permissions: [] };
+    const refreshed = await client.fetchQuery(sessionQuery);
+    assert.notStrictEqual(refreshed, session);
+    assert.equal(refreshed?.sessionGeneration, session?.sessionGeneration);
+    exportResponse.reject(error);
+    await failed;
     assert.equal(client.getQueryData(accessKey), true);
     assert.equal(client.getQueryCache().findAll({ queryKey: scope }).length, 0);
     assert.equal(refreshSignal?.aborted, true);
@@ -45,6 +65,42 @@ for (const status of [401, 403]) {
     assert.equal(client.getQueryData(accessKey), true);
     assert.equal(client.getQueryCache().findAll({ queryKey: scope }).length, 0);
   });
+
+  for (const transition of ['same account login', 'different account login', 'logout', 'cache removal'] as const) {
+    test(`export ${status} from before ${transition} cannot deny access in the current session`, async context => {
+      const client = createClient(context);
+      let response = staff;
+      context.mock.method(globalThis, 'fetch', async () => Response.json(response));
+      client.setQueryData(sessionQuery.queryKey, await signIn('staff', 'password'));
+      const started = Promise.withResolvers<void>();
+      const pending = Promise.withResolvers<void>();
+      const mutation = new MutationObserver(client, revenueExportOptions(client, 1, () => {
+        started.resolve();
+        return pending.promise;
+      }));
+      const error = new ApiError(status);
+      const failed = assert.rejects(mutation.mutate('json'), error);
+      await started.promise;
+
+      if (transition === 'logout') client.setQueryData(sessionQuery.queryKey, null);
+      else {
+        client.removeQueries({ queryKey: ['private'] });
+        if (transition !== 'cache removal') {
+          if (transition === 'different account login') response = { ...staff, id: 2 };
+          client.setQueryData(sessionQuery.queryKey, await signIn('staff', 'password'));
+        }
+      }
+      const key = ['private', 'reports', 1, 'revenue', 'current'];
+      const accessKey = reportAccessOptions(1).queryKey;
+      client.setQueryData(key, { amount: 200 });
+      client.setQueryData(accessKey, false);
+
+      pending.reject(error);
+      await failed;
+      assert.deepEqual(client.getQueryData(key), { amount: 200 });
+      assert.equal(client.getQueryData(accessKey), false);
+    });
+  }
 }
 
 test('ordinary export failures do not deny access or remove cached reports', context => {
