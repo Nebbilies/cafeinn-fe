@@ -173,9 +173,10 @@ export function createRoomRentalStore(state: FixtureState) {
     return state.overlapsHeld(roomId, rental.expectedCheckoutAt) ? 'SLOT_CONFLICT' : null;
   }
 
-  function bill(rental: FixtureRental, endReason: RentalEndReason) {
-    if (!(time() > Date.parse(rental.checkedInAt))) throw new RoomBookingError(409, 'CHECKOUT_FAILED');
-    return billRental({ checkedInAt: rental.checkedInAt, checkedOutAt: nowIso(), snapshot: rental.snapshot, endReason });
+  /** R13/R14 at instant `at` (ms); callers read the clock once and record the same instant. */
+  function bill(rental: FixtureRental, endReason: RentalEndReason, at: number) {
+    if (!(at > Date.parse(rental.checkedInAt))) throw new RoomBookingError(409, 'CHECKOUT_FAILED');
+    return billRental({ checkedInAt: rental.checkedInAt, checkedOutAt: new Date(at).toISOString(), snapshot: rental.snapshot, endReason });
   }
 
   /** R8: the first transfer or checkout creates the order; later rentals join it. */
@@ -191,12 +192,12 @@ export function createRoomRentalStore(state: FixtureState) {
   }
 
   type StartFields = Pick<FixtureRental, 'roomId' | 'bookingId' | 'contactName' | 'phone' | 'guestCount' | 'expectedCheckoutAt'>
-    & Partial<Pick<FixtureRental, 'snapshot' | 'movedFromRentalId' | 'orderId'>>;
+    & Partial<Pick<FixtureRental, 'snapshot' | 'movedFromRentalId' | 'orderId' | 'checkedInAt'>>;
 
   function startRental(fields: StartFields) {
     const rental: FixtureRental = {
-      snapshot: snapshotOf(fields.roomId), movedFromRentalId: null, orderId: null, ...fields,
-      id: state.takeRentalId(), checkedInAt: nowIso(), checkedOutAt: null, endReason: null, billing: null, movedToRentalId: null, readyConfirmedAt: null,
+      snapshot: snapshotOf(fields.roomId), movedFromRentalId: null, orderId: null, checkedInAt: nowIso(), ...fields,
+      id: state.takeRentalId(), checkedOutAt: null, endReason: null, billing: null, movedToRentalId: null, readyConfirmedAt: null,
     };
     rentals.push(rental);
     return rental;
@@ -253,7 +254,8 @@ export function createRoomRentalStore(state: FixtureState) {
 
     moveOptions(id: number): MoveOptions {
       const rental = findInUse(id);
-      const currentCharge = time() > Date.parse(rental.checkedInAt) ? bill(rental, 'MOVED').amount : 0;
+      const now = time();
+      const currentCharge = now > Date.parse(rental.checkedInAt) ? bill(rental, 'MOVED', now).amount : 0;
       return { rooms: moveTargets(rental), currentCharge };
     },
 
@@ -263,35 +265,40 @@ export function createRoomRentalStore(state: FixtureState) {
       if (roomId === rental.roomId) throw new RoomBookingError(400, 'VALIDATION_ERROR');
       const reason = roomById(roomId) ? moveBlocker(rental, roomId) : 'ROOM_UNAVAILABLE';
       if (reason) throw new RoomBookingError(409, 'MOVE_TARGET_UNAVAILABLE', { reason });
-      const billing = bill(rental, 'MOVED');
+      const now = time();
+      const at = new Date(now).toISOString();
+      const billing = bill(rental, 'MOVED', now);
       const order = attachToOrder(rental);
       const next = startRental({
+        checkedInAt: at,
         roomId, bookingId: rental.bookingId, contactName: rental.contactName, phone: rental.phone, guestCount: rental.guestCount,
         expectedCheckoutAt: rental.expectedCheckoutAt, snapshot: carryOverSnapshot(rental.snapshot, billing),
         movedFromRentalId: rental.id, orderId: order.id,
       });
       order.rentalIds.push(next.id);
-      Object.assign(rental, { checkedOutAt: nowIso(), endReason: 'MOVED', billing, movedToRentalId: next.id });
+      Object.assign(rental, { checkedOutAt: at, endReason: 'MOVED', billing, movedToRentalId: next.id });
       return { from: toDto(rental), to: toDto(next) };
     },
 
     /** Informative only (D11): what checkout would record now, with the order's other charges. */
     checkoutPreview(id: number): CheckoutPreview {
       const rental = findInUse(id);
-      const billing = bill(rental, 'CHECKED_OUT');
+      const now = time();
+      const billing = bill(rental, 'CHECKED_OUT', now);
       const order = orderOf(rental);
       const roomCharge = (order?.roomCharge ?? 0) + billing.amount;
       const itemsAmount = order?.itemsAmount ?? 0;
-      return { at: nowIso(), actualMinutes: billing.actualMinutes, billableMinutes: billing.billableMinutes, roomCharge, itemsAmount, total: roomCharge + itemsAmount };
+      return { at: new Date(now).toISOString(), actualMinutes: billing.actualMinutes, billableMinutes: billing.billableMinutes, roomCharge, itemsAmount, total: roomCharge + itemsAmount };
     },
 
     /** R15: idempotent; the stored time and charge are returned on retry, also for a moved-from rental. */
     checkOut(id: number): RoomRental {
       const rental = findRental(id);
       if (rentalStatus(rental) !== 'IN_USE') return toDto(rental);
-      const billing = bill(rental, 'CHECKED_OUT');
+      const now = time();
+      const billing = bill(rental, 'CHECKED_OUT', now);
       attachToOrder(rental);
-      Object.assign(rental, { checkedOutAt: nowIso(), endReason: 'CHECKED_OUT', billing });
+      Object.assign(rental, { checkedOutAt: new Date(now).toISOString(), endReason: 'CHECKED_OUT', billing });
       return toDto(rental);
     },
 

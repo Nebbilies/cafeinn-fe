@@ -377,6 +377,29 @@ test('E11–E13 through the store: the remaining minimum is fixed at each transf
   });
 });
 
+/** A clock that moves one second forward on every read, from `start`. */
+function tickingClock(clock: { value: Date }, start: string) {
+  let next = Date.parse(start);
+  Object.defineProperty(clock, 'value', { get: () => new Date((next += 1000) - 1000) });
+}
+
+const minutesBetween = (from: string, to: string) => Math.floor((Date.parse(to) - Date.parse(from)) / 60_000);
+
+test('checkout bills at the same instant it records, even when the clock moves during the call', () => {
+  const { rentals, rental, clock } = checkedInAt14();
+  tickingClock(clock, new Date(Date.parse(at('14:59')) + 58_000).toISOString());
+  const done = rentals.checkOut(rental.id);
+  assert.equal(done.billing?.actualMinutes, minutesBetween(done.checkedInAt, done.checkedOutAt!));
+});
+
+test('a transfer ends the old rental and starts the new one at one instant', () => {
+  const { rentals, rental, clock } = checkedInAt14();
+  tickingClock(clock, new Date(Date.parse(at('14:29')) + 58_000).toISOString());
+  const { from, to } = rentals.moveRental(rental.id, { roomId: 6 });
+  assert.equal(from.checkedOutAt, to.checkedInAt);
+  assert.equal(from.billing?.actualMinutes, minutesBetween(from.checkedInAt, from.checkedOutAt!));
+});
+
 test('ready needs a settled order without pending items; checkout never sets it', () => {
   const { bookings, rentals, rental, set, state } = checkedInAt14();
   rejectsWith(() => rentals.confirmReady(rental.id), 'ROOM_NOT_READY_TO_CONFIRM', { readyBlockers: [] });
