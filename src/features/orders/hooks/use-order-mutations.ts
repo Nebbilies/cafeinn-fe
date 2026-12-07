@@ -4,17 +4,19 @@ import { useMutation, useMutationState, useQueryClient, type QueryClient } from 
 import { roomRentalKeys } from '@/features/room-bookings';
 import { addOrderItems, changeOrderItem, placeOrder } from '../api/orders.api';
 import { orderErrorCode, orderKeys, retryOnceOnNetworkError, staleDataOf } from '../api/orders.queries';
+import { preparationKeys } from '../api/preparation.queries';
 import type { NewOrderLine, Order, OrderContext } from '../schemas/order.schema';
 
-// Order writes change the cart, the context picker and BH10 ("Tiền món", ITEMS_PENDING). Each
-// user action carries one request id, reused by a retry. Refetches are started but not awaited,
-// so a mutation settles as soon as the server answered.
+// Order writes change the cart, the context picker, the preparation queue and BH10 ("Tiền món",
+// ITEMS_PENDING). Each user action carries one request id, reused by a retry. Refetches are
+// started but not awaited, so a mutation settles as soon as the server answered.
 
 function refreshAfterOrder(client: QueryClient, order: Order, context?: OrderContext) {
   client.setQueryData(orderKeys.detail(order.id), order);
   if (context && context.serviceType !== 'TAKEAWAY') client.setQueryData(orderKeys.open(context), order.status === 'OPEN' ? order : null);
   void client.invalidateQueries({ queryKey: orderKeys.openAll });
   void client.invalidateQueries({ queryKey: orderKeys.contexts });
+  void client.invalidateQueries({ queryKey: preparationKeys.all });
   void client.invalidateQueries({ queryKey: roomRentalKeys.all });
 }
 

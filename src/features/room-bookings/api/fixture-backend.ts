@@ -1,5 +1,5 @@
 import {
-  createOrderStore, createPosFixtureState, readFixtureShiftOpen, seedPosOrders,
+  createOrderStore, createPosFixtureState, createPreparationStore, readFixtureShiftOpen, seedPosOrders,
 } from '../../orders/fixture.ts';
 import { createFixtureSeed, fixtureRooms } from '../fixtures/room-bookings.fixture.ts';
 import { createRoomBookingStore } from './room-booking-store.ts';
@@ -17,7 +17,7 @@ function createFixtureBackend(now: () => Date = () => new Date()) {
   const state = createFixtureState({ now, rooms: fixtureRooms(), seed: createFixtureSeed(now()) });
   const pos = createPosFixtureState(state, { shiftOpen: readFixtureShiftOpen(sessionStorageOf) });
   seedPosOrders(pos);
-  return { ...createRoomBookingStore(state), ...createRoomRentalStore(state), ...createOrderStore(pos) };
+  return { ...createRoomBookingStore(state), ...createRoomRentalStore(state), ...createOrderStore(pos), ...createPreparationStore(pos) };
 }
 
 export type FixtureBackend = ReturnType<typeof createFixtureBackend>;
