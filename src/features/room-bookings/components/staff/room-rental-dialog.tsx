@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
@@ -29,6 +30,9 @@ type RoomRentalDialogProps = {
 
 type SubDialog = 'extend' | 'move' | 'checkOut';
 
+/** The POS with this rental as its context (BL-058). */
+const posRentalPath = (rentalId: number) => `/portal/sales?rental=${rentalId}`;
+
 const buttonLabels: Record<RentalButtonId, string> = {
   orderItems: 'roomBookings.rental.buttons.orderItems',
   extend: 'roomBookings.rental.buttons.extend',
@@ -44,6 +48,7 @@ const buttonLabels: Record<RentalButtonId, string> = {
  */
 export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialogProps) {
   const { t } = useTranslation();
+  const router = useRouter();
   const query = useRoomRental(rentalId);
   const ready = useConfirmRoomReady();
   const [sub, setSub] = useState<SubDialog | null>(null);
@@ -65,6 +70,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   const press = (id: RentalButtonId) => {
     if (!rental) return;
     if (id === 'confirmReady') ready.mutate(rental.id, { onSuccess: finish('ready') });
+    else if (id === 'orderItems') router.push(posRentalPath(rental.id)); // BL-058 D8
     else if (id === 'extend' || id === 'move' || id === 'checkOut') { setSub(id); setReturnTo(id); }
   };
 

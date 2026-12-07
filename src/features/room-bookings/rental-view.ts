@@ -11,7 +11,7 @@ export type RentalButtonId = 'orderItems' | 'extend' | 'move' | 'checkOut' | 'pa
 export type BookingButtonId = 'checkIn' | 'cancel' | 'markNoShow';
 export type DialogButton<Id extends string> = { id: Id; disabled: boolean; reasonKey: string | null };
 
-/** Hint for buttons of later backlog items (D8): ordering for a room (BL-058), payment (BL-060). */
+/** Hint for buttons of later backlog items (D8): payment (BL-060). Ordering for a room arrived with BL-058. */
 export const comingSoonKey = 'roomBookings.rental.comingSoon';
 
 const minuteMs = 60_000;
@@ -33,7 +33,7 @@ export function rentalDialogButtons(rental: RoomRental): DialogButton<RentalButt
   switch (rental.status) {
     case 'IN_USE':
       return [
-        blocked('orderItems', comingSoonKey),
+        enabled('orderItems'),
         ...(can('EXTEND') ? [enabled('extend' as const)] : []),
         ...(can('MOVE') ? [enabled('move' as const)] : []),
         ...(can('CHECK_OUT') ? [enabled('checkOut' as const)] : []),

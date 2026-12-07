@@ -34,11 +34,11 @@ const held: Booking = {
 
 const ids = (buttons: Array<{ id: string; disabled: boolean; reasonKey: string | null }>) => buttons.map(({ id, disabled, reasonKey }) => [id, disabled, reasonKey]);
 
-test('an in-use rental shows items (coming soon), extend, move and checkout in the Figma order', () => {
+test('an in-use rental shows items (BL-058), extend, move and checkout in the Figma order', () => {
   assert.deepEqual(ids(rentalDialogButtons(inUse)), [
-    ['orderItems', true, comingSoonKey], ['extend', false, null], ['move', false, null], ['checkOut', false, null],
+    ['orderItems', false, null], ['extend', false, null], ['move', false, null], ['checkOut', false, null],
   ]);
-  assert.deepEqual(ids(rentalDialogButtons({ ...inUse, allowedActions: ['CHECK_OUT'] })), [['orderItems', true, comingSoonKey], ['checkOut', false, null]]);
+  assert.deepEqual(ids(rentalDialogButtons({ ...inUse, allowedActions: ['CHECK_OUT'] })), [['orderItems', false, null], ['checkOut', false, null]]);
 });
 
 test('a checked-out rental shows payment (coming soon) while unpaid and ready per the server', () => {

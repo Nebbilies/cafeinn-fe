@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
@@ -35,6 +36,9 @@ import classes from './staff.module.css';
 export const roomBookingListPath = '/portal/study-room-bookings/list';
 export const roomSchedulePath = '/portal/study-room-bookings';
 
+/** `?rental=<id>` from the POS "Quay lại lượt thuê" (BL-058): BH10 opens on that rental. */
+const rentalFromUrl = (value: string | null) => (value !== null && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : null);
+
 /**
  * BH08 "Lịch phòng học": the day's grid with booking codes and rentals, contacts of the day's
  * held bookings, staff-assisted booking (BH09) and the held-booking actions (BH10).
@@ -50,7 +54,9 @@ export function RoomSchedulePage() {
   // Fixed when the walk-in dialog opens: the form is keyed by the slot start, and the clock ticks.
   const [walkInStart, setWalkInStart] = useState<string | null>(null);
   const [actionsFor, setActionsFor] = useState<number | null>(null);
-  const [rentalFor, setRentalFor] = useState<number | null>(null);
+  const params = useSearchParams();
+  const router = useRouter();
+  const [rentalFor, setRentalFor] = useState<number | null>(() => rentalFromUrl(params.get('rental')));
   const [pageError, setPageError] = useState<string | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const grid = useGridSelection(`${date}:${guests}`);
@@ -58,6 +64,11 @@ export function RoomSchedulePage() {
   const createBooking = useCreateStaffBooking();
   const walkIn = useWalkInRoomRental();
   const closeToast = useCallback(() => setToast(null), []);
+
+  // The parameter is read once; dropping it keeps a reload from reopening BH10.
+  useEffect(() => {
+    if (params.has('rental')) router.replace(roomSchedulePath, { scroll: false });
+  }, [params, router]);
 
   const data = schedule.data?.date === date ? schedule.data : undefined;
   const hours = data ?? null;
