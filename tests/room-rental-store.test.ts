@@ -277,6 +277,13 @@ test('extension moves the expected checkout in 30-minute steps inside opening ho
   rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: at('17:30') }), 'RENTAL_NOT_IN_USE');
 });
 
+test('the nearest grid point after now is a valid extension target, even within the current half hour', () => {
+  const { rentals, rental, set } = checkedInAt14();
+  set('14:10');
+  assert.equal(rentals.extendRental(rental.id, { expectedCheckoutAt: at('14:30') }).expectedCheckoutAt, at('14:30'));
+  rejects(() => rentals.extendRental(rental.id, { expectedCheckoutAt: at('14:00') }), 'INVALID_EXTENSION');
+});
+
 test('extension is not offered when no other 30-minute target is left', () => {
   const late = heldBooking({ start: at('22:00'), end: at('23:00') });
   const { rentals, set } = setup('21:50', { bookings: [late] });
