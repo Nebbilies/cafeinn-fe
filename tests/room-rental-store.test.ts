@@ -377,6 +377,54 @@ test('E11–E13 through the store: the remaining minimum is fixed at each transf
   });
 });
 
+/** Everything the fixture state holds, to prove that a rejected call wrote nothing. */
+const stateDump = (state: ReturnType<typeof setup>['state']) => JSON.stringify([state.bookings, state.rentals, state.orders]);
+
+test('an overstaying guest can still move: the new rental ends at the next 30-minute mark', () => {
+  const { rentals, rental, set } = checkedInAt14();
+  set('16:10');
+  const before = rentals.getRental(rental.id);
+  assert.equal(before.overstay, true);
+  assert.equal(before.estimatedAmount, 180_000); // at now: 130 → 135 minutes, not at 16:00
+  assert.ok(before.allowedActions.includes('MOVE'));
+  const { from, to } = rentals.moveRental(rental.id, { roomId: 6 });
+  assert.deepEqual([from.checkedOutAt, from.billing], [at('16:10'), { actualMinutes: 130, billableMinutes: 135, amount: 180_000 }]);
+  assert.deepEqual([to.checkedInAt, to.expectedCheckoutAt, to.overstay, to.estimatedAmount], [at('16:10'), at('16:30'), false, 40_000]);
+  assert.deepEqual(rentals.getRental(from.id), from);
+  assert.deepEqual(rentals.getRental(to.id), to);
+  assert.doesNotThrow(() => roomRentalSchema.parse(to));
+
+  // Exactly on a mark the next one is 30 minutes later.
+  const onMark = checkedInAt14();
+  onMark.set('16:30');
+  assert.equal(onMark.rentals.moveRental(onMark.rental.id, { roomId: 6 }).to.expectedCheckoutAt, at('17:00'));
+  // A guest still inside the plan keeps the planned end.
+  const inPlan = checkedInAt14();
+  inPlan.set('15:10');
+  assert.equal(inPlan.rentals.moveRental(inPlan.rental.id, { roomId: 6 }).to.expectedCheckoutAt, at('16:00'));
+});
+
+test('a transfer whose next 30-minute mark is after closing is refused and writes nothing', () => {
+  const { rentals, state, set } = setup('21:50', { bookings: [heldBooking({ start: at('22:00'), end: at('23:00') })] });
+  const rental = rentals.checkIn(1, { guestCount: 2 });
+  set('23:10');
+  assert.ok(!rentals.getRental(rental.id).allowedActions.includes('MOVE'));
+  const before = stateDump(state);
+  rejects(() => rentals.moveRental(rental.id, { roomId: 6 }), 'INVALID_TIME_RANGE');
+  assert.equal(stateDump(state), before);
+  assert.equal(rentals.getRental(rental.id).status, 'IN_USE');
+});
+
+test('an overstaying transfer checks the target room up to the new end and writes nothing on conflict', () => {
+  const held = heldBooking({ id: 2, roomId: 6, start: at('16:15'), end: at('17:00'), contactName: 'Lê Văn B', phone: '0933333333' });
+  const { rentals, rental, state, set } = checkedInAt14({ bookings: [held] });
+  set('16:10');
+  assert.equal(rentals.moveOptions(rental.id).rooms.find((room) => room.id === 6)?.reason, 'SLOT_CONFLICT');
+  const before = stateDump(state);
+  rejectsWith(() => rentals.moveRental(rental.id, { roomId: 6 }), 'MOVE_TARGET_UNAVAILABLE', { reason: 'SLOT_CONFLICT' });
+  assert.equal(stateDump(state), before);
+});
+
 /** A clock that moves one second forward on every read, from `start`. */
 function tickingClock(clock: { value: Date }, start: string) {
   let next = Date.parse(start);

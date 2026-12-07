@@ -53,7 +53,7 @@ export function createRoomRentalStore(state: FixtureState) {
     switch (rentalStatus(rental)) {
       case 'IN_USE': return [
         ...(extensionTargets(rental).length > 0 ? ['EXTEND' as const] : []),
-        ...(moveTargets(rental).some((room) => room.available) ? ['MOVE' as const] : []),
+        ...(moveEndAllowed(rental, moveEnd(rental, time())) && moveTargets(rental).some((room) => room.available) ? ['MOVE' as const] : []),
         'CHECK_OUT',
       ];
       // A moved-from rental is never checked out again: checkout belongs to the rental it moved to.
@@ -85,8 +85,9 @@ export function createRoomRentalStore(state: FixtureState) {
       movedFromRentalId: rental.movedFromRentalId,
       movedToRentalId: rental.movedToRentalId,
       overstay: status === 'IN_USE' && time() > Date.parse(rental.expectedCheckoutAt),
+      // An overstaying guest owes at least the time until now, which is always after check-in.
       estimatedAmount: status === 'IN_USE'
-        ? estimateRentalAmount(rental.snapshot, rental.checkedInAt, rental.expectedCheckoutAt)
+        ? estimateRentalAmount(rental.snapshot, rental.checkedInAt, new Date(Math.max(Date.parse(rental.expectedCheckoutAt), time())).toISOString())
         : rental.billing?.amount ?? 0,
       billing: rental.billing,
       order: orderOf(rental),
@@ -149,28 +150,44 @@ export function createRoomRentalStore(state: FixtureState) {
       || rentals.some((other) => other !== rental && other.roomId === rental.roomId && intervalsOverlapOrNull(state.rentalInterval(other), interval));
   }
 
+  /** The nearest 30-minute grid point strictly after `now`; the expected checkout is on the grid. */
+  function nextMarkAfter(rental: FixtureRental, now: number) {
+    const slotMs = policy.slotMinutes * minuteMs;
+    const base = Date.parse(rental.expectedCheckoutAt);
+    return base + Math.floor((now - base) / slotMs + 1) * slotMs;
+  }
+
   /** Valid targets other than the current value; only the nearest two can be valid if later ones are. */
   function extensionTargets(rental: FixtureRental) {
     const slotMs = policy.slotMinutes * minuteMs;
     const base = Date.parse(rental.expectedCheckoutAt);
-    const first = base + Math.floor((time() - base) / slotMs + 1) * slotMs; // nearest grid point after now
+    const first = nextMarkAfter(rental, time());
     return [first, first + slotMs]
       .filter((target) => target !== base && isExtensionTarget(rental, target) && !overlapsRoom(rental, new Date(target).toISOString()));
   }
 
+  /** R11: the new rental keeps the planned end, or ends at the next 30-minute mark when the guest overstays. */
+  function moveEnd(rental: FixtureRental, now: number) {
+    return Math.max(Date.parse(rental.expectedCheckoutAt), nextMarkAfter(rental, now));
+  }
+
+  const moveEndAllowed = (rental: FixtureRental, end: number) => checkInDayMinutes(rental, end) <= parseTime(policy.closesAt);
+
   /** R11: every other room with the reason it cannot take the guests now. */
   function moveTargets(rental: FixtureRental): MoveOptions['rooms'] {
+    const end = new Date(moveEnd(rental, time())).toISOString();
     return state.rooms.filter((room) => room.id !== rental.roomId).map((room) => {
-      const reason = moveBlocker(rental, room.id);
+      const reason = moveBlocker(rental, room.id, end);
       return { id: room.id, code: room.code, name: room.name, capacity: room.capacity, available: reason === null, reason };
     });
   }
 
-  function moveBlocker(rental: FixtureRental, roomId: number): MoveTargetReason | null {
+  /** R4 for the target room over `[now, end)`, `end` being the new rental's expected checkout. */
+  function moveBlocker(rental: FixtureRental, roomId: number, end: string): MoveTargetReason | null {
     const blocker = state.roomBlocker(roomId);
     if (blocker) return blocker;
     if (roomById(roomId)!.capacity < rental.guestCount) return 'CAPACITY_EXCEEDED';
-    return state.overlapsHeld(roomId, rental.expectedCheckoutAt) ? 'SLOT_CONFLICT' : null;
+    return state.overlapsHeld(roomId, end) ? 'SLOT_CONFLICT' : null;
   }
 
   /** R13/R14 at instant `at` (ms); callers read the clock once and record the same instant. */
@@ -259,20 +276,27 @@ export function createRoomRentalStore(state: FixtureState) {
       return { rooms: moveTargets(rental), currentCharge };
     },
 
-    /** R11/R12: end the old rental (no minimum) and continue in the new room on the same order. */
+    /**
+     * R11/R12: end the old rental (no minimum) and continue in the new room on the same order.
+     * Every check runs before the first write, so a rejected transfer changes nothing.
+     */
     moveRental(id: number, { roomId }: { roomId: number }): MoveResult {
       const rental = findInUse(id);
       if (roomId === rental.roomId) throw new RoomBookingError(400, 'VALIDATION_ERROR');
-      const reason = roomById(roomId) ? moveBlocker(rental, roomId) : 'ROOM_UNAVAILABLE';
-      if (reason) throw new RoomBookingError(409, 'MOVE_TARGET_UNAVAILABLE', { reason });
       const now = time();
+      const end = moveEnd(rental, now);
+      if (!moveEndAllowed(rental, end)) throw new RoomBookingError(400, 'INVALID_TIME_RANGE');
+      const expectedCheckoutAt = new Date(end).toISOString();
+      const reason = roomById(roomId) ? moveBlocker(rental, roomId, expectedCheckoutAt) : 'ROOM_UNAVAILABLE';
+      if (reason) throw new RoomBookingError(409, 'MOVE_TARGET_UNAVAILABLE', { reason });
       const at = new Date(now).toISOString();
       const billing = bill(rental, 'MOVED', now);
+      // Writes start here.
       const order = attachToOrder(rental);
       const next = startRental({
         checkedInAt: at,
         roomId, bookingId: rental.bookingId, contactName: rental.contactName, phone: rental.phone, guestCount: rental.guestCount,
-        expectedCheckoutAt: rental.expectedCheckoutAt, snapshot: carryOverSnapshot(rental.snapshot, billing),
+        expectedCheckoutAt, snapshot: carryOverSnapshot(rental.snapshot, billing),
         movedFromRentalId: rental.id, orderId: order.id,
       });
       order.rentalIds.push(next.id);
