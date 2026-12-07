@@ -51,7 +51,7 @@ for (const report of ['revenue', 'metrics'] as const) {
     assert.equal(attempts, 4);
   });
 
-  for (const error of [new ApiError(403), new ApiError(400, 'FORBIDDEN')]) {
+  for (const error of [new ApiError(401), new ApiError(403), new ApiError(400, 'UNAUTHENTICATED'), new ApiError(400, 'FORBIDDEN')]) {
     test(`${report} denial (${error.status}/${error.code}) removes only that account's report cache`, async context => {
       const client = createClient(context);
       for (const kind of ['revenue', 'metrics']) {
