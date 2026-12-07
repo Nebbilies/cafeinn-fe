@@ -1,4 +1,69 @@
 {
+  "menu": {
+    "itemsTitle": "Categories and menu",
+    "categoriesTitle": "Menu categories",
+    "categoriesName": "Category name",
+    "categoryCode": "Category code",
+    "addItem": "Add item",
+    "addCategory": "Add category",
+    "backToItems": "Menu",
+    "item": "item",
+    "category": "Category",
+    "categorySubject": "category",
+    "description": "Description",
+    "detail": "Details",
+    "edit": "Edit",
+    "delete": "Delete",
+    "close": "Close",
+    "save": "Save",
+    "saved": "Changes saved.",
+    "sort": "Sort",
+    "filters": "Filters",
+    "clearFilters": "Clear filters",
+    "search": "Search by name or code",
+    "hasItems": "With items",
+    "noItems": "Without items",
+    "empty": "No matching results.",
+    "unavailable": "The list could not be loaded.",
+    "optionsError": "Category options could not be loaded.",
+    "actionFor": "{{action}} {{name}}",
+    "statusFor": "Status for {{name}}",
+    "history": "Status history",
+    "noHistory": "No status changes yet.",
+    "historyEntry": "{{before}} → {{after}}, {{actor}}, {{time}}",
+    "confirmDelete": "Delete {{name}} from the list?",
+    "deleteLocked": "This record is in use.",
+    "columns": {
+      "code": "Item code",
+      "name": "Item name",
+      "price": "Price",
+      "status": "Status",
+      "itemCount": "Items"
+    },
+    "status": {
+      "AVAILABLE": "Available",
+      "OUT_OF_STOCK": "Out of stock",
+      "DISCONTINUED": "Discontinued"
+    },
+    "sorts": {
+      "name.asc": "Name A–Z",
+      "name.desc": "Name Z–A",
+      "id.asc": "By code"
+    },
+    "dialog": {
+      "create": "Add {{subject}}",
+      "detail": "{{subject}} details",
+      "edit": "Edit {{subject}}",
+      "delete": "Delete {{subject}}"
+    },
+    "errors": {
+      "DUPLICATE_IDENTIFIER": "The category name is already in use.",
+      "MENU_CATEGORY_IN_USE": "This category still has items or order history.",
+      "MENU_CATEGORY_NOT_FOUND": "This category is no longer available.",
+      "MENU_ITEM_IN_USE": "This item is referenced by an order.",
+      "MENU_ITEM_NOT_FOUND": "This item is no longer available."
+    }
+  },
   "auth": {
     "staffId": "Staff ID",
     "actions": "Actions",

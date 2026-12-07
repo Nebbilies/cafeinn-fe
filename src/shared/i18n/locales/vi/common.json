@@ -1,4 +1,69 @@
 {
+  "menu": {
+    "itemsTitle": "Danh mục và thực đơn",
+    "categoriesTitle": "Danh mục món",
+    "categoriesName": "Tên danh mục",
+    "categoryCode": "Mã danh mục",
+    "addItem": "Thêm món",
+    "addCategory": "Thêm danh mục",
+    "backToItems": "Thực đơn",
+    "item": "món",
+    "category": "Danh mục",
+    "categorySubject": "danh mục",
+    "description": "Mô tả",
+    "detail": "Chi tiết",
+    "edit": "Sửa",
+    "delete": "Xóa",
+    "close": "Đóng",
+    "save": "Lưu",
+    "saved": "Đã lưu thay đổi.",
+    "sort": "Sắp xếp",
+    "filters": "Bộ lọc",
+    "clearFilters": "Xóa bộ lọc",
+    "search": "Tìm theo tên hoặc mã",
+    "hasItems": "Có món",
+    "noItems": "Chưa có món",
+    "empty": "Không tìm thấy kết quả phù hợp.",
+    "unavailable": "Không tải được danh sách.",
+    "optionsError": "Không tải được danh mục để chọn.",
+    "actionFor": "{{action}} {{name}}",
+    "statusFor": "Trạng thái của {{name}}",
+    "history": "Lịch sử trạng thái",
+    "noHistory": "Chưa có lần đổi trạng thái.",
+    "historyEntry": "{{before}} → {{after}}, {{actor}}, {{time}}",
+    "confirmDelete": "Xóa {{name}} khỏi danh sách?",
+    "deleteLocked": "Bản ghi đang được tham chiếu.",
+    "columns": {
+      "code": "Mã món",
+      "name": "Tên món",
+      "price": "Giá bán",
+      "status": "Trạng thái",
+      "itemCount": "Số món"
+    },
+    "status": {
+      "AVAILABLE": "Đang bán",
+      "OUT_OF_STOCK": "Hết hàng",
+      "DISCONTINUED": "Ngừng bán"
+    },
+    "sorts": {
+      "name.asc": "Tên A–Z",
+      "name.desc": "Tên Z–A",
+      "id.asc": "Theo mã"
+    },
+    "dialog": {
+      "create": "Thêm {{subject}}",
+      "detail": "Chi tiết {{subject}}",
+      "edit": "Sửa {{subject}}",
+      "delete": "Xóa {{subject}}"
+    },
+    "errors": {
+      "DUPLICATE_IDENTIFIER": "Tên danh mục đã được sử dụng.",
+      "MENU_CATEGORY_IN_USE": "Danh mục còn món hoặc có lịch sử đơn hàng.",
+      "MENU_CATEGORY_NOT_FOUND": "Danh mục này không còn khả dụng.",
+      "MENU_ITEM_IN_USE": "Món đã được dùng trong đơn hàng.",
+      "MENU_ITEM_NOT_FOUND": "Món này không còn khả dụng."
+    }
+  },
   "auth": {
     "staffId": "Mã NV",
     "actions": "Thao tác",

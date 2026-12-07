@@ -17,3 +17,14 @@ test('report and audit links require ADMIN and the matching read permission', ()
   assert.deepEqual(links(['ADMIN'], ['reports.read']), ['revenue']);
   assert.deepEqual(links(['ADMIN'], ['audit.read']), ['audit-log']);
 });
+
+test('both menu grants expose the shared menu destination, once for a multi-role employee', () => {
+  const staff = [
+    { roles: ['ADMIN'], permissions: ['menu.manage'] },
+    { roles: ['SALES_STAFF'], permissions: ['menu.status'] },
+    { roles: ['ADMIN', 'SALES_STAFF'], permissions: ['menu.manage', 'menu.status'] },
+  ];
+  for (const session of staff) {
+    assert.deepEqual(permittedSections(session).map(({ slug }) => slug), ['menu']);
+  }
+});
