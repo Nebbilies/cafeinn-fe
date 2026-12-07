@@ -960,5 +960,229 @@
       "contact": "Liên hệ"
     },
     "comingSoon": "Sắp ra mắt"
+  },
+  "orders": {
+    "close": "Đóng",
+    "retry": "Thử lại",
+    "loading": "Đang tải…",
+    "comingSoon": "Sắp ra mắt",
+    "serviceType": {
+      "DINE_IN": "Tại bàn",
+      "STUDY_ROOM": "Phòng học",
+      "TAKEAWAY": "Mang đi"
+    },
+    "paymentStatus": {
+      "OPEN": "Chưa thanh toán",
+      "PAID": "Đã thu",
+      "CANCELLED": "Đã hủy"
+    },
+    "lineStatus": {
+      "PENDING": "Chưa làm",
+      "PREPARED": "Đã làm",
+      "CANCELLED": "Đã hủy",
+      "partial": "{{prepared}}/{{total}} đã làm"
+    },
+    "ice": {
+      "LESS_ICE": "Ít đá",
+      "NO_ICE": "Không đá",
+      "NORMAL": "Bình thường"
+    },
+    "location": {
+      "table": "Bàn {{code}}",
+      "room": "{{code}} · {{name}}",
+      "roomText": "{{label}}",
+      "DINE_IN": "Tại bàn",
+      "STUDY_ROOM": "Phòng học",
+      "TAKEAWAY": "Mang đi"
+    },
+    "progress": "Gọi {{ordered}} · Đã làm {{prepared}} · Hủy {{cancelled}} · Còn {{remaining}}",
+    "amounts": {
+      "items": "Tiền món",
+      "surcharge": "{{label}} · {{quantity}} × {{price}}",
+      "roomCharge": "Tiền phòng",
+      "total": "Tổng phải trả",
+      "paid": "Đã thu",
+      "estimate": "Món mới (tạm tính)"
+    },
+    "apiErrors": {
+      "generic": "Không thực hiện được. Vui lòng thử lại.",
+      "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Mở ca trước khi xác nhận đơn.",
+      "TABLE_UNAVAILABLE": "Bàn này đang ngừng sử dụng. Chọn bàn khác.",
+      "RENTAL_NOT_IN_USE": "Lượt thuê đã kết thúc. Chọn lại hình thức phục vụ.",
+      "MENU_ITEM_UNAVAILABLE": "Món này đã hết hoặc ngừng bán. Bỏ món rồi xác nhận lại.",
+      "ORDER_NOT_FOUND": "Không tìm thấy đơn.",
+      "ORDER_ITEM_NOT_FOUND": "Dòng món không còn trong đơn. Đơn đã được tải lại.",
+      "ORDER_ALREADY_PAID": "Đơn đã thu tiền. Món mới sẽ vào đơn mới.",
+      "ORDER_CHANGE_NOT_ALLOWED": "Không giảm được phần món đã làm, đã hủy hoặc đơn đã thu. Dùng điều chỉnh hoặc hủy món.",
+      "PREPARE_QUANTITY_INVALID": "Số lượng vượt phần còn phải làm. Dữ liệu đã được tải lại.",
+      "PREPARATION_ORDER_NOT_FOUND": "Không tìm thấy đơn trong hàng chế biến.",
+      "VALIDATION_ERROR": "Dữ liệu chưa hợp lệ.",
+      "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này."
+    },
+    "detail": {
+      "title": "Thông tin đơn",
+      "code": "Mã đơn",
+      "location": "Vị trí",
+      "createdAt": "Tạo lúc",
+      "total": "Tổng tiền",
+      "payment": "Thanh toán",
+      "preparation": "Chế biến",
+      "pendingUnits": "Còn {{count}} phần chưa làm",
+      "allPrepared": "Đã làm xong",
+      "item": "Món",
+      "counts": "Số lượng",
+      "status": "Trạng thái"
+    },
+    "pos": {
+      "title": "Nhập đơn tại quầy",
+      "changeContext": "Đổi",
+      "chooseContext": "Chọn hình thức phục vụ",
+      "backToRental": "Quay lại lượt thuê",
+      "newTakeaway": "Đơn mang đi mới",
+      "paidNotice": "Đơn {{code}} đã thu. Món mới sẽ vào đơn mới.",
+      "header": {
+        "roomOrder": "Đơn phòng {{code}}"
+      },
+      "noContext": {
+        "title": "Chưa chọn hình thức phục vụ",
+        "text": "Chọn tại bàn, phòng học hoặc mang đi để bắt đầu đơn."
+      },
+      "shift": {
+        "closed": "Chưa mở ca quầy",
+        "closedBanner": "Chưa mở ca quầy. Mở ca trước khi xác nhận đơn."
+      },
+      "room": {
+        "ended": "Lượt thuê đã kết thúc"
+      },
+      "toast": {
+        "sent": "Đã gửi {{count}} món · {{code}}",
+        "updated": "Đã cập nhật {{code}}"
+      },
+      "confirm": {
+        "order": "Xác nhận gọi món",
+        "takeaway": "Xác nhận đơn",
+        "noContext": "Chọn hình thức phục vụ trước",
+        "emptyDraft": "Chưa có món mới",
+        "orderPaid": "Đơn đã thu tiền",
+        "orderClosed": "Đơn không còn mở"
+      },
+      "context": {
+        "title": "Nhập đơn tại quầy",
+        "serviceType": "Hình thức phục vụ",
+        "table": "Bàn",
+        "tablePlaceholder": "Chọn bàn B01…B36",
+        "noTable": "Không có bàn phù hợp",
+        "inactive": "Ngừng sử dụng",
+        "rental": "Chọn lượt thuê đang sử dụng",
+        "noRental": "Không có lượt thuê đang sử dụng.",
+        "walkIn": "Nhận phòng trực tiếp",
+        "takeawayHint": "Mang đi · Thanh toán ngay tại quầy",
+        "submit": {
+          "DINE_IN": "Tiếp tục đơn tại bàn",
+          "STUDY_ROOM": "Tiếp tục đơn phòng",
+          "TAKEAWAY": "Tạo đơn mang đi"
+        }
+      },
+      "keepDraft": {
+        "title": "Giữ các món chưa gửi?",
+        "text": "Có {{count}} phần chưa gửi. Giữ lại để gửi vào đơn mới chọn?",
+        "keep": "Giữ lại",
+        "discard": "Bỏ các món"
+      },
+      "menu": {
+        "categories": "DANH MỤC",
+        "search": "Tìm món",
+        "searchPlaceholder": "Tìm món theo tên",
+        "group": "{{name}} · {{count}} món",
+        "results": "Kết quả tìm kiếm · {{count}} món",
+        "empty": "Không có món phù hợp.",
+        "loading": "Đang tải thực đơn",
+        "soldOut": "Hết hàng",
+        "soldOutLabel": "{{name}}, hết hàng",
+        "addLabel": "Thêm {{name}}, {{price}}"
+      },
+      "options": {
+        "title": "Tùy chọn món · {{name}}",
+        "ice": "Đá",
+        "note": "Ghi chú chế biến",
+        "apply": "Áp dụng"
+      },
+      "cart": {
+        "title": {
+          "DINE_IN": "Đơn tại bàn · {{code}}",
+          "STUDY_ROOM": "Đơn phòng · {{name}}",
+          "TAKEAWAY": "Đơn mang đi"
+        },
+        "orderLine": "{{code}} · {{count}} phần · {{status}}",
+        "newOrder": "Đơn mới",
+        "viewOrder": "Xem đơn",
+        "loadError": "Không tải được đơn.",
+        "empty": "Chọn món từ thực đơn.",
+        "sent": "Món đã gửi",
+        "sentQuantity": "{{count}} × {{price}}",
+        "unsent": "Chưa gửi: {{count}}",
+        "unsentList": "Món chưa gửi",
+        "quantity": "Số lượng",
+        "decrease": "Giảm {{name}}",
+        "increase": "Tăng {{name}}",
+        "edit": "Tùy chọn {{name}}",
+        "remove": "Bỏ {{name}}",
+        "decreaseSent": "Giảm một phần chưa làm của {{name}}",
+        "removeSent": "Bỏ {{name}} khỏi đơn",
+        "removeUnprepared": "Bỏ phần chưa làm của {{name}}",
+        "pay": "Thanh toán"
+      }
+    },
+    "preparation": {
+      "title": "Theo dõi chế biến",
+      "queue": "Danh sách đơn chế biến",
+      "detail": "Chi tiết đơn chế biến",
+      "tabs": {
+        "pending": "Chưa làm ({{count}})",
+        "prepared": "Đã làm ({{count}})"
+      },
+      "search": "Tìm đơn",
+      "searchPlaceholder": "Tìm mã đơn hoặc vị trí",
+      "location": "Vị trí",
+      "filters": {
+        "ALL": "Tất cả vị trí",
+        "DINE_IN": "Tại bàn",
+        "STUDY_ROOM": "Phòng học",
+        "TAKEAWAY": "Mang đi"
+      },
+      "oldestFirst": "Cũ nhất trước",
+      "newestFirst": "Mới nhất trước (hôm nay)",
+      "loading": "Đang tải đơn…",
+      "loadError": "Không tải được danh sách đơn",
+      "loadErrorHint": "Kiểm tra kết nối rồi thử lại. Đơn đang chọn được giữ nguyên.",
+      "empty": "Không có đơn phù hợp",
+      "emptyHint": "Đổi tab hoặc xóa điều kiện tìm kiếm.",
+      "clearFilters": "Xóa bộ lọc",
+      "selectOrder": "Chọn đơn để xem chi tiết",
+      "units": "{{pending}} chưa làm · {{prepared}} đã làm",
+      "longestWait": "Chờ lâu nhất {{elapsed}}",
+      "deadline": "Deadline {{time}}",
+      "overdue": "Quá hạn",
+      "sentAt": "Gửi lúc {{time}}",
+      "batch": "Đợt gọi {{time}}",
+      "columns": {
+        "item": "Món",
+        "quantity": "SL",
+        "status": "Trạng thái",
+        "actions": "Thao tác"
+      },
+      "prepareLine": "Làm xong",
+      "quantityShort": "SL…",
+      "chooseQuantity": "Chọn số lượng đã làm cho {{name}}",
+      "prepareCount": "Làm xong {{count}}",
+      "prepareAll": "Làm xong tất cả ({{count}})",
+      "hint": "Cập nhật từng món hoặc phần còn lại của đơn.",
+      "finished": "Đã làm xong phần còn lại. Chọn đơn tiếp hoặc xem đã làm.",
+      "showPrepared": "Xem đã làm",
+      "toast": {
+        "prepared": "Đã cập nhật chế biến · {{code}}",
+        "repeated": "Thao tác đã được ghi nhận trước đó · {{code}}"
+      }
+    }
   }
 }
