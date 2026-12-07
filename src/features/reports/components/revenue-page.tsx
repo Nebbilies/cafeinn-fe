@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { handleAccessError } from '@/shared/api/query-access';
 import { downloadRevenue, readReport } from '../api/report.api';
 import { reportAccessOptions } from '../api/report.queries';
@@ -58,7 +59,11 @@ function CashReport({ accountId, params }: ReportProps) {
   const client = useQueryClient();
   const download = useMutation({
     mutationFn: (format: 'csv' | 'json') => downloadRevenue(params, format),
-    onError: error => handleAccessError(client, ['private', 'reports', accountId], reportAccessOptions(accountId).queryKey, error),
+    onMutate: () => client.getQueryData(sessionQuery.queryKey),
+    onError: (error, _format, session) => {
+      if (!session || session !== client.getQueryData(sessionQuery.queryKey)) return;
+      handleAccessError(client, ['private', 'reports', accountId], reportAccessOptions(accountId).queryKey, error);
+    },
     onSuccess: () => client.invalidateQueries({ queryKey: ['private', 'audit-log', accountId] }),
   });
   if (query.denied) return <ReportAccessDenied retry={() => query.refetch()} pending={query.isFetching} />;
