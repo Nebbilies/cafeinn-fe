@@ -641,7 +641,8 @@
       "free": "Free",
       "busy": "Busy",
       "maintenance": "Maintenance",
-      "past": "Past"
+      "past": "Past",
+      "current": "Now"
     },
     "legend": {
       "label": "Schedule legend",
@@ -731,7 +732,8 @@
       "HELD": "Booked",
       "CHECKED_IN": "Checked in",
       "CANCELLED": "Cancelled",
-      "NO_SHOW": "No-show"
+      "NO_SHOW": "No-show",
+      "CHECKED_OUT": "Checked out"
     },
     "channel": {
       "ONLINE": "Online",
@@ -754,7 +756,16 @@
       "LOOKUP_EXPIRED": "The lookup session has expired. Verify your email again.",
       "VALIDATION_ERROR": "Some details are invalid. Check and try again.",
       "remainingAttempts_one": "{{count}} attempt left.",
-      "remainingAttempts_other": "{{count}} attempts left."
+      "remainingAttempts_other": "{{count}} attempts left.",
+      "CHECK_IN_NOT_ALLOWED": "This booking can no longer be checked in: wrong status or outside the check-in window.",
+      "ROOM_OCCUPIED": "The room still has guests.",
+      "ROOM_NOT_READY": "The room has not been confirmed ready.",
+      "RENTAL_NOT_FOUND": "Rental not found.",
+      "RENTAL_NOT_IN_USE": "This rental has already been checked out.",
+      "INVALID_EXTENSION": "Cannot extend: the new end must be after now, in 30-minute steps and within opening hours.",
+      "MOVE_TARGET_UNAVAILABLE": "The new room can no longer take the guests. Choose another room.",
+      "ROOM_NOT_READY_TO_CONFIRM": "The room cannot be confirmed ready yet.",
+      "CHECKOUT_FAILED": "The checkout could not be recorded. Try again."
     },
     "staff": {
       "scheduleTitle": "Study room schedule",
@@ -840,6 +851,108 @@
       "empty": "No room bookings were found for this email.",
       "cancelClosed": "Online cancellation has closed. Contact the cafe for help.",
       "another": "Use another email"
+    },
+    "checkInBlockers": {
+      "ROOM_OCCUPIED": "The room still has guests.",
+      "ROOM_NOT_READY": "The room has not been confirmed ready.",
+      "ROOM_UNAVAILABLE": "The room is under maintenance.",
+      "SLOT_CONFLICT": "Overlaps another booking of the room.",
+      "TOO_EARLY": "Too early to check in (at most 15 minutes before the booked time)."
+    },
+    "readyBlockers": {
+      "ORDER_UNPAID": "Not paid yet",
+      "ITEMS_PENDING": "Items not served yet",
+      "ORDER_CANCELLATION_PENDING": "Order cancellation pending"
+    },
+    "rental": {
+      "disabledReason": "{{action}}: {{reason}}",
+      "comingSoon": "Coming soon",
+      "overstay": "Past expected checkout",
+      "walkIn": {
+        "title": "Walk-in check-in",
+        "submit": "Check in",
+        "action": "Check in",
+        "onlyWalkIn": "A time range starting now can only be used for walk-in check-in.",
+        "toast": "Walk-in checked in · {{room}}"
+      },
+      "notReady": "Room not ready",
+      "backToSchedule": "Back to schedule",
+      "status": {
+        "IN_USE": "In use",
+        "CHECKED_OUT_UNPAID": "Checked out · Awaiting payment",
+        "CHECKED_OUT_PAID": "Paid · Awaiting readiness",
+        "MOVED": "Moved · Awaiting readiness",
+        "COMPLETED": "Completed"
+      },
+      "fields": {
+        "checkedInAt": "Checked in",
+        "expectedCheckout": "Expected checkout",
+        "checkedOutAt": "Actual checkout",
+        "guestCount": "Guests",
+        "order": "Order",
+        "roomCharge": "Room charge",
+        "itemsAmount": "Items",
+        "paidAmount": "Paid",
+        "total": "Total",
+        "snapshot": "Locked rate {{rate}} / hour · Minimum {{minimum}} min · Rounded to {{block}} min",
+        "billing": "{{billable}} billable min · actual {{actual}} min",
+        "billingPart": "This rental {{amount}} · {{billable}} billable min · actual {{actual}} min",
+        "movedTo": "Moved to another rental"
+      },
+      "buttons": {
+        "checkIn": "Check in",
+        "orderItems": "Order for room",
+        "extend": "Extend",
+        "move": "Move room",
+        "checkOut": "Check out",
+        "pay": "Pay",
+        "confirmReady": "Confirm room ready"
+      },
+      "checkIn": {
+        "title": "Check in",
+        "guestCount": "Actual guests",
+        "confirm": "Confirm check-in",
+        "toast": "Checked in · {{room}}",
+        "guestCountInvalid": "Enter at least 1 guest, within the room capacity."
+      },
+      "extend": {
+        "title": "Extend rental",
+        "newEnd": "New end time",
+        "minus": "−30 min",
+        "plus": "+30 min",
+        "confirm": "Confirm extension",
+        "toast": "Extended until {{time}}"
+      },
+      "move": {
+        "title": "Move room",
+        "currentRoom": "Current room",
+        "newRoom": "New room",
+        "pick": "Choose a room",
+        "currentCharge": "Current room charge (estimate)",
+        "confirm": "Confirm move",
+        "noTargets": "No room can take the guests right now.",
+        "option": "{{code}} · {{name}} · {{capacity}} guests",
+        "unavailableOption": "{{code}} · {{name}} · {{reason}}",
+        "toast": "Moved to {{room}}"
+      },
+      "moveReasons": {
+        "ROOM_OCCUPIED": "In use",
+        "ROOM_NOT_READY": "Not ready",
+        "ROOM_UNAVAILABLE": "Maintenance",
+        "SLOT_CONFLICT": "Booked",
+        "CAPACITY_EXCEEDED": "Too small"
+      },
+      "checkout": {
+        "title": "Check out",
+        "at": "Actual checkout",
+        "roomCharge": "Room charge · Rounded to {{block}} min",
+        "total": "Total",
+        "confirm": "Confirm checkout",
+        "previewNote": "Estimated amount. The system records the time of confirmation.",
+        "resultNote": "The room charge was added to order {{order}}.",
+        "toast": "Checked out · {{room}}"
+      },
+      "readyToast": "Room {{room}} is ready"
     }
   },
   "customer": {

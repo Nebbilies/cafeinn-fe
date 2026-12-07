@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const {
+  bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, comingSoonKey, initialExtensionTarget,
+  checkoutPreviewChargeView, formatInstantTime, moveReasonKey, splitDialogButtons, walkInEstimateMinutes, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
+} = await import('../src/features/room-bookings/rental-view.ts');
+
+type Rental = Parameters<typeof rentalDialogButtons>[0];
+type Booking = Parameters<typeof bookingDialogButtons>[0];
+
+const inUse: Rental = {
+  id: 7, room: { id: 2, code: 'P02', name: 'Phòng Lá' }, booking: { id: 15, code: 'DP015' }, checkInType: 'BOOKED',
+  contactName: 'Nguyễn Lan', phone: '092 222 3333', guestCount: 3,
+  checkedInAt: '2026-12-05T02:30:00.000Z', expectedCheckoutAt: '2026-12-05T04:30:00.000Z', checkedOutAt: null,
+  snapshot: { hourlyRate: 60_000, minimumDurationMinutes: 60, roundingBlockMinutes: 15 },
+  status: 'IN_USE', endReason: null, movedFromRentalId: null, movedToRentalId: null, overstay: false, estimatedAmount: 120_000,
+  billing: null, order: null, readyBlockers: [], allowedActions: ['EXTEND', 'MOVE', 'CHECK_OUT'],
+};
+const order = { id: 3, code: 'DH003', status: 'OPEN' as const, roomCharge: 120_000, itemsAmount: 0, paidAmount: 0, total: 120_000 };
+const checkedOut: Rental = {
+  ...inUse, status: 'CHECKED_OUT', endReason: 'CHECKED_OUT', checkedOutAt: '2026-12-05T04:30:00.000Z',
+  billing: { actualMinutes: 120, billableMinutes: 120, amount: 120_000 }, order, readyBlockers: ['ORDER_UNPAID'], allowedActions: ['CHECK_OUT'],
+};
+const paid: Rental = { ...checkedOut, order: { ...order, status: 'PAID', paidAmount: 120_000 }, readyBlockers: [], allowedActions: ['CHECK_OUT', 'CONFIRM_READY'] };
+const moved: Rental = { ...checkedOut, endReason: 'MOVED', movedToRentalId: 8, readyBlockers: [], allowedActions: ['CONFIRM_READY'] };
+const completed: Rental = { ...paid, status: 'COMPLETED', allowedActions: [] };
+
+const held: Booking = {
+  id: 15, code: 'DP015', room: { id: 2, code: 'P02', name: 'Phòng Lá' }, contactName: 'Nguyễn Lan', phone: '092 222 3333', email: null,
+  channel: 'STAFF_ASSISTED', guestCount: 3, expectedCheckinAt: '2026-12-05T02:30:00.000Z', expectedCheckoutAt: '2026-12-05T04:30:00.000Z',
+  status: 'HELD', estimatedAmount: 120_000, hourlyRate: 60_000, allowedActions: ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW'], checkInBlocker: null, rental: null,
+};
+
+const ids = (buttons: Array<{ id: string; disabled: boolean; reasonKey: string | null }>) => buttons.map(({ id, disabled, reasonKey }) => [id, disabled, reasonKey]);
+
+test('an in-use rental shows items (coming soon), extend, move and checkout in the Figma order', () => {
+  assert.deepEqual(ids(rentalDialogButtons(inUse)), [
+    ['orderItems', true, comingSoonKey], ['extend', false, null], ['move', false, null], ['checkOut', false, null],
+  ]);
+  assert.deepEqual(ids(rentalDialogButtons({ ...inUse, allowedActions: ['CHECK_OUT'] })), [['orderItems', true, comingSoonKey], ['checkOut', false, null]]);
+});
+
+test('a checked-out rental shows payment (coming soon) while unpaid and ready per the server', () => {
+  assert.deepEqual(ids(rentalDialogButtons(checkedOut)), [['pay', true, comingSoonKey], ['confirmReady', true, 'roomBookings.readyBlockers.ORDER_UNPAID']]);
+  assert.deepEqual(ids(rentalDialogButtons(paid)), [['confirmReady', false, null]]);
+  assert.deepEqual(ids(rentalDialogButtons({ ...paid, readyBlockers: ['ITEMS_PENDING'], allowedActions: ['CHECK_OUT'] })), [['confirmReady', true, 'roomBookings.readyBlockers.ITEMS_PENDING']]);
+  assert.deepEqual(ids(rentalDialogButtons(moved)), [['confirmReady', false, null]]); // R16a, no payment here
+  assert.deepEqual(rentalDialogButtons(completed), []);
+  assert.ok(!rentalDialogButtons(checkedOut).some((button) => button.id === 'checkOut')); // retries only, never a button
+});
+
+test('held booking buttons follow allowed actions and the check-in blocker', () => {
+  assert.deepEqual(ids(bookingDialogButtons(held)), [['checkIn', false, null], ['cancel', false, null], ['markNoShow', false, null]]);
+  assert.deepEqual(ids(bookingDialogButtons({ ...held, allowedActions: ['CANCEL'], checkInBlocker: 'ROOM_NOT_READY' })), [
+    ['checkIn', true, 'roomBookings.checkInBlockers.ROOM_NOT_READY'], ['cancel', false, null],
+  ]);
+  assert.deepEqual(ids(bookingDialogButtons({ ...held, status: 'CHECKED_IN', allowedActions: [], rental: { id: 7, status: 'IN_USE' } })), []);
+});
+
+test('status texts: D7 for rentals, "checked out" for bookings whose rental ended', () => {
+  assert.equal(rentalStatusKey(inUse), 'roomBookings.rental.status.IN_USE');
+  assert.equal(rentalStatusKey(checkedOut), 'roomBookings.rental.status.CHECKED_OUT_UNPAID');
+  assert.equal(rentalStatusKey(paid), 'roomBookings.rental.status.CHECKED_OUT_PAID');
+  assert.equal(rentalStatusKey(moved), 'roomBookings.rental.status.MOVED');
+  assert.equal(rentalStatusKey(completed), 'roomBookings.rental.status.COMPLETED');
+  assert.equal(bookingStatusKey(held), 'roomBookings.status.HELD');
+  assert.equal(bookingStatusKey({ ...held, status: 'CHECKED_IN', rental: { id: 7, status: 'IN_USE' } }), 'roomBookings.status.CHECKED_IN');
+  assert.equal(bookingStatusKey({ ...held, status: 'CHECKED_IN', rental: { id: 7, status: 'CHECKED_OUT' } }), 'roomBookings.status.CHECKED_OUT');
+  assert.equal(bookingStatusKey({ ...held, status: 'CHECKED_IN', rental: { id: 7, status: 'COMPLETED' } }), 'roomBookings.status.CHECKED_OUT');
+});
+
+test('reason keys for blockers and transfer targets', () => {
+  assert.equal(readyBlockerKey('ITEMS_PENDING'), 'roomBookings.readyBlockers.ITEMS_PENDING');
+  assert.equal(checkInBlockerKey('TOO_EARLY'), 'roomBookings.checkInBlockers.TOO_EARLY');
+  assert.equal(moveReasonKey('CAPACITY_EXCEEDED'), 'roomBookings.rental.moveReasons.CAPACITY_EXCEEDED');
+});
+
+test('the extension dialog proposes the end + 60 minutes and steps by 30; the server validates', () => {
+  assert.equal(initialExtensionTarget(inUse), '2026-12-05T05:30:00.000Z');
+  assert.equal(stepExpectedCheckout('2026-12-05T05:30:00.000Z', 1), '2026-12-05T06:00:00.000Z');
+  assert.equal(stepExpectedCheckout('2026-12-05T05:30:00.000Z', -3), '2026-12-05T04:00:00.000Z');
+  assert.equal(formatInstantTime('2026-12-05T05:30:40.000Z'), '12:30'); // Vietnam time, seconds hidden
+});
+
+test('the checkout result reads the returned rental only, never a preview', () => {
+  assert.equal(checkoutResultView(inUse), null);
+  const preview = { at: '2026-12-05T04:29:50.000Z', actualMinutes: 119, billableMinutes: 120, roomCharge: 999, itemsAmount: 0, total: 999 };
+  const view = checkoutResultView(Object.assign({}, checkedOut, { preview }));
+  assert.deepEqual(view, {
+    checkedOutAt: '2026-12-05T04:30:00.000Z', actualMinutes: 120, billableMinutes: 120, amount: 120_000,
+    orderCode: 'DH003', orderRoomCharge: 120_000, orderTotal: 120_000, partOfOrder: false,
+  });
+});
+
+test('after a transfer the room charge row shows the order, and this rental as a part of it', () => {
+  // P02 45,000 then P08 15,000 on one order (R12): the rows must add up to the total.
+  const second: Rental = {
+    ...checkedOut, billing: { actualMinutes: 0, billableMinutes: 15, amount: 15_000 },
+    order: { ...order, roomCharge: 60_000, total: 60_000 },
+  };
+  const view = checkoutResultView(second)!;
+  assert.deepEqual([view.orderRoomCharge, view.amount, view.partOfOrder, view.orderTotal], [60_000, 15_000, true, 60_000]);
+  assert.equal(checkoutResultView({ ...second, order: null })!.partOfOrder, false);
+});
+
+test('toasts after rental actions name the room, or the new end for an extension', () => {
+  assert.deepEqual(rentalActionToast('extended', inUse), { key: 'roomBookings.rental.extend.toast', values: { room: 'P02', time: '11:30' } });
+  assert.equal(rentalActionToast('moved', inUse).key, 'roomBookings.rental.move.toast');
+  assert.equal(rentalActionToast('checkedOut', checkedOut).key, 'roomBookings.rental.checkout.toast');
+  assert.equal(rentalActionToast('ready', completed).key, 'roomBookings.rental.readyToast');
+});
+
+test('the walk-in estimate uses the selected cells and the room minimum, not the minutes left', () => {
+  // 10:11 with cells 10:00–11:00: 60 minutes (not 49, which gave 81,667 at 100,000/h).
+  assert.equal(walkInEstimateMinutes(60, 60), 60);
+  assert.equal(walkInEstimateMinutes(30, 60), 60); // billing applies the minimum (R6)
+  assert.equal(walkInEstimateMinutes(120, 60), 120);
+});
+
+test('BH10 buttons: up to two actions share the close row; three or more put the secondary ones on a row above', () => {
+  const rows = (buttons: Array<{ id: string; disabled: boolean; reasonKey: string | null }>) => splitDialogButtons(buttons).map((row) => row.map((button) => button.id));
+  // In use: items, extend, move above; checkout with close below.
+  assert.deepEqual(rows(rentalDialogButtons(inUse)), [['orderItems', 'extend', 'move'], ['checkOut']]);
+  // Checked out: payment and ready fit with "Về lịch" on one row.
+  assert.deepEqual(rows(rentalDialogButtons(checkedOut)), [['pay', 'confirmReady']]);
+  assert.deepEqual(rows(rentalDialogButtons(completed)), [[]]);
+  // Held booking with all three actions: no-show and cancel above, check-in with close below.
+  assert.deepEqual(rows(bookingDialogButtons(held)), [['cancel', 'markNoShow'], ['checkIn']]);
+  assert.deepEqual(rows(bookingDialogButtons({ ...held, allowedActions: ['CHECK_IN', 'CANCEL'] })), [['cancel', 'checkIn']]);
+});
+
+test('the checkout preview shows this rental as a part when the order already holds earlier rentals', () => {
+  const preview = { at: '2026-12-05T03:10:00.000Z', actualMinutes: 0, billableMinutes: 15, roomCharge: 60_000, itemsAmount: 0, total: 60_000 };
+  // After a transfer the open order already holds 45,000 for P02 (R12): this rental is 15,000.
+  const transferred: Rental = { ...inUse, order: { ...order, roomCharge: 45_000, total: 45_000 } };
+  assert.deepEqual(checkoutPreviewChargeView(transferred, preview), { roomCharge: 60_000, rentalCharge: 15_000, partOfOrder: true });
+  // One rental only (no order yet, or nothing billed on it): the short line.
+  assert.deepEqual(checkoutPreviewChargeView(inUse, { ...preview, roomCharge: 120_000 }), { roomCharge: 120_000, rentalCharge: 120_000, partOfOrder: false });
+  assert.equal(checkoutPreviewChargeView({ ...inUse, order: { ...order, roomCharge: 0 } }, preview).partOfOrder, false);
+});

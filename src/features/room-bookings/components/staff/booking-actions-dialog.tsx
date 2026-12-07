@@ -7,35 +7,51 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useRoomBooking } from '../../hooks/use-room-booking-list';
 import { useCancelRoomBooking, useMarkRoomBookingNoShow } from '../../hooks/use-room-booking-mutations';
+import { bookingDialogButtons, type BookingButtonId } from '../../rental-view';
 import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
-import type { BookingAction, RoomBooking } from '../../schemas/room-booking.schema';
+import type { RoomBooking } from '../../schemas/room-booking.schema';
+import type { RoomRental } from '../../schemas/room-rental.schema';
 import { CancelBookingDialog } from '../cancel-booking-dialog';
-import classes from '../room-booking.module.css';
+import { CheckInDialog } from './check-in-dialog';
+import { DetailRows, DialogActions, DialogRoomTitle } from './rental-dialog-parts';
 
 export type BookingActionResult = 'cancelled' | 'noShow';
+
+const actionLabels: Record<BookingButtonId, string> = {
+  checkIn: 'roomBookings.rental.buttons.checkIn',
+  cancel: 'roomBookings.cancel.action',
+  markNoShow: 'roomBookings.staff.markNoShow',
+};
 
 type BookingActionsDialogProps = {
   bookingId: number | null;
   onClose: () => void;
   /** Called after a successful action with the updated booking, so the page can show a toast. */
   onDone: (action: BookingActionResult, booking: RoomBooking) => void;
+  /** Called after check-in with the new rental, so the page can show it in BH10. */
+  onCheckedIn: (rental: RoomRental) => void;
 };
 
 /**
- * BH10 "Chi tiết lượt thuê" for a held booking: details, "Hủy đặt phòng" (with confirmation) and
- * "Đánh dấu không đến". Check-in and item charges belong to BL-057 and are not shown.
+ * BH10 "Chi tiết lượt thuê" for a held booking: details, "Nhận phòng" (BL-057; disabled with the
+ * server's reason when blocked), "Hủy đặt phòng" (with confirmation) and "Đánh dấu không đến".
  */
-export function BookingActionsDialog({ bookingId, onClose, onDone }: BookingActionsDialogProps) {
+export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }: BookingActionsDialogProps) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const query = useRoomBooking(bookingId);
   const cancel = useCancelRoomBooking();
   const noShow = useMarkRoomBookingNoShow();
   const [confirming, setConfirming] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
+  // The button that opened the last sub-dialog gets focus back when BH10 reopens.
+  const [returnTo, setReturnTo] = useState<'checkIn' | 'cancel' | null>(null);
   const booking = bookingId !== null && query.data?.id === bookingId ? query.data : null;
 
   const close = () => {
     setConfirming(false);
+    setCheckingIn(false);
+    setReturnTo(null);
     cancel.reset();
     noShow.reset();
     onClose();
@@ -46,10 +62,15 @@ export function BookingActionsDialog({ bookingId, onClose, onDone }: BookingActi
     noShow.reset();
     onDone(action, updated);
   };
-  const can = (action: BookingAction) => booking?.allowedActions.includes(action) ?? false;
+  const buttons = booking ? bookingDialogButtons(booking) : [];
+  const press = (id: BookingButtonId) => {
+    if (!booking) return;
+    if (id === 'checkIn') { setCheckingIn(true); setReturnTo('checkIn'); }
+    else if (id === 'cancel') { cancel.reset(); setConfirming(true); setReturnTo('cancel'); }
+    else noShow.mutate(booking.id, { onSuccess: finish('noShow') });
+  };
 
   const rows: [string, string][] = booking ? [
-    [t('roomBookings.fields.room'), `${booking.room.code} · ${booking.room.name}`],
     [t('roomBookings.fields.date'), formatLocalDate(vietnamDate(new Date(booking.expectedCheckinAt)))],
     [t('roomBookings.fields.time'), formatTimeRange(booking.expectedCheckinAt, booking.expectedCheckoutAt)],
     [t('roomBookings.fields.booking'), booking.code],
@@ -57,11 +78,12 @@ export function BookingActionsDialog({ bookingId, onClose, onDone }: BookingActi
     [t('roomBookings.fields.status'), t(`roomBookings.status.${booking.status}`)],
     [t('roomBookings.fields.rate'), t('roomBookings.fields.perHour', { amount: formatMoney(booking.hourlyRate) })],
     [t('roomBookings.fields.roomCharge'), formatMoney(booking.estimatedAmount)],
+    [t('roomBookings.rental.fields.itemsAmount'), formatMoney(0)], // no order before check-in (BL-058)
   ] : [];
 
   return (
     <>
-      <Modal opened={bookingId !== null && !confirming} onClose={close} size={560} centered title={t('roomBookings.staff.actionsTitle')} closeButtonProps={{ 'aria-label': t('roomBookings.close') }}>
+      <Modal opened={bookingId !== null && !confirming && !checkingIn} onClose={close} size={560} centered title={t('roomBookings.staff.actionsTitle')} closeButtonProps={{ 'aria-label': t('roomBookings.close') }}>
         {query.isError ? (
           <Stack gap="md" align="flex-start">
             <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(query.error))}</Text>
@@ -70,28 +92,34 @@ export function BookingActionsDialog({ bookingId, onClose, onDone }: BookingActi
         ) : !booking ? (
           <Group justify="center" py="xl"><Loader size="sm" aria-label={t('roomBookings.loading')} /></Group>
         ) : (
-          <Stack gap="lg">
-            <dl className={classes.detailList}>
-              {rows.map(([label, value]) => <div key={label} className={classes.detailRow}><dt>{label}</dt><dd>{value}</dd></div>)}
-            </dl>
+          <Stack gap="md">
+            <DialogRoomTitle room={booking.room} />
+            <DetailRows rows={rows} />
             {noShow.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(noShow.error))}</Text>}
-            {!can('CANCEL') && !can('MARK_NO_SHOW') && <Text size="sm" c="dimmed">{t('roomBookings.staff.noActions')}</Text>}
-            <Group justify="flex-end" gap="sm">
-              {can('MARK_NO_SHOW') && (
-                <Button variant="default" size="sm" loading={noShow.isPending} onClick={() => noShow.mutate(booking.id, { onSuccess: finish('noShow') })}>
-                  {t('roomBookings.staff.markNoShow')}
-                </Button>
-              )}
-              {can('CANCEL') && (
-                <Button variant="default" size="sm" disabled={noShow.isPending} onClick={() => { cancel.reset(); setConfirming(true); }}>
-                  {t('roomBookings.cancel.action')}
-                </Button>
-              )}
-              <Button variant="default" size="sm" onClick={close} data-autofocus>{t('roomBookings.close')}</Button>
-            </Group>
+            {buttons.length === 0 && <Text size="sm" c="dimmed">{t('roomBookings.staff.noActions')}</Text>}
+            <DialogActions
+              actions={buttons.map((button) => ({
+                id: button.id,
+                label: t(actionLabels[button.id]),
+                reasonKey: button.reasonKey,
+                onClick: () => press(button.id),
+                buttonProps: {
+                  variant: button.id === 'checkIn' ? 'filled' : 'default',
+                  loading: button.id === 'markNoShow' && noShow.isPending,
+                  disabled: button.id !== 'markNoShow' && noShow.isPending,
+                  'data-autofocus': button.id === returnTo || undefined,
+                },
+              }))}
+              closeButton={<Button variant="default" size="sm" onClick={close} data-autofocus>{t('roomBookings.close')}</Button>}
+            />
           </Stack>
         )}
       </Modal>
+      <CheckInDialog
+        booking={checkingIn ? booking : null}
+        onClose={() => setCheckingIn(false)}
+        onDone={(rental) => { setCheckingIn(false); onCheckedIn(rental); }}
+      />
       <CancelBookingDialog
         bookingCode={confirming && booking ? booking.code : null}
         submitting={cancel.isPending}

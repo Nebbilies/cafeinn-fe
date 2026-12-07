@@ -1,6 +1,8 @@
 import { studyRoomFixtures } from '../../study-rooms/index.ts';
+import { billRental } from './room-rental-billing.ts';
 import { addDays, parseTime, toInstant, vietnamDate, vietnamMinutes } from '../room-schedule.ts';
 import type { BookingChannel, RoomBookingStatus } from '../schemas/room-booking.schema.ts';
+import type { RentalBilling, RentalEndReason, RentalSnapshot } from '../schemas/room-rental.schema.ts';
 import type { RoomBookingPolicy } from '../types/room-booking.types.ts';
 
 /**
@@ -18,6 +20,8 @@ export const roomBookingFixturePolicy: RoomBookingPolicy = {
   otpMaxAttempts: 5,
   lookupTokenMinutes: 15,
   defaultMinimumDurationMinutes: 60,
+  checkInEarlyMinutes: 15,
+  roundingBlockMinutes: 15,
 };
 
 /** Every fixture verification code is accepted only when it equals this value. */
@@ -35,10 +39,21 @@ export type FixtureBooking = {
   channel: BookingChannel; guestCount: number; start: string; end: string; status: RoomBookingStatus;
 };
 
-/** Rental produced by check-in/checkout (BL-057); shown here only to render the staff grid states. */
+/**
+ * Rental (LUOT_THUE_PHONG) created by check-in or walk-in (BL-057). The status is derived:
+ * no `checkedOutAt` → IN_USE, `readyConfirmedAt` → COMPLETED, otherwise CHECKED_OUT.
+ */
 export type FixtureRental = {
-  id: number; roomId: number; bookingId: number | null; contactName: string | null; phone: string | null;
-  start: string; end: string; state: 'IN_USE' | 'AWAITING_READY';
+  id: number; roomId: number; bookingId: number | null; contactName: string; phone: string; guestCount: number;
+  checkedInAt: string; expectedCheckoutAt: string; checkedOutAt: string | null;
+  snapshot: RentalSnapshot; endReason: RentalEndReason | null; billing: RentalBilling | null;
+  movedFromRentalId: number | null; movedToRentalId: number | null; orderId: number | null; readyConfirmedAt: string | null;
+};
+
+/** Source order (DON_HANG) of rentals; items and payment belong to BL-058 and BL-060. */
+export type FixtureOrder = {
+  id: number; rentalIds: number[]; status: 'OPEN' | 'PAID' | 'CANCELLED';
+  itemsAmount: number; pendingItems: number; paidAmount: number;
 };
 
 /** BL-054 rooms plus the backend's minimum duration, which the room form does not edit yet. */
@@ -79,8 +94,10 @@ export function createFixtureSeed(now: Date, policy: RoomBookingPolicy = roomBoo
     };
   });
   const rentals: FixtureRental[] = [];
-  // Live blocks around the current time: a checked-in booking, a room awaiting readiness and
-  // a booking that has just started (so staff can mark it as a no-show).
+  const orders: FixtureOrder[] = [];
+  // Live items around the current time (the demo in docs/study-room-check-in-out.md): a booking
+  // that has just started (check-in or no-show), a checked-in booking (extend, transfer, checkout),
+  // a checked-out room with an unpaid order (ready blocked) and one with a paid order (ready allowed).
   const open = parseTime(policy.opensAt);
   const close = parseTime(policy.closesAt);
   const slot = policy.slotMinutes;
@@ -96,10 +113,40 @@ export function createFixtureSeed(now: Date, policy: RoomBookingPolicy = roomBoo
       channel: 'STAFF_ASSISTED', guestCount: 5, start: at(current), end: at(current + 3 * slot), status: 'HELD',
     };
     bookings.push(checkedIn, justStarted);
+    const snapshotOf = (roomId: number) => {
+      const room = fixtureRooms(policy).find((item) => item.id === roomId)!;
+      return { hourlyRate: room.hourlyRate, minimumDurationMinutes: room.minimumDurationMinutes, roundingBlockMinutes: policy.roundingBlockMinutes };
+    };
+    const rental = (fields: Pick<FixtureRental, 'id' | 'roomId' | 'bookingId' | 'contactName' | 'phone' | 'guestCount' | 'checkedInAt' | 'expectedCheckoutAt'>): FixtureRental => ({
+      ...fields, checkedOutAt: null, snapshot: snapshotOf(fields.roomId), endReason: null, billing: null,
+      movedFromRentalId: null, movedToRentalId: null, orderId: null, readyConfirmedAt: null,
+    });
+    /** A walk-in rental checked out at the start of the current cell, with its order (paid or not; BL-060). */
+    const checkedOutWalkIn = (fields: Parameters<typeof rental>[0], paid: boolean): FixtureRental => {
+      const base = rental(fields);
+      const checkedOutAt = at(current);
+      const billing = billRental({ checkedInAt: base.checkedInAt, checkedOutAt, snapshot: base.snapshot, endReason: 'CHECKED_OUT' });
+      const orderId = orders.length + 1;
+      orders.push({
+        id: orderId, rentalIds: [base.id], status: paid ? 'PAID' : 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: paid ? billing.amount : 0,
+      });
+      return { ...base, checkedOutAt, endReason: 'CHECKED_OUT', orderId, billing };
+    };
     rentals.push(
-      { id: 1, roomId: 2, bookingId: checkedIn.id, contactName: checkedIn.contactName, phone: checkedIn.phone, start: checkedIn.start, end: checkedIn.end, state: 'IN_USE' },
-      { id: 2, roomId: 4, bookingId: null, contactName: null, phone: null, start: at(current - slot), end: at(current + slot), state: 'AWAITING_READY' },
+      rental({
+        id: 1, roomId: 2, bookingId: checkedIn.id, contactName: checkedIn.contactName, phone: checkedIn.phone, guestCount: checkedIn.guestCount,
+        checkedInAt: checkedIn.start, expectedCheckoutAt: checkedIn.end,
+      }),
+      checkedOutWalkIn({
+        id: 2, roomId: 4, bookingId: null, contactName: 'Trần Quốc Bảo', phone: '091 555 6666', guestCount: 2,
+        checkedInAt: at(current - slot), expectedCheckoutAt: at(current + slot),
+      }, false),
+      checkedOutWalkIn({
+        id: 3, roomId: 5, bookingId: null, contactName: 'Lê Minh Châu', phone: '098 777 8888', guestCount: 3,
+        checkedInAt: at(current - slot), expectedCheckoutAt: at(current + slot),
+      }, true),
     );
+    // P08 stays free: the walk-in and transfer target of the demo.
   }
-  return { bookings, rentals };
+  return { bookings, rentals, orders };
 }

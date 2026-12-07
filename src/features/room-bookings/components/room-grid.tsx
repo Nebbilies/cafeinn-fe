@@ -30,6 +30,8 @@ type RoomGridProps = {
   now: Date;
   selection: SelectionState;
   label: string;
+  /** Staff walk-in (D12): the started cell can begin a selection. Never set on the guest grid. */
+  allowCurrentCell?: boolean;
   onCellSelect: (cell: CellRef, cells: CellState[]) => void;
 };
 
@@ -43,7 +45,7 @@ const geometry = {
   staff: { cell: 24, labels: 160, axisEvery: 2 },
 } as const;
 
-export function RoomGrid({ variant, date, hours, rooms, now, selection, label, onCellSelect }: RoomGridProps) {
+export function RoomGrid({ variant, date, hours, rooms, now, selection, label, allowCurrentCell = false, onCellSelect }: RoomGridProps) {
   const { t } = useTranslation();
   const slots = daySlots(hours);
   const open = parseTime(hours.opensAt);
@@ -51,7 +53,7 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, o
   const { cell, labels, axisEvery } = geometry[variant];
   const [focus, setFocus] = useState<{ row: number; index: number }>({ row: 0, index: 0 });
   const gridRef = useRef<HTMLDivElement>(null);
-  const cellsByRoom = rooms.map((room) => roomCellStates({ status: room.status, busy: room.blocks }, date, slots, now));
+  const cellsByRoom = rooms.map((room) => roomCellStates({ status: room.status, busy: room.blocks }, date, slots, now, { allowCurrentCell }));
   const current = { row: Math.min(focus.row, Math.max(0, rooms.length - 1)), index: Math.min(focus.index, slots.length - 1) };
 
   const isSelected = (roomId: number, index: number) => {

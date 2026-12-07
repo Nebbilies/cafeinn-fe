@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import {
   emptySelection, roomCellStates, selectCell,
-  type CellRef, type DaySlot, type Interval, type LocalDate, type RoomStatus, type SelectionContext, type SelectionState,
+  type CellRef, type CellStateOptions, type DaySlot, type Interval, type LocalDate, type RoomStatus, type SelectionContext, type SelectionState,
 } from '../room-schedule';
 
 /**
@@ -30,9 +30,11 @@ export function isSelectionStillFree(
   date: LocalDate,
   slots: readonly DaySlot[],
   now: Date,
+  options: CellStateOptions = {},
 ) {
   const range = selection.selection;
   if (!range || !room) return false;
-  const cells = roomCellStates(room, date, slots, now);
-  return cells.slice(range.startIndex, range.endIndex + 1).every((cell) => cell === 'free');
+  const cells = roomCellStates(room, date, slots, now, options);
+  // A walk-in range may start at the current cell; once that cell has passed, the range is stale.
+  return cells.slice(range.startIndex, range.endIndex + 1).every((cell, offset) => cell === 'free' || (offset === 0 && range.walkInOnly && cell === 'current'));
 }

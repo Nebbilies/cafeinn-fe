@@ -2,6 +2,7 @@
 
 import { Button, Group, Modal, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { bookingStatusKey } from '../../rental-view';
 import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
 import type { RoomBooking } from '../../schemas/room-booking.schema';
 import classes from '../room-booking.module.css';
@@ -17,7 +18,7 @@ export function BookingDetailDialog({ booking, onClose }: { booking: RoomBooking
     [t('roomBookings.fields.date'), formatLocalDate(vietnamDate(new Date(booking.expectedCheckinAt)))],
     [t('roomBookings.fields.time'), formatTimeRange(booking.expectedCheckinAt, booking.expectedCheckoutAt)],
     [t('roomBookings.fields.channel'), t(`roomBookings.channel.${booking.channel}`)],
-    [t('roomBookings.fields.status'), t(`roomBookings.status.${booking.status}`)],
+    [t('roomBookings.fields.status'), t(bookingStatusKey(booking))],
   ] : [];
   return (
     <Modal opened={booking !== null} onClose={onClose} size={640} centered title={t('roomBookings.list.detailTitle')} closeButtonProps={{ 'aria-label': t('roomBookings.close') }}>
