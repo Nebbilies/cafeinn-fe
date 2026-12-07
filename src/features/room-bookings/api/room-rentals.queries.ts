@@ -8,12 +8,16 @@ export const roomRentalKeys = {
   checkoutPreview: (id: number) => [...roomRentalKeys.all, 'checkout-preview', id] as const,
 };
 
+/** An in-use rental is refetched so that the server's `overstay` flag appears without user action. */
+export const rentalDetailRefreshMs = 30_000;
+
 export function roomRentalQueryOptions(id: number) {
   return queryOptions({
     queryKey: roomRentalKeys.detail(id),
     queryFn: ({ signal }) => getRoomRental(id, signal),
     staleTime: 15_000,
     retry: false,
+    refetchInterval: (query) => (query.state.data?.status === 'IN_USE' ? rentalDetailRefreshMs : false),
   });
 }
 

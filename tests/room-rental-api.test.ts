@@ -5,7 +5,9 @@ import { RoomBookingError } from '../src/features/room-bookings/api/room-booking
 import {
   apiErrorKey, errorReadyBlockers, errorMoveReason, rentalDataErrorCodes, roomBookingErrorKey,
 } from '../src/features/room-bookings/api/room-bookings.queries.ts';
-import { checkoutPreviewQueryOptions, moveOptionsQueryOptions, roomRentalKeys } from '../src/features/room-bookings/api/room-rentals.queries.ts';
+import {
+  checkoutPreviewQueryOptions, moveOptionsQueryOptions, rentalDetailRefreshMs, roomRentalKeys, roomRentalQueryOptions,
+} from '../src/features/room-bookings/api/room-rentals.queries.ts';
 import { getRoomSchedule } from '../src/features/room-bookings/api/staff-room-bookings.api.ts';
 import {
   checkInRoomBooking, checkOutRoomRental, confirmRoomReady, extendRoomRental, getCheckoutPreview, getMoveOptions,
@@ -63,6 +65,17 @@ test('the checkout preview refreshes every 30 seconds while fetched; move option
   assert.equal(checkoutPreviewQueryOptions(7).refetchInterval, 30_000);
   assert.equal(checkoutPreviewQueryOptions(7).gcTime, 0);
   assert.equal(moveOptionsQueryOptions(7).refetchInterval, undefined);
+});
+
+test('the rental detail refreshes every 30 seconds only while the rental is in use (overstay comes from the server)', () => {
+  const interval = roomRentalQueryOptions(7).refetchInterval;
+  assert.equal(typeof interval, 'function');
+  const pick = (data: unknown) => (interval as (query: unknown) => unknown)({ state: { data } });
+  assert.equal(rentalDetailRefreshMs, 30_000);
+  assert.equal(pick({ status: 'IN_USE' }), 30_000);
+  assert.equal(pick({ status: 'CHECKED_OUT' }), false);
+  assert.equal(pick({ status: 'COMPLETED' }), false);
+  assert.equal(pick(undefined), false);
 });
 
 test('new rental error codes map to translation keys and carry their details', () => {
