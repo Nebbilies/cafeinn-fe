@@ -65,8 +65,8 @@ function MoveForm({ rental, onDone }: { rental: RoomRental; onDone: (result: Mov
       ]} />
       <Select
         size="md" label={t('roomBookings.rental.move.newRoom')} placeholder={t('roomBookings.rental.move.pick')} withAsterisk
-        data={data} value={roomId} onChange={(value) => { move.reset(); setRoomId(value); }} searchable nothingFoundMessage={t('roomBookings.rental.move.noTargets')}
-        disabled={!anyAvailable} data-autofocus
+        data={data} value={roomId} onChange={(value) => { if (move.isPending) return; move.reset(); setRoomId(value); }} searchable nothingFoundMessage={t('roomBookings.rental.move.noTargets')}
+        disabled={!anyAvailable || move.isPending} data-autofocus
       />
       {!anyAvailable && <Text size="sm" c="dimmed">{t('roomBookings.rental.move.noTargets')}</Text>}
       <FeedbackLine message={move.error ? t(roomBookingErrorKey(move.error)) : null} />

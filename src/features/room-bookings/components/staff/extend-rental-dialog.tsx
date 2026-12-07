@@ -32,7 +32,9 @@ function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: R
   const { t } = useTranslation();
   const extend = useExtendRoomRental();
   const [target, setTarget] = useState(() => initialExtensionTarget(rental));
+  // While the request runs the target is fixed: reset() would hide its result (error or success).
   const step = (steps: number) => {
+    if (extend.isPending) return;
     extend.reset();
     setTarget((value) => stepExpectedCheckout(value, steps));
   };
@@ -49,8 +51,8 @@ function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: R
           <Text size="lg" fw={600} aria-live="polite" aria-labelledby="extend-new-end">{formatInstantTime(target)}</Text>
         </Stack>
         <Group gap="xs">
-          <Button variant="default" size="sm" onClick={() => step(-1)}>{t('roomBookings.rental.extend.minus')}</Button>
-          <Button variant="default" size="sm" onClick={() => step(1)}>{t('roomBookings.rental.extend.plus')}</Button>
+          <Button variant="default" size="sm" disabled={extend.isPending} onClick={() => step(-1)}>{t('roomBookings.rental.extend.minus')}</Button>
+          <Button variant="default" size="sm" disabled={extend.isPending} onClick={() => step(1)}>{t('roomBookings.rental.extend.plus')}</Button>
         </Group>
       </Group>
       <FeedbackLine message={extend.error ? t(roomBookingErrorKey(extend.error)) : null} />
