@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { ApiError } from '../src/shared/api/api-error.ts';
+import { handleAccessError } from '../src/shared/api/query-access.ts';
 import { reportAccessOptions, reportQueryOptions } from '../src/features/reports/api/report.queries.ts';
 
 function createClient(context: TestContext) {
@@ -9,6 +10,54 @@ function createClient(context: TestContext) {
   context.after(() => client.clear());
   return client;
 }
+
+for (const status of [401, 403]) {
+  test(`export ${status} clears the account's cached reports and cancels pending refreshes`, async context => {
+    const client = createClient(context);
+    const scope = ['private', 'reports', 1];
+    const accessKey = reportAccessOptions(1).queryKey;
+    for (const report of ['revenue', 'metrics']) {
+      for (const filter of ['first', 'second']) {
+        client.setQueryData([...scope, report, filter], { amount: 100 });
+      }
+    }
+    const otherAccount = ['private', 'reports', 2, 'revenue', 'first'];
+    const audit = ['private', 'audit-log', 1];
+    client.setQueryData(otherAccount, { amount: 200 });
+    client.setQueryData(audit, ['audit entry']);
+    const pending = Promise.withResolvers<{ amount: number }>();
+    let refreshSignal: AbortSignal | undefined;
+    const refresh = client.fetchQuery(reportQueryOptions(client, 1, 'metrics', 'pending', signal => {
+      refreshSignal = signal;
+      return pending.promise;
+    }));
+    const cancelled = assert.rejects(refresh);
+
+    handleAccessError(client, scope, accessKey, new ApiError(status));
+    assert.equal(client.getQueryData(accessKey), true);
+    assert.equal(client.getQueryCache().findAll({ queryKey: scope }).length, 0);
+    assert.equal(refreshSignal?.aborted, true);
+    assert.deepEqual(client.getQueryData(otherAccount), { amount: 200 });
+    assert.deepEqual(client.getQueryData(audit), ['audit entry']);
+    await cancelled;
+    pending.resolve({ amount: 100 });
+    await pending.promise;
+    assert.equal(client.getQueryData(accessKey), true);
+    assert.equal(client.getQueryCache().findAll({ queryKey: scope }).length, 0);
+  });
+}
+
+test('ordinary export failures do not deny access or remove cached reports', context => {
+  const client = createClient(context);
+  const key = ['private', 'reports', 1, 'revenue', 'first'];
+  const accessKey = reportAccessOptions(1).queryKey;
+  client.setQueryData(key, { amount: 100 });
+  for (const error of [new ApiError(503), new Error('Export failed'), new TypeError('Failed to fetch')]) {
+    handleAccessError(client, ['private', 'reports', 1], accessKey, error);
+    assert.deepEqual(client.getQueryData(key), { amount: 100 });
+    assert.notEqual(client.getQueryData(accessKey), true);
+  }
+});
 
 for (const report of ['revenue', 'metrics'] as const) {
   test(`${report} repeated denial leaves the mounted retry idle and can recover`, async context => {
