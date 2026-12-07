@@ -37,15 +37,28 @@ export function createRoomRentalStore(state: FixtureState) {
     return { id: order.id, code: orderCode(order.id), status: order.status, roomCharge, itemsAmount: order.itemsAmount, paidAmount: order.paidAmount, total };
   }
 
-  /** R16: readiness needs a settled source order without pending items. */
+  const orderTotal = (order: FixtureOrder) => rentals.filter((item) => order.rentalIds.includes(item.id))
+    .reduce((sum, item) => sum + (item.billing?.amount ?? 0), order.itemsAmount);
+
+  /**
+   * Every live order of the guest's stay: the linked order, orders that carry a room charge of the
+   * rental or of a rental it moved from, and orders the POS created for them (BL-058 R20).
+   */
+  function ordersOfStay(rental: FixtureRental) {
+    const chain = new Set<number>();
+    for (let item: FixtureRental | undefined = rental; item; item = rentals.find((other) => other.id === item!.movedFromRentalId)) chain.add(item.id);
+    return orders.filter((order) => order.status !== 'CANCELLED' && (order.id === rental.orderId
+      || order.rentalIds.some((id) => chain.has(id)) || (order.serviceRentalId != null && chain.has(order.serviceRentalId))));
+  }
+
+  /** R16 (BL-058 R20): readiness needs settled orders without pending items. */
   function readyBlockers(rental: FixtureRental): ReadyBlocker[] {
     // R16a: a moved-from rental is ready once staff checked the room; the order follows the guest.
     if (rentalStatus(rental) !== 'CHECKED_OUT' || rental.endReason === 'MOVED') return [];
-    const order = orderOf(rental);
-    const pendingItems = orders.find((item) => item.id === rental.orderId)?.pendingItems ?? 0;
+    const stay = ordersOfStay(rental);
     return [
-      ...(!order || order.paidAmount < order.total ? ['ORDER_UNPAID' as const] : []),
-      ...(pendingItems > 0 ? ['ITEMS_PENDING' as const] : []),
+      ...(stay.length === 0 || stay.some((order) => order.paidAmount < orderTotal(order)) ? ['ORDER_UNPAID' as const] : []),
+      ...(stay.some((order) => order.pendingItems > 0) ? ['ITEMS_PENDING' as const] : []),
     ];
   }
 
@@ -197,10 +210,14 @@ export function createRoomRentalStore(state: FixtureState) {
     return billRental({ checkedInAt: rental.checkedInAt, checkedOutAt: new Date(at).toISOString(), snapshot: rental.snapshot, endReason });
   }
 
-  /** R8: the first transfer or checkout creates the order; later rentals join it. */
+  /**
+   * R8: the first transfer or checkout creates the order; later rentals join it. The charge goes
+   * to an open order only: a paid or cancelled linked order is left untouched, and the rental is
+   * linked to a new order instead (BL-058 D14).
+   */
   function attachToOrder(rental: FixtureRental): FixtureOrder {
     let order = orders.find((item) => item.id === rental.orderId);
-    if (!order) {
+    if (order?.status !== 'OPEN') {
       order = { id: state.takeOrderId(), rentalIds: [], status: 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: 0 };
       orders.push(order);
       rental.orderId = order.id;
