@@ -15,6 +15,7 @@ type BillInput = { checkedInAt: string; checkedOutAt: string; snapshot: RentalSn
  */
 export function billRental({ checkedInAt, checkedOutAt, snapshot, endReason }: BillInput): RentalBilling {
   const elapsedMs = Date.parse(checkedOutAt) - Date.parse(checkedInAt);
+  // Written as !(x > 0), not x <= 0, so that an unparsable time (NaN) is rejected too.
   if (!(elapsedMs > 0)) throw new RangeError('Checkout must be later than check-in.');
   const actualMinutes = Math.floor(elapsedMs / minuteMs);
   const charged = endReason === 'CHECKED_OUT' ? Math.max(actualMinutes, snapshot.minimumDurationMinutes) : actualMinutes;

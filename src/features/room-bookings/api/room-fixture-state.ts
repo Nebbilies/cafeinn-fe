@@ -65,10 +65,10 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
   /** R4: maintenance, a guest still inside, or a room not yet confirmed ready. */
   function roomBlocker(roomId: number): RoomBlocker | null {
     const room = roomById(roomId);
-    if (!room || room.status !== 'ACTIVE') return 'ROOM_UNAVAILABLE';
-    const live = rentals.filter((rental) => rental.roomId === roomId).map(rentalStatus);
-    if (live.includes('IN_USE')) return 'ROOM_OCCUPIED';
-    if (live.includes('CHECKED_OUT')) return 'ROOM_NOT_READY';
+    if (room?.status !== 'ACTIVE') return 'ROOM_UNAVAILABLE';
+    const live = new Set(rentals.filter((rental) => rental.roomId === roomId).map(rentalStatus));
+    if (live.has('IN_USE')) return 'ROOM_OCCUPIED';
+    if (live.has('CHECKED_OUT')) return 'ROOM_NOT_READY';
     return null;
   }
 

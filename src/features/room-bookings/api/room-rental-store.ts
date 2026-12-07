@@ -192,6 +192,7 @@ export function createRoomRentalStore(state: FixtureState) {
 
   /** R13/R14 at instant `at` (ms); callers read the clock once and record the same instant. */
   function bill(rental: FixtureRental, endReason: RentalEndReason, at: number) {
+    // Written as !(a > b), not a <= b, so that an invalid time (NaN) is rejected too.
     if (!(at > Date.parse(rental.checkedInAt))) throw new RoomBookingError(409, 'CHECKOUT_FAILED');
     return billRental({ checkedInAt: rental.checkedInAt, checkedOutAt: new Date(at).toISOString(), snapshot: rental.snapshot, endReason });
   }
@@ -247,7 +248,7 @@ export function createRoomRentalStore(state: FixtureState) {
       const parsed = bookingContactSchema({ channel: 'STAFF_ASSISTED', maxGuests: 255 }).safeParse({ ...input, email: '' });
       if (!parsed.success) throw new RoomBookingError(400, 'VALIDATION_ERROR');
       const room = roomById(input.roomId);
-      if (!room || room.status !== 'ACTIVE') throw new RoomBookingError(409, 'ROOM_UNAVAILABLE');
+      if (room?.status !== 'ACTIVE') throw new RoomBookingError(409, 'ROOM_UNAVAILABLE');
       assertGuestCount(room.id, parsed.data.guestCount);
       assertWalkInEnd(input.expectedCheckoutAt);
       const expectedCheckoutAt = new Date(input.expectedCheckoutAt).toISOString();

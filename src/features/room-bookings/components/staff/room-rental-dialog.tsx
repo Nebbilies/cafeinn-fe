@@ -68,41 +68,52 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
     else if (id === 'extend' || id === 'move' || id === 'checkOut') { setSub(id); setReturnTo(id); }
   };
 
+  // BH10 body: the error with a retry, the loader, or the rental.
+  const body = () => {
+    if (query.isError) {
+      return (
+        <Stack gap="md" align="flex-start">
+          <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(query.error))}</Text>
+          <Button variant="default" size="sm" onClick={() => query.refetch()}>{t('roomBookings.grid.retry')}</Button>
+        </Stack>
+      );
+    }
+    if (!rental) {
+      return (
+        <Group justify="center" py="xl"><Loader size="sm" aria-label={t('roomBookings.loading')} /></Group>
+      );
+    }
+    return (
+      <Stack gap="md">
+        <DialogRoomTitle room={rental.room} />
+        <RentalDetails rental={rental} />
+        {ready.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(ready.error))}</Text>}
+        <DialogActions
+          actions={rentalDialogButtons(rental).map((button) => ({
+            id: button.id,
+            label: t(buttonLabels[button.id]),
+            reasonKey: button.reasonKey,
+            onClick: () => press(button.id),
+            buttonProps: {
+              variant: button.id === 'checkOut' || button.id === 'confirmReady' ? 'filled' : 'default',
+              loading: button.id === 'confirmReady' && ready.isPending,
+              'data-autofocus': button.id === returnTo || undefined,
+            },
+          }))}
+          closeButton={(
+            <Button variant="default" size="sm" onClick={close} data-autofocus>
+              {rental.status === 'IN_USE' ? t('roomBookings.close') : t('roomBookings.rental.backToSchedule')}
+            </Button>
+          )}
+        />
+      </Stack>
+    );
+  };
+
   return (
     <>
       <Modal opened={rentalId !== null && sub === null} onClose={close} size={560} centered title={t('roomBookings.staff.actionsTitle')} closeButtonProps={{ 'aria-label': t('roomBookings.close') }}>
-        {query.isError ? (
-          <Stack gap="md" align="flex-start">
-            <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(query.error))}</Text>
-            <Button variant="default" size="sm" onClick={() => query.refetch()}>{t('roomBookings.grid.retry')}</Button>
-          </Stack>
-        ) : !rental ? (
-          <Group justify="center" py="xl"><Loader size="sm" aria-label={t('roomBookings.loading')} /></Group>
-        ) : (
-          <Stack gap="md">
-            <DialogRoomTitle room={rental.room} />
-            <RentalDetails rental={rental} />
-            {ready.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(ready.error))}</Text>}
-            <DialogActions
-              actions={rentalDialogButtons(rental).map((button) => ({
-                id: button.id,
-                label: t(buttonLabels[button.id]),
-                reasonKey: button.reasonKey,
-                onClick: () => press(button.id),
-                buttonProps: {
-                  variant: button.id === 'checkOut' || button.id === 'confirmReady' ? 'filled' : 'default',
-                  loading: button.id === 'confirmReady' && ready.isPending,
-                  'data-autofocus': button.id === returnTo || undefined,
-                },
-              }))}
-              closeButton={(
-                <Button variant="default" size="sm" onClick={close} data-autofocus>
-                  {rental.status === 'IN_USE' ? t('roomBookings.close') : t('roomBookings.rental.backToSchedule')}
-                </Button>
-              )}
-            />
-          </Stack>
-        )}
+        {body()}
       </Modal>
       <ExtendRentalDialog rental={sub === 'extend' ? rental : null} onClose={() => setSub(null)} onDone={finish('extended')} />
       <MoveRentalDialog rental={sub === 'move' ? rental : null} onClose={() => setSub(null)} onDone={({ to }) => finish('moved')(to)} />

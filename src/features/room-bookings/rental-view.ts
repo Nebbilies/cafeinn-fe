@@ -39,9 +39,7 @@ export function rentalDialogButtons(rental: RoomRental): DialogButton<RentalButt
         ...(can('CHECK_OUT') ? [enabled('checkOut' as const)] : []),
       ];
     case 'CHECKED_OUT': {
-      const ready = can('CONFIRM_READY')
-        ? [enabled('confirmReady' as const)]
-        : rental.readyBlockers.length > 0 ? [blocked('confirmReady' as const, readyBlockerKey(rental.readyBlockers[0]))] : [];
+      const ready = readyButton(rental, can('CONFIRM_READY'));
       // Checkout stays allowed for safe retries but never gets a button (spec "allowedActions").
       return [...(rental.endReason === 'CHECKED_OUT' && !isPaid(rental) ? [blocked('pay' as const, comingSoonKey)] : []), ...ready];
     }
@@ -50,12 +48,23 @@ export function rentalDialogButtons(rental: RoomRental): DialogButton<RentalButt
   }
 }
 
+/** "Xác nhận phòng sẵn sàng": enabled, disabled with the first blocker, or hidden. */
+function readyButton(rental: RoomRental, allowed: boolean): DialogButton<RentalButtonId>[] {
+  if (allowed) return [enabled('confirmReady')];
+  const [blocker] = rental.readyBlockers;
+  return blocker ? [blocked('confirmReady', readyBlockerKey(blocker))] : [];
+}
+
+/** "Nhận phòng": enabled, disabled with the server's blocker, or hidden. */
+function checkInButton(booking: RoomBooking, allowed: boolean): DialogButton<BookingButtonId>[] {
+  if (allowed) return [enabled('checkIn')];
+  return booking.checkInBlocker ? [blocked('checkIn', checkInBlockerKey(booking.checkInBlocker))] : [];
+}
+
 /** Visible BH10 buttons for a held booking: check-in (or why not), cancel, no-show. */
 export function bookingDialogButtons(booking: RoomBooking): DialogButton<BookingButtonId>[] {
   const can = (action: RoomBooking['allowedActions'][number]) => booking.allowedActions.includes(action);
-  const checkIn = can('CHECK_IN')
-    ? [enabled('checkIn' as const)]
-    : booking.checkInBlocker ? [blocked('checkIn' as const, checkInBlockerKey(booking.checkInBlocker))] : [];
+  const checkIn = checkInButton(booking, can('CHECK_IN'));
   return [
     ...checkIn,
     ...(can('CANCEL') ? [enabled('cancel' as const)] : []),

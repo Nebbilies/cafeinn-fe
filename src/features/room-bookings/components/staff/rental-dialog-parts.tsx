@@ -40,7 +40,7 @@ export function DialogActions({ actions, closeButton }: { actions: DialogAction[
         </Text>
       )}
       {rows.map((row, index) => (
-        <Group key={index} justify="flex-end" gap="sm">
+        <Group key={row.map((action) => action.label).join(' · ')} justify="flex-end" gap="sm">
           {row.map((action) => (
             <Button
               key={action.id}
