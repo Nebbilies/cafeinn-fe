@@ -47,6 +47,8 @@ export function RoomSchedulePage() {
   const [date, setDate] = useState<LocalDate>(() => vietnamDate(new Date()));
   const [guests, setGuests] = useState(1);
   const [dialog, setDialog] = useState<'booking' | 'walkIn' | null>(null);
+  // Fixed when the walk-in dialog opens: the form is keyed by the slot start, and the clock ticks.
+  const [walkInStart, setWalkInStart] = useState<string | null>(null);
   const [actionsFor, setActionsFor] = useState<number | null>(null);
   const [rentalFor, setRentalFor] = useState<number | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -76,7 +78,7 @@ export function RoomSchedulePage() {
         : pageError;
 
   const slot: BookingSlot | null = dialog && range && selectedRoom
-    ? { room: selectedRoom, date, ...range, ...(dialog === 'walkIn' ? { start: now.toISOString(), minutes: walkInEstimateMinutes(range.minutes, selectedRoom.minimumDurationMinutes) } : {}) }
+    ? { room: selectedRoom, date, ...range, ...(dialog === 'walkIn' && walkInStart ? { start: walkInStart, minutes: walkInEstimateMinutes(range.minutes, selectedRoom.minimumDurationMinutes) } : {}) }
     : null;
 
   const changeDate = (value: LocalDate) => { setDate(value); setPageError(null); };
@@ -170,7 +172,7 @@ export function RoomSchedulePage() {
         actions={(
           <>
             <Button component={Link} href={roomBookingListPath} variant="default" size="sm">{t('roomBookings.staff.listLink')}</Button>
-            <Button variant="default" size="sm" disabled={!canWalkIn} onClick={() => { walkIn.reset(); setDialog('walkIn'); }}>
+            <Button variant="default" size="sm" disabled={!canWalkIn} onClick={() => { walkIn.reset(); setWalkInStart(new Date().toISOString()); setDialog('walkIn'); }}>
               {t('roomBookings.rental.walkIn.action')}
             </Button>
             <Button size="sm" leftSection={<CafeIcon name="plus" />} disabled={!canBook} onClick={() => { createBooking.reset(); setDialog('booking'); }}>
