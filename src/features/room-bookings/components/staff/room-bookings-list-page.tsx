@@ -18,7 +18,9 @@ import { roomBookingStatuses, type RoomBooking } from '../../schemas/room-bookin
 import { roomBookingPageSizes, roomBookingSorts, type RoomBookingListCriteria } from '../../types/room-booking.types';
 import { shortRoomName } from '../room-grid';
 import { BookingActionsDialog } from './booking-actions-dialog';
+import { bookingStatusKey, rentalActionToast } from '../../rental-view';
 import { BookingDetailDialog } from './booking-detail-dialog';
+import { RoomRentalDialog } from './room-rental-dialog';
 import { roomSchedulePath } from './room-schedule-page';
 import classes from './staff.module.css';
 
@@ -31,6 +33,7 @@ export function RoomBookingsListPage() {
   const [criteria, setCriteria] = useState<RoomBookingListCriteria>(emptyRoomBookingCriteria);
   const [detail, setDetail] = useState<RoomBooking | null>(null);
   const [actionsFor, setActionsFor] = useState<number | null>(null);
+  const [rentalFor, setRentalFor] = useState<number | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
   const list = useRoomBookingList(criteria);
@@ -44,7 +47,11 @@ export function RoomBookingsListPage() {
     ? { page: page.page, pageCount: page.pageCount, total: page.total, start: page.total ? (page.page - 1) * page.pageSize + 1 : 0, end: Math.min(page.page * page.pageSize, page.total) }
     : { page: 1, pageCount: 1, total: 0, start: 0, end: 0 };
 
-  const openBooking = (booking: RoomBooking) => (booking.status === 'HELD' ? setActionsFor(booking.id) : setDetail(booking));
+  const openBooking = (booking: RoomBooking) => {
+    if (booking.status === 'HELD') setActionsFor(booking.id);
+    else if (booking.status === 'CHECKED_IN' && booking.rental) setRentalFor(booking.rental.id); // BH10 for the rental
+    else setDetail(booking);
+  };
 
   return (
     <>
@@ -140,7 +147,7 @@ export function RoomBookingsListPage() {
                       <span className={classes.secondary}>{booking.phone}</span>
                     </Table.Td>
                     <Table.Td className={classes.colGuests}>{booking.guestCount}</Table.Td>
-                    <Table.Td className={classes.colStatus}>{t(`roomBookings.status.${booking.status}`)}</Table.Td>
+                    <Table.Td className={classes.colStatus}>{t(bookingStatusKey(booking))}</Table.Td>
                     <Table.Td className={classes.colActions}>
                       <Button variant="default" size="sm" px={8} leftSection={<CafeIcon name="eye" />} onClick={() => openBooking(booking)} aria-label={t('roomBookings.list.detailFor', { code: booking.code })}>
                         {t('roomBookings.list.detail')}
@@ -169,6 +176,20 @@ export function RoomBookingsListPage() {
         onDone={(action, booking) => {
           setActionsFor(null);
           setToast({ id: Date.now(), text: t(action === 'cancelled' ? 'roomBookings.cancelledToast' : 'roomBookings.noShowToast', { code: booking.code }) });
+        }}
+        onCheckedIn={(rental) => {
+          setActionsFor(null);
+          setRentalFor(rental.id);
+          setToast({ id: Date.now(), text: t('roomBookings.rental.checkIn.toast', { room: rental.room.code }) });
+        }}
+      />
+      <RoomRentalDialog
+        rentalId={rentalFor}
+        onClose={() => setRentalFor(null)}
+        onDone={(action, rental) => {
+          const toast = rentalActionToast(action, rental);
+          setRentalFor(rental.id);
+          setToast({ id: Date.now(), text: t(toast.key, toast.values) });
         }}
       />
       <FeedbackToast message={toast} onClose={closeToast} />

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { checkInBlockerSchema, roomRentalStatusSchema } from './room-rental.schema.ts';
+
 // DTO schemas follow the proposed contract in docs/study-room-booking.md. API functions parse
 // responses with them so a contract drift fails at the boundary instead of inside components.
 
@@ -10,7 +12,7 @@ const interval = z.object({ start: isoInstant, end: isoInstant });
 export const roomStatusSchema = z.enum(['ACTIVE', 'MAINTENANCE']);
 export const roomBookingStatusSchema = z.enum(['HELD', 'CHECKED_IN', 'CANCELLED', 'NO_SHOW']);
 export const roomBookingStatuses = roomBookingStatusSchema.options;
-export const bookingActionSchema = z.enum(['CANCEL', 'MARK_NO_SHOW']);
+export const bookingActionSchema = z.enum(['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW']);
 export const bookingChannelSchema = z.enum(['ONLINE', 'STAFF_ASSISTED']);
 
 const bookingWindowSchema = z.object({ firstDate: localDate, lastDate: localDate });
@@ -42,6 +44,7 @@ export const roomScheduleBlockSchema = interval.extend({
   kind: z.enum(['BOOKING', 'RENTAL']),
   bookingId: z.number().int().nullable(),
   bookingCode: z.string().nullable(),
+  rentalId: z.number().int().nullable(),
   status: z.enum(['HELD', 'IN_USE', 'AWAITING_READY']),
   contactName: z.string().nullable(),
   phone: z.string().nullable(),
@@ -77,6 +80,10 @@ export const roomBookingSchema = z.object({
   estimatedAmount: z.number().int().nonnegative(),
   hourlyRate: z.number().int().nonnegative(),
   allowedActions: z.array(bookingActionSchema),
+  /** Why `CHECK_IN` is missing from a held booking (R4a); null otherwise. */
+  checkInBlocker: checkInBlockerSchema.nullable(),
+  /** The booking's latest rental, once checked in. */
+  rental: z.object({ id: z.number().int(), status: roomRentalStatusSchema }).nullable(),
 });
 
 export const emailVerificationSchema = z.object({ maskedEmail: z.string(), expiresAt: isoInstant });

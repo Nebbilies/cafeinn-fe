@@ -46,7 +46,9 @@
   background: var(--cafe-background-surface);
 }
 .cell:last-child { border-right: 0; }
-.cell[data-state='free']:hover { background: var(--cafe-background-hover); }
+.cell[data-state='free']:hover, .cell[data-state='current']:hover { background: var(--cafe-background-hover); }
+/* Staff walk-in (D12): the started cell, marked at its leading edge. */
+.cell[data-state='current'] { box-shadow: inset 2px 0 0 var(--cafe-border-focus); }
 .cell[data-state='past'] { background: var(--cafe-background-disabled); cursor: not-allowed; }
 .cell[data-state='maintenance'] { cursor: not-allowed; }
 .cell[data-selected] { position: relative; z-index: 1; background: var(--cafe-background-primary-light); box-shadow: inset 0 0 0 2px var(--cafe-border-focus); }
