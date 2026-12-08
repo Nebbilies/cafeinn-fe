@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Code, Drawer, Group, NativeSelect, Pagination, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { downloadCsv } from '@/shared/api/download-csv';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { PeriodFields, QueryStatus, ReportAccessDenied, ReportError, ReportPage, ReportTable } from '@/features/reports/components/report-controls';
 import { cafeTimeZone, currentPeriod, periodParams } from '@/features/reports/report-period';
 import { exportAuditLogs } from '../api/audit-log.api';
@@ -31,7 +32,10 @@ function AuditBrowser({ accountId }: { accountId: number }) {
   const query = useAuditLog(accountId, search);
   const client = useQueryClient();
   const download = useMutation(auditExportOptions(client, accountId, async () => {
-    await downloadCsv(await exportAuditLogs(search), 'audit-logs.csv');
+    const generation = client.getQueryData(sessionQuery.queryKey)?.sessionGeneration;
+    const blob = await exportAuditLogs(search);
+    if (!generation || generation !== client.getQueryData(sessionQuery.queryKey)?.sessionGeneration) return;
+    await downloadCsv(blob, 'audit-logs.csv');
   }));
   if (query.denied) {
     if (selected !== null) setSelected(null);
