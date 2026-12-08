@@ -19,6 +19,7 @@ import classes from './menu.module.css';
 
 const pageSizes = [10, 25, 50] as const;
 const sorts = ['name.asc', 'name.desc', 'id.asc'] as const;
+const filterComboboxProps = { withinPortal: false };
 const localErrors = new Set(['DUPLICATE_IDENTIFIER', 'MENU_CATEGORY_IN_USE', 'MENU_CATEGORY_NOT_FOUND', 'MENU_ITEM_IN_USE', 'MENU_ITEM_NOT_FOUND']);
 
 export function MenuWorkspace({ mode }: { mode: MenuMode }) {
@@ -49,7 +50,7 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
   const itemsMode = mode === 'items';
   const keys = ['private', 'menu', staffId, manage ? 'manage' : 'status'] as const;
   const params = { ...query, search: query.search.trim(), ...(itemsMode ? { status, categoryId: category } : { hasItems }) };
-  const { data, isPending, isFetching, error, refetch } = useQuery({
+  const { data: result, isPending, isFetching, isSuccess, isFetchedAfterMount, fetchStatus, error, refetch } = useQuery({
     queryKey: [...keys, mode, 'list', params],
     queryFn: ({ signal }) => listMenu(mode, params, signal),
     retry: false,
@@ -79,8 +80,13 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
     },
   });
 
-  const pageCount = Math.max(1, data?.pagination.totalPages ?? 1);
-  if (data && query.page > pageCount) setQuery({ ...query, page: pageCount });
+  const lastPage = Math.max(1, result?.pagination.totalPages ?? query.page);
+  const pageOutsideResult = query.page > lastPage;
+  if (pageOutsideResult && isSuccess && isFetchedAfterMount && fetchStatus === 'idle') {
+    setQuery({ ...query, page: lastPage });
+  }
+  const data = pageOutsideResult ? undefined : result;
+  const pageCount = data ? lastPage : query.page;
   const rows = data?.items ?? [];
   const total = data?.pagination.totalItems ?? 0;
   const offset = (query.page - 1) * query.pageSize;
@@ -101,6 +107,8 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
   const mutationError = mutation.error instanceof ApiError && localErrors.has(mutation.error.code)
     ? t('menu.errors.' + mutation.error.code)
     : mutation.error ? t(errorKey(mutation.error), { defaultValue: t('auth.errors.generic') }) : undefined;
+  const resetDuplicateName = mutation.error instanceof ApiError && mutation.error.code === 'DUPLICATE_IDENTIFIER'
+    ? mutation.reset : undefined;
   const statusChoices = menuStatuses.map((value) => ({ value, label: t('menu.status.' + value) }));
   const columnCount = itemsMode ? (manage ? 6 : 5) : 3;
 
@@ -134,11 +142,11 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
                 <div className={classes.filters}>
                   {itemsMode ? (
                     <>
-                      <Select searchable clearable label={t('menu.category')} data={categoryChoices} value={category ?? null} onChange={(value) => { setCategory(value ?? undefined); changePage(1); }} />
-                      <Select clearable label={t('menu.columns.status')} data={statusChoices} value={status ?? null} onChange={(value) => { setStatus((value as MenuStatus | null) ?? undefined); changePage(1); }} />
+                      <Select searchable clearable comboboxProps={filterComboboxProps} label={t('menu.category')} data={categoryChoices} value={category ?? null} onChange={(value) => { setCategory(value ?? undefined); changePage(1); }} />
+                      <Select clearable comboboxProps={filterComboboxProps} label={t('menu.columns.status')} data={statusChoices} value={status ?? null} onChange={(value) => { setStatus((value as MenuStatus | null) ?? undefined); changePage(1); }} />
                     </>
                   ) : (
-                    <Select clearable label={t('menu.columns.itemCount')} data={[{ value: 'true', label: t('menu.hasItems') }, { value: 'false', label: t('menu.noItems') }]} value={hasItems ?? null} onChange={(value) => { setHasItems(value ?? undefined); changePage(1); }} />
+                    <Select clearable comboboxProps={filterComboboxProps} label={t('menu.columns.itemCount')} data={[{ value: 'true', label: t('menu.hasItems') }, { value: 'false', label: t('menu.noItems') }]} value={hasItems ?? null} onChange={(value) => { setHasItems(value ?? undefined); changePage(1); }} />
                   )}
                   {filtersActive && <Button variant="subtle" size="sm" onClick={clearFilters}>{t('menu.clearFilters')}</Button>}
                 </div>
@@ -176,7 +184,7 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
               <Table.Tbody>
                 {rows.length === 0 && (
                   <Table.Tr><Table.Td colSpan={columnCount} className={classes.empty}>
-                    {isPending && !error ? t('auth.loading') : error ? t('menu.unavailable') : t('menu.empty')}
+                    {!data && (isPending || isFetching) ? t('auth.loading') : error ? t('menu.unavailable') : t('menu.empty')}
                   </Table.Td></Table.Tr>
                 )}
                 {rows.map((entry) => {
@@ -224,7 +232,7 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
             pageSize={query.pageSize} pageSizes={pageSizes} onPageChange={changePage} onPageSizeChange={(pageSize) => setQuery({ ...query, page: 1, pageSize })} />
         </Paper>
       </div>
-      {dialog && <MenuDialog mode={mode} keys={keys} dialog={dialog} categories={categoryChoices} pending={mutation.isPending} error={mutationError} onClose={() => setDialog(undefined)} onSubmit={(input) => mutation.mutate(input)} />}
+      {dialog && <MenuDialog mode={mode} keys={keys} dialog={dialog} categories={categoryChoices} pending={mutation.isPending} error={mutationError} onNameEdit={resetDuplicateName} onClose={() => setDialog(undefined)} onSubmit={(input) => mutation.mutate(input)} />}
       <FeedbackToast message={feedback} onClose={clearFeedback} />
     </>
   );

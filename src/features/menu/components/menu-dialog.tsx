@@ -18,6 +18,7 @@ type DialogProps = {
   categories: { value: string; label: string }[];
   pending: boolean;
   error?: string;
+  onNameEdit?: () => void;
   onClose: () => void;
   onSubmit: (input: MenuMutation) => void;
 };
@@ -80,7 +81,7 @@ function RecordDetails({ mode, keys, id }: { mode: MenuMode; keys: readonly unkn
   );
 }
 
-export function MenuDialog({ mode, keys, dialog, categories, pending, error, onClose, onSubmit }: DialogProps) {
+export function MenuDialog({ mode, keys, dialog, categories, pending, error, onNameEdit, onClose, onSubmit }: DialogProps) {
   const { t } = useTranslation();
   const entry = dialog.kind === 'create' ? undefined : dialog.record;
   const item = entry && 'status' in entry ? entry : undefined;
@@ -129,7 +130,17 @@ export function MenuDialog({ mode, keys, dialog, categories, pending, error, onC
           <form onSubmit={save}>
             <Stack>
               {entry && <Text size="sm" c="dimmed">{t(mode === 'items' ? 'menu.columns.code' : 'menu.categoryCode')} {entry.code}</Text>}
-              <TextInput data-autofocus label={t(mode === 'items' ? 'menu.columns.name' : 'menu.categoriesName')} value={name} onChange={(event) => setName(event.currentTarget.value)} maxLength={100} required />
+              <TextInput
+                data-autofocus
+                label={t(mode === 'items' ? 'menu.columns.name' : 'menu.categoriesName')}
+                value={name}
+                onChange={(event) => {
+                  setName(event.currentTarget.value);
+                  onNameEdit?.();
+                }}
+                maxLength={100}
+                required
+              />
               {mode === 'items' && (
                 <>
                   <Select searchable label={t('menu.category')} data={categories} value={categoryId} onChange={setCategoryId} allowDeselect={false} required />
