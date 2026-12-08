@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { MutationObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { ApiError } from '../src/shared/api/api-error.ts';
-import { auditAccessOptions, auditQueryOptions } from '../src/features/audit-log/api/audit-log.queries.ts';
+import { auditAccessOptions, auditDetailQueryOptions, auditExportOptions, auditQueryOptions } from '../src/features/audit-log/api/audit-log.queries.ts';
+import { sessionQuery, signIn } from '../src/features/auth/api/auth.api.ts';
 
 function createClient(context: TestContext) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -117,3 +118,56 @@ test('an ordinary audit refresh error does not revoke access or evict cached pag
   assert.deepEqual(client.getQueryData(options.queryKey), { items: ['cached entry'] });
   assert.notEqual(client.getQueryData(auditAccessOptions(1).queryKey), true);
 });
+
+for (const status of [401, 403]) {
+  test(`audit detail ${status} evicts cached summaries and other detail drawers`, async context => {
+    const client = createClient(context);
+    const pageKey = auditQueryOptions(client, 1, 'page=1', async () => ({ items: ['private summary'] })).queryKey;
+    const detailKey = auditDetailQueryOptions(client, 1, '9007199254740993', async () => ({ details: 'private change' })).queryKey;
+    client.setQueryData(pageKey, { items: ['private summary'] });
+    client.setQueryData(detailKey, { details: 'private change' });
+    await assert.rejects(client.fetchQuery(auditDetailQueryOptions(client, 1, '2', async () => { throw new ApiError(status); })));
+    assert.equal(client.getQueryData(auditAccessOptions(1).queryKey), true);
+    assert.equal(client.getQueryData(pageKey), undefined);
+    assert.equal(client.getQueryData(detailKey), undefined);
+  });
+
+  test(`audit export ${status} cancels a pending detail and removes private audit data`, async context => {
+    const client = createClient(context);
+    context.mock.method(globalThis, 'fetch', async () => Response.json({ id: 1, fullName: 'Admin', roles: ['ADMIN'], permissions: ['audit.read'] }));
+    await client.fetchQuery(sessionQuery);
+    client.setQueryData(['private', 'audit-log', 1, 'page=1'], { items: ['private summary'] });
+    const pending = Promise.withResolvers<null>();
+    let detailSignal: AbortSignal | undefined;
+    const detail = client.fetchQuery(auditDetailQueryOptions(client, 1, '1', signal => {
+      detailSignal = signal;
+      return pending.promise;
+    }));
+    const cancelled = assert.rejects(detail);
+    const mutation = new MutationObserver(client, auditExportOptions(client, 1, async () => { throw new ApiError(status); }));
+    await assert.rejects(mutation.mutate());
+    await cancelled;
+    assert.equal(detailSignal?.aborted, true);
+    assert.equal(client.getQueryData(auditAccessOptions(1).queryKey), true);
+    assert.equal(client.getQueryCache().findAll({ queryKey: ['private', 'audit-log', 1] }).length, 0);
+    pending.resolve(null);
+  });
+
+  test(`audit export ${status} from an earlier login cannot deny the new session`, async context => {
+    const client = createClient(context);
+    context.mock.method(globalThis, 'fetch', async () => Response.json({ id: 1, fullName: 'Admin', roles: ['ADMIN'], permissions: ['audit.read'] }));
+    client.setQueryData(sessionQuery.queryKey, await signIn('admin', 'password'));
+    const pending = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const mutation = new MutationObserver(client, auditExportOptions(client, 1, () => { started.resolve(); return pending.promise; }));
+    const failed = assert.rejects(mutation.mutate());
+    await started.promise;
+    client.setQueryData(sessionQuery.queryKey, await signIn('admin', 'password'));
+    const key = ['private', 'audit-log', 1, 'page=1'];
+    client.setQueryData(key, { items: ['new session'] });
+    pending.reject(new ApiError(status));
+    await failed;
+    assert.deepEqual(client.getQueryData(key), { items: ['new session'] });
+    assert.notEqual(client.getQueryData(auditAccessOptions(1).queryKey), true);
+  });
+}

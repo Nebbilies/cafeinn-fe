@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { canAccessSection } from '@/features/portal/portal-navigation';
+import { ApiError } from '@/shared/api/api-error';
 
 export function ReportPage({ section, children }: { section: 'revenue' | 'audit-log'; children: (accountId: number) => ReactNode }) {
   const { t } = useTranslation();
@@ -14,7 +15,7 @@ export function ReportPage({ section, children }: { section: 'revenue' | 'audit-
   if (!session.data || !canAccessSection(session.data, section)) return <Text role="alert">{t('auth.errors.FORBIDDEN')}</Text>;
   return <>
     <PortalPageHeader title={t('portal.sections.' + section)} />
-    <Stack p="md" key={session.data.id}>{children(session.data.id)}</Stack>
+    <Stack p="md" key={session.data.sessionGeneration}>{children(session.data.id)}</Stack>
   </>;
 }
 
@@ -37,10 +38,27 @@ export function ReportTable({ title, columns, rows }: { title: string; columns: 
   </Paper>;
 }
 
-export function QueryStatus({ failed, retry, refresh = false }: { failed: boolean; retry: () => void; refresh?: boolean }) {
+export function QueryStatus({ failed, retry, refresh = false, error }: { failed: boolean; retry: () => void; refresh?: boolean; error?: unknown }) {
   const { t } = useTranslation();
   if (!failed) return <Text role="status">{t('auth.loading')}</Text>;
-  return <Group><Text role="alert">{t(refresh ? 'reports:refreshError' : 'reports:error')}</Text><Button variant="light" onClick={retry}>{t('auth.retry')}</Button></Group>;
+  return <Group><ReportError error={error} fallback={refresh ? 'refreshError' : 'error'} /><Button variant="light" onClick={retry}>{t('auth.retry')}</Button></Group>;
+}
+
+const reportErrorCodes = new Set(['INVALID_INPUT', 'COLLECTION_REPORT_TOO_LARGE', 'OPERATIONAL_METRICS_TOO_LARGE', 'AUDIT_EXPORT_TOO_LARGE', 'AUDIT_LOG_NOT_FOUND']);
+
+export function ReportError({ error, fallback }: { error: unknown; fallback: 'error' | 'refreshError' | 'exportError' }) {
+  const { t } = useTranslation('reports');
+  const key = error instanceof ApiError && reportErrorCodes.has(error.code) ? 'errors.' + error.code : fallback;
+  return <Text role="alert">{t(key)}</Text>;
+}
+
+export function ReportEvidence({ status, issues = [], itemEvidence = false }: { status: string; issues?: string[]; itemEvidence?: boolean }) {
+  const { t } = useTranslation('reports');
+  if (status === 'COMPLETE') return null;
+  return <Paper withBorder p="md" role="status">
+    <Text fw={600}>{t(status === 'FILTERED_OUT' ? 'itemsFilteredOut' : itemEvidence ? 'itemEvidenceMissing' : 'missingEvidence')}</Text>
+    {issues.map(issue => <Text key={issue} size="sm">{t('issues.' + issue, { defaultValue: t('missingEvidence') })}</Text>)}
+  </Paper>;
 }
 
 export function ReportAccessDenied({ retry, pending }: { retry: () => void; pending: boolean }) {

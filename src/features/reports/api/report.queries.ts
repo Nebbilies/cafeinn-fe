@@ -5,12 +5,12 @@ import { accessControlledQuery, handleAccessError } from '../../../shared/api/qu
 export function revenueExportOptions(
   client: QueryClient,
   accountId: number,
-  request: (format: 'csv' | 'json') => Promise<void>,
+  request: () => Promise<void>,
 ) {
   return mutationOptions({
     mutationFn: request,
     onMutate: () => client.getQueryData(sessionQuery.queryKey)?.sessionGeneration,
-    onError: (error, _format, generation) => {
+    onError: (error, _variables, generation) => {
       if (!generation || generation !== client.getQueryData(sessionQuery.queryKey)?.sessionGeneration) return;
       handleAccessError(client, ['private', 'reports', accountId], reportAccessOptions(accountId).queryKey, error);
     },

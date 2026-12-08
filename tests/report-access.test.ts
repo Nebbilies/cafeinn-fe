@@ -46,7 +46,7 @@ for (const status of [401, 403]) {
       return exportResponse.promise;
     }));
     const error = new ApiError(status);
-    const failed = assert.rejects(mutation.mutate('csv'), error);
+    const failed = assert.rejects(mutation.mutate(), error);
     await exportStarted.promise;
     response = { ...staff, fullName: 'Updated staff', permissions: [] };
     const refreshed = await client.fetchQuery(sessionQuery);
@@ -79,7 +79,7 @@ for (const status of [401, 403]) {
         return pending.promise;
       }));
       const error = new ApiError(status);
-      const failed = assert.rejects(mutation.mutate('json'), error);
+      const failed = assert.rejects(mutation.mutate(), error);
       await started.promise;
 
       if (transition === 'logout') client.setQueryData(sessionQuery.queryKey, null);

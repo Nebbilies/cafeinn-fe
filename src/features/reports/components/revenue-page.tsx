@@ -2,14 +2,16 @@
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Tabs, Text, TextInput } from '@mantine/core';
+import { Button, Group, NativeSelect, Pagination, Paper, SimpleGrid, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { downloadRevenue, readReport } from '../api/report.api';
+import { downloadCsv } from '@/shared/api/download-csv';
+import { exportRevenue, readMetrics, readRevenue } from '../api/report.api';
+import { collectionParams, type CollectionFilterValues } from '../api/report-filters';
 import { revenueExportOptions } from '../api/report.queries';
-import { metricsSchema, revenueSchema } from '../api/report.schema';
+import { reportSources } from '../api/report.schema';
 import { useReport } from '../hooks/use-report';
 import { cafeTimeZone, currentPeriod, periodParams } from '../report-period';
-import { PeriodFields, QueryStatus, ReportAccessDenied, ReportPage, ReportTable } from './report-controls';
+import { PeriodFields, QueryStatus, ReportAccessDenied, ReportError, ReportEvidence, ReportPage, ReportTable } from './report-controls';
 
 export function RevenuePage() {
   return <ReportPage section="revenue">{id => <RevenueBrowser accountId={id} />}</ReportPage>;
@@ -18,33 +20,27 @@ export function RevenuePage() {
 function RevenueBrowser({ accountId }: { accountId: number }) {
   const { t } = useTranslation('reports');
   const [tab, setTab] = useState<string | null>('cash');
-  const [period, setPeriod] = useState(currentPeriod);
-  const [groupBy, setGroupBy] = useState('DAY');
-  const [method, setMethod] = useState('ALL');
-  const [shiftId, setShiftId] = useState('');
-  const [programId, setProgramId] = useState('');
-  const dates = periodParams(period);
-  const params = new URLSearchParams(dates ?? undefined);
-  params.set('method', method);
-  params.set('groupBy', groupBy);
-  if (shiftId.trim()) params.set('shiftId', shiftId.trim());
-  if (programId.trim()) params.set('programId', programId.trim());
-  const options = (keys: string[]) => keys.map(value => ({ value, label: t(value) }));
+  const [filters, setFilters] = useState<CollectionFilterValues>(() => ({
+    ...currentPeriod(), groupBy: 'day', method: 'ALL', source: 'ALL', shiftId: '', eventId: '', orderId: '',
+  }));
+  const cashParams = collectionParams(filters);
+  const metricParams = periodParams(filters, { inclusiveEnd: true, maxDays: 366 });
+  const valid = tab === 'cash' ? cashParams !== null : metricParams !== null;
+  const options = (keys: readonly string[]) => keys.map(value => ({ value, label: t(value) }));
   return <Tabs value={tab} onChange={setTab}>
     <Tabs.List><Tabs.Tab value="cash">{t('cash')}</Tabs.Tab><Tabs.Tab disabled value="profit">{t('profit')}</Tabs.Tab><Tabs.Tab value="metrics">{t('metrics')}</Tabs.Tab></Tabs.List>
     <Stack mt="md">
-      <Group align="end"><PeriodFields {...period} onChange={(key, value) => setPeriod({ ...period, [key]: value })} />
+      <Group align="end"><PeriodFields {...filters} onChange={(key, value) => setFilters({ ...filters, [key]: value })} />
         {tab === 'cash' && <>
-          <NativeSelect label={t('groupBy')} data={options(['DAY', 'MONTH', 'YEAR'])} value={groupBy} onChange={e => setGroupBy(e.target.value)} />
-          <NativeSelect label={t('method')} data={options(['ALL', 'CASH', 'BANK_TRANSFER'])} value={method} onChange={e => setMethod(e.target.value)} />
-          <TextInput label={t('shiftId')} value={shiftId} onChange={e => setShiftId(e.target.value)} />
-          <TextInput label={t('programId')} value={programId} onChange={e => setProgramId(e.target.value)} />
+          <NativeSelect label={t('groupBy')} data={options(['day', 'month', 'year'])} value={filters.groupBy} onChange={e => setFilters({ ...filters, groupBy: e.target.value as CollectionFilterValues['groupBy'] })} />
+          <NativeSelect label={t('method')} data={options(['ALL', 'CASH', 'BANK_TRANSFER'])} value={filters.method} onChange={e => setFilters({ ...filters, method: e.target.value as CollectionFilterValues['method'] })} />
+          <NativeSelect label={t('source')} data={options(['ALL', ...reportSources])} value={filters.source} onChange={e => setFilters({ ...filters, source: e.target.value as CollectionFilterValues['source'] })} />
+          {(['shiftId', 'eventId', 'orderId'] as const).map(key => <TextInput key={key} inputMode="numeric" label={t(key)} value={filters[key]} onChange={e => setFilters({ ...filters, [key]: e.target.value })} />)}
         </>}
       </Group>
-      {!dates ? <Text role="alert">{t('invalid')}</Text> : <>
-        <Tabs.Panel value="cash">{tab === 'cash' && <CashReport accountId={accountId} params={params.toString()} />}</Tabs.Panel>
-        <Tabs.Panel value="metrics">{tab === 'metrics' && <OperationalMetrics accountId={accountId} params={dates.toString()} />}</Tabs.Panel>
-      </>}
+      {!valid && <Text role="alert">{t('invalidReportFilters')}</Text>}
+      <Tabs.Panel value="cash">{tab === 'cash' && cashParams && <CashReport key={cashParams.toString()} accountId={accountId} params={cashParams.toString()} />}</Tabs.Panel>
+      <Tabs.Panel value="metrics">{tab === 'metrics' && metricParams && <OperationalMetrics accountId={accountId} params={metricParams.toString()} />}</Tabs.Panel>
     </Stack>
   </Tabs>;
 }
@@ -53,40 +49,61 @@ type ReportProps = { accountId: number; params: string };
 
 function CashReport({ accountId, params }: ReportProps) {
   const { t, i18n } = useTranslation('reports');
-  const query = useReport(accountId, 'revenue', params, signal => readReport('/reports/revenue', params, revenueSchema, signal));
+  const [page, setPage] = useState(1);
+  const search = new URLSearchParams(params);
+  search.set('page', String(page));
+  search.set('pageSize', '20');
+  const query = useReport(accountId, 'revenue', search.toString(), signal => readRevenue(search.toString(), signal));
   const client = useQueryClient();
-  const download = useMutation(revenueExportOptions(client, accountId, format => downloadRevenue(params, format)));
+  const download = useMutation(revenueExportOptions(client, accountId, async () => {
+    await downloadCsv(await exportRevenue(params), 'BM27-' + new URLSearchParams(params).get('from')?.slice(0, 10) + '.csv');
+  }));
   if (query.denied) return <ReportAccessDenied retry={() => query.refetch()} pending={query.isFetching} />;
   const data = query.data;
-  if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
-  const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
+  if (!data) return <QueryStatus failed={query.isError} error={query.error} retry={() => query.refetch()} />;
+  const totalPages = Math.max(1, data.pagination.totalPages);
+  if (page > totalPages) setPage(totalPages);
+  const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND', maximumFractionDigits: 2 });
+  // Intl accepts decimal strings without converting large monetary totals to Number.
+  const formatMoney = (value: string) => money.format(value as Intl.StringNumericLiteral);
   const date = new Intl.DateTimeFormat(i18n.language, { timeZone: cafeTimeZone, dateStyle: 'short', timeStyle: 'short' });
-  const keys = ['totalCollections', 'totalRefunds', 'netCollection', 'uniqueOrdersCount', 'averageOrderValue'] as const;
+  const cards = [
+    ['totalCollections', formatMoney(data.summary.collected)],
+    ['totalRefunds', formatMoney(data.summary.refunded)],
+    ['netCollection', formatMoney(data.summary.net)],
+    ['orderCount', data.summary.orderCount],
+    ['averagePayment', formatMoney(data.summary.averagePayment)],
+  ] as const;
   return <Stack>
-    {query.isError && <QueryStatus failed refresh retry={() => query.refetch()} />}
-    <Group>{(['csv', 'json'] as const).map(format => <Button key={format} variant="light" disabled={download.isPending} onClick={() => download.mutate(format)}>{t('export')} {format.toUpperCase()}</Button>)}</Group>
-    {download.isError && <Text role="alert">{t('exportError')}</Text>}
-    <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }}>{keys.map(key => <Paper key={key} withBorder p="md">
-      <Text size="sm">{t(key)}</Text><Text fw={600}>{key === 'uniqueOrdersCount' ? data.summary[key] : money.format(data.summary[key])}</Text>
+    {query.isError && <QueryStatus failed refresh error={query.error} retry={() => query.refetch()} />}
+    <ReportEvidence status={data.dataStatus} issues={data.issues} />
+    <Group><Button variant="light" loading={download.isPending} onClick={() => download.mutate()}>{t('export')} CSV</Button></Group>
+    {download.isError && <ReportError error={download.error} fallback="exportError" />}
+    <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }}>{cards.map(([key, value]) => <Paper key={key} withBorder p="md">
+      <Text size="sm">{t(key)}</Text><Text fw={600}>{value}</Text>
       {key === 'netCollection' && <Text size="xs" c="dimmed">{t('netHint')}</Text>}
     </Paper>)}</SimpleGrid>
-    <ReportTable title={t('sources')} columns={['source', 'totalCollections', 'totalRefunds']} rows={data.sources.map(row => [t(row.source), money.format(row.totalCollections), money.format(row.totalRefunds)])} />
-    <ReportTable title={t('buckets')} columns={['period', 'totalCollections', 'totalRefunds']} rows={data.buckets.map(row => [row.period, money.format(row.totalCollections), money.format(row.totalRefunds)])} />
-    <ReportTable title={t('refunds')} columns={['refundId', 'originalOrderId', 'occurredAt', 'amount']} rows={data.refunds.map(row => [row.id, row.originalOrderId, date.format(new Date(row.occurredAt)), money.format(row.amount)])} />
-    <ReportTable title={t('topItems')} columns={['item', 'quantity']} rows={data.topItems.map(row => [row.name, row.quantity])} />
+    <Group>{(['fullyCollectedOrderCount', 'partiallyCollectedOrderCount', 'unclassifiedOrderCount'] as const).map(key => <Text key={key}>{t(key)}: {data.summary[key]}</Text>)}</Group>
+    <ReportTable title={t('sources')} columns={['source', 'totalCollections', 'totalRefunds', 'netCollection']} rows={data.summary.sources.map(row => [t(row.source), formatMoney(row.collected), formatMoney(row.refunded), formatMoney(row.net)])} />
+    <ReportTable title={t('buckets')} columns={['period', 'totalCollections', 'totalRefunds', 'netCollection']} rows={data.buckets.map(row => [row.period, formatMoney(row.collected), formatMoney(row.refunded), formatMoney(row.net)])} />
+    <ReportTable title={t('movements')} columns={['kind', 'transactionId', 'originalOrderId', 'occurredAt', 'source', 'method', 'shiftId', 'amount']} rows={data.items.map(row => [t(row.kind), row.transactionId, row.orderId, date.format(new Date(row.occurredAt)), t(row.source), t(row.method), row.shiftId, formatMoney(row.amount)])} />
+    {totalPages > 1 && <Pagination total={totalPages} value={page} onChange={setPage} />}
+    <ReportEvidence status={data.bestSellingItems.status} itemEvidence />
+    <ReportTable title={t('topItems')} columns={['item', 'quantity', 'salesValue']} rows={data.bestSellingItems.items.map(row => [row.name, row.quantity, formatMoney(row.salesValue)])} />
   </Stack>;
 }
 
 function OperationalMetrics({ accountId, params }: ReportProps) {
   const { t, i18n } = useTranslation('reports');
-  const query = useReport(accountId, 'metrics', params, signal => readReport('/reports/operational-metrics', params, metricsSchema, signal));
+  const query = useReport(accountId, 'metrics', params, signal => readMetrics(params, signal));
   if (query.denied) return <ReportAccessDenied retry={() => query.refetch()} pending={query.isFetching} />;
   const data = query.data;
-  if (!data) return <QueryStatus failed={query.isError} retry={() => query.refetch()} />;
+  if (!data) return <QueryStatus failed={query.isError} error={query.error} retry={() => query.refetch()} />;
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
   const rate = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 });
   return <Stack>
-    {query.isError && <QueryStatus failed refresh retry={() => query.refetch()} />}
+    {query.isError && <QueryStatus failed refresh error={query.error} retry={() => query.refetch()} />}
+    <ReportEvidence status={data.dataStatus} issues={data.issues} />
     <Paper withBorder p="md"><Text>{t('prep')}</Text><Text fw={600}>{data.averagePreparationMinutes?.toLocaleString(i18n.language) ?? t('empty')}</Text></Paper>
     <ReportTable title={t('events')} columns={['event', 'bookings', 'arrivals', 'noShowRate', 'revenue']} rows={data.events.map(r => [r.name, r.bookings, r.arrivals, rate.format(r.noShowRate), money.format(r.revenue)])} />
     <ReportTable title={t('roomUtilization')} columns={['room', 'slot', 'rate']} rows={data.roomUtilization.map(r => [r.room, r.slot, rate.format(r.utilizationRate)])} />
