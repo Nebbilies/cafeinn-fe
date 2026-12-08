@@ -41,6 +41,12 @@ export function PortalShell({ children }: { children: ReactNode }) {
           predicate: query => !session.data || !canAccessSection(session.data, slug) || query.queryKey[2] !== session.data.id,
         });
       }
+      const scope = session.data?.permissions.includes('menu.manage') ? 'manage'
+        : session.data?.permissions.includes('menu.status') ? 'status' : null;
+      client.removeQueries({
+        queryKey: ['private', 'menu'],
+        predicate: ({ queryKey }) => !scope || queryKey[2] !== session.data?.id || queryKey[3] !== scope,
+      });
     }
     if (destination) router.replace(destination);
   }, [client, destination, router, session.data]);
@@ -52,6 +58,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: ['private', 'employees'] });
       client.removeQueries({ queryKey: ['private', 'reports'] });
       client.removeQueries({ queryKey: ['private', 'audit-log'] });
+      client.removeQueries({ queryKey: ['private', 'menu'] });
     },
   });
   const logoutAction = (
