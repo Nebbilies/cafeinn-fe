@@ -6,6 +6,10 @@ Next.js App Router foundation with strict TypeScript, Mantine, TanStack Query, a
 
 Open `/login` to sign in or `/forgot-password` to reset a password. Staff with `users.manage` can administer employees at `/portal/employees`.
 
+The revenue report and audit log require the `ADMIN` role. The revenue report also requires `reports.read`, and the audit log requires `audit.read`.
+
+The reporting branch uses the implemented collection/refund, operational metrics, and audit APIs. See [Reports and audit integration](docs/reports-and-audit.md) for the endpoints, filter semantics, CSV downloads, and verification scope.
+
 Use the API URL from `.env.example` for local development. For a same-origin demo, set `NEXT_PUBLIC_API_BASE_URL=/api/v1` and `API_UPSTREAM_ORIGIN` to the Express origin before building. The rewrite accepts HTTP on loopback and requires HTTPS for remote origins. Set backend `CORS_ORIGIN` to the portal origin.
 
 ## Requirements

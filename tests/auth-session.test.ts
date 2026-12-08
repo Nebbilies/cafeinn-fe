@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { QueryClient } from '@tanstack/react-query';
+import { sessionQuery, signIn } from '../src/features/auth/api/auth.api.ts';
+
+const staff = { id: 1, fullName: 'Staff', roles: ['Admin'], permissions: ['reports.view'] };
+
+function createClient(context: TestContext) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  context.after(() => client.clear());
+  return client;
+}
+
+test('session refetch preserves the login generation when profile and permissions change', async context => {
+  const client = createClient(context);
+  let response = staff;
+  context.mock.method(globalThis, 'fetch', async () => Response.json(response));
+  const login = await signIn('staff', 'password');
+  client.setQueryData(sessionQuery.queryKey, login);
+
+  response = { ...staff, fullName: 'Updated staff', permissions: [] };
+  const refreshed = await client.fetchQuery(sessionQuery);
+  assert.notStrictEqual(refreshed, login);
+  assert.equal(refreshed?.sessionGeneration, login.sessionGeneration);
+  assert.equal(refreshed?.fullName, response.fullName);
+  assert.deepEqual(refreshed?.permissions, []);
+});
+
+test('each successful login starts a new generation even with an identical account response', async context => {
+  const client = createClient(context);
+  context.mock.method(globalThis, 'fetch', async () => Response.json(staff));
+  const first = await signIn('staff', 'password');
+  client.setQueryData(sessionQuery.queryKey, first);
+  const second = await signIn('staff', 'password');
+  client.removeQueries({ queryKey: ['private'] });
+  client.setQueryData(sessionQuery.queryKey, second);
+
+  assert.equal(first.id, second.id);
+  assert.notEqual(first.sessionGeneration, second.sessionGeneration);
+  assert.equal((await client.fetchQuery(sessionQuery))?.sessionGeneration, second.sessionGeneration);
+});
+
+for (const boundary of ['logout', '401', 'cache removal', 'account change'] as const) {
+  test(`${boundary} ends the previous session generation`, async context => {
+    const client = createClient(context);
+    let response = staff;
+    let status = 200;
+    context.mock.method(globalThis, 'fetch', async () => Response.json(response, { status }));
+    const first = await client.fetchQuery(sessionQuery);
+    assert.ok(first);
+
+    if (boundary === 'logout') client.setQueryData(sessionQuery.queryKey, null);
+    if (boundary === 'cache removal') client.removeQueries({ queryKey: ['private'] });
+    if (boundary === 'account change') response = { ...staff, id: 2 };
+    if (boundary === '401') {
+      status = 401;
+      assert.equal(await client.fetchQuery(sessionQuery), null);
+      status = 200;
+    }
+
+    const next = await client.fetchQuery(sessionQuery);
+    assert.ok(next);
+    assert.notEqual(next.sessionGeneration, first.sessionGeneration);
+  });
+}
+
+test('session generations are isolated between QueryClients', async context => {
+  const first = createClient(context);
+  const second = createClient(context);
+  context.mock.method(globalThis, 'fetch', async () => Response.json(staff));
+  const [a, b] = await Promise.all([first.fetchQuery(sessionQuery), second.fetchQuery(sessionQuery)]);
+  assert.ok(a && b);
+  assert.notEqual(a.sessionGeneration, b.sessionGeneration);
+});
