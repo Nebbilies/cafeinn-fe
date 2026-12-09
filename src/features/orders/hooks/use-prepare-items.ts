@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { roomRentalKeys } from '@/features/room-bookings';
 import { orderErrorCode, orderKeys, retryOnceOnNetworkError } from '../api/orders.queries';
 import { prepareItems } from '../api/preparation.api';
@@ -8,6 +8,8 @@ import { preparationKeys } from '../api/preparation.queries';
 import type { PrepareRequest } from '../schemas/preparation.schema';
 
 export type PrepareItemsInput = { orderId: number } & PrepareRequest;
+
+const prepareItemsKey = ['orders', 'prepare-items'] as const;
 
 const staleCodes = new Set(['PREPARE_QUANTITY_INVALID', 'ORDER_ITEM_NOT_FOUND', 'PREPARATION_ORDER_NOT_FOUND']);
 
@@ -18,6 +20,7 @@ const staleCodes = new Set(['PREPARE_QUANTITY_INVALID', 'ORDER_ITEM_NOT_FOUND', 
 export function usePrepareItems() {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: prepareItemsKey,
     mutationFn: ({ orderId, ...body }: PrepareItemsInput) => prepareItems(orderId, body),
     retry: retryOnceOnNetworkError,
     onSuccess: ({ order }) => {
@@ -33,4 +36,16 @@ export function usePrepareItems() {
       void client.invalidateQueries({ queryKey: preparationKeys.lists });
     },
   });
+}
+
+/**
+ * Orders with a prepare operation in flight. Read from the mutation cache, so it stays right when
+ * the page moves to another order while an operation still runs.
+ */
+export function usePendingPreparationOrderIds(): ReadonlySet<number> {
+  const inputs = useMutationState({
+    filters: { mutationKey: prepareItemsKey, status: 'pending' },
+    select: (mutation) => mutation.state.variables as PrepareItemsInput | undefined,
+  });
+  return new Set(inputs.flatMap((input) => (input ? [input.orderId] : [])));
 }

@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { PortalPageHeader } from '@/features/portal';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { orderErrorKey } from '../../api/orders.queries';
-import { usePrepareItems, type PrepareItemsInput } from '../../hooks/use-prepare-items';
+import { usePendingPreparationOrderIds, usePrepareItems, type PrepareItemsInput } from '../../hooks/use-prepare-items';
 import { selectedOrderFromUrl } from '../../preparation-view';
 import type { PreparationCriteria, PreparationOrder } from '../../schemas/preparation.schema';
 import { OrderDetailDialog } from '../order-detail-dialog';
@@ -27,30 +27,45 @@ export function PreparationPage() {
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
   const prepare = usePrepareItems();
-  // The disabled state renders a tick after mutate(), so a fast double click would send a second
-  // operation for units the first one already prepared; this guard drops it synchronously.
-  const inFlight = useRef(false);
-  const error = prepare.error && prepare.variables?.orderId === selectedId ? t(orderErrorKey(prepare.error)) : null;
+  const pendingOrderIds = usePendingPreparationOrderIds();
+  // The disabled state renders a tick after the call, so a fast double click would send a second
+  // operation for units the first one already prepared; this guard drops it synchronously. It is
+  // per order and released when that operation settles, so moving to another order never leaves
+  // a lock behind.
+  const inFlight = useRef(new Set<number>());
+  // A failure is shown in the panel only while its order is selected.
+  const [failure, setFailure] = useState<{ orderId: number; text: string } | null>(null);
+  const selectedRef = useRef(selectedId);
+  useEffect(() => { selectedRef.current = selectedId; }, [selectedId]);
+  const error = failure && failure.orderId === selectedId ? failure.text : null;
 
   const select = (orderId: number) => {
-    prepare.reset();
+    setFailure(null);
     router.replace(`${preparationPath}?order=${orderId}`, { scroll: false });
   };
 
-  // One operation id per click; the hook's single retry reuses it (R15).
-  const run = (input: PrepareItemsInput) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    prepare.mutate(input, {
-      onSettled: () => { inFlight.current = false; },
-      onSuccess: ({ order, alreadyProcessed }) => setToast({
-        id: Date.now(),
-        text: t(alreadyProcessed ? 'orders.preparation.toast.repeated' : 'orders.preparation.toast.prepared', { code: order.code }),
-      }),
-    });
+  // One operation id per click; the hook's single retry reuses it (R15). mutateAsync settles every
+  // call, also after the page moved to another order, so each result reaches its toast or panel.
+  const run = (order: PreparationOrder, input: PrepareItemsInput) => {
+    if (inFlight.current.has(input.orderId)) return;
+    inFlight.current.add(input.orderId);
+    setFailure(null);
+    prepare.mutateAsync(input)
+      .then(
+        ({ order: result, alreadyProcessed }) => setToast({
+          id: Date.now(),
+          text: t(alreadyProcessed ? 'orders.preparation.toast.repeated' : 'orders.preparation.toast.prepared', { code: result.code }),
+        }),
+        (cause: unknown) => {
+          const text = t(orderErrorKey(cause));
+          if (selectedRef.current === input.orderId) setFailure({ orderId: input.orderId, text });
+          else setToast({ id: Date.now(), tone: 'warning', text: t('orders.preparation.toast.failed', { code: order.code, error: text }) });
+        },
+      )
+      .finally(() => { inFlight.current.delete(input.orderId); });
   };
-  const prepareLine = (order: PreparationOrder, item: { id: number }, quantity: number) => run({ orderId: order.orderId, operationId: crypto.randomUUID(), lines: [{ orderItemId: item.id, quantity }] });
-  const prepareAll = (order: PreparationOrder) => run({ orderId: order.orderId, operationId: crypto.randomUUID(), all: true });
+  const prepareLine = (order: PreparationOrder, item: { id: number }, quantity: number) => run(order, { orderId: order.orderId, operationId: crypto.randomUUID(), lines: [{ orderItemId: item.id, quantity }] });
+  const prepareAll = (order: PreparationOrder) => run(order, { orderId: order.orderId, operationId: crypto.randomUUID(), all: true });
 
   return (
     <>
@@ -59,7 +74,7 @@ export function PreparationPage() {
         <PreparationQueue criteria={criteria} selectedId={selectedId} onCriteriaChange={setCriteria} onSelect={select} />
         <PreparationDetail
           orderId={selectedId}
-          busy={prepare.isPending}
+          busy={selectedId !== null && pendingOrderIds.has(selectedId)}
           error={error}
           onPrepareLine={prepareLine}
           onPrepareAll={prepareAll}

@@ -1191,7 +1191,8 @@
       "showPrepared": "View prepared",
       "toast": {
         "prepared": "Preparation updated · {{code}}",
-        "repeated": "This action was already recorded · {{code}}"
+        "repeated": "This action was already recorded · {{code}}",
+        "failed": "Could not update {{code}}: {{error}}"
       }
     }
   }
