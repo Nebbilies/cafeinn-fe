@@ -927,7 +927,8 @@
     },
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
-      "comingSoon": "Sắp ra mắt",
+      "viewReceipt": "Xem biên lai",
+      "payNow": "Thanh toán ngay",
       "overstay": "Quá giờ dự kiến",
       "walkIn": {
         "title": "Nhận phòng trực tiếp",
@@ -965,7 +966,7 @@
         "orderItems": "Gọi món cho phòng",
         "extend": "Gia hạn",
         "move": "Chuyển phòng",
-        "checkOut": "Trả phòng",
+        "checkOut": "Trả phòng và thanh toán",
         "pay": "Thanh toán",
         "confirmReady": "Xác nhận phòng sẵn sàng"
       },
@@ -1008,7 +1009,7 @@
         "at": "Giờ trả thực tế",
         "roomCharge": "Tiền phòng · Làm tròn {{block}} phút",
         "total": "Tổng cộng",
-        "confirm": "Xác nhận trả phòng",
+        "confirm": "Xác nhận trả và thanh toán",
         "previewNote": "Số tiền tạm tính. Hệ thống chốt theo thời điểm xác nhận.",
         "resultNote": "Đã ghi tiền phòng vào đơn {{order}}.",
         "toast": "Đã trả phòng · {{room}}"

@@ -931,7 +931,8 @@
     },
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
-      "comingSoon": "Coming soon",
+      "viewReceipt": "View receipt",
+      "payNow": "Pay now",
       "overstay": "Past expected checkout",
       "walkIn": {
         "title": "Walk-in check-in",
@@ -969,7 +970,7 @@
         "orderItems": "Order for room",
         "extend": "Extend",
         "move": "Move room",
-        "checkOut": "Check out",
+        "checkOut": "Check out and pay",
         "pay": "Pay",
         "confirmReady": "Confirm room ready"
       },
@@ -1012,7 +1013,7 @@
         "at": "Actual checkout",
         "roomCharge": "Room charge · Rounded to {{block}} min",
         "total": "Total",
-        "confirm": "Confirm checkout",
+        "confirm": "Confirm checkout and pay",
         "previewNote": "Estimated amount. The system records the time of confirmation.",
         "resultNote": "The room charge was added to order {{order}}.",
         "toast": "Checked out · {{room}}"

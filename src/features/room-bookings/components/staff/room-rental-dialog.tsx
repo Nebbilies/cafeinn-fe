@@ -14,6 +14,7 @@ import {
 import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
 import type { RoomRental } from '../../schemas/room-rental.schema';
 import { CheckoutDialog } from './checkout-dialog';
+import { paymentPath } from '@/features/payments';
 import { ExtendRentalDialog } from './extend-rental-dialog';
 import { MoveRentalDialog } from './move-rental-dialog';
 import { DetailRows, DialogActions, DialogRoomTitle } from './rental-dialog-parts';
@@ -54,16 +55,20 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   const [sub, setSub] = useState<SubDialog | null>(null);
   // The button that opened the last sub-dialog gets focus back when BH10 reopens.
   const [returnTo, setReturnTo] = useState<SubDialog | null>(null);
+  // Right after a checkout, "Thanh toán" reads "Thanh toán ngay" and is the primary action (D24).
+  const [checkedOutNow, setCheckedOutNow] = useState(false);
   const rental = rentalId !== null && query.data?.id === rentalId ? query.data : null;
 
   const close = () => {
     setSub(null);
     setReturnTo(null);
+    setCheckedOutNow(false);
     ready.reset();
     onClose();
   };
   const finish = (action: RentalActionResult) => (next: RoomRental) => {
     setSub(null);
+    setCheckedOutNow(action === 'checkedOut');
     ready.reset();
     onDone(action, next);
   };
@@ -71,6 +76,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
     if (!rental) return;
     if (id === 'confirmReady') ready.mutate(rental.id, { onSuccess: finish('ready') });
     else if (id === 'orderItems') router.push(posRentalPath(rental.id)); // BL-058 D8
+    else if (id === 'pay' && rental.order) router.push(paymentPath(rental.order.id, 'rental')); // BL-060 D24
     else if (id === 'extend' || id === 'move' || id === 'checkOut') { setSub(id); setReturnTo(id); }
   };
 
@@ -95,17 +101,27 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
         <RentalDetails rental={rental} />
         {ready.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(ready.error))}</Text>}
         <DialogActions
-          actions={rentalDialogButtons(rental).map((button) => ({
-            id: button.id,
-            label: t(buttonLabels[button.id]),
-            reasonKey: button.reasonKey,
-            onClick: () => press(button.id),
-            buttonProps: {
-              variant: button.id === 'checkOut' || button.id === 'confirmReady' ? 'filled' : 'default',
-              loading: button.id === 'confirmReady' && ready.isPending,
-              'data-autofocus': button.id === returnTo || undefined,
-            },
-          }))}
+          actions={[
+            // D15: a paid rental's receipt opens BH06 on BH05 (a VIEW reprint).
+            ...(rental.order?.paymentState === 'PAID' ? [{
+              id: 'receipt',
+              label: t('roomBookings.rental.viewReceipt'),
+              reasonKey: null,
+              onClick: () => router.push(paymentPath(rental.order!.id, 'rental', true)),
+              buttonProps: { variant: 'default' },
+            }] : []),
+            ...rentalDialogButtons(rental).map((button) => ({
+              id: button.id,
+              label: t(button.id === 'pay' && checkedOutNow ? 'roomBookings.rental.payNow' : buttonLabels[button.id]),
+              reasonKey: button.reasonKey,
+              onClick: () => press(button.id),
+              buttonProps: {
+                variant: button.id === 'checkOut' || (button.id === 'pay' ? checkedOutNow : button.id === 'confirmReady') ? 'filled' : 'default',
+                loading: button.id === 'confirmReady' && ready.isPending,
+                'data-autofocus': button.id === returnTo || (button.id === 'pay' && checkedOutNow) || undefined,
+              },
+            })),
+          ]}
           closeButton={(
             <Button variant="default" size="sm" onClick={close} data-autofocus>
               {rental.status === 'IN_USE' ? t('roomBookings.close') : t('roomBookings.rental.backToSchedule')}

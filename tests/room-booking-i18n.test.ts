@@ -4,7 +4,7 @@ import { sep } from 'node:path';
 import test from 'node:test';
 
 const {
-  bookingDialogButtons, bookingStatusKey, checkInBlockerKey, comingSoonKey, moveReasonKey, readyBlockerKey, rentalStatusKey,
+  bookingDialogButtons, bookingStatusKey, checkInBlockerKey, moveReasonKey, readyBlockerKey, rentalStatusKey,
 } = await import('../src/features/room-bookings/rental-view.ts');
 const {
   checkInBlockerSchema, moveTargetReasonSchema, readyBlockerSchema,
@@ -42,7 +42,6 @@ test('Vietnamese and English define the same roomBookings keys', () => {
 
 test('every key the rental view model and error mapping return exists in both languages', () => {
   const keys = [
-    comingSoonKey,
     ...checkInBlockerSchema.options.map(checkInBlockerKey),
     ...readyBlockerSchema.options.map(readyBlockerKey),
     ...moveTargetReasonSchema.options.map(moveReasonKey),

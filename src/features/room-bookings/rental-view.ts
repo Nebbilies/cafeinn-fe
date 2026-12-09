@@ -12,8 +12,6 @@ export type BookingButtonId = 'checkIn' | 'cancel' | 'markNoShow';
 export type DialogButton<Id extends string> = { id: Id; disabled: boolean; reasonKey: string | null };
 
 /** Hint for buttons of later backlog items (D8): payment (BL-060). Ordering for a room arrived with BL-058. */
-export const comingSoonKey = 'roomBookings.rental.comingSoon';
-
 const minuteMs = 60_000;
 const enabled = <Id extends string>(id: Id): DialogButton<Id> => ({ id, disabled: false, reasonKey: null });
 const blocked = <Id extends string>(id: Id, reasonKey: string): DialogButton<Id> => ({ id, disabled: true, reasonKey });
@@ -41,7 +39,8 @@ export function rentalDialogButtons(rental: RoomRental): DialogButton<RentalButt
     case 'CHECKED_OUT': {
       const ready = readyButton(rental, can('CONFIRM_READY'));
       // Checkout stays allowed for safe retries but never gets a button (spec "allowedActions").
-      return [...(rental.endReason === 'CHECKED_OUT' && !isPaid(rental) ? [blocked('pay' as const, comingSoonKey)] : []), ...ready];
+      // "Thanh toán" follows the server's PAY (BL-060 D24): a locked or paid order has none.
+      return [...(can('PAY') ? [enabled('pay' as const)] : []), ...ready];
     }
     case 'COMPLETED':
       return [];

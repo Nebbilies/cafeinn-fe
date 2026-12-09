@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 const {
-  bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, comingSoonKey, initialExtensionTarget,
+  bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, initialExtensionTarget,
   checkoutPreviewChargeView, formatInstantTime, moveReasonKey, splitDialogButtons, walkInEstimateMinutes, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
 } = await import('../src/features/room-bookings/rental-view.ts');
 
@@ -20,7 +20,7 @@ const inUse: Rental = {
 const order = { id: 3, code: 'DH003', status: 'OPEN' as const, paymentState: 'UNPAID' as const, roomCharge: 120_000, itemsAmount: 0, paidAmount: 0, total: 120_000 };
 const checkedOut: Rental = {
   ...inUse, status: 'CHECKED_OUT', endReason: 'CHECKED_OUT', checkedOutAt: '2026-12-05T04:30:00.000Z',
-  billing: { actualMinutes: 120, billableMinutes: 120, amount: 120_000 }, order, readyBlockers: ['ORDER_UNPAID'], allowedActions: ['CHECK_OUT'],
+  billing: { actualMinutes: 120, billableMinutes: 120, amount: 120_000 }, order, readyBlockers: ['ORDER_UNPAID'], allowedActions: ['CHECK_OUT', 'PAY'],
 };
 const paid: Rental = { ...checkedOut, order: { ...order, status: 'PAID', paymentState: 'PAID', paidAmount: 120_000 }, readyBlockers: [], allowedActions: ['CHECK_OUT', 'CONFIRM_READY'] };
 const moved: Rental = { ...checkedOut, endReason: 'MOVED', movedToRentalId: 8, readyBlockers: [], allowedActions: ['CONFIRM_READY'] };
@@ -41,8 +41,10 @@ test('an in-use rental shows items (BL-058), extend, move and checkout in the Fi
   assert.deepEqual(ids(rentalDialogButtons({ ...inUse, allowedActions: ['CHECK_OUT'] })), [['orderItems', false, null], ['checkOut', false, null]]);
 });
 
-test('a checked-out rental shows payment (coming soon) while unpaid and ready per the server', () => {
-  assert.deepEqual(ids(rentalDialogButtons(checkedOut)), [['pay', true, comingSoonKey], ['confirmReady', true, 'roomBookings.readyBlockers.ORDER_UNPAID']]);
+test('a checked-out rental shows payment (BL-060) while the server allows PAY, and ready per the server', () => {
+  assert.deepEqual(ids(rentalDialogButtons(checkedOut)), [['pay', false, null], ['confirmReady', true, 'roomBookings.readyBlockers.ORDER_UNPAID']]);
+  // Payment follows the server's PAY: without it (locked or settled elsewhere) there is no button.
+  assert.deepEqual(ids(rentalDialogButtons({ ...checkedOut, allowedActions: ['CHECK_OUT'] })), [['confirmReady', true, 'roomBookings.readyBlockers.ORDER_UNPAID']]);
   assert.deepEqual(ids(rentalDialogButtons(paid)), [['confirmReady', false, null]]);
   assert.deepEqual(ids(rentalDialogButtons({ ...paid, readyBlockers: ['ITEMS_PENDING'], allowedActions: ['CHECK_OUT'] })), [['confirmReady', true, 'roomBookings.readyBlockers.ITEMS_PENDING']]);
   assert.deepEqual(ids(rentalDialogButtons(moved)), [['confirmReady', false, null]]); // R16a, no payment here
