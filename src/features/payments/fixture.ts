@@ -5,4 +5,5 @@
 export { createPaymentFixtureState, type PaymentFixtureState } from './api/payment-fixture-state.ts';
 export { createPaymentStore } from './api/payment-store.ts';
 export { createBankSimulator } from './api/bank-simulator.ts';
+export { createReceiptStore } from './api/receipt-store.ts';
 export { readFixturePaymentFlag, seedPayments } from './fixtures/payment.fixture.ts';

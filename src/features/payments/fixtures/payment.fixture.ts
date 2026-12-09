@@ -60,7 +60,7 @@ export function fixtureQrImage(): string {
 
 /**
  * Demo collections next to the POS and rental seeds: every seeded paid order gets the cash
- * collection that paid it (so its receipt can be shown), and one table order holds a cash
+ * collection that paid it (the paid table order also has its receipt), and one table order holds a cash
  * collection in reconciliation (4a, the BH05Reconcile sample). The unpaid table order with a
  * surcharge, the takeaway order and the checked-out unpaid rental already exist.
  */
@@ -73,6 +73,10 @@ export function seedPayments(state: PaymentFixtureState) {
       transferContent: null, bankReference: null, reconciliationReason: null, reportedAmount: null, shiftId: state.lastShiftId(),
     });
     state.settle(payment, payment.shiftId);
+    // The paid table order already has its receipt (the reprint sample, R2).
+    if (order.serviceType === 'DINE_IN' && state.receipts.length === 0) {
+      state.receipts.push({ id: state.takeReceiptId(), paymentId: payment.id, issuedAt: room.nowIso(), deliveries: [{ channel: 'VIEW', at: room.nowIso(), delivered: true }] });
+    }
   }
 
   const table = pos.tables.find((item) => item.code === 'B08')!;

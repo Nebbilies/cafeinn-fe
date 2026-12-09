@@ -2,7 +2,7 @@ import {
   createOrderStore, createPosFixtureState, createPreparationStore, readFixtureShiftOpen, seedPosOrders,
 } from '../../orders/fixture.ts';
 import {
-  createBankSimulator, createPaymentFixtureState, createPaymentStore, readFixturePaymentFlag, seedPayments,
+  createBankSimulator, createPaymentFixtureState, createPaymentStore, createReceiptStore, readFixturePaymentFlag, seedPayments,
 } from '../../payments/fixture.ts';
 import { createFixtureSeed, fixtureRooms } from '../fixtures/room-bookings.fixture.ts';
 import { createRoomBookingStore } from './room-booking-store.ts';
@@ -23,9 +23,10 @@ function createFixtureBackend(now: () => Date = () => new Date()) {
   // BL-060 4a demo flag, read and cleared on each cash confirmation.
   const payments = createPaymentFixtureState(pos, { consumeFailFlag: () => readFixturePaymentFlag(sessionStorageOf) });
   seedPayments(payments);
+  const paymentStore = createPaymentStore(payments);
   return {
     ...createRoomBookingStore(state), ...createRoomRentalStore(state), ...createOrderStore(pos), ...createPreparationStore(pos),
-    ...createPaymentStore(payments), ...createBankSimulator(payments),
+    ...paymentStore, ...createReceiptStore(payments, paymentStore), ...createBankSimulator(payments),
   };
 }
 

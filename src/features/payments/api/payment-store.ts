@@ -14,7 +14,7 @@ const recheckable = new Set(['ORDER_UPDATE_FAILED', 'NO_OPEN_SHIFT']);
  * before the first write, so a rejected request changes nothing; the backend remains the authority.
  */
 export function createPaymentStore(state: PaymentFixtureState) {
-  const { pos, orders } = state;
+  const { pos, orders, replay } = state;
 
   function latest(orderId: number, test: (payment: FixturePayment) => boolean) {
     return state.paymentsOf(orderId).filter(test).at(-1);
@@ -87,23 +87,6 @@ export function createPaymentStore(state: PaymentFixtureState) {
     const payment = state.findPayment(id);
     if (!payment || payment.orderId === null) throw new PaymentError(404, 'PAYMENT_NOT_FOUND');
     return payment;
-  }
-
-  /**
-   * A repeated request id returns a copy of the first response; the same id sent for another
-   * order or collection is rejected instead of replaying that result (BL-058 G5, G7).
-   */
-  function replay<T>(kind: string, target: number, requestId: string | undefined, run: () => T): T {
-    if (typeof requestId !== 'string' || requestId === '') throw new PaymentError(400, 'VALIDATION_ERROR');
-    const key = `payment:${kind}:${requestId}`;
-    if (pos.processed.has(key)) {
-      const stored = pos.processed.get(key) as { target: number; result: T };
-      if (stored.target !== target) throw new PaymentError(409, 'VALIDATION_ERROR');
-      return structuredClone(stored.result);
-    }
-    const result = run();
-    pos.processed.set(key, { target, result: structuredClone(result) });
-    return result;
   }
 
   const isMoney = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;

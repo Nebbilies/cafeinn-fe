@@ -1,6 +1,7 @@
 import { createOrderStore, type PosFixtureState } from '../../orders/fixture.ts';
 import { statusPaymentState, type FixtureOrder, type FixturePaymentLock, type FixturePaymentState } from '../../room-bookings/fixture.ts';
 import { paymentFixturePolicy, type PaymentFixturePolicy } from '../fixtures/payment.fixture.ts';
+import { PaymentError } from './payment-error.ts';
 import type { Payment, PaymentMethod, PaymentStatus, ReceiptChannel, ReconciliationReason } from '../schemas/payment.schema.ts';
 
 /** GIAO_DICH. `orderId` is kept for a pending or 4a collection too, which the ERD cannot store (G14). */
@@ -128,6 +129,23 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
     record('PAYMENT_CONFIRMED', payment.id, { orderId, method: payment.method, amount: payment.amount });
   }
 
+  /**
+   * A repeated request id returns a copy of the first response; the same id sent for another
+   * order or collection is rejected instead of replaying that result (BL-058 G5, G7).
+   */
+  function replay<T>(kind: string, target: number, requestId: string | undefined, run: () => T): T {
+    if (typeof requestId !== 'string' || requestId === '') throw new PaymentError(400, 'VALIDATION_ERROR');
+    const key = `payment:${kind}:${requestId}`;
+    if (pos.processed.has(key)) {
+      const stored = pos.processed.get(key) as { target: number; result: T };
+      if (stored.target !== target) throw new PaymentError(409, 'VALIDATION_ERROR');
+      return structuredClone(stored.result);
+    }
+    const result = run();
+    pos.processed.set(key, { target, result: structuredClone(result) });
+    return result;
+  }
+
   function toDto(payment: FixturePayment): Payment {
     return {
       id: payment.id, code: paymentCode(payment.id), method: payment.method, status: payment.status, amount: payment.amount,
@@ -157,6 +175,7 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
     addPayment,
     settle,
     record,
+    replay,
     toDto,
     findPayment: (id: number) => payments.find((payment) => payment.id === id),
     takeReceiptId: () => nextReceiptId++,
