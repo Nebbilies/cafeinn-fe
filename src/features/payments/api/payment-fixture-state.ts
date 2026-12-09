@@ -1,0 +1,167 @@
+import { createOrderStore, type PosFixtureState } from '../../orders/fixture.ts';
+import { statusPaymentState, type FixtureOrder, type FixturePaymentLock, type FixturePaymentState } from '../../room-bookings/fixture.ts';
+import { paymentFixturePolicy, type PaymentFixturePolicy } from '../fixtures/payment.fixture.ts';
+import type { Payment, PaymentMethod, PaymentStatus, ReceiptChannel, ReconciliationReason } from '../schemas/payment.schema.ts';
+
+/** GIAO_DICH. `orderId` is kept for a pending or 4a collection too, which the ERD cannot store (G14). */
+export type FixturePayment = {
+  id: number;
+  orderId: number | null;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: number;
+  cashReceived: number | null;
+  change: number | null;
+  transferContent: string | null;
+  bankReference: string | null;
+  reconciliationReason: ReconciliationReason | null;
+  reportedAmount: number | null;
+  shiftId: number;
+  createdAt: string;
+};
+
+/** PHAN_BO_THU: the part of a confirmed collection that pays one source of the order. */
+export type FixtureAllocation = {
+  id: number; paymentId: number; orderId: number; source: 'ITEMS' | 'SURCHARGE' | 'ROOM_CHARGE'; sourceId: number | null; amount: number;
+};
+
+/** BIEN_LAI: one per confirmed collection, with every delivery on any channel (R2, R4). */
+export type FixtureReceipt = {
+  id: number; paymentId: number; issuedAt: string;
+  deliveries: { channel: ReceiptChannel; at: string; delivered: boolean }[];
+};
+
+export type PaymentAuditEntry = {
+  action: 'PAYMENT_CONFIRMED' | 'PAYMENT_MISMATCH' | 'PAYMENT_REQUESTED' | 'PAYMENT_CANCELLED' | 'RECEIPT_ISSUED' | 'RECEIPT_REPRINTED';
+  paymentId: number;
+  at: string;
+  payload: unknown;
+};
+
+export type PaymentFixtureOptions = {
+  policy?: PaymentFixturePolicy;
+  /** The one-shot 4a demo flag (P7); read on every cash confirmation. */
+  consumeFailFlag?: () => boolean;
+};
+
+export const paymentCode = (id: number) => `GD${String(id).padStart(3, '0')}`;
+export const receiptCode = (id: number) => `BL${String(id).padStart(3, '0')}`;
+/** The fixture shift has no code; "Ca 01" is formatted from its id. */
+export const shiftCode = (id: number) => `Ca ${String(id).padStart(2, '0')}`;
+
+/**
+ * Mutable in-memory collections, allocations and receipts next to the POS fixture state. Creating it
+ * installs the payment resolvers on the room state, so the order and rental DTOs show the payment
+ * state and lock that these collections imply.
+ */
+export function createPaymentFixtureState(pos: PosFixtureState, options: PaymentFixtureOptions = {}) {
+  const { room } = pos;
+  const policy = options.policy ?? paymentFixturePolicy;
+  const orders = createOrderStore(pos);
+  const payments: FixturePayment[] = [];
+  const allocations: FixtureAllocation[] = [];
+  const receipts: FixtureReceipt[] = [];
+  const audit: PaymentAuditEntry[] = [];
+  /** Bank transaction ids already processed, with the collection they produced (P10 A09). */
+  const bankTransactions = new Map<string, number>();
+  /** Demo switches: the next settlement fails after the money was recorded (P7). */
+  const failures = { nextSettlement: false };
+  let lastShiftId = pos.shift.current?.id ?? 1;
+  let nextPaymentId = 1;
+  let nextAllocationId = 1;
+  let nextReceiptId = 1;
+  let nextBankTransaction = 1;
+
+  const paymentsOf = (orderId: number) => payments.filter((payment) => payment.orderId === orderId);
+  const inFlight = (orderId: number, status: 'PENDING' | 'NEEDS_RECONCILIATION') => paymentsOf(orderId).some((payment) => payment.status === status);
+
+  function stateOf(order: FixtureOrder): FixturePaymentState {
+    if (order.status !== 'OPEN') return statusPaymentState(order);
+    if (inFlight(order.id, 'PENDING')) return 'AWAITING_BANK';
+    if (inFlight(order.id, 'NEEDS_RECONCILIATION')) return 'NEEDS_RECONCILIATION';
+    return 'UNPAID';
+  }
+
+  function lockOf(orderId: number): FixturePaymentLock {
+    if (pos.findOrder(orderId)?.status !== 'OPEN') return null;
+    if (inFlight(orderId, 'PENDING')) return 'PAYMENT_PENDING';
+    if (inFlight(orderId, 'NEEDS_RECONCILIATION')) return 'PAYMENT_NEEDS_RECONCILIATION';
+    return null;
+  }
+
+  room.payment.stateOf = stateOf;
+  room.payment.lockOf = lockOf;
+
+  /** The open shift's id, remembered so that a collection made while none is open keeps the last one. */
+  function currentShiftId(): number | null {
+    if (pos.shift.current) lastShiftId = pos.shift.current.id;
+    return pos.shift.current?.id ?? null;
+  }
+
+  function record(action: PaymentAuditEntry['action'], paymentId: number, payload: unknown = null) {
+    audit.push({ action, paymentId, at: room.nowIso(), payload });
+  }
+
+  function addPayment(fields: Omit<FixturePayment, 'id' | 'createdAt' | 'shiftId'> & { shiftId?: number }): FixturePayment {
+    const payment: FixturePayment = { ...fields, id: nextPaymentId++, createdAt: room.nowIso(), shiftId: fields.shiftId ?? currentShiftId() ?? lastShiftId };
+    payments.push(payment);
+    return payment;
+  }
+
+  /**
+   * P6/P10: one step that confirms the collection on `shiftId`, allocates it to every source of the
+   * order and marks the order paid, so BH10 (`ORDER_UNPAID`) and the POS read the result at once.
+   */
+  function settle(payment: FixturePayment, shiftId: number) {
+    const orderId = payment.orderId!;
+    const order = orders.getOrder(orderId);
+    const stored = pos.findOrder(orderId)!;
+    const allocate = (source: FixtureAllocation['source'], sourceId: number | null, amount: number) => {
+      if (amount > 0) allocations.push({ id: nextAllocationId++, paymentId: payment.id, orderId, source, sourceId, amount });
+    };
+    allocate('ITEMS', null, order.amounts.items);
+    for (const surcharge of order.surcharges) allocate('SURCHARGE', surcharge.id, surcharge.amount);
+    for (const rental of room.rentals.filter((item) => stored.rentalIds.includes(item.id))) allocate('ROOM_CHARGE', rental.id, rental.billing?.amount ?? 0);
+    Object.assign(payment, { status: 'CONFIRMED', reconciliationReason: null, shiftId });
+    stored.status = 'PAID';
+    stored.paidAmount = order.amounts.total;
+    record('PAYMENT_CONFIRMED', payment.id, { orderId, method: payment.method, amount: payment.amount });
+  }
+
+  function toDto(payment: FixturePayment): Payment {
+    return {
+      id: payment.id, code: paymentCode(payment.id), method: payment.method, status: payment.status, amount: payment.amount,
+      cashReceived: payment.cashReceived, change: payment.change, transferContent: payment.transferContent, bankReference: payment.bankReference,
+      reconciliationReason: payment.reconciliationReason, reportedAmount: payment.reportedAmount,
+      shift: { id: payment.shiftId, code: shiftCode(payment.shiftId) }, createdAt: payment.createdAt,
+    };
+  }
+
+  return {
+    pos,
+    room,
+    policy,
+    orders,
+    payments,
+    allocations,
+    receipts,
+    audit,
+    bankTransactions,
+    failures,
+    consumeFailFlag: options.consumeFailFlag ?? (() => false),
+    paymentsOf,
+    stateOf,
+    lockOf,
+    currentShiftId,
+    lastShiftId: () => lastShiftId,
+    addPayment,
+    settle,
+    record,
+    toDto,
+    findPayment: (id: number) => payments.find((payment) => payment.id === id),
+    takeReceiptId: () => nextReceiptId++,
+    takeBankTransaction: () => `FT${String(nextBankTransaction++).padStart(6, '0')}`,
+  };
+}
+
+export type PaymentFixtureState = ReturnType<typeof createPaymentFixtureState>;

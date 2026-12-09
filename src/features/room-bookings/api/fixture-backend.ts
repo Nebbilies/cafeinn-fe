@@ -1,6 +1,9 @@
 import {
   createOrderStore, createPosFixtureState, createPreparationStore, readFixtureShiftOpen, seedPosOrders,
 } from '../../orders/fixture.ts';
+import {
+  createBankSimulator, createPaymentFixtureState, createPaymentStore, readFixturePaymentFlag, seedPayments,
+} from '../../payments/fixture.ts';
 import { createFixtureSeed, fixtureRooms } from '../fixtures/room-bookings.fixture.ts';
 import { createRoomBookingStore } from './room-booking-store.ts';
 import { createFixtureState } from './room-fixture-state.ts';
@@ -8,7 +11,7 @@ import { createRoomRentalStore } from './room-rental-store.ts';
 
 // Temporary backend used by the *.api.ts files until the booking and order endpoints exist. One
 // state per browser tab, shared by the guest and staff pages and by every fixture store (rooms,
-// rentals, orders); it resets on reload.
+// rentals, orders, payments); it resets on reload.
 
 /** D20 demo flag; outside a browser (tests, server rendering) the shift is open. */
 const sessionStorageOf = () => (typeof window === 'undefined' ? undefined : window.sessionStorage);
@@ -17,7 +20,13 @@ function createFixtureBackend(now: () => Date = () => new Date()) {
   const state = createFixtureState({ now, rooms: fixtureRooms(), seed: createFixtureSeed(now()) });
   const pos = createPosFixtureState(state, { shiftOpen: readFixtureShiftOpen(sessionStorageOf) });
   seedPosOrders(pos);
-  return { ...createRoomBookingStore(state), ...createRoomRentalStore(state), ...createOrderStore(pos), ...createPreparationStore(pos) };
+  // BL-060 4a demo flag, read and cleared on each cash confirmation.
+  const payments = createPaymentFixtureState(pos, { consumeFailFlag: () => readFixturePaymentFlag(sessionStorageOf) });
+  seedPayments(payments);
+  return {
+    ...createRoomBookingStore(state), ...createRoomRentalStore(state), ...createOrderStore(pos), ...createPreparationStore(pos),
+    ...createPaymentStore(payments), ...createBankSimulator(payments),
+  };
 }
 
 export type FixtureBackend = ReturnType<typeof createFixtureBackend>;
