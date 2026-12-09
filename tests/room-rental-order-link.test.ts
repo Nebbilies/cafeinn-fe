@@ -114,3 +114,21 @@ test('BH10 "Tiền món" and readiness follow the lines placed through the order
   assert.deepEqual(out.readyBlockers, ['ORDER_UNPAID', 'ITEMS_PENDING']);
   assert.deepEqual(orders.getOrder(order.id).amounts, { items: 70_000, surcharges: 0, roomCharge: 160_000, total: 230_000, paid: 0, due: 230_000 });
 });
+
+test('D14 the checkout preview matches the order checkout will use: a paid order adds nothing', () => {
+  const { rentals } = setup('10:00', { rentals: [rentalSeed({ orderId: 1 })], orders: [paidRoomOrder()] });
+  const preview = rentals.checkoutPreview(1);
+  assert.deepEqual([preview.roomCharge, preview.itemsAmount, preview.total], [160_000, 0, 160_000]);
+  const out = rentals.checkOut(1);
+  assert.deepEqual([out.order?.roomCharge, out.order?.itemsAmount, out.order?.total], [preview.roomCharge, preview.itemsAmount, preview.total]);
+});
+
+test('D14 the checkout preview of an open order includes its items and earlier room charges, as checkout does', () => {
+  const { rentals, set } = setup('09:00', { rentals: [rentalSeed({ orderId: 1 })], orders: [paidRoomOrder({ status: 'OPEN', paidAmount: 0 })] });
+  const { to } = rentals.moveRental(1, { roomId: 6 });
+  set('10:00');
+  const preview = rentals.checkoutPreview(to.id);
+  assert.deepEqual([preview.roomCharge, preview.itemsAmount, preview.total], [160_000, 50_000, 210_000]);
+  const out = rentals.checkOut(to.id);
+  assert.deepEqual([out.order?.roomCharge, out.order?.itemsAmount, out.order?.total], [preview.roomCharge, preview.itemsAmount, preview.total]);
+});

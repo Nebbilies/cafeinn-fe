@@ -327,9 +327,12 @@ export function createRoomRentalStore(state: FixtureState) {
       const rental = findInUse(id);
       const now = time();
       const billing = bill(rental, 'CHECKED_OUT', now);
+      // Only an open linked order is reused by checkout (attachToOrder, D14); otherwise checkout
+      // starts a new order that carries this room charge alone.
       const order = orderOf(rental);
-      const roomCharge = (order?.roomCharge ?? 0) + billing.amount;
-      const itemsAmount = order?.itemsAmount ?? 0;
+      const reused = order?.status === 'OPEN' ? order : null;
+      const roomCharge = (reused?.roomCharge ?? 0) + billing.amount;
+      const itemsAmount = reused?.itemsAmount ?? 0;
       return { at: new Date(now).toISOString(), actualMinutes: billing.actualMinutes, billableMinutes: billing.billableMinutes, roomCharge, itemsAmount, total: roomCharge + itemsAmount };
     },
 
