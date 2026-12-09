@@ -34,7 +34,7 @@ export function createRoomRentalStore(state: FixtureState) {
     if (!order) return null;
     const roomCharge = rentals.filter((item) => order.rentalIds.includes(item.id)).reduce((sum, item) => sum + (item.billing?.amount ?? 0), 0);
     const total = roomCharge + order.itemsAmount;
-    return { id: order.id, code: orderCode(order.id), status: order.status, roomCharge, itemsAmount: order.itemsAmount, paidAmount: order.paidAmount, total };
+    return { id: order.id, code: orderCode(order.id), status: order.status, paymentState: state.payment.stateOf(order), roomCharge, itemsAmount: order.itemsAmount, paidAmount: order.paidAmount, total };
   }
 
   const orderTotal = (order: FixtureOrder) => rentals.filter((item) => order.rentalIds.includes(item.id))
@@ -50,6 +50,15 @@ export function createRoomRentalStore(state: FixtureState) {
     return orders.filter((order) => order.status !== 'CANCELLED' && (order.id === rental.orderId
       || order.rentalIds.some((id) => chain.has(id)) || (order.serviceRentalId != null && chain.has(order.serviceRentalId))));
   }
+
+  /** BL-060: the order a checkout left unpaid can be paid from BH10 (D24). */
+  function canPay(rental: FixtureRental) {
+    const order = orders.find((item) => item.id === rental.orderId);
+    return rental.endReason === 'CHECKED_OUT' && order?.status === 'OPEN' && order.paidAmount < orderTotal(order);
+  }
+
+  /** An order whose amount must not change: paid, cancelled, or with a payment in flight (BL-060 P17). */
+  const reusable = (order: FixtureOrder | undefined): order is FixtureOrder => order?.status === 'OPEN' && state.payment.lockOf(order.id) === null;
 
   /** R16 (BL-058 R20): readiness needs settled orders without pending items. */
   function readyBlockers(rental: FixtureRental): ReadyBlocker[] {
@@ -72,6 +81,7 @@ export function createRoomRentalStore(state: FixtureState) {
       // A moved-from rental is never checked out again: checkout belongs to the rental it moved to.
       case 'CHECKED_OUT': return [
         ...(rental.endReason === 'MOVED' ? [] : ['CHECK_OUT' as const]),
+        ...(canPay(rental) ? ['PAY' as const] : []),
         ...(readyBlockers(rental).length === 0 ? ['CONFIRM_READY' as const] : []),
       ];
       case 'COMPLETED': return [];
@@ -212,12 +222,12 @@ export function createRoomRentalStore(state: FixtureState) {
 
   /**
    * R8: the first transfer or checkout creates the order; later rentals join it. The charge goes
-   * to an open order only: a paid or cancelled linked order is left untouched, and the rental is
-   * linked to a new order instead (BL-058 D14).
+   * to an open order only: a paid or cancelled linked order, or one with a payment in flight
+   * (BL-060 P17), is left untouched, and the rental is linked to a new order instead (BL-058 D14).
    */
   function attachToOrder(rental: FixtureRental): FixtureOrder {
     let order = orders.find((item) => item.id === rental.orderId);
-    if (order?.status !== 'OPEN') {
+    if (!reusable(order)) {
       order = { id: state.takeOrderId(), rentalIds: [], status: 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: 0 };
       orders.push(order);
       rental.orderId = order.id;
@@ -327,10 +337,10 @@ export function createRoomRentalStore(state: FixtureState) {
       const rental = findInUse(id);
       const now = time();
       const billing = bill(rental, 'CHECKED_OUT', now);
-      // Only an open linked order is reused by checkout (attachToOrder, D14); otherwise checkout
-      // starts a new order that carries this room charge alone.
+      // Only an open, unlocked linked order is reused by checkout (attachToOrder, D14); otherwise
+      // checkout starts a new order that carries this room charge alone.
       const order = orderOf(rental);
-      const reused = order?.status === 'OPEN' ? order : null;
+      const reused = order && reusable(orders.find((item) => item.id === order.id)) ? order : null;
       const roomCharge = (reused?.roomCharge ?? 0) + billing.amount;
       const itemsAmount = reused?.itemsAmount ?? 0;
       return { at: new Date(now).toISOString(), actualMinutes: billing.actualMinutes, billableMinutes: billing.billableMinutes, roomCharge, itemsAmount, total: roomCharge + itemsAmount };

@@ -140,8 +140,9 @@ export function rentalActionToast(action: RentalActionResult, rental: RoomRental
  * order's roomCharge, both server values. Same line as BH10 after checkout ("Lượt này …").
  */
 export function checkoutPreviewChargeView(rental: RoomRental, preview: CheckoutPreview) {
-  // Checkout reuses the linked order only while it is open (BL-058 D14); otherwise the preview holds this rental alone.
-  const earlier = rental.order?.status === 'OPEN' ? rental.order.roomCharge : 0;
+  // Checkout reuses the linked order only while it is open and has no payment in flight (BL-058 D14,
+  // BL-060 P17); otherwise the preview holds this rental alone.
+  const earlier = rental.order?.paymentState === 'UNPAID' ? rental.order.roomCharge : 0;
   return { roomCharge: preview.roomCharge, rentalCharge: preview.roomCharge - earlier, partOfOrder: earlier > 0 };
 }
 

@@ -17,12 +17,12 @@ const inUse: Rental = {
   status: 'IN_USE', endReason: null, movedFromRentalId: null, movedToRentalId: null, overstay: false, estimatedAmount: 120_000,
   billing: null, order: null, readyBlockers: [], allowedActions: ['EXTEND', 'MOVE', 'CHECK_OUT'],
 };
-const order = { id: 3, code: 'DH003', status: 'OPEN' as const, roomCharge: 120_000, itemsAmount: 0, paidAmount: 0, total: 120_000 };
+const order = { id: 3, code: 'DH003', status: 'OPEN' as const, paymentState: 'UNPAID' as const, roomCharge: 120_000, itemsAmount: 0, paidAmount: 0, total: 120_000 };
 const checkedOut: Rental = {
   ...inUse, status: 'CHECKED_OUT', endReason: 'CHECKED_OUT', checkedOutAt: '2026-12-05T04:30:00.000Z',
   billing: { actualMinutes: 120, billableMinutes: 120, amount: 120_000 }, order, readyBlockers: ['ORDER_UNPAID'], allowedActions: ['CHECK_OUT'],
 };
-const paid: Rental = { ...checkedOut, order: { ...order, status: 'PAID', paidAmount: 120_000 }, readyBlockers: [], allowedActions: ['CHECK_OUT', 'CONFIRM_READY'] };
+const paid: Rental = { ...checkedOut, order: { ...order, status: 'PAID', paymentState: 'PAID', paidAmount: 120_000 }, readyBlockers: [], allowedActions: ['CHECK_OUT', 'CONFIRM_READY'] };
 const moved: Rental = { ...checkedOut, endReason: 'MOVED', movedToRentalId: 8, readyBlockers: [], allowedActions: ['CONFIRM_READY'] };
 const completed: Rental = { ...paid, status: 'COMPLETED', allowedActions: [] };
 
@@ -139,6 +139,6 @@ test('the checkout preview shows this rental as a part when the order already ho
   assert.deepEqual(checkoutPreviewChargeView(inUse, { ...preview, roomCharge: 120_000 }), { roomCharge: 120_000, rentalCharge: 120_000, partOfOrder: false });
   assert.equal(checkoutPreviewChargeView({ ...inUse, order: { ...order, roomCharge: 0 } }, preview).partOfOrder, false);
   // A paid linked order is not reused by checkout (D14 of BL-058): the preview holds this rental only.
-  const paidEarlier: Rental = { ...inUse, order: { ...order, status: 'PAID', roomCharge: 45_000, total: 45_000, paidAmount: 45_000 } };
+  const paidEarlier: Rental = { ...inUse, order: { ...order, status: 'PAID', paymentState: 'PAID', roomCharge: 45_000, total: 45_000, paidAmount: 45_000 } };
   assert.deepEqual(checkoutPreviewChargeView(paidEarlier, { ...preview, roomCharge: 15_000 }), { roomCharge: 15_000, rentalCharge: 15_000, partOfOrder: false });
 });

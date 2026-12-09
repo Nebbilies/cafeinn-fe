@@ -1079,6 +1079,8 @@
       "ORDER_ITEM_NOT_FOUND": "Dòng món không còn trong đơn. Đơn đã được tải lại.",
       "ORDER_ALREADY_PAID": "Đơn đã thu tiền. Món mới sẽ vào đơn mới.",
       "ORDER_CHANGE_NOT_ALLOWED": "Không giảm được phần món đã làm, đã hủy hoặc đơn đã thu. Dùng điều chỉnh hoặc hủy món.",
+      "PAYMENT_PENDING": "Đơn đang chờ ngân hàng xác nhận chuyển khoản. Hủy mã QR hoặc chờ kết quả trước khi đổi món.",
+      "PAYMENT_NEEDS_RECONCILIATION": "Đơn có khoản thu cần đối soát. Không đổi món cho tới khi đối soát xong.",
       "PREPARE_QUANTITY_INVALID": "Số lượng vượt phần còn phải làm. Dữ liệu đã được tải lại.",
       "PREPARATION_ORDER_NOT_FOUND": "Không tìm thấy đơn trong hàng chế biến.",
       "VALIDATION_ERROR": "Dữ liệu chưa hợp lệ.",

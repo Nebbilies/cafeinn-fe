@@ -1083,6 +1083,8 @@
       "ORDER_ITEM_NOT_FOUND": "The line is no longer on the order. The order was reloaded.",
       "ORDER_ALREADY_PAID": "The order is paid. New items go to a new order.",
       "ORDER_CHANGE_NOT_ALLOWED": "Prepared or cancelled units and paid orders cannot be reduced. Use an adjustment or item cancellation.",
+      "PAYMENT_PENDING": "The order is waiting for the bank to confirm a transfer. Cancel the QR code or wait for the result before changing items.",
+      "PAYMENT_NEEDS_RECONCILIATION": "The order has a collection that needs reconciliation. Items cannot change until it is resolved.",
       "PREPARE_QUANTITY_INVALID": "The quantity is more than what is left to prepare. The data was reloaded.",
       "PREPARATION_ORDER_NOT_FOUND": "The order is not in the preparation queue.",
       "VALIDATION_ERROR": "Some data is not valid.",
