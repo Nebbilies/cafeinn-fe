@@ -1004,7 +1004,7 @@
       "items": "Items",
       "surcharge": "{{label}} · {{quantity}} × {{price}}",
       "roomCharge": "Room charge",
-      "total": "Total due",
+      "total": "Total",
       "paid": "Paid",
       "estimate": "New items (estimate)"
     },
