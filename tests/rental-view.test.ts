@@ -138,4 +138,7 @@ test('the checkout preview shows this rental as a part when the order already ho
   // One rental only (no order yet, or nothing billed on it): the short line.
   assert.deepEqual(checkoutPreviewChargeView(inUse, { ...preview, roomCharge: 120_000 }), { roomCharge: 120_000, rentalCharge: 120_000, partOfOrder: false });
   assert.equal(checkoutPreviewChargeView({ ...inUse, order: { ...order, roomCharge: 0 } }, preview).partOfOrder, false);
+  // A paid linked order is not reused by checkout (D14 of BL-058): the preview holds this rental only.
+  const paidEarlier: Rental = { ...inUse, order: { ...order, status: 'PAID', roomCharge: 45_000, total: 45_000, paidAmount: 45_000 } };
+  assert.deepEqual(checkoutPreviewChargeView(paidEarlier, { ...preview, roomCharge: 15_000 }), { roomCharge: 15_000, rentalCharge: 15_000, partOfOrder: false });
 });
