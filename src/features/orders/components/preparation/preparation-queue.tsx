@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Loader, Paper, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { useState } from 'react';
+import { Button, Group, Loader, Paper, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { usePreparationQueue } from '../../hooks/use-preparation-queue';
 import type { PreparationCriteria } from '../../schemas/preparation.schema';
@@ -21,7 +22,12 @@ export function PreparationQueue({ criteria, selectedId, onCriteriaChange, onSel
   const { t } = useTranslation();
   const queue = usePreparationQueue(criteria);
   const data = queue.data;
-  const filtered = criteria.search.trim() !== '' || criteria.serviceType !== null;
+  // While new criteria load, `data` still holds the previous result (keepPreviousData). Labels follow
+  // the criteria that result belongs to, and the cards are dimmed until the new result arrives.
+  const retained = queue.isPlaceholderData;
+  const [shown, setShown] = useState(criteria);
+  if (!retained && data && shown !== criteria) setShown(criteria);
+  const filtered = shown.search.trim() !== '' || shown.serviceType !== null;
 
   const list = () => {
     if (queue.isError && !data) {
@@ -36,7 +42,7 @@ export function PreparationQueue({ criteria, selectedId, onCriteriaChange, onSel
     if (!data) return <Stack align="center" className={classes.queueState}><Loader size="sm" aria-label={t('orders.preparation.loading')} /></Stack>;
     if (data.items.length === 0) {
       return (
-        <Stack gap="xs" align="flex-start" className={classes.queueState}>
+        <Stack gap="xs" align="flex-start" className={`${classes.queueState} ${retained ? classes.queueRetained : ''}`}>
           <Text size="sm" fw={500}>{t('orders.preparation.empty')}</Text>
           <Text size="sm" c="dimmed">{t('orders.preparation.emptyHint')}</Text>
           {filtered && <Button variant="default" size="sm" onClick={() => onCriteriaChange({ ...criteria, search: '', serviceType: null })}>{t('orders.preparation.clearFilters')}</Button>}
@@ -44,7 +50,11 @@ export function PreparationQueue({ criteria, selectedId, onCriteriaChange, onSel
       );
     }
     return (
-      <ul className={classes.queueList} aria-label={t(`orders.preparation.tabs.${criteria.tab}`, { count: data.counts[criteria.tab] })}>
+      <ul
+        className={`${classes.queueList} ${retained ? classes.queueRetained : ''}`}
+        aria-label={t(`orders.preparation.tabs.${shown.tab}`, { count: data.counts[shown.tab] })}
+        aria-busy={retained}
+      >
         {data.items.map((item) => (
           <li key={item.orderId}><PreparationOrderCard item={item} selected={item.orderId === selectedId} onSelect={onSelect} /></li>
         ))}
@@ -73,7 +83,15 @@ export function PreparationQueue({ criteria, selectedId, onCriteriaChange, onSel
         onChange={(value) => onCriteriaChange({ ...criteria, serviceType: value === 'ALL' || value === null ? null : value as PreparationCriteria['serviceType'] })}
         data={filters.map((value) => ({ value, label: t(`orders.preparation.filters.${value}`) }))}
       />
-      <Text size="xs" c="dimmed">{t(criteria.tab === 'pending' ? 'orders.preparation.oldestFirst' : 'orders.preparation.newestFirst')}</Text>
+      <Group justify="space-between" gap="xs">
+        <Text size="xs" c="dimmed">{t(shown.tab === 'pending' ? 'orders.preparation.oldestFirst' : 'orders.preparation.newestFirst')}</Text>
+        {retained && (
+          <Group gap={6} role="status">
+            <Loader size={12} aria-hidden />
+            <Text size="xs" c="dimmed">{t('orders.preparation.loading')}</Text>
+          </Group>
+        )}
+      </Group>
       {list()}
     </Paper>
   );
