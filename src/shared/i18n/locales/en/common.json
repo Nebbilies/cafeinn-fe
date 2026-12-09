@@ -1070,7 +1070,8 @@
         "noContext": "Choose a service type first",
         "emptyDraft": "No new items yet",
         "orderPaid": "The order is paid",
-        "orderClosed": "The order is no longer open"
+        "orderClosed": "The order is no longer open",
+        "draftElsewhere": "The unsent items belong to another table, room or order"
       },
       "context": {
         "title": "Counter orders",
@@ -1089,12 +1090,15 @@
           "TAKEAWAY": "Start takeaway order"
         }
       },
-      "keepDraft": {
-        "title": "Keep unsent items?",
-        "text_one": "{{count}} unit is not sent yet. Keep it for the newly chosen order?",
-        "text_other": "{{count}} units are not sent yet. Keep them for the newly chosen order?",
-        "keep": "Keep",
-        "discard": "Discard items"
+      "draftContext": {
+        "title": "Unsent items belong elsewhere",
+        "text_one": "{{count}} unsent unit was added for {{from}}, but the screen now shows {{to}}. Choose where it goes.",
+        "text_other": "{{count}} unsent units were added for {{from}}, but the screen now shows {{to}}. Choose where they go.",
+        "move": "Move to {{name}}",
+        "back": "Back to {{name}}",
+        "discard": "Discard items",
+        "rental": "Rental #{{id}}",
+        "takeawayOrder": "Takeaway order #{{id}}"
       },
       "menu": {
         "categories": "CATEGORIES",

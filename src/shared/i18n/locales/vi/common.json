@@ -1064,7 +1064,8 @@
         "noContext": "Chọn hình thức phục vụ trước",
         "emptyDraft": "Chưa có món mới",
         "orderPaid": "Đơn đã thu tiền",
-        "orderClosed": "Đơn không còn mở"
+        "orderClosed": "Đơn không còn mở",
+        "draftElsewhere": "Các món chưa gửi thuộc chỗ khác"
       },
       "context": {
         "title": "Nhập đơn tại quầy",
@@ -1083,11 +1084,14 @@
           "TAKEAWAY": "Tạo đơn mang đi"
         }
       },
-      "keepDraft": {
-        "title": "Giữ các món chưa gửi?",
-        "text": "Có {{count}} phần chưa gửi. Giữ lại để gửi vào đơn mới chọn?",
-        "keep": "Giữ lại",
-        "discard": "Bỏ các món"
+      "draftContext": {
+        "title": "Món chưa gửi thuộc chỗ khác",
+        "text": "Có {{count}} phần chưa gửi được thêm cho {{from}}, nhưng màn hình đang mở {{to}}. Chọn nơi nhận các món này.",
+        "move": "Chuyển sang {{name}}",
+        "back": "Quay lại {{name}}",
+        "discard": "Bỏ các món",
+        "rental": "Lượt thuê #{{id}}",
+        "takeawayOrder": "Đơn mang đi #{{id}}"
       },
       "menu": {
         "categories": "DANH MỤC",

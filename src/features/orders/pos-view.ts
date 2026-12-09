@@ -49,46 +49,65 @@ export type IceOption = (typeof iceOptions)[number];
 export type DraftLine = {
   key: number; menuItemId: number; name: string; unitPrice: number; quantity: number; ice: IceOption; note: string;
 };
-export type Draft = { lines: DraftLine[]; nextKey: number };
+/**
+ * The draft and the context it was started in. The binding is set by the first line added with a
+ * context and cleared when the draft is empty, so lines never move to another table, room or
+ * takeaway order without the user saying so (`draftContextConflict`).
+ */
+export type Draft = { lines: DraftLine[]; nextKey: number; context: PosContext | null };
 export type DraftAction =
-  | { type: 'add'; item: Pick<MenuItem, 'id' | 'name' | 'unitPrice'> }
+  | { type: 'add'; item: Pick<MenuItem, 'id' | 'name' | 'unitPrice'>; context: PosContext | null }
   | { type: 'increment' | 'decrement' | 'remove'; key: number }
   | { type: 'setOptions'; key: number; ice: IceOption; note: string }
-  /** A confirmation succeeded: only the lines it sent leave the draft. */
-  | { type: 'sent'; keys: readonly number[] }
+  /** The user moves the draft to `context`, or the draft's own order got a new URL. */
+  | { type: 'bind'; context: PosContext | null }
+  /** A confirmation succeeded: only the lines it sent leave the draft; the rest stays bound to `context`. */
+  | { type: 'sent'; keys: readonly number[]; context: PosContext | null }
   | { type: 'clear' };
 
-export const emptyDraft: Draft = { lines: [], nextKey: 1 };
+export const emptyDraft: Draft = { lines: [], nextKey: 1, context: null };
 export const maxDraftQuantity = 99;
 /** Room left for the ice text and its separator in the 255-character `ghi_chu` (D4). */
 export const maxDraftNoteLength = 230;
 
 const plain = (line: DraftLine) => line.ice === 'NORMAL' && line.note.trim() === '';
 
+/** An empty draft is bound to nothing. */
+const withLines = (draft: Draft, lines: DraftLine[], context = draft.context): Draft => ({ ...draft, lines, context: lines.length === 0 ? null : context });
+
 export function draftReducer(draft: Draft, action: DraftAction): Draft {
-  const update = (key: number, change: (line: DraftLine) => DraftLine | null) => ({
-    ...draft,
-    lines: draft.lines.flatMap((line) => {
-      if (line.key !== key) return [line];
-      const next = change(line);
-      return next ? [next] : [];
-    }),
-  });
+  const update = (key: number, change: (line: DraftLine) => DraftLine | null) => withLines(draft, draft.lines.flatMap((line) => {
+    if (line.key !== key) return [line];
+    const next = change(line);
+    return next ? [next] : [];
+  }));
   switch (action.type) {
     case 'add': {
+      // A draft started without a context takes the first one it is used in.
+      const bound = draft.context ?? action.context;
       // D5: a tap on an item already in the draft without options adds a unit to that line.
       const same = draft.lines.find((line) => line.menuItemId === action.item.id && plain(line));
-      if (same) return update(same.key, (line) => ({ ...line, quantity: Math.min(maxDraftQuantity, line.quantity + 1) }));
+      if (same) return { ...update(same.key, (line) => ({ ...line, quantity: Math.min(maxDraftQuantity, line.quantity + 1) })), context: bound };
       const line: DraftLine = { key: draft.nextKey, menuItemId: action.item.id, name: action.item.name, unitPrice: action.item.unitPrice, quantity: 1, ice: 'NORMAL', note: '' };
-      return { lines: [...draft.lines, line], nextKey: draft.nextKey + 1 };
+      return { lines: [...draft.lines, line], nextKey: draft.nextKey + 1, context: bound };
     }
     case 'increment': return update(action.key, (line) => ({ ...line, quantity: Math.min(maxDraftQuantity, line.quantity + 1) }));
     case 'decrement': return update(action.key, (line) => ({ ...line, quantity: Math.max(1, line.quantity - 1) }));
     case 'remove': return update(action.key, () => null);
     case 'setOptions': return update(action.key, (line) => ({ ...line, ice: action.ice, note: action.note.slice(0, maxDraftNoteLength) }));
-    case 'sent': return { ...draft, lines: draft.lines.filter((line) => !action.keys.includes(line.key)) };
-    case 'clear': return { ...draft, lines: [] };
+    case 'bind': return withLines(draft, draft.lines, action.context);
+    case 'sent': return withLines(draft, draft.lines.filter((line) => !action.keys.includes(line.key)), action.context);
+    case 'clear': return withLines(draft, []);
   }
+}
+
+/**
+ * The draft belongs to another context than the one on screen (the URL changed by "Đổi",
+ * Back/Forward or a link). Nothing is sent until the user moves the lines, drops them or goes back.
+ * With no context on screen there is nothing to confirm, so there is no conflict either.
+ */
+export function draftContextConflict(draft: Draft, context: PosContext | null): boolean {
+  return draft.lines.length > 0 && draft.context !== null && context !== null && !sameContext(draft.context, context);
 }
 
 /** What one confirmation sends, taken when the user clicks: the lines, their keys and the unit count. */
@@ -155,17 +174,20 @@ export function lineStatusView(item: Pick<OrderItem, 'status' | 'quantity' | 'pr
 
 export type ConfirmState = { disabled: boolean; reasonKey: string | null };
 
-export function confirmState({ shiftOpen, context, contextEnded = false, draftCount, order }: {
+export function confirmState({ shiftOpen, context, contextEnded = false, draftConflict = false, draftCount, order }: {
   /** undefined while the shift is loading: the server decides then. */
   shiftOpen: boolean | undefined;
   context: PosContext | null;
   /** The rental of a room context is no longer in use. */
   contextEnded?: boolean;
+  /** The draft was started in another context (`draftContextConflict`). */
+  draftConflict?: boolean;
   draftCount: number;
   order: Pick<Order, 'allowedActions' | 'status'> | null;
 }): ConfirmState {
   if (context === null) return { disabled: true, reasonKey: 'orders.pos.confirm.noContext' };
   if (contextEnded) return { disabled: true, reasonKey: 'orders.pos.room.ended' };
+  if (draftConflict) return { disabled: true, reasonKey: 'orders.pos.confirm.draftElsewhere' };
   if (shiftOpen === false) return { disabled: true, reasonKey: 'orders.pos.shift.closed' };
   if (order && !order.allowedActions.includes('ADD_ITEMS')) return { disabled: true, reasonKey: order.status === 'PAID' ? 'orders.pos.confirm.orderPaid' : 'orders.pos.confirm.orderClosed' };
   if (draftCount === 0) return { disabled: true, reasonKey: 'orders.pos.confirm.emptyDraft' };

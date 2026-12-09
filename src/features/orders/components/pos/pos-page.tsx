@@ -15,7 +15,7 @@ import { useOrder } from '../../hooks/use-order';
 import { useAddOrderItems, useChangeOrderItem, usePendingOrderItemIds, usePlaceOrder } from '../../hooks/use-order-mutations';
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import {
-  confirmState, draftReducer, draftSnapshot, draftUnits, emptyDraft, followsCreatedOrder, orderContextOf,
+  confirmState, draftContextConflict, draftReducer, draftSnapshot, draftUnits, emptyDraft, followsCreatedOrder, orderContextOf,
   parsePosContext, paymentStatusKey, posContextSearch, sameContext, type DraftLine, type IceOption, type PosContext,
 } from '../../pos-view';
 import type { MenuItem, Order, OrderItem } from '../../schemas/order.schema';
@@ -43,8 +43,11 @@ export function PosPage() {
   const [takeawayDraft, setTakeawayDraft] = useState(false);
   const context: PosContext | null = urlContext ?? (takeawayDraft ? { serviceType: 'TAKEAWAY', orderId: null } : null);
   const [contextDialog, setContextDialog] = useState(() => parsePosContext(params) === null);
-  const [keepPrompt, setKeepPrompt] = useState<PosContext | null>(null);
   const [draft, dispatch] = useReducer(draftReducer, emptyDraft);
+  // A draft started without a context belongs to the first context it is shown in.
+  if (draft.lines.length > 0 && draft.context === null && context !== null) dispatch({ type: 'bind', context });
+  // The draft was started in another context (any URL change: "Đổi", Back/Forward, a link).
+  const draftConflict = draftContextConflict(draft, context);
   // Async results compare the context they were sent from with the one shown now.
   const contextRef = useRef(context);
   useEffect(() => { contextRef.current = context; });
@@ -56,7 +59,7 @@ export function PosPage() {
   const closeToast = useCallback(() => setToast(null), []);
 
   const shift = useCurrentShift();
-  const contexts = useServiceContexts(context?.serviceType === 'DINE_IN' || context?.serviceType === 'STUDY_ROOM');
+  const contexts = useServiceContexts(draftConflict || context?.serviceType === 'DINE_IN' || context?.serviceType === 'STUDY_ROOM');
   const openOrder = useOpenOrder(context && context.serviceType !== 'TAKEAWAY' ? orderContextOf(context) : null);
   const takeawayOrder = useOrder(context?.serviceType === 'TAKEAWAY' ? context.orderId : null);
   const orderQuery = context?.serviceType === 'TAKEAWAY' ? takeawayOrder : openOrder;
@@ -77,6 +80,7 @@ export function PosPage() {
     shiftOpen: shift.data ? shift.data.shift !== null : undefined,
     context,
     contextEnded: rentalEnded,
+    draftConflict,
     draftCount: draft.lines.length,
     order,
   });
@@ -89,11 +93,11 @@ export function PosPage() {
     setTakeawayDraft(next.serviceType === 'TAKEAWAY' && next.orderId === null);
     router.push(`${posPath}${posContextSearch(next)}`);
   };
+  // A draft in another context is handled by the draft dialog after the URL changed.
   const selectContext = (selection: ContextSelection) => {
     const next: PosContext = selection.serviceType === 'TAKEAWAY' ? { serviceType: 'TAKEAWAY', orderId: null } : selection;
     setContextDialog(false);
-    if (draft.lines.length > 0 && !sameContext(next, context)) setKeepPrompt(next);
-    else goTo(next);
+    if (!sameContext(next, context)) goTo(next);
   };
 
   /** `sentFrom` is the context of the failed request; the page may show another one by now. */
@@ -108,6 +112,8 @@ export function PosPage() {
       // R7: the paid order is left alone; the next confirmation starts a new takeaway order.
       setMessage({ tone: 'info', text: t('orders.pos.paidNotice', { code: current.code }) });
       if (sentFrom?.serviceType === 'TAKEAWAY') {
+        const fresh: PosContext = { serviceType: 'TAKEAWAY', orderId: null };
+        dispatch({ type: 'bind', context: fresh });
         setTakeawayDraft(true);
         router.replace(posPath);
       }
@@ -129,16 +135,16 @@ export function PosPage() {
     const snapshot = draftSnapshot(draft, iceText);
     const requestId = crypto.randomUUID();
     resetFeedback();
-    const sent = (result: Order) => {
-      dispatch({ type: 'sent', keys: snapshot.keys });
+    const sent = (result: Order, rest: PosContext) => {
+      dispatch({ type: 'sent', keys: snapshot.keys, context: rest });
       setToast({ id: Date.now(), text: t('orders.pos.toast.sent', { count: snapshot.units, code: result.code }) });
     };
     // mutateAsync settles every call, so the guard is always released.
     const request = sentFrom.serviceType === 'TAKEAWAY' && sentFrom.orderId !== null
-      ? addItems.mutateAsync({ orderId: sentFrom.orderId, lines: snapshot.lines, requestId }).then(sent)
+      ? addItems.mutateAsync({ orderId: sentFrom.orderId, lines: snapshot.lines, requestId }).then((result) => sent(result, sentFrom))
       : place.mutateAsync({ context: orderContextOf(sentFrom), lines: snapshot.lines, requestId }).then(({ order: result }) => {
-        sent(result);
-        if (sentFrom.serviceType !== 'TAKEAWAY') return;
+        if (sentFrom.serviceType !== 'TAKEAWAY') { sent(result, sentFrom); return; }
+        sent(result, { serviceType: 'TAKEAWAY', orderId: result.id });
         // The cache already holds the new order; the page follows it only if it still shows this cart.
         if (followsCreatedOrder(sentFrom, contextRef.current)) { setTakeawayDraft(false); router.replace(`${posPath}?order=${result.id}`); }
       });
@@ -161,8 +167,23 @@ export function PosPage() {
       .finally(() => { changingLines.current.delete(item.id); });
   };
 
-  const addProduct = (item: MenuItem) => { setRejectedItemId(null); dispatch({ type: 'add', item }); };
+  const addProduct = (item: MenuItem) => { setRejectedItemId(null); dispatch({ type: 'add', item, context }); };
 
+  /** "Bàn B01", "P02 · Phòng Lá", "Mang đi": names a context in the draft dialog. */
+  const contextName = (value: PosContext) => {
+    switch (value.serviceType) {
+      case 'DINE_IN': {
+        const found = contexts.data?.tables.find((item) => item.id === value.tableId);
+        return t('orders.location.table', { code: found?.code ?? `#${value.tableId}` });
+      }
+      case 'STUDY_ROOM': {
+        const found = contexts.data?.rentals.find((item) => item.id === value.rentalId);
+        return found ? t('orders.location.room', { code: found.room.code, name: found.room.name }) : t('orders.pos.draftContext.rental', { id: value.rentalId });
+      }
+      case 'TAKEAWAY':
+        return value.orderId === null ? t('orders.location.TAKEAWAY') : t('orders.pos.draftContext.takeawayOrder', { id: value.orderId });
+    }
+  };
 
   const panelTitle = () => {
     switch (context?.serviceType) {
@@ -238,14 +259,27 @@ export function PosPage() {
       </div>
 
       <ServiceContextDialog opened={contextDialog} current={context} onClose={() => setContextDialog(false)} onSelect={selectContext} />
-      <Modal opened={keepPrompt !== null} onClose={() => setKeepPrompt(null)} centered size={440} title={t('orders.pos.keepDraft.title')} closeButtonProps={{ 'aria-label': t('orders.close') }}>
-        <Stack gap="md">
-          <Text size="sm">{t('orders.pos.keepDraft.text', { count: draftUnits(draft) })}</Text>
-          <Group justify="flex-end" gap="sm">
-            <Button variant="default" size="sm" onClick={() => { dispatch({ type: 'clear' }); goTo(keepPrompt!); setKeepPrompt(null); }}>{t('orders.pos.keepDraft.discard')}</Button>
-            <Button size="sm" data-autofocus onClick={() => { goTo(keepPrompt!); setKeepPrompt(null); }}>{t('orders.pos.keepDraft.keep')}</Button>
-          </Group>
-        </Stack>
+      {/* Behavior 7: the user decides where a draft started elsewhere goes; nothing moves on its own. */}
+      <Modal
+        opened={draftConflict && !confirmingDraft}
+        onClose={() => undefined}
+        withCloseButton={false}
+        closeOnEscape={false}
+        closeOnClickOutside={false}
+        centered
+        size={480}
+        title={t('orders.pos.draftContext.title')}
+      >
+        {draftConflict && draft.context && context && (
+          <Stack gap="md">
+            <Text size="sm">{t('orders.pos.draftContext.text', { count: draftUnits(draft), from: contextName(draft.context), to: contextName(context) })}</Text>
+            <Group justify="flex-end" gap="sm">
+              <Button variant="default" size="sm" onClick={() => dispatch({ type: 'clear' })}>{t('orders.pos.draftContext.discard')}</Button>
+              <Button variant="default" size="sm" data-autofocus onClick={() => goTo(draft.context!)}>{t('orders.pos.draftContext.back', { name: contextName(draft.context) })}</Button>
+              <Button size="sm" onClick={() => dispatch({ type: 'bind', context })}>{t('orders.pos.draftContext.move', { name: contextName(context) })}</Button>
+            </Group>
+          </Stack>
+        )}
       </Modal>
       <ItemOptionsDialog
         line={editing}
