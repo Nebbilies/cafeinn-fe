@@ -66,10 +66,12 @@ type DraftLineRowProps = {
   onDecrement: (key: number) => void;
   onRemove: (key: number) => void;
   onEdit: (line: DraftLine) => void;
+  /** While a confirmation is sending the draft, its lines cannot change. */
+  locked: boolean;
 };
 
 /** A draft line ("Chưa gửi"): −/+, options and remove (D3). */
-export function DraftLineRow({ line, rejected, onIncrement, onDecrement, onRemove, onEdit }: DraftLineRowProps) {
+export function DraftLineRow({ line, rejected, onIncrement, onDecrement, onRemove, onEdit, locked }: DraftLineRowProps) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const note = buildItemNote(line.ice === 'NORMAL' ? null : t(`orders.ice.${line.ice}`), line.note);
@@ -83,19 +85,19 @@ export function DraftLineRow({ line, rejected, onIncrement, onDecrement, onRemov
       {rejected && <span className={`${classes.lineMeta} ${classes.lineRejected}`} role="alert">{t('orders.apiErrors.MENU_ITEM_UNAVAILABLE')}</span>}
       <div className={classes.lineRow}>
         <div className={classes.lineControls}>
-          <ActionIcon variant="default" size="sm" disabled={line.quantity <= 1} aria-label={t('orders.pos.cart.decrease', { name: line.name })} onClick={() => onDecrement(line.key)}>
+          <ActionIcon variant="default" size="sm" disabled={locked || line.quantity <= 1} aria-label={t('orders.pos.cart.decrease', { name: line.name })} onClick={() => onDecrement(line.key)}>
             <CafeIcon name="minus" size={14} />
           </ActionIcon>
           <span className={classes.quantity} aria-label={t('orders.pos.cart.quantity')}>{line.quantity}</span>
-          <ActionIcon variant="default" size="sm" aria-label={t('orders.pos.cart.increase', { name: line.name })} onClick={() => onIncrement(line.key)}>
+          <ActionIcon variant="default" size="sm" disabled={locked} aria-label={t('orders.pos.cart.increase', { name: line.name })} onClick={() => onIncrement(line.key)}>
             <CafeIcon name="plus" size={14} />
           </ActionIcon>
         </div>
         <Group gap={4} wrap="nowrap">
-          <ActionIcon variant="default" size="sm" aria-label={t('orders.pos.cart.edit', { name: line.name })} onClick={() => onEdit(line)}>
+          <ActionIcon variant="default" size="sm" disabled={locked} aria-label={t('orders.pos.cart.edit', { name: line.name })} onClick={() => onEdit(line)}>
             <CafeIcon name="pencil" size={14} />
           </ActionIcon>
-          <ActionIcon variant="default" size="sm" aria-label={t('orders.pos.cart.remove', { name: line.name })} onClick={() => onRemove(line.key)}>
+          <ActionIcon variant="default" size="sm" disabled={locked} aria-label={t('orders.pos.cart.remove', { name: line.name })} onClick={() => onRemove(line.key)}>
             <CafeIcon name="trash" size={14} />
           </ActionIcon>
         </Group>

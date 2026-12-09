@@ -10,8 +10,11 @@ import type { MenuItem } from '../../schemas/order.schema';
 import { ProductCard } from './product-card';
 import classes from '../orders.module.css';
 
-/** Cafe/POS/MenuBrowser: category rail, search across all categories, product grid (D18). */
-export function MenuBrowser({ onAdd }: { onAdd: (item: MenuItem) => void }) {
+/**
+ * Cafe/POS/MenuBrowser: category rail, search across all categories, product grid (D18).
+ * `locked` disables the products while a confirmation is sending the draft.
+ */
+export function MenuBrowser({ onAdd, locked = false }: { onAdd: (item: MenuItem) => void; locked?: boolean }) {
   const { t } = useTranslation();
   const menu = usePosMenu();
   const [chosenCategory, setChosenCategory] = useState<number | null>(null);
@@ -66,7 +69,7 @@ export function MenuBrowser({ onAdd }: { onAdd: (item: MenuItem) => void }) {
           <Text size="sm" c="dimmed">{t('orders.pos.menu.empty')}</Text>
         ) : (
           <div className={classes.productGrid}>
-            {shown.map((item) => <ProductCard key={item.id} item={item} onAdd={onAdd} />)}
+            {shown.map((item) => <ProductCard key={item.id} item={item} onAdd={onAdd} locked={locked} />)}
           </div>
         )}
       </div>

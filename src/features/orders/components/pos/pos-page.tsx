@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
@@ -15,8 +15,8 @@ import { useOrder } from '../../hooks/use-order';
 import { useAddOrderItems, useChangeOrderItem, usePendingOrderItemIds, usePlaceOrder } from '../../hooks/use-order-mutations';
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import {
-  confirmState, draftReducer, draftToOrderLines, draftUnits, emptyDraft, orderContextOf, parsePosContext, paymentStatusKey,
-  posContextSearch, sameContext, type DraftLine, type IceOption, type PosContext,
+  confirmState, draftReducer, draftSnapshot, draftUnits, emptyDraft, followsCreatedOrder, orderContextOf,
+  parsePosContext, paymentStatusKey, posContextSearch, sameContext, type DraftLine, type IceOption, type PosContext,
 } from '../../pos-view';
 import type { MenuItem, Order, OrderItem } from '../../schemas/order.schema';
 import { OrderDetailDialog } from '../order-detail-dialog';
@@ -45,6 +45,9 @@ export function PosPage() {
   const [contextDialog, setContextDialog] = useState(() => parsePosContext(params) === null);
   const [keepPrompt, setKeepPrompt] = useState<PosContext | null>(null);
   const [draft, dispatch] = useReducer(draftReducer, emptyDraft);
+  // Async results compare the context they were sent from with the one shown now.
+  const contextRef = useRef(context);
+  useEffect(() => { contextRef.current = context; });
   const [editing, setEditing] = useState<DraftLine | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [message, setMessage] = useState<PanelMessage | null>(null);
@@ -62,6 +65,8 @@ export function PosPage() {
   const addItems = useAddOrderItems();
   const change = useChangeOrderItem();
   const pendingItemIds = usePendingOrderItemIds(order?.id ?? null);
+  // While a confirmation sends the draft, the menu, the draft and the context stay as they are.
+  const confirmingDraft = place.isPending || addItems.isPending;
 
   const table = context?.serviceType === 'DINE_IN' ? contexts.data?.tables.find((item) => item.id === context.tableId) : undefined;
   const rental = context?.serviceType === 'STUDY_ROOM' ? contexts.data?.rentals.find((item) => item.id === context.rentalId) : undefined;
@@ -91,13 +96,21 @@ export function PosPage() {
     else goTo(next);
   };
 
-  const showError = (error: unknown, current: Order | null) => {
+  /** `sentFrom` is the context of the failed request; the page may show another one by now. */
+  const showError = (error: unknown, current: Order | null, sentFrom: PosContext | null) => {
     const code = orderErrorCode(error);
+    if (!sameContext(sentFrom, contextRef.current)) {
+      setToast({ id: Date.now(), tone: 'warning', text: t(orderErrorKey(error)) });
+      return;
+    }
     setRejectedItemId(error instanceof OrderError && code === 'MENU_ITEM_UNAVAILABLE' ? error.menuItemId ?? null : null);
     if (code === 'ORDER_ALREADY_PAID' && current) {
       // R7: the paid order is left alone; the next confirmation starts a new takeaway order.
       setMessage({ tone: 'info', text: t('orders.pos.paidNotice', { code: current.code }) });
-      if (context?.serviceType === 'TAKEAWAY') { setTakeawayDraft(true); router.replace(posPath); }
+      if (sentFrom?.serviceType === 'TAKEAWAY') {
+        setTakeawayDraft(true);
+        router.replace(posPath);
+      }
       return;
     }
     setMessage({ tone: 'error', text: t(orderErrorKey(error)) });
@@ -111,27 +124,27 @@ export function PosPage() {
   const submit = () => {
     if (!context || confirm.disabled || confirming.current) return;
     confirming.current = true;
-    const settled = () => { confirming.current = false; };
-    const lines = draftToOrderLines(draft, iceText);
-    const count = draftUnits(draft);
+    const sentFrom = context;
+    // Exactly these lines are sent; a success removes only them from the draft.
+    const snapshot = draftSnapshot(draft, iceText);
     const requestId = crypto.randomUUID();
     resetFeedback();
     const sent = (result: Order) => {
-      dispatch({ type: 'clear' });
-      setToast({ id: Date.now(), text: t('orders.pos.toast.sent', { count, code: result.code }) });
+      dispatch({ type: 'sent', keys: snapshot.keys });
+      setToast({ id: Date.now(), text: t('orders.pos.toast.sent', { count: snapshot.units, code: result.code }) });
     };
-    if (context.serviceType === 'TAKEAWAY' && context.orderId !== null) {
-      addItems.mutate({ orderId: context.orderId, lines, requestId }, { onSettled: settled, onSuccess: sent, onError: (error) => showError(error, order) });
-      return;
-    }
-    place.mutate({ context: orderContextOf(context), lines, requestId }, {
-      onSettled: settled,
-      onSuccess: ({ order: result }) => {
+    // mutateAsync settles every call, so the guard is always released.
+    const request = sentFrom.serviceType === 'TAKEAWAY' && sentFrom.orderId !== null
+      ? addItems.mutateAsync({ orderId: sentFrom.orderId, lines: snapshot.lines, requestId }).then(sent)
+      : place.mutateAsync({ context: orderContextOf(sentFrom), lines: snapshot.lines, requestId }).then(({ order: result }) => {
         sent(result);
-        if (context.serviceType === 'TAKEAWAY') { setTakeawayDraft(false); router.replace(`${posPath}?order=${result.id}`); }
-      },
-      onError: (error) => showError(error, order),
-    });
+        if (sentFrom.serviceType !== 'TAKEAWAY') return;
+        // The cache already holds the new order; the page follows it only if it still shows this cart.
+        if (followsCreatedOrder(sentFrom, contextRef.current)) { setTakeawayDraft(false); router.replace(`${posPath}?order=${result.id}`); }
+      });
+    request
+      .catch((error: unknown) => showError(error, order, sentFrom))
+      .finally(() => { confirming.current = false; });
   };
 
   const changeSent = (item: OrderItem, quantity: number) => {
@@ -139,15 +152,17 @@ export function PosPage() {
     changingLines.current.add(item.id);
     resetFeedback();
     // mutateAsync settles every call; mutate() would skip the callbacks of an earlier line still in flight.
-    change.mutateAsync({ orderId: order.id, itemId: item.id, quantity, requestId: crypto.randomUUID(), context: context ? orderContextOf(context) : undefined })
+    const sentFrom = context;
+    change.mutateAsync({ orderId: order.id, itemId: item.id, quantity, requestId: crypto.randomUUID(), context: sentFrom ? orderContextOf(sentFrom) : undefined })
       .then(
         (result) => setToast({ id: Date.now(), text: t('orders.pos.toast.updated', { code: result.code }) }),
-        (error: unknown) => showError(error, order),
+        (error: unknown) => showError(error, order, sentFrom),
       )
       .finally(() => { changingLines.current.delete(item.id); });
   };
 
   const addProduct = (item: MenuItem) => { setRejectedItemId(null); dispatch({ type: 'add', item }); };
+
 
   const panelTitle = () => {
     switch (context?.serviceType) {
@@ -176,14 +191,14 @@ export function PosPage() {
             {context?.serviceType === 'STUDY_ROOM' && (
               <Button component={Link} href={rentalSchedulePath(order?.rental?.id ?? context.rentalId)} variant="default" size="sm">{t('orders.pos.backToRental')}</Button>
             )}
-            <Button variant={context ? 'default' : 'filled'} size="sm" onClick={() => setContextDialog(true)}>
+            <Button variant={context ? 'default' : 'filled'} size="sm" disabled={confirmingDraft} onClick={() => setContextDialog(true)}>
               {context ? t('orders.pos.changeContext') : t('orders.pos.chooseContext')}
             </Button>
           </>
         )}
       />
       <div className={classes.posWorkspace}>
-        <MenuBrowser onAdd={addProduct} />
+        <MenuBrowser onAdd={addProduct} locked={confirmingDraft} />
         {context ? (
           <OrderPanel
             title={panelTitle()}
@@ -196,10 +211,10 @@ export function PosPage() {
             shiftClosed={shift.data?.shift === null}
             confirm={confirm}
             confirmLabel={t(context.serviceType === 'TAKEAWAY' ? 'orders.pos.confirm.takeaway' : 'orders.pos.confirm.order')}
-            confirming={place.isPending || addItems.isPending}
+            confirming={confirmingDraft}
             message={rentalEnded ? { tone: 'info', text: t('orders.pos.room.ended') } : message}
             footer={context.serviceType === 'TAKEAWAY' && order ? (
-              <Button fullWidth variant="default" onClick={() => { dispatch({ type: 'clear' }); goTo({ serviceType: 'TAKEAWAY', orderId: null }); }}>
+              <Button fullWidth variant="default" disabled={confirmingDraft} onClick={() => { dispatch({ type: 'clear' }); goTo({ serviceType: 'TAKEAWAY', orderId: null }); }}>
                 {t('orders.pos.newTakeaway')}
               </Button>
             ) : undefined}

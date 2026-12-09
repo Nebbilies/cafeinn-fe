@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 const {
-  buildItemNote, confirmState, draftEstimate, draftReducer, draftToOrderLines, draftUnits, emptyDraft, orderContextOf, orderLocationView,
+  buildItemNote, confirmState, draftEstimate, draftReducer, draftSnapshot, draftToOrderLines, draftUnits, emptyDraft,
+  followsCreatedOrder, orderContextOf, orderLocationView,
   parsePosContext, posContextSearch, searchText, sentLineActions, visibleMenuItems,
 } = await import('../src/features/orders/pos-view.ts');
 
@@ -33,6 +34,24 @@ test('draft −, +, remove and clear keep quantities between 1 and 99', () => {
   assert.deepEqual(draftReducer(draft, { type: 'remove', key }).lines, []);
   const cleared = draftReducer(draft, { type: 'clear' });
   assert.deepEqual([cleared.lines, cleared.nextKey], [[], draft.nextKey]);
+});
+
+test('a confirmation removes only the lines it sent; lines added meanwhile stay', () => {
+  const draft = run({ type: 'add', item: coffee }, { type: 'add', item: coffee });
+  const snapshot = draftSnapshot(draft, () => null);
+  assert.deepEqual(snapshot, { keys: [1], lines: [{ menuItemId: 1, quantity: 2, notes: null }], units: 2 });
+  const later = draftReducer(draft, { type: 'add', item: tea });
+  assert.deepEqual(draftReducer(later, { type: 'sent', keys: snapshot.keys }).lines.map((line) => line.name), ['Trà đào']);
+  const done = draftReducer(draft, { type: 'sent', keys: snapshot.keys });
+  assert.deepEqual([done.lines, done.nextKey], [[], draft.nextKey]);
+});
+
+test('a created takeaway order moves the page only while it still shows the context it was sent from', () => {
+  const takeaway = { serviceType: 'TAKEAWAY', orderId: null } as const;
+  assert.equal(followsCreatedOrder(takeaway, { serviceType: 'TAKEAWAY', orderId: null }), true);
+  assert.equal(followsCreatedOrder(takeaway, { serviceType: 'DINE_IN', tableId: 1 }), false);
+  assert.equal(followsCreatedOrder(takeaway, { serviceType: 'TAKEAWAY', orderId: 9 }), false);
+  assert.equal(followsCreatedOrder(takeaway, null), false);
 });
 
 test('D4 options rebuild the note: ice text and free note joined with " · "; "Bình thường" adds nothing', () => {

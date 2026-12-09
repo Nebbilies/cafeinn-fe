@@ -54,6 +54,8 @@ export type DraftAction =
   | { type: 'add'; item: Pick<MenuItem, 'id' | 'name' | 'unitPrice'> }
   | { type: 'increment' | 'decrement' | 'remove'; key: number }
   | { type: 'setOptions'; key: number; ice: IceOption; note: string }
+  /** A confirmation succeeded: only the lines it sent leave the draft. */
+  | { type: 'sent'; keys: readonly number[] }
   | { type: 'clear' };
 
 export const emptyDraft: Draft = { lines: [], nextKey: 1 };
@@ -84,8 +86,24 @@ export function draftReducer(draft: Draft, action: DraftAction): Draft {
     case 'decrement': return update(action.key, (line) => ({ ...line, quantity: Math.max(1, line.quantity - 1) }));
     case 'remove': return update(action.key, () => null);
     case 'setOptions': return update(action.key, (line) => ({ ...line, ice: action.ice, note: action.note.slice(0, maxDraftNoteLength) }));
+    case 'sent': return { ...draft, lines: draft.lines.filter((line) => !action.keys.includes(line.key)) };
     case 'clear': return { ...draft, lines: [] };
   }
+}
+
+/** What one confirmation sends, taken when the user clicks: the lines, their keys and the unit count. */
+export type DraftSnapshot = { keys: number[]; lines: NewOrderLine[]; units: number };
+
+export function draftSnapshot(draft: Draft, iceText: (ice: IceOption) => string | null): DraftSnapshot {
+  return { keys: draft.lines.map((line) => line.key), lines: draftToOrderLines(draft, iceText), units: draftUnits(draft) };
+}
+
+/**
+ * After a takeaway order is created, the page moves to `?order=<id>` only if it still shows the
+ * context the order was sent from; otherwise the user has already moved on (Back, a link).
+ */
+export function followsCreatedOrder(sentFrom: PosContext, current: PosContext | null): boolean {
+  return sameContext(sentFrom, current);
 }
 
 /** D4: the ice choice text and the free note, joined with " · "; "Bình thường" adds nothing. */

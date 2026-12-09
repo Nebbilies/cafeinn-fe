@@ -23,6 +23,7 @@ type OrderPanelProps = {
   shiftClosed: boolean;
   confirm: ConfirmState;
   confirmLabel: string;
+  /** A confirmation is sending the draft: the draft lines are locked. */
   confirming: boolean;
   message: PanelMessage | null;
   /** Extra actions under the confirm button (D21 "Đơn mang đi mới"). */
@@ -90,6 +91,7 @@ export function OrderPanel(props: OrderPanelProps) {
                 onDecrement={props.onDraftDecrement}
                 onRemove={props.onDraftRemove}
                 onEdit={props.onDraftEdit}
+                locked={props.confirming}
               />
             ))}
           </ul>
