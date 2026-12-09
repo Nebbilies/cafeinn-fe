@@ -1,0 +1,116 @@
+/* POS (BH03) and preparation queue (BH04). */
+
+/* BH03: menu on the left, the 320px cart on the right. */
+.posWorkspace { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1rem; padding: 1.5rem; align-items: start; }
+.menu { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1rem; padding: 1rem; min-height: 32rem; }
+.rail { display: flex; flex-direction: column; gap: .25rem; }
+.railTitle { margin: 0 0 .25rem; font-size: var(--mantine-font-size-xs); font-weight: 600; letter-spacing: .04em; color: var(--cafe-text-dimmed); }
+.railButton {
+  display: block;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: .5rem .75rem;
+  border-radius: var(--mantine-radius-md);
+  color: var(--cafe-text-default);
+  font-size: var(--mantine-font-size-sm);
+  text-align: left;
+}
+.railButton:hover { background: var(--cafe-background-hover); }
+.railButton[aria-pressed='true'] { background: var(--cafe-background-primary-light); color: var(--cafe-text-primary); font-weight: 600; }
+.products { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.groupTitle { margin: 0; font-size: var(--mantine-font-size-sm); color: var(--cafe-text-dimmed); }
+.productGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .75rem; }
+.product {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: .5rem;
+  min-height: 6rem;
+  padding: .75rem;
+  border: 1px solid var(--cafe-border-default);
+  border-radius: var(--mantine-radius-md);
+  background: var(--cafe-background-surface);
+  text-align: left;
+}
+.product:hover:not(:disabled) { border-color: var(--cafe-border-focus); }
+.product:disabled { cursor: not-allowed; background: var(--cafe-background-disabled); }
+.productName { font-size: var(--mantine-font-size-sm); font-weight: 500; color: var(--cafe-text-default); }
+.productFooter { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.productPrice { font-size: var(--mantine-font-size-sm); color: var(--cafe-text-default); }
+.productAdd { font-size: var(--mantine-font-size-lg); font-weight: 600; color: var(--cafe-text-primary); }
+.soldOut { font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
+
+/* Cart */
+.cart { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; position: sticky; top: 1rem; }
+.cartTitle { margin: 0; font-size: var(--mantine-font-size-lg); font-weight: 600; }
+.lines { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.line { display: flex; flex-direction: column; gap: .25rem; padding-block: .5rem; border-bottom: 1px solid var(--cafe-border-default); }
+.lineRow { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+.lineName { font-size: var(--mantine-font-size-sm); font-weight: 500; }
+.lineMeta { font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
+.lineRejected { color: var(--cafe-status-error); }
+.lineControls { display: flex; align-items: center; gap: .25rem; }
+.quantity { min-width: 1.75rem; text-align: center; font-size: var(--mantine-font-size-sm); }
+.sectionLabel { margin: .25rem 0 0; font-size: var(--mantine-font-size-xs); font-weight: 600; color: var(--cafe-text-dimmed); }
+.totals { display: flex; flex-direction: column; gap: .25rem; margin: 0; }
+.totalRow { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--mantine-font-size-sm); }
+.totalRow dt { color: var(--cafe-text-dimmed); }
+.totalRow dd { margin: 0; }
+.grandTotal { font-weight: 600; }
+.grandTotal dt { color: var(--cafe-text-default); }
+.estimate { color: var(--cafe-text-dimmed); }
+
+/* Context dialog */
+.rentalOption {
+  display: block;
+  padding: .75rem;
+  border: 1px solid var(--cafe-border-default);
+  border-radius: var(--mantine-radius-md);
+}
+.rentalOption[data-checked] { border-color: var(--cafe-border-focus); background: var(--cafe-background-primary-light); }
+
+.detailList { display: flex; flex-direction: column; gap: .5rem; margin: 0; }
+.detailRow { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: .75rem; font-size: var(--mantine-font-size-sm); }
+.detailRow dt { color: var(--cafe-text-dimmed); }
+.detailRow dd { margin: 0; }
+
+/* BH04: the 344px queue and the detail. */
+.preparationWorkspace { display: grid; grid-template-columns: 21.5rem minmax(0, 1fr); gap: 1rem; padding: 1.5rem; align-items: start; }
+.queue { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; }
+.queueState { padding-block: 1.5rem; }
+.queueList { display: flex; flex-direction: column; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+/* Previous result kept while new criteria load. */
+.queueRetained { opacity: .55; transition: opacity 150ms ease; }
+.queueCard {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  width: 100%;
+  min-height: 5.25rem;
+  padding: .75rem;
+  border: 1px solid var(--cafe-border-default);
+  border-radius: var(--mantine-radius-md);
+  background: var(--cafe-background-surface);
+}
+.queueCard:hover { border-color: var(--cafe-border-hover); }
+.queueCard[aria-current='true'] { border-color: var(--cafe-border-focus); background: var(--cafe-background-primary-light); }
+.queueCardRow { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.queueCode { font-weight: 600; font-size: var(--mantine-font-size-sm); }
+.queueLocation, .queueUnits { font-size: var(--mantine-font-size-sm); color: var(--cafe-text-dimmed); }
+.waiting { font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); font-variant-numeric: tabular-nums; }
+.overdue { font-size: var(--mantine-font-size-xs); font-weight: 600; color: var(--cafe-status-warning); font-variant-numeric: tabular-nums; }
+.detail { display: flex; flex-direction: column; gap: 1rem; padding: 1rem; min-height: 20rem; }
+.detailTable { table-layout: fixed; }
+.detailTable th { font-weight: 500; color: var(--cafe-text-dimmed); }
+.colQuantity { width: 3.5rem; text-align: center; }
+
+@media (max-width: 61.999em) {
+  .posWorkspace, .preparationWorkspace { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
+  .cart { position: static; }
+}
+
+@media (max-width: 47.999em) {
+  .menu { grid-template-columns: minmax(0, 1fr); }
+  .rail { flex-direction: row; overflow-x: auto; }
+  .railButton { width: auto; white-space: nowrap; }
+}

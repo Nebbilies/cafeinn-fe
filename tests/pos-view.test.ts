@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const {
+  buildItemNote, confirmState, draftContextConflict, draftEstimate, draftReducer, draftSnapshot, draftToOrderLines, draftUnits, emptyDraft,
+  followsCreatedOrder, orderContextOf, orderLocationView,
+  parsePosContext, posContextSearch, searchText, sentLineActions, visibleMenuItems,
+} = await import('../src/features/orders/pos-view.ts');
+
+type Draft = typeof emptyDraft;
+type Action = Parameters<typeof draftReducer>[1];
+
+const coffee = { id: 1, name: 'Cà phê sữa', unitPrice: 35_000 };
+const tea = { id: 2, name: 'Trà đào', unitPrice: 45_000 };
+const run = (...actions: Action[]) => actions.reduce<Draft>((draft, action) => draftReducer(draft, action), emptyDraft);
+const params = (query: string) => new URLSearchParams(query);
+
+test('D5 a tap on an item without options merges; with options it starts a new line', () => {
+  const draft = run({ type: 'add', item: coffee, context: null }, { type: 'add', item: coffee, context: null }, { type: 'add', item: tea, context: null });
+  assert.deepEqual(draft.lines.map((line) => [line.name, line.quantity]), [['Cà phê sữa', 2], ['Trà đào', 1]]);
+  const withNote = draftReducer(draft, { type: 'setOptions', key: draft.lines[0].key, ice: 'LESS_ICE', note: '' });
+  const again = draftReducer(withNote, { type: 'add', item: coffee, context: null });
+  assert.deepEqual(again.lines.map((line) => [line.name, line.quantity, line.ice]), [['Cà phê sữa', 2, 'LESS_ICE'], ['Trà đào', 1, 'NORMAL'], ['Cà phê sữa', 1, 'NORMAL']]);
+  assert.equal(new Set(again.lines.map((line) => line.key)).size, 3);
+});
+
+test('draft −, +, remove and clear keep quantities between 1 and 99', () => {
+  let draft = run({ type: 'add', item: coffee, context: null });
+  const key = draft.lines[0].key;
+  draft = draftReducer(draft, { type: 'decrement', key });
+  assert.equal(draft.lines[0].quantity, 1);
+  for (let index = 0; index < 120; index += 1) draft = draftReducer(draft, { type: 'increment', key });
+  assert.equal(draft.lines[0].quantity, 99);
+  assert.deepEqual(draftReducer(draft, { type: 'remove', key }).lines, []);
+  const cleared = draftReducer(draft, { type: 'clear' });
+  assert.deepEqual([cleared.lines, cleared.nextKey], [[], draft.nextKey]);
+});
+
+test('the draft is bound to the context of its first line and unbound when empty', () => {
+  const b01 = { serviceType: 'DINE_IN', tableId: 1 } as const;
+  const b04 = { serviceType: 'DINE_IN', tableId: 4 } as const;
+  let draft = run({ type: 'add', item: coffee, context: b01 }, { type: 'add', item: tea, context: b04 });
+  assert.deepEqual(draft.context, b01); // a later add never rebinds
+  assert.equal(draftContextConflict(draft, b01), false);
+  assert.equal(draftContextConflict(draft, b04), true);
+  assert.equal(draftContextConflict(draft, { serviceType: 'TAKEAWAY', orderId: null }), true);
+  assert.equal(draftContextConflict(draft, null), false); // nothing to confirm without a context
+  draft = draftReducer(draft, { type: 'bind', context: b04 }); // "move the items to B04"
+  assert.equal(draftContextConflict(draft, b04), false);
+  assert.equal(draftReducer(draft, { type: 'clear' }).context, null);
+  assert.equal(draftReducer(run({ type: 'add', item: coffee, context: b01 }), { type: 'remove', key: 1 }).context, null);
+  // A draft started with no context takes the first context it is used in.
+  assert.deepEqual(draftReducer(run({ type: 'add', item: coffee, context: null }), { type: 'add', item: coffee, context: b04 }).context, b04);
+  assert.equal(draftContextConflict(run({ type: 'add', item: coffee, context: null }), b04), false);
+});
+
+test('a confirmation removes only the lines it sent; lines added meanwhile stay, bound to the given context', () => {
+  const takeaway = { serviceType: 'TAKEAWAY', orderId: null } as const;
+  const draft = run({ type: 'add', item: coffee, context: takeaway }, { type: 'add', item: coffee, context: takeaway });
+  const snapshot = draftSnapshot(draft, () => null);
+  assert.deepEqual(snapshot, { keys: [1], lines: [{ menuItemId: 1, quantity: 2, notes: null }], units: 2 });
+  const later = draftReducer(draft, { type: 'add', item: tea, context: takeaway });
+  const created = { serviceType: 'TAKEAWAY', orderId: 10 } as const;
+  const after = draftReducer(later, { type: 'sent', keys: snapshot.keys, context: created });
+  assert.deepEqual([after.lines.map((line) => line.name), after.context], [['Trà đào'], created]);
+  const done = draftReducer(draft, { type: 'sent', keys: snapshot.keys, context: created });
+  assert.deepEqual([done.lines, done.context, done.nextKey], [[], null, draft.nextKey]);
+});
+
+test('a created takeaway order moves the page only while it still shows the context it was sent from', () => {
+  const takeaway = { serviceType: 'TAKEAWAY', orderId: null } as const;
+  assert.equal(followsCreatedOrder(takeaway, { serviceType: 'TAKEAWAY', orderId: null }), true);
+  assert.equal(followsCreatedOrder(takeaway, { serviceType: 'DINE_IN', tableId: 1 }), false);
+  assert.equal(followsCreatedOrder(takeaway, { serviceType: 'TAKEAWAY', orderId: 9 }), false);
+  assert.equal(followsCreatedOrder(takeaway, null), false);
+});
+
+test('D4 options rebuild the note: ice text and free note joined with " · "; "Bình thường" adds nothing', () => {
+  assert.equal(buildItemNote('Ít đá', ' Không đường '), 'Ít đá · Không đường');
+  assert.equal(buildItemNote(null, 'Không đường'), 'Không đường');
+  assert.equal(buildItemNote(null, '  '), null);
+  const draft = run({ type: 'add', item: coffee, context: null }, { type: 'add', item: tea, context: null });
+  const edited = draftReducer(draft, { type: 'setOptions', key: draft.lines[0].key, ice: 'NO_ICE', note: 'Thêm sữa' });
+  const iceText = (ice: string) => (ice === 'NORMAL' ? null : ice === 'NO_ICE' ? 'Không đá' : 'Ít đá');
+  assert.deepEqual(draftToOrderLines(edited, iceText), [
+    { menuItemId: 1, quantity: 1, notes: 'Không đá · Thêm sữa' },
+    { menuItemId: 2, quantity: 1, notes: null },
+  ]);
+  const long = draftReducer(draft, { type: 'setOptions', key: draft.lines[0].key, ice: 'NORMAL', note: 'x'.repeat(400) });
+  assert.equal(long.lines[0].note.length, 230);
+});
+
+test('D6 the draft estimate is quantity × price; units count every unit', () => {
+  const draft = run({ type: 'add', item: coffee, context: null }, { type: 'add', item: coffee, context: null }, { type: 'add', item: tea, context: null });
+  assert.deepEqual([draftEstimate(draft), draftUnits(draft)], [115_000, 3]);
+  assert.equal(draftEstimate(emptyDraft), 0);
+});
+
+test('D7 the URL holds exactly one valid context', () => {
+  assert.deepEqual(parsePosContext(params('table=4')), { serviceType: 'DINE_IN', tableId: 4 });
+  assert.deepEqual(parsePosContext(params('rental=12')), { serviceType: 'STUDY_ROOM', rentalId: 12 });
+  assert.deepEqual(parsePosContext(params('order=7')), { serviceType: 'TAKEAWAY', orderId: 7 });
+  assert.deepEqual(parsePosContext(params('order=1234567890')), { serviceType: 'TAKEAWAY', orderId: 1_234_567_890 }); // ten digits
+  for (const query of ['', 'table=0', 'table=-1', 'table=abc', 'table=1.5', 'table=9007199254740992', 'table=1&rental=2', 'rental=', 'other=1']) {
+    assert.equal(parsePosContext(params(query)), null, query);
+  }
+  assert.equal(posContextSearch({ serviceType: 'DINE_IN', tableId: 4 }), '?table=4');
+  assert.equal(posContextSearch({ serviceType: 'STUDY_ROOM', rentalId: 12 }), '?rental=12');
+  assert.equal(posContextSearch({ serviceType: 'TAKEAWAY', orderId: 7 }), '?order=7');
+  assert.equal(posContextSearch({ serviceType: 'TAKEAWAY', orderId: null }), '');
+  assert.deepEqual(orderContextOf({ serviceType: 'TAKEAWAY', orderId: 7 }), { serviceType: 'TAKEAWAY' });
+});
+
+test('R8a sent lines: − and remove only for unprepared units of a changeable order; both disabled while pending', () => {
+  const open = { allowedActions: ['ADD_ITEMS', 'CHANGE_ITEMS'] as Array<'ADD_ITEMS' | 'CHANGE_ITEMS'> };
+  assert.deepEqual(sentLineActions(open, { quantity: 3, minQuantity: 1 }, false), {
+    decrease: { quantity: 2, disabled: false }, remove: { quantity: 1, disabled: false },
+  });
+  assert.deepEqual(sentLineActions(open, { quantity: 2, minQuantity: 0 }, false)?.remove, { quantity: 0, disabled: false });
+  assert.equal(sentLineActions(open, { quantity: 2, minQuantity: 2 }, false), null); // nothing left to reduce
+  assert.equal(sentLineActions({ allowedActions: [] }, { quantity: 3, minQuantity: 0 }, false), null); // paid or cancelled
+  // A change in flight carries an absolute quantity: the next click must wait for the answer.
+  assert.deepEqual(sentLineActions(open, { quantity: 3, minQuantity: 1 }, true), {
+    decrease: { quantity: 2, disabled: true }, remove: { quantity: 1, disabled: true },
+  });
+});
+
+test('R2/R7 confirm is disabled with a reason: no context, ended rental, closed shift, closed order, empty draft', () => {
+  const table = { serviceType: 'DINE_IN', tableId: 1 } as const;
+  const open = { status: 'OPEN' as const, allowedActions: ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] };
+  const state = (overrides: Partial<Parameters<typeof confirmState>[0]>) => confirmState({ shiftOpen: true, context: table, draftCount: 1, order: open, ...overrides });
+  assert.deepEqual(state({}), { disabled: false, reasonKey: null });
+  assert.deepEqual(state({ order: null }), { disabled: false, reasonKey: null });
+  assert.deepEqual(state({ shiftOpen: undefined }), { disabled: false, reasonKey: null }); // the server decides while loading
+  assert.equal(state({ context: null }).reasonKey, 'orders.pos.confirm.noContext');
+  assert.equal(state({ contextEnded: true }).reasonKey, 'orders.pos.room.ended');
+  assert.equal(state({ draftConflict: true }).reasonKey, 'orders.pos.confirm.draftElsewhere');
+  assert.equal(state({ shiftOpen: false }).reasonKey, 'orders.pos.shift.closed');
+  assert.equal(state({ order: { status: 'PAID', allowedActions: [] } }).reasonKey, 'orders.pos.confirm.orderPaid');
+  assert.equal(state({ draftCount: 0 }).reasonKey, 'orders.pos.confirm.emptyDraft');
+  assert.equal(state({ draftCount: 0 }).disabled, true);
+});
+
+test('D18 the menu hides discontinued items; search ignores diacritics and covers every category', () => {
+  const items = [
+    { id: 1, categoryId: 1, name: 'Cà phê sữa', unitPrice: 35_000, status: 'AVAILABLE' as const },
+    { id: 2, categoryId: 1, name: 'Cold brew', unitPrice: 45_000, status: 'DISCONTINUED' as const },
+    { id: 3, categoryId: 2, name: 'Matcha đá xay', unitPrice: 44_000, status: 'OUT_OF_STOCK' as const },
+  ];
+  assert.deepEqual(visibleMenuItems(items, 1, '').map((item) => item.id), [1]);
+  assert.deepEqual(visibleMenuItems(items, 2, '').map((item) => item.id), [3]);
+  assert.deepEqual(visibleMenuItems(items, 2, 'ca phe').map((item) => item.id), [1]);
+  assert.deepEqual(visibleMenuItems(items, 1, 'DA XAY').map((item) => item.id), [3]);
+  assert.deepEqual(visibleMenuItems(items, 1, 'cold').map((item) => item.id), []);
+  assert.equal(searchText('  Đá Xay '), 'da xay');
+});
+
+test('order locations: table, room and takeaway', () => {
+  assert.deepEqual(orderLocationView({ serviceType: 'DINE_IN', table: { id: 1, code: 'B01', areaName: 'Khu acoustic' }, rental: null }), { key: 'orders.location.table', values: { code: 'B01' } });
+  assert.deepEqual(orderLocationView({ serviceType: 'STUDY_ROOM', table: null, rental: { id: 1, room: { id: 2, code: 'P02', name: 'Phòng Lá' }, booking: null } }), { key: 'orders.location.room', values: { code: 'P02', name: 'Phòng Lá' } });
+  assert.deepEqual(orderLocationView({ serviceType: 'TAKEAWAY', table: null, rental: null }), { key: 'orders.location.TAKEAWAY', values: {} });
+});

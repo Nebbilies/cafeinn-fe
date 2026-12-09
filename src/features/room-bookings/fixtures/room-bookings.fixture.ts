@@ -50,10 +50,17 @@ export type FixtureRental = {
   movedFromRentalId: number | null; movedToRentalId: number | null; orderId: number | null; readyConfirmedAt: string | null;
 };
 
-/** Source order (DON_HANG) of rentals; items and payment belong to BL-058 and BL-060. */
+/**
+ * Order (DON_HANG). `rentalIds` are the rentals whose room charge is on this order. Lines live in
+ * the orders fixture (BL-058), which rewrites `itemsAmount` and `pendingItems` as their summary
+ * after every change; payment belongs to BL-060. The optional fields are set by the POS; an order
+ * without them was created by checkout or transfer for its first rental (BL-057).
+ */
 export type FixtureOrder = {
   id: number; rentalIds: number[]; status: 'OPEN' | 'PAID' | 'CANCELLED';
   itemsAmount: number; pendingItems: number; paidAmount: number;
+  serviceType?: 'DINE_IN' | 'STUDY_ROOM' | 'TAKEAWAY'; tableId?: number | null; serviceRentalId?: number | null;
+  createdAt?: string; shiftId?: number | null;
 };
 
 /** BL-054 rooms plus the backend's minimum duration, which the room form does not edit yet. */

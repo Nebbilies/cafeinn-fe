@@ -1029,5 +1029,239 @@
       "contact": "Contact"
     },
     "comingSoon": "Coming soon"
+  },
+  "orders": {
+    "close": "Close",
+    "retry": "Try again",
+    "loading": "Loading…",
+    "comingSoon": "Coming soon",
+    "serviceType": {
+      "DINE_IN": "Dine-in",
+      "STUDY_ROOM": "Study room",
+      "TAKEAWAY": "Takeaway"
+    },
+    "paymentStatus": {
+      "OPEN": "Unpaid",
+      "PAID": "Paid",
+      "CANCELLED": "Cancelled"
+    },
+    "lineStatus": {
+      "PENDING": "To prepare",
+      "PREPARED": "Prepared",
+      "CANCELLED": "Cancelled",
+      "partial": "{{prepared}}/{{total}} prepared"
+    },
+    "ice": {
+      "LESS_ICE": "Less ice",
+      "NO_ICE": "No ice",
+      "NORMAL": "Regular"
+    },
+    "location": {
+      "table": "Table {{code}}",
+      "room": "{{code}} · {{name}}",
+      "roomText": "{{label}}",
+      "DINE_IN": "Dine-in",
+      "STUDY_ROOM": "Study room",
+      "TAKEAWAY": "Takeaway"
+    },
+    "progress": "Ordered {{ordered}} · Prepared {{prepared}} · Cancelled {{cancelled}} · Left {{remaining}}",
+    "amounts": {
+      "items": "Items",
+      "surcharge": "{{label}} · {{quantity}} × {{price}}",
+      "roomCharge": "Room charge",
+      "total": "Total",
+      "paid": "Paid",
+      "estimate": "New items (estimate)"
+    },
+    "apiErrors": {
+      "generic": "Something went wrong. Please try again.",
+      "SHIFT_NOT_OPEN": "No cashier shift is open. Open a shift before confirming orders.",
+      "TABLE_UNAVAILABLE": "This table is out of service. Choose another table.",
+      "RENTAL_NOT_IN_USE": "The rental has ended. Choose the service type again.",
+      "MENU_ITEM_UNAVAILABLE": "This item is sold out or discontinued. Remove it and confirm again.",
+      "ORDER_NOT_FOUND": "Order not found.",
+      "ORDER_ITEM_NOT_FOUND": "The line is no longer on the order. The order was reloaded.",
+      "ORDER_ALREADY_PAID": "The order is paid. New items go to a new order.",
+      "ORDER_CHANGE_NOT_ALLOWED": "Prepared or cancelled units and paid orders cannot be reduced. Use an adjustment or item cancellation.",
+      "PREPARE_QUANTITY_INVALID": "The quantity is more than what is left to prepare. The data was reloaded.",
+      "PREPARATION_ORDER_NOT_FOUND": "The order is not in the preparation queue.",
+      "VALIDATION_ERROR": "Some data is not valid.",
+      "FORBIDDEN": "You do not have permission to do this."
+    },
+    "detail": {
+      "title": "Order details",
+      "code": "Order",
+      "location": "Location",
+      "createdAt": "Created at",
+      "total": "Total",
+      "payment": "Payment",
+      "preparation": "Preparation",
+      "pendingUnits_one": "{{count}} unit to prepare",
+      "pendingUnits_other": "{{count}} units to prepare",
+      "allPrepared": "All prepared",
+      "item": "Item",
+      "counts": "Quantities",
+      "status": "Status"
+    },
+    "pos": {
+      "title": "Counter orders",
+      "changeContext": "Change",
+      "chooseContext": "Choose service type",
+      "backToRental": "Back to the rental",
+      "newTakeaway": "New takeaway order",
+      "paidNotice": "Order {{code}} is paid. New items go to a new order.",
+      "header": {
+        "roomOrder": "Room order {{code}}"
+      },
+      "noContext": {
+        "title": "No service type chosen",
+        "text": "Choose dine-in, study room or takeaway to start an order."
+      },
+      "shift": {
+        "closed": "No cashier shift is open",
+        "closedBanner": "No cashier shift is open. Open a shift before confirming orders."
+      },
+      "room": {
+        "ended": "The rental has ended"
+      },
+      "toast": {
+        "sent_one": "Sent {{count}} item · {{code}}",
+        "sent_other": "Sent {{count}} items · {{code}}",
+        "updated": "Updated {{code}}"
+      },
+      "confirm": {
+        "order": "Confirm items",
+        "takeaway": "Confirm order",
+        "noContext": "Choose a service type first",
+        "emptyDraft": "No new items yet",
+        "orderPaid": "The order is paid",
+        "orderClosed": "The order is no longer open",
+        "draftElsewhere": "The unsent items belong to another table, room or order"
+      },
+      "context": {
+        "title": "Counter orders",
+        "serviceType": "Service type",
+        "table": "Table",
+        "tablePlaceholder": "Choose table B01…B36",
+        "noTable": "No matching table",
+        "inactive": "Out of service",
+        "rental": "Choose a rental in use",
+        "noRental": "No rental is in use.",
+        "walkIn": "Walk-in",
+        "takeawayHint": "Takeaway · Paid at the counter right away",
+        "submit": {
+          "DINE_IN": "Continue table order",
+          "STUDY_ROOM": "Continue room order",
+          "TAKEAWAY": "Start takeaway order"
+        }
+      },
+      "draftContext": {
+        "title": "Unsent items belong elsewhere",
+        "text_one": "{{count}} unsent unit was added for {{from}}, but the screen now shows {{to}}. Choose where it goes.",
+        "text_other": "{{count}} unsent units were added for {{from}}, but the screen now shows {{to}}. Choose where they go.",
+        "move": "Move to {{name}}",
+        "back": "Back to {{name}}",
+        "discard": "Discard items",
+        "rental": "Rental #{{id}}",
+        "takeawayOrder": "Takeaway order #{{id}}"
+      },
+      "menu": {
+        "categories": "CATEGORIES",
+        "search": "Search items",
+        "searchPlaceholder": "Search items by name",
+        "group_one": "{{name}} · {{count}} item",
+        "group_other": "{{name}} · {{count}} items",
+        "results_one": "Search results · {{count}} item",
+        "results_other": "Search results · {{count}} items",
+        "empty": "No matching items.",
+        "loading": "Loading the menu",
+        "soldOut": "Sold out",
+        "soldOutLabel": "{{name}}, sold out",
+        "addLabel": "Add {{name}}, {{price}}"
+      },
+      "options": {
+        "title": "Item options · {{name}}",
+        "ice": "Ice",
+        "note": "Preparation note",
+        "apply": "Apply"
+      },
+      "cart": {
+        "title": {
+          "DINE_IN": "Table order · {{code}}",
+          "STUDY_ROOM": "Room order · {{name}}",
+          "TAKEAWAY": "Takeaway order"
+        },
+        "orderLine_one": "{{code}} · {{count}} unit · {{status}}",
+        "orderLine_other": "{{code}} · {{count}} units · {{status}}",
+        "newOrder": "New order",
+        "viewOrder": "View order",
+        "loadError": "The order could not be loaded.",
+        "empty": "Choose items from the menu.",
+        "sent": "Sent items",
+        "sentQuantity": "{{count}} × {{price}}",
+        "unsent": "Not sent: {{count}}",
+        "unsentList": "Unsent items",
+        "quantity": "Quantity",
+        "decrease": "Decrease {{name}}",
+        "increase": "Increase {{name}}",
+        "edit": "Options for {{name}}",
+        "remove": "Remove {{name}}",
+        "decreaseSent": "Remove one unprepared unit of {{name}}",
+        "removeSent": "Remove {{name}} from the order",
+        "removeUnprepared": "Remove the unprepared part of {{name}}",
+        "pay": "Payment"
+      }
+    },
+    "preparation": {
+      "title": "Preparation",
+      "queue": "Preparation queue",
+      "detail": "Preparation details",
+      "tabs": {
+        "pending": "To prepare ({{count}})",
+        "prepared": "Prepared ({{count}})"
+      },
+      "search": "Search orders",
+      "searchPlaceholder": "Search order code or location",
+      "location": "Location",
+      "filters": {
+        "ALL": "All locations",
+        "DINE_IN": "Dine-in",
+        "STUDY_ROOM": "Study room",
+        "TAKEAWAY": "Takeaway"
+      },
+      "oldestFirst": "Oldest first",
+      "newestFirst": "Newest first (today)",
+      "loading": "Loading orders…",
+      "loadError": "The order list could not be loaded",
+      "loadErrorHint": "Check the connection and try again. The selected order stays shown.",
+      "empty": "No matching orders",
+      "emptyHint": "Switch tabs or clear the search.",
+      "clearFilters": "Clear filters",
+      "selectOrder": "Select an order to see its details",
+      "units": "{{pending}} to prepare · {{prepared}} prepared",
+      "longestWait": "Longest wait {{elapsed}}",
+      "deadline": "Deadline {{time}}",
+      "overdue": "Overdue",
+      "sentAt": "Sent at {{time}}",
+      "columns": {
+        "item": "Item",
+        "quantity": "Qty",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "prepareLine": "Done",
+      "quantityShort": "Qty…",
+      "chooseQuantity": "Choose how many {{name}} are done",
+      "prepareCount": "{{count}} done",
+      "prepareAll": "All done ({{count}})",
+      "hint": "Update one line or everything left on the order.",
+      "finished": "Everything left is prepared. Choose the next order or view prepared orders.",
+      "showPrepared": "View prepared",
+      "toast": {
+        "prepared": "Preparation updated · {{code}}",
+        "repeated": "This action was already recorded · {{code}}",
+        "failed": "Could not update {{code}}: {{error}}"
+      }
+    }
   }
 }

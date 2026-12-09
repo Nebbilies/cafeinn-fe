@@ -1,0 +1,124 @@
+'use client';
+
+import { useState } from 'react';
+import { Button, Group, Loader, Modal, Radio, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+import { orderErrorKey } from '../../api/orders.queries';
+import { useServiceContexts } from '../../hooks/use-service-contexts';
+import type { PosContext } from '../../pos-view';
+import type { PosRental, ServiceType } from '../../schemas/order.schema';
+import classes from '../orders.module.css';
+
+export type ContextSelection =
+  | { serviceType: 'DINE_IN'; tableId: number }
+  | { serviceType: 'STUDY_ROOM'; rentalId: number }
+  | { serviceType: 'TAKEAWAY' };
+
+type ServiceContextDialogProps = {
+  opened: boolean;
+  current: PosContext | null;
+  onClose: () => void;
+  onSelect: (selection: ContextSelection) => void;
+};
+
+/** BH03Context "Nhập đơn tại quầy": service type, then a table or a rental in use (R1). */
+export function ServiceContextDialog({ opened, current, onClose, onSelect }: ServiceContextDialogProps) {
+  const { t } = useTranslation();
+  return (
+    <Modal opened={opened} onClose={onClose} size={640} centered title={t('orders.pos.context.title')} closeButtonProps={{ 'aria-label': t('orders.close') }}>
+      {opened && <ContextForm current={current} onClose={onClose} onSelect={onSelect} />}
+    </Modal>
+  );
+}
+
+/** "DP001 · Phòng Mộc", or "Nhận phòng trực tiếp · Phòng Mộc · <name>" for a walk-in. */
+export function rentalLabel(rental: Pick<PosRental, 'booking' | 'room' | 'contactName'>, walkInText: string) {
+  return rental.booking ? `${rental.booking.code} · ${rental.room.name}` : `${walkInText} · ${rental.room.name} · ${rental.contactName}`;
+}
+
+function ContextForm({ current, onClose, onSelect }: Omit<ServiceContextDialogProps, 'opened'>) {
+  const { t } = useTranslation();
+  const contexts = useServiceContexts(true);
+  const [type, setType] = useState<ServiceType>(current?.serviceType ?? 'DINE_IN');
+  const [tableId, setTableId] = useState<string | null>(current?.serviceType === 'DINE_IN' ? String(current.tableId) : null);
+  const [rentalId, setRentalId] = useState<string | null>(current?.serviceType === 'STUDY_ROOM' ? String(current.rentalId) : null);
+  const tables = contexts.data?.tables ?? [];
+  const rentals = contexts.data?.rentals ?? [];
+  const usableTable = tables.find((table) => String(table.id) === tableId && table.status === 'ACTIVE');
+  const usableRental = rentals.find((rental) => String(rental.id) === rentalId);
+  const ready = type === 'TAKEAWAY' || (type === 'DINE_IN' ? !!usableTable : !!usableRental);
+
+  const submit = () => {
+    if (type === 'TAKEAWAY') onSelect({ serviceType: 'TAKEAWAY' });
+    else if (type === 'DINE_IN' && usableTable) onSelect({ serviceType: 'DINE_IN', tableId: usableTable.id });
+    else if (type === 'STUDY_ROOM' && usableRental) onSelect({ serviceType: 'STUDY_ROOM', rentalId: usableRental.id });
+  };
+
+  const picker = () => {
+    if (type === 'TAKEAWAY') return <Text size="sm">{t('orders.pos.context.takeawayHint')}</Text>;
+    if (contexts.isError && !contexts.data) {
+      return (
+        <Stack gap="xs" align="flex-start" role="alert">
+          <Text size="sm">{t(orderErrorKey(contexts.error))}</Text>
+          <Button variant="default" size="sm" onClick={() => contexts.refetch()}>{t('orders.retry')}</Button>
+        </Stack>
+      );
+    }
+    if (!contexts.data) return <Loader size="sm" aria-label={t('orders.loading')} />;
+    if (type === 'DINE_IN') {
+      return (
+        <Select
+          label={t('orders.pos.context.table')}
+          placeholder={t('orders.pos.context.tablePlaceholder')}
+          searchable
+          nothingFoundMessage={t('orders.pos.context.noTable')}
+          value={tableId}
+          onChange={setTableId}
+          data={tables.map((table) => ({
+            value: String(table.id),
+            label: [table.code, table.area.name, table.openOrder?.code, table.status === 'ACTIVE' ? null : t('orders.pos.context.inactive')].filter(Boolean).join(' · '),
+            disabled: table.status !== 'ACTIVE',
+          }))}
+        />
+      );
+    }
+    if (rentals.length === 0) return <Text size="sm" c="dimmed">{t('orders.pos.context.noRental')}</Text>;
+    return (
+      <Radio.Group label={t('orders.pos.context.rental')} value={rentalId} onChange={setRentalId}>
+        <Stack gap="xs" mt="xs">
+          {rentals.map((rental) => (
+            <Radio.Card key={rental.id} value={String(rental.id)} className={classes.rentalOption}>
+              <Group gap="sm" wrap="nowrap">
+                <Radio.Indicator />
+                <div>
+                  <Text size="sm" fw={500}>{rentalLabel(rental, t('orders.pos.context.walkIn'))}</Text>
+                  <Text size="xs" c="dimmed">{[rental.room.code, rental.openOrder?.code].filter(Boolean).join(' · ')}</Text>
+                </div>
+              </Group>
+            </Radio.Card>
+          ))}
+        </Stack>
+      </Radio.Group>
+    );
+  };
+
+  return (
+    <Stack gap="md">
+      <Stack gap={6}>
+        <Text size="sm" fw={500} id="service-type-label">{t('orders.pos.context.serviceType')}</Text>
+        <SegmentedControl
+          fullWidth
+          aria-labelledby="service-type-label"
+          value={type}
+          onChange={(value) => setType(value as ServiceType)}
+          data={(['DINE_IN', 'STUDY_ROOM', 'TAKEAWAY'] as const).map((value) => ({ value, label: t(`orders.serviceType.${value}`) }))}
+        />
+      </Stack>
+      {picker()}
+      <Group justify="flex-end" gap="sm">
+        <Button variant="default" size="sm" onClick={onClose}>{t('orders.close')}</Button>
+        <Button size="sm" disabled={!ready} onClick={submit}>{t(`orders.pos.context.submit.${type}`)}</Button>
+      </Group>
+    </Stack>
+  );
+}

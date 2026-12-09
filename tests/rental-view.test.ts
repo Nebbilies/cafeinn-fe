@@ -34,11 +34,11 @@ const held: Booking = {
 
 const ids = (buttons: Array<{ id: string; disabled: boolean; reasonKey: string | null }>) => buttons.map(({ id, disabled, reasonKey }) => [id, disabled, reasonKey]);
 
-test('an in-use rental shows items (coming soon), extend, move and checkout in the Figma order', () => {
+test('an in-use rental shows items (BL-058), extend, move and checkout in the Figma order', () => {
   assert.deepEqual(ids(rentalDialogButtons(inUse)), [
-    ['orderItems', true, comingSoonKey], ['extend', false, null], ['move', false, null], ['checkOut', false, null],
+    ['orderItems', false, null], ['extend', false, null], ['move', false, null], ['checkOut', false, null],
   ]);
-  assert.deepEqual(ids(rentalDialogButtons({ ...inUse, allowedActions: ['CHECK_OUT'] })), [['orderItems', true, comingSoonKey], ['checkOut', false, null]]);
+  assert.deepEqual(ids(rentalDialogButtons({ ...inUse, allowedActions: ['CHECK_OUT'] })), [['orderItems', false, null], ['checkOut', false, null]]);
 });
 
 test('a checked-out rental shows payment (coming soon) while unpaid and ready per the server', () => {
@@ -138,4 +138,7 @@ test('the checkout preview shows this rental as a part when the order already ho
   // One rental only (no order yet, or nothing billed on it): the short line.
   assert.deepEqual(checkoutPreviewChargeView(inUse, { ...preview, roomCharge: 120_000 }), { roomCharge: 120_000, rentalCharge: 120_000, partOfOrder: false });
   assert.equal(checkoutPreviewChargeView({ ...inUse, order: { ...order, roomCharge: 0 } }, preview).partOfOrder, false);
+  // A paid linked order is not reused by checkout (D14 of BL-058): the preview holds this rental only.
+  const paidEarlier: Rental = { ...inUse, order: { ...order, status: 'PAID', roomCharge: 45_000, total: 45_000, paidAmount: 45_000 } };
+  assert.deepEqual(checkoutPreviewChargeView(paidEarlier, { ...preview, roomCharge: 15_000 }), { roomCharge: 15_000, rentalCharge: 15_000, partOfOrder: false });
 });

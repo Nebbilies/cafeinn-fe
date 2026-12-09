@@ -1,0 +1,49 @@
+import { z } from 'zod';
+import { orderItemSchema, orderStatusSchema, serviceTypeSchema } from './order.schema.ts';
+
+// Preparation queue DTOs (BL-059), proposed in docs/pos-and-preparation.md.
+
+const isoInstant = z.iso.datetime({ offset: true });
+const count = z.number().int().nonnegative();
+
+export const preparationTabSchema = z.enum(['pending', 'prepared']);
+
+export const preparationOrderSummarySchema = z.object({
+  orderId: z.number().int(),
+  code: z.string(),
+  serviceType: serviceTypeSchema,
+  /** "B01", "P02 · Phòng Lá"; null for takeaway. */
+  location: z.string().nullable(),
+  status: orderStatusSchema,
+  pendingUnits: count,
+  preparedUnits: count,
+  /** R17: send time of the oldest line still to prepare; null when nothing is pending. */
+  oldestPendingAt: isoInstant.nullable(),
+  deadlineAt: isoInstant.nullable(),
+});
+
+export const preparationQueueSchema = z.object({
+  items: z.array(preparationOrderSummarySchema),
+  counts: z.object({ pending: count, prepared: count }),
+  serverTime: isoInstant,
+});
+
+export const preparationOrderSchema = preparationOrderSummarySchema.extend({
+  createdAt: isoInstant,
+  items: z.array(orderItemSchema),
+  waitThresholdMinutes: z.number().int().positive(),
+});
+
+export const prepareResultSchema = z.object({ order: preparationOrderSchema, alreadyProcessed: z.boolean() });
+
+export type PreparationTab = z.infer<typeof preparationTabSchema>;
+export type PreparationOrderSummary = z.infer<typeof preparationOrderSummarySchema>;
+export type PreparationQueue = z.infer<typeof preparationQueueSchema>;
+export type PreparationOrder = z.infer<typeof preparationOrderSchema>;
+export type PrepareResult = z.infer<typeof prepareResultSchema>;
+
+/** Request types. */
+export type PreparationCriteria = { tab: PreparationTab; search: string; serviceType: z.infer<typeof serviceTypeSchema> | null };
+export type PrepareRequest =
+  | { operationId: string; lines: { orderItemId: number; quantity: number }[] }
+  | { operationId: string; all: true };
