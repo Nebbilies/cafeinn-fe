@@ -1164,7 +1164,6 @@
       "deadline": "Deadline {{time}}",
       "overdue": "Quá hạn",
       "sentAt": "Gửi lúc {{time}}",
-      "batch": "Đợt gọi {{time}}",
       "columns": {
         "item": "Món",
         "quantity": "SL",

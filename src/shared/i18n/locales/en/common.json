@@ -1174,7 +1174,6 @@
       "deadline": "Deadline {{time}}",
       "overdue": "Overdue",
       "sentAt": "Sent at {{time}}",
-      "batch": "Sent {{time}}",
       "columns": {
         "item": "Item",
         "quantity": "Qty",

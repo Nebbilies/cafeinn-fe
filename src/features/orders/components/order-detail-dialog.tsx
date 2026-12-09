@@ -8,10 +8,11 @@ import { orderErrorKey } from '../api/orders.queries';
 import { useOrder } from '../hooks/use-order';
 import { vietnamClock } from '../order-time';
 import { lineStatusView, orderLocationView, paymentStatusKey } from '../pos-view';
+import { lineProgress } from '../preparation-view';
 import type { Order } from '../schemas/order.schema';
 import classes from './orders.module.css';
 
-/** "Xem đơn" (BH02Orders detail rows, BH04Detail): order facts and every line's counts. */
+/** "Xem đơn" (BH02Orders detail rows, BH04Detail): order facts and every line's four counts (UC-039 A02, D9). */
 export function OrderDetailDialog({ orderId, onClose }: { orderId: number | null; onClose: () => void }) {
   const { t } = useTranslation();
   const query = useOrder(orderId);
@@ -69,7 +70,7 @@ function OrderDetail({ order, onClose }: { order: Order; onClose: () => void }) 
                     {item.menuItem.name}
                     {item.notes && <Text size="xs" c="dimmed">{item.notes}</Text>}
                   </Table.Td>
-                  <Table.Td>{t('orders.progress', { ordered: item.quantity, prepared: item.preparedQuantity, cancelled: item.cancelledQuantity, remaining: item.remainingQuantity })}</Table.Td>
+                  <Table.Td>{t('orders.progress', lineProgress(item))}</Table.Td>
                   <Table.Td>{t(status.key, status.values)}</Table.Td>
                 </Table.Tr>
               );

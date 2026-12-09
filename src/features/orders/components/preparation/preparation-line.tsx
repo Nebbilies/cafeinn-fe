@@ -2,9 +2,8 @@
 
 import { Button, Group, Menu, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { vietnamClock } from '../../order-time';
 import { lineStatusView } from '../../pos-view';
-import { lineProgress, prepareQuantityOptions } from '../../preparation-view';
+import { prepareQuantityOptions } from '../../preparation-view';
 import type { OrderItem } from '../../schemas/order.schema';
 import classes from '../orders.module.css';
 
@@ -14,7 +13,10 @@ type PreparationLineProps = {
   onPrepare: (item: OrderItem, quantity: number) => void;
 };
 
-/** Cafe/POS/PreparationItem: the line with its four counts (D9) and "Làm xong" / a chosen quantity. */
+/**
+ * Cafe/POS/PreparationItem: the item name and its preparation note, the progress ("1/2 đã làm") and
+ * "Làm xong" / a chosen quantity. The four counts are in "Xem đơn" (D9).
+ */
 export function PreparationLine({ item, busy, onPrepare }: PreparationLineProps) {
   const { t } = useTranslation();
   const status = lineStatusView(item);
@@ -23,8 +25,6 @@ export function PreparationLine({ item, busy, onPrepare }: PreparationLineProps)
       <Table.Td>
         <Text size="sm" fw={500}>{item.menuItem.name}</Text>
         {item.notes && <Text size="xs" c="dimmed">{item.notes}</Text>}
-        <Text size="xs" c="dimmed">{t('orders.preparation.batch', { time: vietnamClock(item.createdAt, true) })}</Text>
-        <Text size="xs" c="dimmed">{t('orders.progress', lineProgress(item))}</Text>
       </Table.Td>
       <Table.Td className={classes.colQuantity}>{item.quantity}</Table.Td>
       <Table.Td>{t(status.key, status.values)}</Table.Td>
