@@ -1036,8 +1036,10 @@
       "STUDY_ROOM": "Phòng học",
       "TAKEAWAY": "Mang đi"
     },
-    "paymentStatus": {
-      "OPEN": "Chưa thanh toán",
+    "paymentState": {
+      "UNPAID": "Chưa thanh toán",
+      "AWAITING_BANK": "Chờ ngân hàng xác nhận",
+      "NEEDS_RECONCILIATION": "Cần đối soát",
       "PAID": "Đã thu",
       "CANCELLED": "Đã hủy"
     },
@@ -1132,7 +1134,9 @@
         "emptyDraft": "Chưa có món mới",
         "orderPaid": "Đơn đã thu tiền",
         "orderClosed": "Đơn không còn mở",
-        "draftElsewhere": "Các món chưa gửi thuộc chỗ khác"
+        "draftElsewhere": "Các món chưa gửi thuộc chỗ khác",
+        "paymentPending": "Đơn đang chờ thanh toán. Hủy mã QR ở màn thanh toán để sửa đơn.",
+        "needsReconciliation": "Đơn cần đối soát. Mở màn thanh toán để xử lý."
       },
       "context": {
         "title": "Nhập đơn tại quầy",
@@ -1187,6 +1191,9 @@
         "orderLine": "{{code}} · {{count}} phần · {{status}}",
         "newOrder": "Đơn mới",
         "viewOrder": "Xem đơn",
+        "payDraftFirst": "Gửi các món chưa gửi trước khi thanh toán",
+        "viewReceipt": "Xem biên lai",
+        "openPayment": "Mở màn thanh toán",
         "loadError": "Không tải được đơn.",
         "empty": "Chọn món từ thực đơn.",
         "sent": "Món đã gửi",

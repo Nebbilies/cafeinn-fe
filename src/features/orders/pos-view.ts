@@ -183,20 +183,23 @@ export function confirmState({ shiftOpen, context, contextEnded = false, draftCo
   /** The draft was started in another context (`draftContextConflict`). */
   draftConflict?: boolean;
   draftCount: number;
-  order: Pick<Order, 'allowedActions' | 'status'> | null;
+  order: Pick<Order, 'allowedActions' | 'status' | 'paymentState'> | null;
 }): ConfirmState {
   if (context === null) return { disabled: true, reasonKey: 'orders.pos.confirm.noContext' };
   if (contextEnded) return { disabled: true, reasonKey: 'orders.pos.room.ended' };
   if (draftConflict) return { disabled: true, reasonKey: 'orders.pos.confirm.draftElsewhere' };
   if (shiftOpen === false) return { disabled: true, reasonKey: 'orders.pos.shift.closed' };
+  // D23: while money is in flight the order is locked; the cart says why and offers BH05.
+  if (order?.paymentState === 'AWAITING_BANK') return { disabled: true, reasonKey: 'orders.pos.confirm.paymentPending' };
+  if (order?.paymentState === 'NEEDS_RECONCILIATION') return { disabled: true, reasonKey: 'orders.pos.confirm.needsReconciliation' };
   if (order && !order.allowedActions.includes('ADD_ITEMS')) return { disabled: true, reasonKey: order.status === 'PAID' ? 'orders.pos.confirm.orderPaid' : 'orders.pos.confirm.orderClosed' };
   if (draftCount === 0) return { disabled: true, reasonKey: 'orders.pos.confirm.emptyDraft' };
   return { disabled: false, reasonKey: null };
 }
 
-/** Payment state of an order for its header line and the detail dialog. */
-export function paymentStatusKey(order: Pick<Order, 'status'>) {
-  return `orders.paymentStatus.${order.status}`;
+/** Payment state of an order for its header line and the detail dialog (BL-060). */
+export function paymentStateKey(order: Pick<Order, 'paymentState'>) {
+  return `orders.paymentState.${order.paymentState}`;
 }
 
 // Menu (D18).

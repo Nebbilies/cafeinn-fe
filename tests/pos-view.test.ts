@@ -127,7 +127,7 @@ test('R8a sent lines: − and remove only for unprepared units of a changeable o
 
 test('R2/R7 confirm is disabled with a reason: no context, ended rental, closed shift, closed order, empty draft', () => {
   const table = { serviceType: 'DINE_IN', tableId: 1 } as const;
-  const open = { status: 'OPEN' as const, allowedActions: ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] };
+  const open = { status: 'OPEN' as const, paymentState: 'UNPAID' as const, allowedActions: ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] };
   const state = (overrides: Partial<Parameters<typeof confirmState>[0]>) => confirmState({ shiftOpen: true, context: table, draftCount: 1, order: open, ...overrides });
   assert.deepEqual(state({}), { disabled: false, reasonKey: null });
   assert.deepEqual(state({ order: null }), { disabled: false, reasonKey: null });
@@ -136,7 +136,10 @@ test('R2/R7 confirm is disabled with a reason: no context, ended rental, closed 
   assert.equal(state({ contextEnded: true }).reasonKey, 'orders.pos.room.ended');
   assert.equal(state({ draftConflict: true }).reasonKey, 'orders.pos.confirm.draftElsewhere');
   assert.equal(state({ shiftOpen: false }).reasonKey, 'orders.pos.shift.closed');
-  assert.equal(state({ order: { status: 'PAID', allowedActions: [] } }).reasonKey, 'orders.pos.confirm.orderPaid');
+  assert.equal(state({ order: { status: 'PAID', paymentState: 'PAID', allowedActions: [] } }).reasonKey, 'orders.pos.confirm.orderPaid');
+  // D23: an order locked by a payment in flight names the lock.
+  assert.equal(state({ order: { status: 'OPEN', paymentState: 'AWAITING_BANK', allowedActions: ['PAY'] } }).reasonKey, 'orders.pos.confirm.paymentPending');
+  assert.equal(state({ order: { status: 'OPEN', paymentState: 'NEEDS_RECONCILIATION', allowedActions: ['PAY'] } }).reasonKey, 'orders.pos.confirm.needsReconciliation');
   assert.equal(state({ draftCount: 0 }).reasonKey, 'orders.pos.confirm.emptyDraft');
   assert.equal(state({ draftCount: 0 }).disabled, true);
 });

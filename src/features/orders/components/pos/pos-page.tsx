@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { paymentPath } from '@/features/payments';
 import { PortalPageHeader } from '@/features/portal';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { OrderError } from '../../api/order-error';
@@ -16,7 +17,7 @@ import { useAddOrderItems, useChangeOrderItem, usePendingOrderItemIds, usePlaceO
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import {
   confirmState, draftContextConflict, draftReducer, draftSnapshot, draftUnits, emptyDraft, followsCreatedOrder, orderContextOf,
-  parsePosContext, paymentStatusKey, posContextSearch, sameContext, type DraftLine, type IceOption, type PosContext,
+  parsePosContext, paymentStateKey, posContextSearch, sameContext, type DraftLine, type IceOption, type PosContext,
 } from '../../pos-view';
 import type { MenuItem, Order, OrderItem } from '../../schemas/order.schema';
 import { OrderDetailDialog } from '../order-detail-dialog';
@@ -40,9 +41,10 @@ export function PosPage() {
   const params = useSearchParams();
   const urlContext = parsePosContext(params);
   // A takeaway cart has no URL context until its order exists.
-  const [takeawayDraft, setTakeawayDraft] = useState(false);
+  // "Đơn mang đi mới" from BH06NewOrder (BL-060 D26) opens a fresh takeaway draft.
+  const [takeawayDraft, setTakeawayDraft] = useState(() => urlContext === null && params.get('new') === 'takeaway');
   const context: PosContext | null = urlContext ?? (takeawayDraft ? { serviceType: 'TAKEAWAY', orderId: null } : null);
-  const [contextDialog, setContextDialog] = useState(() => parsePosContext(params) === null);
+  const [contextDialog, setContextDialog] = useState(() => parsePosContext(params) === null && params.get('new') !== 'takeaway');
   const [draft, dispatch] = useReducer(draftReducer, emptyDraft);
   // A draft started without a context belongs to the first context it is shown in.
   if (draft.lines.length > 0 && draft.context === null && context !== null) dispatch({ type: 'bind', context });
@@ -199,7 +201,7 @@ export function PosPage() {
       return [who, order ? t('orders.pos.header.roomOrder', { code: order.code }) : null].filter(Boolean).join(' · ');
     }
     if (!context) return undefined;
-    return [panelTitle(), order?.code, order ? t(paymentStatusKey(order)) : null].filter(Boolean).join(' · ');
+    return [panelTitle(), order?.code, order ? t(paymentStateKey(order)) : null].filter(Boolean).join(' · ');
   };
 
   return (
@@ -246,6 +248,8 @@ export function PosPage() {
             onDraftEdit={setEditing}
             onChangeSent={changeSent}
             onViewOrder={(item) => setViewing(item.id)}
+            onPay={(item) => router.push(paymentPath(item.id, 'pos'))}
+            onViewReceipt={(item) => router.push(paymentPath(item.id, 'pos', true))}
           />
         ) : (
           <Paper withBorder radius="md" p="md" component="section" aria-label={t('orders.pos.noContext.title')}>
@@ -286,7 +290,7 @@ export function PosPage() {
         onClose={() => setEditing(null)}
         onApply={(key, ice, note) => { dispatch({ type: 'setOptions', key, ice, note }); setEditing(null); }}
       />
-      <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} />
+      <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} from="pos" />
       <FeedbackToast message={toast} onClose={closeToast} />
     </>
   );

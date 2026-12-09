@@ -1040,8 +1040,10 @@
       "STUDY_ROOM": "Study room",
       "TAKEAWAY": "Takeaway"
     },
-    "paymentStatus": {
-      "OPEN": "Unpaid",
+    "paymentState": {
+      "UNPAID": "Unpaid",
+      "AWAITING_BANK": "Waiting for bank confirmation",
+      "NEEDS_RECONCILIATION": "Needs reconciliation",
       "PAID": "Paid",
       "CANCELLED": "Cancelled"
     },
@@ -1138,7 +1140,9 @@
         "emptyDraft": "No new items yet",
         "orderPaid": "The order is paid",
         "orderClosed": "The order is no longer open",
-        "draftElsewhere": "The unsent items belong to another table, room or order"
+        "draftElsewhere": "The unsent items belong to another table, room or order",
+        "paymentPending": "The order is waiting for payment. Cancel the QR code on the payment screen to change it.",
+        "needsReconciliation": "The order needs reconciliation. Open the payment screen to handle it."
       },
       "context": {
         "title": "Counter orders",
@@ -1197,6 +1201,9 @@
         "orderLine_other": "{{code}} · {{count}} units · {{status}}",
         "newOrder": "New order",
         "viewOrder": "View order",
+        "payDraftFirst": "Send the unsent items before taking payment",
+        "viewReceipt": "View receipt",
+        "openPayment": "Open the payment screen",
         "loadError": "The order could not be loaded.",
         "empty": "Choose items from the menu.",
         "sent": "Sent items",
