@@ -1,0 +1,25 @@
+.workspace { padding: 1rem 1.5rem; }
+.browser { padding: 1.5rem; display: flex; flex-direction: column; gap: .75rem; }
+.toolbar { min-width: 0; }
+.spacer { flex: 1; }
+.search { width: 15rem; }
+.tableScroll { max-height: min(31.375rem, 68vh); overflow: auto; }
+.table { table-layout: fixed; }
+.table thead { position: sticky; z-index: 1; top: 0; background: var(--cafe-background-hover); }
+.table th { font-size: var(--mantine-font-size-xs); font-weight: 500; color: var(--cafe-text-dimmed); }
+.table th, .table td { height: 3rem; padding: .375rem .75rem; }
+.breakText { overflow-wrap: anywhere; }
+.table .code { width: 5rem; text-align: center; }
+.table .category { width: 9rem; }
+.table .count { width: 6.5rem; text-align: center; }
+.table .price { width: 9.5rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.table .status { width: 10rem; text-align: center; }
+.table .actions { width: 19rem; text-align: center; }
+.table .empty { height: 5rem; text-align: center; color: var(--cafe-text-dimmed); }
+.filters { display: grid; gap: .75rem; width: min(15rem, 65vw); }
+
+@media (max-width: 47.999em) {
+  .workspace, .browser { padding: 1rem; }
+  .spacer { display: none; }
+  .search { width: 100%; order: -1; }
+}

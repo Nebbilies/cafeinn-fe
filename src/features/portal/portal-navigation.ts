@@ -35,8 +35,16 @@ const permissions: Record<PortalSection['slug'], string> = {
   policies: 'policies.manage',
   'audit-log': 'audit.read',
 };
-export function permittedSections(grants: readonly string[]) {
-  return portalSections.filter((section) => grants.includes(permissions[section.slug]));
+type PortalAccess = { permissions: readonly string[]; roles: readonly string[] };
+
+export function canAccessSection(session: PortalAccess, slug: PortalSection['slug']) {
+  if (slug === 'menu' && session.permissions.includes('menu.status')) return true;
+  const requiresAdmin = slug === 'revenue' || slug === 'audit-log';
+  return session.permissions.includes(permissions[slug]) && (!requiresAdmin || session.roles.includes('ADMIN'));
+}
+
+export function permittedSections(session: PortalAccess | null | undefined) {
+  return session ? portalSections.filter((section) => canAccessSection(session, section.slug)) : [];
 }
 
 export function getPortalSection(pathname: string): PortalSection | undefined {

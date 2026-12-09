@@ -13,14 +13,25 @@ export function requestStaffJson(url: string, method = 'GET', body?: unknown, si
 
 export async function requestJson(url: string, options: RequestInit = {}): Promise<unknown> {
   const response = await fetch(url, options);
+  await checkResponse(response);
   const body = await response.text();
-  let data: unknown;
-  try {
-    data = body ? JSON.parse(body) : undefined;
-  } catch (error) {
-    if (response.ok) throw error;
-  }
+  return body ? JSON.parse(body) : undefined;
+}
+
+export async function requestStaffCsv(url: string): Promise<Blob> {
+  const response = await fetch(url, {
+    credentials: 'include', cache: 'no-store', headers: { Accept: 'text/csv' },
+  });
+  await checkResponse(response);
+  if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/csv')) throw new Error('Invalid CSV response.');
+  // Read bytes as a Blob so the backend's UTF-8 BOM survives the download.
+  return response.blob();
+}
+
+async function checkResponse(response: Response) {
   if (!response.ok) {
+    let data: unknown;
+    try { data = await response.json(); } catch { /* Non-JSON errors use the generic code. */ }
     let code: string | undefined;
     if (typeof data === 'object' && data !== null && 'error' in data) {
       const detail = data.error;
@@ -36,5 +47,4 @@ export async function requestJson(url: string, options: RequestInit = {}): Promi
     }
     throw new ApiError(response.status, code);
   }
-  return data;
 }

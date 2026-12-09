@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { sessionQuery, staffRequest } from '@/features/auth/api/auth.api';
-import { getPortalSection, permittedSections } from '../portal-navigation';
+import { canAccessSection, getPortalSection, permittedSections } from '../portal-navigation';
 import Link from 'next/link';
 import { ActionIcon, AppShell, Avatar, Burger, Drawer, Group, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +22,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const client = useQueryClient();
   const session = useQuery(sessionQuery);
-  const sections = permittedSections(session.data?.permissions ?? []);
+  const sections = permittedSections(session.data);
   const section = getPortalSection(pathname);
   const allowed = sections.some((item) => item.slug === section?.slug);
   const destination =
@@ -34,6 +34,20 @@ export function PortalShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (session.data !== undefined && !session.data?.permissions.includes('users.manage'))
       client.removeQueries({ queryKey: ['private', 'employees'] });
+    if (session.data !== undefined) {
+      for (const [feature, slug] of [['reports', 'revenue'], ['audit-log', 'audit-log']] as const) {
+        client.removeQueries({
+          queryKey: ['private', feature],
+          predicate: query => !session.data || !canAccessSection(session.data, slug) || query.queryKey[2] !== session.data.id,
+        });
+      }
+      const scope = session.data?.permissions.includes('menu.manage') ? 'manage'
+        : session.data?.permissions.includes('menu.status') ? 'status' : null;
+      client.removeQueries({
+        queryKey: ['private', 'menu'],
+        predicate: ({ queryKey }) => !scope || queryKey[2] !== session.data?.id || queryKey[3] !== scope,
+      });
+    }
     if (destination) router.replace(destination);
   }, [client, destination, router, session.data]);
   const signOut = useMutation({
@@ -42,6 +56,9 @@ export function PortalShell({ children }: { children: ReactNode }) {
       await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
       client.setQueryData(sessionQuery.queryKey, null);
       client.removeQueries({ queryKey: ['private', 'employees'] });
+      client.removeQueries({ queryKey: ['private', 'reports'] });
+      client.removeQueries({ queryKey: ['private', 'audit-log'] });
+      client.removeQueries({ queryKey: ['private', 'menu'] });
     },
   });
   const logoutAction = (
