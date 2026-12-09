@@ -124,7 +124,8 @@
     "takeaway": "Takeaway",
     "note": "Payment does not complete preparation or release a table.",
     "preparation": "Preparation queue",
-    "newTakeaway": "New takeaway order"
+    "newTakeaway": "New takeaway order",
+    "viewReceipt": "View receipt"
   },
   "demo": {
     "title": "Bank simulation",
@@ -161,5 +162,37 @@
     "INVALID_EMAIL": "Enter a valid email address (up to 100 characters).",
     "VALIDATION_ERROR": "The request was not valid.",
     "FORBIDDEN": "You are not allowed to collect payments."
+  },
+  "receipt": {
+    "title": "Receipt",
+    "code": "Receipt {{code}}",
+    "context": "Order {{order}} · {{place}} · {{shift}}",
+    "table": "Table {{code}}",
+    "method": "Method",
+    "items": "Items",
+    "surcharges": "Event surcharges",
+    "roomCharge": "Room charge",
+    "total": "Total due",
+    "cashReceived": "Cash received",
+    "transferReceived": "Transfer received",
+    "change": "Change",
+    "bankReference": "Bank reference",
+    "internal": "Internal receipt, not an e-invoice",
+    "view": "View receipt",
+    "print": "Print receipt",
+    "printed": "Print of {{code}} recorded.",
+    "retry": "Try again",
+    "tableBusy": "Table still occupied",
+    "tableBusyText": "Table {{code}} still has guests",
+    "served": "All items served. End the table when the guests leave.",
+    "releaseTable": "Guests left · End table · Coming soon",
+    "adjust": "Request adjustment · Coming soon",
+    "email": {
+      "open": "Send email",
+      "label": "Customer email",
+      "send": "Send",
+      "sent": "Receipt sent to {{email}}.",
+      "required": "Enter the customer's email."
+    }
   }
 }

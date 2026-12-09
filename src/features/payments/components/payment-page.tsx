@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Group, Loader, Paper, SegmentedControl, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -25,6 +25,7 @@ import { PaidState } from './paid-state';
 import { PaymentResultDialog } from './payment-result-dialog';
 import { PaymentSources } from './payment-sources';
 import { QrPaymentPanel } from './qr-payment-panel';
+import { ReceiptDialog, type ReceiptTarget } from './receipt-dialog';
 import { ReconcileDialog } from './reconcile-dialog';
 import classes from './payments.module.css';
 
@@ -51,12 +52,15 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   const { t } = useTranslation('payments');
   const formatMoney = useFormatMoney();
   const client = useQueryClient();
+  const router = useRouter();
   const query = usePaymentSummary(entry.orderId);
   const summary = query.data;
   const [selected, setSelected] = useState<PaymentMethod>('CASH');
   const method = effectiveMethod(selected, summary);
   const [reconcileId, setReconcileId] = useState<number | null>(null);
   const [result, setResult] = useState<PaymentSummary | null>(null);
+  // BH06; `leave` closes it back to the entry context (after a collection or a `?receipt=1` link).
+  const [receipt, setReceipt] = useState<(ReceiptTarget & { leave: boolean }) | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
   // The request BH05 waits for; polled every 3 s while pending, also in a background tab (P11, D5).
@@ -67,9 +71,10 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   const showOutcome = useCallback((payment: Payment, after: PaymentSummary) => {
     if (payment.status === 'NEEDS_RECONCILIATION') { setReconcileId(payment.id); return; }
     if (payment.status !== 'CONFIRMED') return;
+    // D8: BH06 opens with the receipt; a takeaway order shows BH06NewOrder first (D26).
     if (after.order.serviceType === 'TAKEAWAY') setResult(after);
-    else setToast({ id: Date.now(), text: t('paid.toast', { amount: formatMoney(payment.amount), code: after.order.code }) });
-  }, [t, formatMoney]);
+    else setReceipt({ orderId: after.order.id, paymentId: payment.id, leave: true });
+  }, []);
 
   // P11: when the polled request leaves PENDING, the result shows without a reload.
   const seen = useRef(new Map<number, Payment['status']>());
@@ -84,15 +89,22 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
     }
   }, [watched.data, client, showOutcome]);
 
-  // BH05Reconcile opens by itself once when the order first loads in reconciliation.
+  // Once, when the order first loads: BH05Reconcile for an order in reconciliation, or BH06 for
+  // a `?receipt=1` reprint link of a paid order (D15).
   const [autoChecked, setAutoChecked] = useState(false);
   if (!autoChecked && summary) {
     setAutoChecked(true);
     if (summary.paymentState === 'NEEDS_RECONCILIATION' && summary.activePayment) setReconcileId(summary.activePayment.id);
+    else if (entry.receipt && summary.paymentState === 'PAID' && summary.lastPayment) {
+      setReceipt({ orderId: summary.order.id, paymentId: summary.lastPayment.id, leave: true });
+    }
   }
 
   const title = summary ? paymentTitle(summary.order) : null;
   const back = returnPath(entry, summary);
+  const viewReceipt = (paid: PaymentSummary, leave = false) => {
+    if (paid.lastPayment) setReceipt({ orderId: paid.order.id, paymentId: paid.lastPayment.id, leave });
+  };
 
   const body = () => {
     if (query.isError && !summary) {
@@ -118,7 +130,12 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
         <Stack gap="md">
           <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('collect.due')}>
             {summary.paymentState === 'PAID' ? (
-              <PaidState summary={summary} />
+              <PaidState
+                summary={summary}
+                actions={summary.lastPayment && (
+                  <Button size="sm" variant="default" onClick={() => viewReceipt(summary)}>{t('receipt.view')}</Button>
+                )}
+              />
             ) : summary.paymentState === 'CANCELLED' ? (
               <Text size="sm">{t('collect.cancelledOrder')}</Text>
             ) : (
@@ -183,7 +200,21 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
           showOutcome(payment, after);
         }}
       />
-      <PaymentResultDialog summary={result} onClose={() => setResult(null)} />
+      <PaymentResultDialog
+        summary={result}
+        onClose={() => setResult(null)}
+        extraAction={result && (
+          <Button variant="default" size="sm" onClick={() => { setResult(null); viewReceipt(result); }}>{t('result.viewReceipt')}</Button>
+        )}
+      />
+      <ReceiptDialog
+        target={receipt}
+        onClose={() => {
+          if (receipt?.leave) router.push(back);
+          setReceipt(null);
+        }}
+        onMessage={(text) => setToast({ id: Date.now(), text })}
+      />
       <FeedbackToast message={toast} onClose={closeToast} />
     </>
   );

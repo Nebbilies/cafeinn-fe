@@ -1,7 +1,7 @@
 import { parsePositiveId } from '../../shared/utils/url-id.ts';
 import { paymentFixturePolicy } from './fixtures/payment.fixture.ts';
 import type {
-  Payment, PaymentMethod, PaymentState, PaymentSummary, ReconciliationReason,
+  Payment, PaymentMethod, PaymentState, PaymentSummary, Receipt, ReconciliationReason,
 } from './schemas/payment.schema.ts';
 
 // Pure view model for BH05, BH05Reconcile and BH06. It reads the URL, maps server fields to
@@ -142,4 +142,36 @@ export function vietnamDate(iso: string): string {
 /** "24/10/2026 14:05" in Vietnam time (receipt issue time). */
 export function vietnamDateTime(iso: string): string {
   return `${vietnamDate(iso)} ${vietnamTime.format(new Date(iso))}`;
+}
+
+export type ReceiptRow = { key: string; amount?: number; text?: string; strong?: boolean };
+
+/**
+ * R3: the receipt's subtotals and payment lines. Zero subtotals are left out; there is no discount
+ * line (G11). Cash shows the amount handed over and the change; a transfer shows the amount
+ * received and the bank reference.
+ */
+export function receiptRows(receipt: Pick<Receipt, 'amounts' | 'method' | 'amountReceived' | 'change' | 'bankReference'>) {
+  const { amounts } = receipt;
+  const totals: ReceiptRow[] = [
+    ...(amounts.items > 0 ? [{ key: 'receipt.items', amount: amounts.items }] : []),
+    ...(amounts.surcharges > 0 ? [{ key: 'receipt.surcharges', amount: amounts.surcharges }] : []),
+    ...(amounts.roomCharge > 0 ? [{ key: 'receipt.roomCharge', amount: amounts.roomCharge }] : []),
+    { key: 'receipt.total', amount: amounts.total, strong: true },
+  ];
+  const cash = receipt.method === 'CASH';
+  const payment: ReceiptRow[] = [
+    { key: cash ? 'receipt.cashReceived' : 'receipt.transferReceived', amount: receipt.amountReceived },
+    { key: 'receipt.change', amount: receipt.change },
+    ...(!cash && receipt.bankReference ? [{ key: 'receipt.bankReference', text: receipt.bankReference }] : []),
+  ];
+  return { totals, payment, internalNoteKey: 'receipt.internal' };
+}
+
+/** R6: the address a receipt is emailed to; the error key, or null when it can be sent. */
+export function validateReceiptEmail(text: string, maxLength = paymentFixturePolicy.maxEmailLength): string | null {
+  const value = text.trim();
+  if (value === '') return 'receipt.email.required';
+  if (value.length > maxLength || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'apiErrors.INVALID_EMAIL';
+  return null;
 }

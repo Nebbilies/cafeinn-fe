@@ -124,7 +124,8 @@
     "takeaway": "Mang đi",
     "note": "Thanh toán không tự hoàn tất chế biến hoặc giải phóng bàn.",
     "preparation": "Theo dõi chế biến",
-    "newTakeaway": "Đơn mang đi mới"
+    "newTakeaway": "Đơn mang đi mới",
+    "viewReceipt": "Xem biên lai"
   },
   "demo": {
     "title": "Mô phỏng ngân hàng",
@@ -161,5 +162,37 @@
     "INVALID_EMAIL": "Nhập địa chỉ email hợp lệ (tối đa 100 ký tự).",
     "VALIDATION_ERROR": "Dữ liệu gửi lên không hợp lệ.",
     "FORBIDDEN": "Bạn không có quyền thu tiền."
+  },
+  "receipt": {
+    "title": "Biên lai",
+    "code": "Biên lai {{code}}",
+    "context": "Đơn {{order}} · {{place}} · {{shift}}",
+    "table": "Bàn {{code}}",
+    "method": "Phương thức",
+    "items": "Tiền món",
+    "surcharges": "Phụ thu sự kiện",
+    "roomCharge": "Tiền phòng",
+    "total": "Tổng phải trả",
+    "cashReceived": "Tiền mặt khách đưa",
+    "transferReceived": "Chuyển khoản nhận",
+    "change": "Tiền trả lại",
+    "bankReference": "Mã tham chiếu ngân hàng",
+    "internal": "Biên lai nội bộ, không phải hóa đơn điện tử",
+    "view": "Xem biên lai",
+    "print": "In biên lai",
+    "printed": "Đã ghi nhận lần in {{code}}.",
+    "retry": "Thực hiện lại",
+    "tableBusy": "Bàn còn khách",
+    "tableBusyText": "Bàn {{code}} còn khách",
+    "served": "Đã phục vụ đủ món. Kết thúc bàn khi khách rời.",
+    "releaseTable": "Khách đã rời · Kết thúc bàn · Sắp ra mắt",
+    "adjust": "Đề nghị điều chỉnh · Sắp ra mắt",
+    "email": {
+      "open": "Gửi email",
+      "label": "Email khách",
+      "send": "Gửi",
+      "sent": "Đã gửi biên lai tới {{email}}.",
+      "required": "Nhập email khách."
+    }
   }
 }
