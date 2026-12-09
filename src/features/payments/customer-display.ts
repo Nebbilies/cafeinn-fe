@@ -1,0 +1,70 @@
+import { vietnamTimeRange } from './payment-view.ts';
+import {
+  customerDisplayMessageSchema, type CustomerDisplayMessage, type CustomerDisplaySnapshot, type CustomerDisplayState,
+} from './schemas/customer-display.schema.ts';
+import type { PaymentMethod, PaymentSummary, QrInstruction } from './schemas/payment.schema.ts';
+
+/** One channel per browser profile and origin: the counter computer (D7). */
+export const customerDisplayChannel = 'cafeinn.customer-display';
+/** The window name "Màn khách" opens, so a second click focuses the same window. */
+export const customerDisplayWindow = 'cafeinn-customer-display';
+export const customerDisplayRoute = '/customer-display';
+
+export const idleSnapshot: CustomerDisplaySnapshot = {
+  version: 1, state: 'IDLE', order: null, lines: [], extras: [], total: 0, method: null, qr: null,
+};
+
+type Translate = (key: string, values?: Record<string, unknown>) => string;
+
+/**
+ * CD1–CD3: what the customer sees for the order BH05 shows. Only customer-facing fields are
+ * copied, field by field, so nothing staff-only can slip through. `t` is the `payments`
+ * translator of the BH05 window.
+ */
+export function buildSnapshot({ summary, method, qr, t }: {
+  summary: PaymentSummary | undefined;
+  method: PaymentMethod;
+  qr: QrInstruction | null;
+  t: Translate;
+}): CustomerDisplaySnapshot {
+  if (!summary || summary.paymentState === 'CANCELLED') return idleSnapshot;
+  const state: CustomerDisplayState = summary.paymentState;
+  const { order } = summary;
+  const charge = summary.roomCharges[0];
+  const location = order.table
+    ? t('display.table', { code: order.table.code })
+    : order.rental
+      ? charge ? `${order.rental.room.name} · ${vietnamTimeRange(charge.checkedInAt, charge.checkedOutAt)}` : order.rental.room.name
+      : t('display.takeaway');
+  const showQr = state === 'AWAITING_BANK' && qr !== null;
+  return {
+    version: 1,
+    state,
+    order: { code: order.code, location },
+    lines: summary.items
+      .filter((item) => item.quantity > item.cancelledQuantity)
+      .map((item) => ({ name: item.name, notes: item.notes, quantity: item.quantity - item.cancelledQuantity, unitPrice: item.unitPrice, amount: item.amount })),
+    extras: [
+      ...summary.surcharges.map((surcharge) => ({ label: surcharge.label, detail: t('display.surchargeDetail', { quantity: surcharge.quantity }), amount: surcharge.amount })),
+      ...summary.roomCharges.map((room) => ({
+        label: t('display.roomService'),
+        detail: `${room.room.name} · ${vietnamTimeRange(room.checkedInAt, room.checkedOutAt)}`,
+        amount: room.amount,
+      })),
+    ],
+    total: summary.amounts.total,
+    method: state === 'AWAITING_BANK' ? 'BANK_TRANSFER' : method,
+    qr: showQr ? { imageDataUrl: qr.imageDataUrl, transferContent: qr.transferContent, amount: qr.amount } : null,
+  };
+}
+
+/** The display's state label (CD1). */
+export function displayStateKey(state: CustomerDisplayState) {
+  return `display.state.${state}` as const;
+}
+
+/** A channel message from another window, or null when it is not one this version understands. */
+export function parseDisplayMessage(data: unknown): CustomerDisplayMessage | null {
+  const parsed = customerDisplayMessageSchema.safeParse(data);
+  return parsed.success ? parsed.data : null;
+}

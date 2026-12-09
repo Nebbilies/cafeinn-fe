@@ -194,5 +194,32 @@
       "sent": "Đã gửi biên lai tới {{email}}.",
       "required": "Nhập email khách."
     }
+  },
+  "display": {
+    "welcome": "Xin chào quý khách",
+    "title": "Chi tiết đơn hàng",
+    "table": "Bàn {{code}}",
+    "takeaway": "Mang đi",
+    "roomService": "Dịch vụ thuê phòng học · Theo thời gian",
+    "surchargeDetail": "{{quantity}} khách",
+    "total": "Tổng thanh toán",
+    "state": {
+      "IDLE": "Xin chào",
+      "UNPAID": "Chờ thanh toán",
+      "AWAITING_BANK": "Chờ ngân hàng xác nhận",
+      "NEEDS_RECONCILIATION": "Đang kiểm tra",
+      "PAID": "Đã thanh toán"
+    },
+    "cashTitle": "Thanh toán tại quầy",
+    "cashText": "Vui lòng đối chiếu chi tiết đơn với nhân viên thu ngân.",
+    "scan": "Quét mã chuyển khoản",
+    "content": "Nội dung {{content}}",
+    "transferSoon": "Mã chuyển khoản sẽ hiện ở đây.",
+    "thanks": "Cảm ơn quý khách",
+    "wait": "Vui lòng chờ nhân viên kiểm tra",
+    "open": "Màn khách",
+    "signIn": "Đăng nhập trên máy quầy để mở màn khách.",
+    "signInAction": "Đăng nhập",
+    "forbidden": "Tài khoản này không mở được màn khách."
   }
 }

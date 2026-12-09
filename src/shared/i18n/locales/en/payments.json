@@ -194,5 +194,32 @@
       "sent": "Receipt sent to {{email}}.",
       "required": "Enter the customer's email."
     }
+  },
+  "display": {
+    "welcome": "Welcome",
+    "title": "Order details",
+    "table": "Table {{code}}",
+    "takeaway": "Takeaway",
+    "roomService": "Study room rental · By time",
+    "surchargeDetail": "{{quantity}} guests",
+    "total": "Total",
+    "state": {
+      "IDLE": "Welcome",
+      "UNPAID": "Awaiting payment",
+      "AWAITING_BANK": "Waiting for bank confirmation",
+      "NEEDS_RECONCILIATION": "Being checked",
+      "PAID": "Paid"
+    },
+    "cashTitle": "Pay at the counter",
+    "cashText": "Please check the order details with the cashier.",
+    "scan": "Scan to transfer",
+    "content": "Content {{content}}",
+    "transferSoon": "The transfer code will appear here.",
+    "thanks": "Thank you",
+    "wait": "Please wait while staff check the payment",
+    "open": "Customer display",
+    "signIn": "Sign in on the counter computer to open the customer display.",
+    "signInAction": "Sign in",
+    "forbidden": "This account cannot open the customer display."
   }
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -12,6 +12,8 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { paymentDemoEnabled } from '../api/payments.api';
 import { paymentErrorKey } from '../api/payments.queries';
+import { buildSnapshot, customerDisplayRoute, customerDisplayWindow } from '../customer-display';
+import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
 import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
 import { usePaymentSummary } from '../hooks/use-payment-summary';
@@ -62,22 +64,27 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   // BH06; `leave` closes it back to the entry context (after a collection or a `?receipt=1` link).
   const [receipt, setReceipt] = useState<(ReceiptTarget & { leave: boolean }) | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
-  const closeToast = useCallback(() => setToast(null), []);
+  const closeToast = () => setToast(null);
   // The request BH05 waits for; polled every 3 s while pending, also in a background tab (P11, D5).
   const activeId = summary?.activePayment?.id ?? null;
   const watched = usePayment(activeId);
+  const pendingDetail = watched.data && watched.data.payment.id === activeId && watched.data.payment.status === 'PENDING' ? watched.data : null;
+  // D7, CD2: the customer display follows this screen.
+  useCustomerDisplayPublisher(buildSnapshot({ summary, method, qr: pendingDetail?.qr ?? null, t: (key, values) => t(key, values ?? {}) }));
 
   /** A collection settled (cash, webhook or recheck) or went to reconciliation. */
-  const showOutcome = useCallback((payment: Payment, after: PaymentSummary) => {
+  // The React Compiler memoizes these handlers.
+  const showOutcome = (payment: Payment, after: PaymentSummary) => {
     if (payment.status === 'NEEDS_RECONCILIATION') { setReconcileId(payment.id); return; }
     if (payment.status !== 'CONFIRMED') return;
     // D8: BH06 opens with the receipt; a takeaway order shows BH06NewOrder first (D26).
     if (after.order.serviceType === 'TAKEAWAY') setResult(after);
     else setReceipt({ orderId: after.order.id, paymentId: payment.id, leave: true });
-  }, []);
+  };
 
   // P11: when the polled request leaves PENDING, the result shows without a reload.
   const seen = useRef(new Map<number, Payment['status']>());
+  const settled = useEffectEvent((payment: Payment, after: PaymentSummary) => showOutcome(payment, after));
   useEffect(() => {
     const detail = watched.data;
     if (!detail) return;
@@ -85,9 +92,9 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
     seen.current.set(detail.payment.id, detail.payment.status);
     if (before === 'PENDING' && detail.payment.status !== 'PENDING') {
       refreshAfterPayment(client, detail);
-      showOutcome(detail.payment, detail.summary);
+      settled(detail.payment, detail.summary);
     }
-  }, [watched.data, client, showOutcome]);
+  }, [watched.data, client]);
 
   // Once, when the order first loads: BH05Reconcile for an order in reconciliation, or BH06 for
   // a `?receipt=1` reprint link of a paid order (D15).
@@ -167,7 +174,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
                       : (
                         <QrPaymentPanel
                           summary={summary}
-                          pending={watched.data && watched.data.payment.id === activeId ? watched.data : null}
+                          pending={pendingDetail}
                           onCancelled={({ payment }) => setToast({ id: Date.now(), text: t('qr.cancelled', { code: payment.code }) })}
                         />
                       )}
@@ -188,7 +195,19 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
       <PortalPageHeader
         title={title ? t(title.key, title.values) : t('pageTitle')}
         context={summary ? `${summary.order.code} · ${t(paymentStateKey(summary.paymentState))}` : undefined}
-        actions={<Button component={Link} href={back} variant="default" size="sm">{t('back')}</Button>}
+        actions={(
+          <Group gap="sm">
+            <Button
+              variant="default"
+              size="sm"
+              // A fixed window name: a second click focuses the same window.
+              onClick={() => window.open(customerDisplayRoute, customerDisplayWindow)?.focus()}
+            >
+              {t('display.open')}
+            </Button>
+            <Button component={Link} href={back} variant="default" size="sm">{t('back')}</Button>
+          </Group>
+        )}
       />
       {body()}
       <ReconcileDialog
