@@ -8,7 +8,7 @@ import {
   addOrderItems, changeOrderItem, getCurrentShift, getOpenOrder, getOrder, getPosMenu, getServiceContexts, placeOrder,
 } from '../src/features/orders/api/orders.api.ts';
 import {
-  currentShiftQueryOptions, openOrderQueryOptions, orderErrorKey, orderKeys, orderQueryOptions, staleDataOf,
+  currentShiftQueryOptions, openOrderQueryOptions, orderCacheEntries, orderErrorKey, orderKeys, orderQueryOptions, staleDataOf,
 } from '../src/features/orders/api/orders.queries.ts';
 import { getPreparationOrder, getPreparationQueue, prepareItems } from '../src/features/orders/api/preparation.api.ts';
 import { preparationKeys, preparationQueueQueryOptions } from '../src/features/orders/api/preparation.queries.ts';
@@ -119,4 +119,17 @@ test('D20 the shift flag: "closed" closes it; a missing value or a storage error
   assert.equal(readFixtureShiftOpen(() => undefined), true);
   assert.equal(readFixtureShiftOpen(() => { throw new DOMException('blocked', 'SecurityError'); }), true);
   assert.equal(readFixtureShiftOpen(() => ({ getItem: () => { throw new Error('quota'); } })), true);
+});
+
+test('an order write fills the detail and, for a table or room, the open-order entry the cart reads', () => {
+  const order = { id: 7, status: 'OPEN' } as Parameters<typeof orderCacheEntries>[0];
+  assert.deepEqual(orderCacheEntries(order, { serviceType: 'DINE_IN', tableId: 4 }), [
+    [orderKeys.detail(7), order],
+    [orderKeys.open({ serviceType: 'DINE_IN', tableId: 4 }), order],
+  ]);
+  assert.deepEqual(orderCacheEntries(order, { serviceType: 'STUDY_ROOM', rentalId: 2 })[1], [orderKeys.open({ serviceType: 'STUDY_ROOM', rentalId: 2 }), order]);
+  const paid = { ...order, status: 'PAID' } as typeof order;
+  assert.deepEqual(orderCacheEntries(paid, { serviceType: 'DINE_IN', tableId: 4 })[1], [orderKeys.open({ serviceType: 'DINE_IN', tableId: 4 }), null]);
+  assert.deepEqual(orderCacheEntries(order, { serviceType: 'TAKEAWAY' }), [[orderKeys.detail(7), order]]);
+  assert.deepEqual(orderCacheEntries(order), [[orderKeys.detail(7), order]]);
 });

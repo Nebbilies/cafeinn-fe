@@ -139,7 +139,7 @@ export function PosPage() {
     changingLines.current.add(item.id);
     resetFeedback();
     // mutateAsync settles every call; mutate() would skip the callbacks of an earlier line still in flight.
-    change.mutateAsync({ orderId: order.id, itemId: item.id, quantity, requestId: crypto.randomUUID() })
+    change.mutateAsync({ orderId: order.id, itemId: item.id, quantity, requestId: crypto.randomUUID(), context: context ? orderContextOf(context) : undefined })
       .then(
         (result) => setToast({ id: Date.now(), text: t('orders.pos.toast.updated', { code: result.code }) }),
         (error: unknown) => showError(error, order),

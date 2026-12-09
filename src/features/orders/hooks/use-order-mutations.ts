@@ -3,7 +3,7 @@
 import { useMutation, useMutationState, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { roomRentalKeys } from '@/features/room-bookings';
 import { addOrderItems, changeOrderItem, placeOrder } from '../api/orders.api';
-import { orderErrorCode, orderKeys, retryOnceOnNetworkError, staleDataOf } from '../api/orders.queries';
+import { orderCacheEntries, orderErrorCode, orderKeys, retryOnceOnNetworkError, staleDataOf } from '../api/orders.queries';
 import { preparationKeys } from '../api/preparation.queries';
 import type { NewOrderLine, Order, OrderContext } from '../schemas/order.schema';
 
@@ -12,8 +12,9 @@ import type { NewOrderLine, Order, OrderContext } from '../schemas/order.schema'
 // started but not awaited, so a mutation settles as soon as the server answered.
 
 function refreshAfterOrder(client: QueryClient, order: Order, context?: OrderContext) {
-  client.setQueryData(orderKeys.detail(order.id), order);
-  if (context && context.serviceType !== 'TAKEAWAY') client.setQueryData(orderKeys.open(context), order.status === 'OPEN' ? order : null);
+  // Written before the mutation settles, so the cart never re-enables a line on the old order.
+  // The invalidation below cancels any refetch that started earlier and could bring it back.
+  for (const [queryKey, value] of orderCacheEntries(order, context)) client.setQueryData(queryKey, value);
   void client.invalidateQueries({ queryKey: orderKeys.openAll });
   void client.invalidateQueries({ queryKey: orderKeys.contexts });
   void client.invalidateQueries({ queryKey: preparationKeys.all });
@@ -37,7 +38,8 @@ const changeOrderItemKey = ['orders', 'change-item'] as const;
 
 export type PlaceOrderInput = { context: OrderContext; lines: NewOrderLine[]; requestId: string };
 export type AddOrderItemsInput = { orderId: number; lines: NewOrderLine[]; requestId: string };
-export type ChangeOrderItemInput = { orderId: number; itemId: number; quantity: number; requestId: string };
+/** `context` is the cart's table or room, whose open-order cache gets the returned order. */
+export type ChangeOrderItemInput = { orderId: number; itemId: number; quantity: number; requestId: string; context?: OrderContext };
 
 /** POST /orders: find or create the context's open order (R3). Not retried automatically. */
 export function usePlaceOrder() {
@@ -66,7 +68,7 @@ export function useChangeOrderItem() {
     mutationKey: changeOrderItemKey,
     mutationFn: ({ orderId, itemId, quantity, requestId }: ChangeOrderItemInput) => changeOrderItem(orderId, itemId, { quantity, requestId }),
     retry: retryOnceOnNetworkError,
-    onSuccess: (order) => refreshAfterOrder(client, order),
+    onSuccess: (order, { context }) => refreshAfterOrder(client, order, context),
     onError: (error, { orderId }) => refreshAfterError(client, error, orderId),
   });
 }

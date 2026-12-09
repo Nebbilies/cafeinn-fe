@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/api/api-error.ts';
-import type { OrderContext } from '../schemas/order.schema.ts';
+import type { Order, OrderContext } from '../schemas/order.schema.ts';
 import { getCurrentShift, getOpenOrder, getOrder, getPosMenu, getServiceContexts } from './orders.api.ts';
 
 /** The context's own id: the table, the rental, or nothing for takeaway. */
@@ -15,6 +15,17 @@ export const orderKeys = {
   open: (context: OrderContext) => ['private', 'orders', 'open', context.serviceType, contextId(context)] as const,
   shift: ['private', 'cashier-shifts', 'current'] as const,
 };
+
+/**
+ * Cache entries an order write fills from the order the server returned: its detail and, for a
+ * table or room, the context's open order (null once the order is no longer open). The POS reads the
+ * cart from the open-order entry, so a line's next − must see this order, not a pending refetch.
+ */
+export function orderCacheEntries(order: Order, context?: OrderContext): [queryKey: readonly unknown[], value: Order | null][] {
+  const entries: [readonly unknown[], Order | null][] = [[orderKeys.detail(order.id), order]];
+  if (context && context.serviceType !== 'TAKEAWAY') entries.push([orderKeys.open(context), order.status === 'OPEN' ? order : null]);
+  return entries;
+}
 
 /** The cart shows preparation progress, so an order is refreshed while the POS shows it. */
 export const orderRefreshMs = 15_000;
