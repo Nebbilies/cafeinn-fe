@@ -213,6 +213,26 @@ test('G5 a repeated request id returns the stored result without a second change
   assert.equal(env.room.orders.length, 2);
 });
 
+test('G5 a replay returns the stored response, not the order as it is now', () => {
+  const { orders, line } = setup();
+  const context = { serviceType: 'DINE_IN', tableId: 1 } as const;
+  const a = orders.placeOrder({ context, lines: [line('Cà phê sữa', 3)], requestId: 'place-a' });
+  orders.placeOrder({ context, lines: [line('Trà đào')], requestId: 'place-b' });
+  assert.deepEqual(orders.placeOrder({ context, lines: [line('Cà phê sữa', 3)], requestId: 'place-a' }), a);
+  const coffee = a.order.items[0];
+  const changeA = orders.changeOrderItem(a.order.id, coffee.id, { quantity: 2, requestId: 'change-a' });
+  orders.changeOrderItem(a.order.id, coffee.id, { quantity: 1, requestId: 'change-b' });
+  const replayA = orders.changeOrderItem(a.order.id, coffee.id, { quantity: 2, requestId: 'change-a' });
+  assert.deepEqual(replayA, changeA);
+  assert.equal(replayA.items[0].quantity, 2);
+  assert.equal(orders.getOrder(a.order.id).items[0].quantity, 1); // the replay changed nothing
+  const addA = orders.addOrderItems(a.order.id, { lines: [line('Bạc xỉu')], requestId: 'add-a' });
+  orders.addOrderItems(a.order.id, { lines: [line('Cà phê đen')], requestId: 'add-b' });
+  assert.deepEqual(orders.addOrderItems(a.order.id, { lines: [line('Bạc xỉu')], requestId: 'add-a' }), addA);
+  replayA.items[0].quantity = 99; // a caller cannot change the stored response
+  assert.equal(orders.changeOrderItem(a.order.id, coffee.id, { quantity: 2, requestId: 'change-a' }).items[0].quantity, 2);
+});
+
 test('the order summary that BL-057 reads follows every line change', () => {
   const env = setup();
   const { orders, pos, line, id } = env;

@@ -149,13 +149,16 @@ export function createOrderStore(pos: PosFixtureState) {
     pos.record('ORDER_ITEMS_CHANGED', order.id, { changes: added.map((line) => ({ orderItemId: line.id, before: null, after: line.quantity })) });
   }
 
-  /** A repeated request id returns what the first request returned (G5). */
+  /**
+   * A repeated request id returns a copy of the response the first request produced (G5), not the
+   * order as it is now: a later change by another request must not show up in the replay.
+   */
   function replay<T>(kind: string, requestId: string | undefined, run: () => T): T {
     if (typeof requestId !== 'string' || requestId === '') throw new OrderError(400, 'VALIDATION_ERROR');
     const key = `${kind}:${requestId}`;
-    if (pos.processed.has(key)) return pos.processed.get(key) as T;
+    if (pos.processed.has(key)) return structuredClone(pos.processed.get(key) as T);
     const result = run();
-    pos.processed.set(key, result);
+    pos.processed.set(key, structuredClone(result));
     return result;
   }
 
@@ -201,7 +204,7 @@ export function createOrderStore(pos: PosFixtureState) {
 
     /** R2–R5, R21: find or create the context's open order and add the lines in one step. */
     placeOrder({ context, lines, requestId }: { context: OrderContext; lines: NewOrderLine[]; requestId: string }): PlaceOrderResult {
-      const { orderId, created } = replay('place', requestId, () => {
+      return replay('place', requestId, () => {
         assertShiftOpen();
         assertContext(context);
         const valid = validateLines(lines);
@@ -209,14 +212,13 @@ export function createOrderStore(pos: PosFixtureState) {
         const existing = openOrderOf(context);
         const order = existing ?? createOrder(context);
         appendLines(order, valid);
-        return { orderId: order.id, created: !existing };
+        return { order: toOrderDto(order), created: !existing };
       });
-      return { order: toOrderDto(findOrder(orderId)), created };
     },
 
     /** R6/R7: add-on to a known order; a paid order is never changed. */
     addOrderItems(orderId: number, { lines, requestId }: { lines: NewOrderLine[]; requestId: string }): Order {
-      replay('add', requestId, () => {
+      return replay('add', requestId, () => {
         const order = findOrder(orderId);
         assertShiftOpen();
         if (order.status === 'PAID') throw new OrderError(409, 'ORDER_ALREADY_PAID');
@@ -224,14 +226,13 @@ export function createOrderStore(pos: PosFixtureState) {
         const rental = pos.currentRentalOf(order);
         if (rental && rentalStatus(rental) !== 'IN_USE') throw new OrderError(409, 'RENTAL_NOT_IN_USE');
         appendLines(order, validateLines(lines));
-        return order.id;
+        return toOrderDto(order);
       });
-      return toOrderDto(findOrder(orderId));
     },
 
     /** R8a: lower a sent line to `quantity`, never below its prepared and cancelled units. */
     changeOrderItem(orderId: number, itemId: number, { quantity, requestId }: { quantity: number; requestId: string }): Order {
-      replay('change', requestId, () => {
+      return replay('change', requestId, () => {
         const order = findOrder(orderId);
         assertShiftOpen();
         if (order.status !== 'OPEN') throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED');
@@ -246,9 +247,8 @@ export function createOrderStore(pos: PosFixtureState) {
         else line.quantity = quantity;
         pos.syncOrderSummary(order);
         pos.record('ORDER_ITEMS_CHANGED', order.id, { changes: [{ orderItemId: line.id, before, after: quantity }] });
-        return order.id;
+        return toOrderDto(order);
       });
-      return toOrderDto(findOrder(orderId));
     },
   };
 }

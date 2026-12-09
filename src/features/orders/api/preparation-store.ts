@@ -90,7 +90,8 @@ export function createPreparationStore(pos: PosFixtureState) {
       const operationId = request?.operationId;
       if (typeof operationId !== 'string' || operationId === '') throw new OrderError(400, 'VALIDATION_ERROR');
       const key = `prepare:${operationId}`;
-      if (pos.processed.has(key)) return { order: detail(findOrder(pos.processed.get(key) as number)), alreadyProcessed: true };
+      // R15: the stored response of the first call, not the order as it is now.
+      if (pos.processed.has(key)) return { order: structuredClone(pos.processed.get(key) as PreparationOrder), alreadyProcessed: true };
       const order = findOrder(orderId);
       const lines = pos.linesOf(order.id);
       let plan: { line: (typeof lines)[number]; quantity: number }[];
@@ -118,8 +119,9 @@ export function createPreparationStore(pos: PosFixtureState) {
         pos.record('ITEM_PREPARED', order.id, { orderItemId: line.id, quantity });
       }
       pos.syncOrderSummary(order);
-      pos.processed.set(key, order.id);
-      return { order: detail(order), alreadyProcessed: false };
+      const result = detail(order);
+      pos.processed.set(key, structuredClone(result));
+      return { order: result, alreadyProcessed: false };
     },
   };
 }

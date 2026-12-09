@@ -1,3 +1,4 @@
+import { parsePositiveId } from '../../shared/utils/url-id.ts';
 import { vietnamClock } from './order-time.ts';
 import type { OrderItem } from './schemas/order.schema.ts';
 import type { PreparationOrderSummary } from './schemas/preparation.schema.ts';
@@ -47,6 +48,5 @@ export function preparationLocationView(item: Pick<PreparationOrderSummary, 'ser
 
 /** The selected order in `?order=<id>`. */
 export function selectedOrderFromUrl(params: { get(name: string): string | null }): number | null {
-  const value = params.get('order');
-  return value !== null && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : null;
+  return parsePositiveId(params.get('order'));
 }

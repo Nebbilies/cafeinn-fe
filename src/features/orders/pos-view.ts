@@ -1,3 +1,4 @@
+import { parsePositiveId as positiveId } from '../../shared/utils/url-id.ts';
 import type { MenuItem, NewOrderLine, Order, OrderContext, OrderItem } from './schemas/order.schema.ts';
 
 // Pure view model for the POS (BH03). It keeps the unsent draft, reads the context from the URL
@@ -8,8 +9,6 @@ export type PosContext =
   | { serviceType: 'DINE_IN'; tableId: number }
   | { serviceType: 'STUDY_ROOM'; rentalId: number }
   | { serviceType: 'TAKEAWAY'; orderId: number | null };
-
-const positiveId = (value: string | null) => (value !== null && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : null);
 
 /** `?table`, `?rental` or `?order`; anything else (none, several, invalid) is no context. */
 export function parsePosContext(params: { get(name: string): string | null }): PosContext | null {

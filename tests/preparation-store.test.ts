@@ -93,6 +93,19 @@ test('R15 a repeated operation id returns the stored result and counts once (by 
   assert.equal(env.pos.audit.filter((entry) => entry.action === 'ITEM_PREPARED').length, 3);
 });
 
+test('R15 a replay returns the stored result of that operation, not the order as it is now', () => {
+  const env = setup();
+  const order = env.place(1, [env.line('Cà phê sữa', 3)]);
+  const item = order.items[0].id;
+  const a = env.queue.prepareItems(order.id, { operationId: 'op-a', lines: [{ orderItemId: item, quantity: 1 }] });
+  env.queue.prepareItems(order.id, { operationId: 'op-b', lines: [{ orderItemId: item, quantity: 1 }] });
+  const replay = env.queue.prepareItems(order.id, { operationId: 'op-a', lines: [{ orderItemId: item, quantity: 1 }] });
+  assert.equal(replay.alreadyProcessed, true);
+  assert.deepEqual(replay.order, a.order);
+  assert.deepEqual([replay.order.items[0].preparedQuantity, replay.order.items[0].remainingQuantity], [1, 2]);
+  assert.equal(env.queue.getPreparationOrder(order.id).items[0].preparedQuantity, 2); // counted once each
+});
+
 test('R12/D19 an order leaves "Chưa làm" when nothing remains and shows in today\'s "Đã làm"', () => {
   const env = setup();
   const order = env.place(1, [env.line('Cà phê sữa', 2)]);

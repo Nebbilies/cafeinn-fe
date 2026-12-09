@@ -36,6 +36,7 @@ test('queue locations and the selected order from the URL', () => {
   assert.deepEqual(preparationLocationView({ serviceType: 'STUDY_ROOM', location: 'P02 · Phòng Lá' }), { key: 'orders.location.roomText', values: { label: 'P02 · Phòng Lá' } });
   assert.deepEqual(preparationLocationView({ serviceType: 'TAKEAWAY', location: null }), { key: 'orders.location.TAKEAWAY', values: {} });
   assert.equal(selectedOrderFromUrl(new URLSearchParams('order=12')), 12);
+  assert.equal(selectedOrderFromUrl(new URLSearchParams('order=1234567890')), 1_234_567_890);
   assert.equal(selectedOrderFromUrl(new URLSearchParams('order=0')), null);
   assert.equal(selectedOrderFromUrl(new URLSearchParams('')), null);
 });

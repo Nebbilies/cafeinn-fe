@@ -33,7 +33,7 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
   const lines: FixtureOrderLine[] = [];
   const surcharges: FixtureSurcharge[] = [];
   const audit: PosAuditEntry[] = [];
-  /** Results of processed `requestId` / `operationId` values (G5, G7). */
+  /** Stored responses of processed `requestId` / `operationId` values, replayed as they were (G5, G7). */
   const processed = new Map<string, unknown>();
   const shift: { current: FixtureShift | null } = {
     current: options.shiftOpen === false ? null : { id: 1, openedAt: room.nowIso(), employeeName: 'Lê Thu Trang' },

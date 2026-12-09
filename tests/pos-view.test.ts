@@ -60,7 +60,8 @@ test('D7 the URL holds exactly one valid context', () => {
   assert.deepEqual(parsePosContext(params('table=4')), { serviceType: 'DINE_IN', tableId: 4 });
   assert.deepEqual(parsePosContext(params('rental=12')), { serviceType: 'STUDY_ROOM', rentalId: 12 });
   assert.deepEqual(parsePosContext(params('order=7')), { serviceType: 'TAKEAWAY', orderId: 7 });
-  for (const query of ['', 'table=0', 'table=-1', 'table=abc', 'table=1.5', 'table=1&rental=2', 'rental=', 'other=1']) {
+  assert.deepEqual(parsePosContext(params('order=1234567890')), { serviceType: 'TAKEAWAY', orderId: 1_234_567_890 }); // ten digits
+  for (const query of ['', 'table=0', 'table=-1', 'table=abc', 'table=1.5', 'table=9007199254740992', 'table=1&rental=2', 'rental=', 'other=1']) {
     assert.equal(parsePosContext(params(query)), null, query);
   }
   assert.equal(posContextSearch({ serviceType: 'DINE_IN', tableId: 4 }), '?table=4');
