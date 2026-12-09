@@ -1,0 +1,165 @@
+{
+  "pageTitle": "Payment",
+  "loading": "Loading…",
+  "retry": "Retry",
+  "close": "Close",
+  "back": "Back",
+  "invalidLink": "This payment link is not valid.",
+  "backToPos": "Back to order entry",
+  "title": {
+    "DINE_IN": "Payment · Table {{code}}",
+    "STUDY_ROOM": "Rental payment · {{code}} · {{name}}",
+    "TAKEAWAY": "Takeaway payment"
+  },
+  "state": {
+    "UNPAID": "Unpaid",
+    "AWAITING_BANK": "Waiting for bank confirmation",
+    "NEEDS_RECONCILIATION": "Needs reconciliation",
+    "PAID": "Paid",
+    "CANCELLED": "Cancelled"
+  },
+  "method": {
+    "label": "Method",
+    "CASH": "Cash",
+    "BANK_TRANSFER": "QR transfer"
+  },
+  "sources": {
+    "title": "Order details",
+    "item": "Item",
+    "quantity": "Qty",
+    "unitPrice": "Unit price",
+    "amount": "Amount",
+    "cancelled": "{{count}} cancelled",
+    "roomRow": "{{name}} · {{minutes}} min",
+    "roomTime": "{{date}} · {{time}}",
+    "items": "Items",
+    "surcharges": "Event surcharges",
+    "roomCharge": "Room charge",
+    "paid": "Collected",
+    "total": "Total",
+    "empty": "The order has nothing to pay yet."
+  },
+  "collect": {
+    "due": "Amount due",
+    "shiftClosed": "No counter shift is open. Open a shift before collecting.",
+    "qrPendingCash": "Cancel the QR code before taking cash.",
+    "cancelledOrder": "The order was cancelled; nothing is collected."
+  },
+  "blockers": {
+    "SHIFT_NOT_OPEN": "No counter shift is open. Open a shift before collecting.",
+    "ORDER_ALREADY_PAID": "The order is paid.",
+    "ORDER_CANCELLED": "The order was cancelled.",
+    "NOTHING_TO_COLLECT": "Nothing is due on this order.",
+    "PAYMENT_PENDING": "The order is waiting for the bank to confirm a transfer.",
+    "PAYMENT_NEEDS_RECONCILIATION": "The order has a collection that needs reconciliation."
+  },
+  "cash": {
+    "received": "Cash received (VND)",
+    "exact": "Exact amount",
+    "quickAmounts": "Quick amounts",
+    "change": "Change",
+    "confirm": "Confirm cash payment",
+    "enterAmount": "Enter the cash received.",
+    "short": "The cash received is less than the amount due.",
+    "invalid": "Enter a whole amount in dong."
+  },
+  "qr": {
+    "create": "Create QR code",
+    "title": "Transfer details",
+    "image": "Transfer QR code",
+    "illustrative": "Illustrative QR",
+    "content": "Content",
+    "amount": "Amount",
+    "account": "Account",
+    "waiting": "Waiting for bank confirmation · {{elapsed}}",
+    "note": "The order is not complete until the bank confirms. A QR code or a transfer screenshot does not replace the bank's confirmation.",
+    "cancel": "Cancel and go back",
+    "cancelled": "QR request {{code}} cancelled."
+  },
+  "reconcile": {
+    "dialogTitle": "Payment reconciliation",
+    "badge": "Needs reconciliation",
+    "open": "View reconciliation",
+    "notice": "Collection {{code}} of this order needs reconciliation. Do not collect again.",
+    "title": {
+      "CASH_RECORDED": "Collection recorded",
+      "ORDER_UPDATE_FAILED": "The transfer succeeded",
+      "AMOUNT_MISMATCH": "Transferred amount does not match",
+      "REFERENCE_MISMATCH": "Transfer does not match an order",
+      "SOURCE_INVALID": "Transfer does not match an order",
+      "LATE_PAYMENT": "Transfer arrived after the order was handled",
+      "NO_OPEN_SHIFT": "Transfer arrived with no shift open"
+    },
+    "reason": {
+      "ORDER_UPDATE_FAILED": "The money was recorded but the order could not be updated. Check and synchronize the order.",
+      "AMOUNT_MISMATCH": "The bank reported an amount different from the amount due.",
+      "REFERENCE_MISMATCH": "The transfer content matches no order.",
+      "SOURCE_INVALID": "The bank notification could not be verified.",
+      "LATE_PAYMENT": "The transfer arrived after the QR request was cancelled or the order was paid. The money is kept for a manager to handle.",
+      "NO_OPEN_SHIFT": "The bank confirmed while no counter shift was open. Open a shift, then check the transaction again."
+    },
+    "code": "Transaction",
+    "method": "Method",
+    "amount": "Amount",
+    "reported": "Reported by the bank",
+    "shift": "Shift",
+    "bankReference": "Bank reference",
+    "orderState": "Order status",
+    "notSynced": "Not synchronized",
+    "received": "Money received. No new collection is created.",
+    "backToOrder": "Back to the order",
+    "recheck": "Check transaction again",
+    "managerNeeded": "A manager must handle an adjustment or refund.",
+    "adjust": "Request adjustment · Coming soon",
+    "settled": "Transaction {{code}} synchronized."
+  },
+  "paid": {
+    "title": "Order {{code}} is paid",
+    "note": "A paid order cannot be changed or collected again.",
+    "collected": "Collected by {{method}}: {{amount}}",
+    "toast": "Collected {{amount}} for order {{code}}."
+  },
+  "result": {
+    "title": "Payment recorded",
+    "takeaway": "Takeaway",
+    "note": "Payment does not complete preparation or release a table.",
+    "preparation": "Preparation queue",
+    "newTakeaway": "New takeaway order"
+  },
+  "demo": {
+    "title": "Bank simulation",
+    "hint": "Demo only",
+    "EXACT": "Transfer the exact amount",
+    "WRONG_AMOUNT": "Transfer a wrong amount",
+    "DUPLICATE": "Resend the webhook",
+    "LATE": "Late transfer",
+    "ORDER_UPDATE_FAILED": "Record, but fail the order update",
+    "NO_OPEN_SHIFT": "Close the shift, then transfer",
+    "REOPEN_SHIFT": "Reopen the shift (demo)",
+    "failed": "No suitable QR request for this action yet.",
+    "sent": "Sent: {{event}}."
+  },
+  "apiErrors": {
+    "generic": "Something went wrong. Check the connection and try again.",
+    "SHIFT_NOT_OPEN": "No counter shift is open. Open a shift before collecting.",
+    "ORDER_NOT_FOUND": "Order not found.",
+    "ORDER_ALREADY_PAID": "The order is paid.",
+    "ORDER_CANCELLED": "The order was cancelled.",
+    "NOTHING_TO_COLLECT": "Nothing is due on this order.",
+    "PAYMENT_PENDING": "The order is waiting for the bank to confirm a transfer.",
+    "PAYMENT_NEEDS_RECONCILIATION": "The order has a collection that needs reconciliation.",
+    "AMOUNT_CHANGED": "The amount due has changed. Check the order before collecting.",
+    "CASH_INSUFFICIENT": "The cash received is less than the amount due.",
+    "PAYMENT_PROVIDER_NOT_CONFIGURED": "No bank account is configured for transfers.",
+    "PAYMENT_NOT_FOUND": "Transaction not found.",
+    "PAYMENT_ALREADY_SETTLED": "The transaction was already handled.",
+    "PAYMENT_NOT_RECHECKABLE": "This transaction cannot be checked again. A manager must handle it.",
+    "RECEIPT_NOT_ALLOWED": "A receipt is issued only for a confirmed collection.",
+    "RECEIPT_NOT_FOUND": "Receipt not found.",
+    "PRINT_NOT_RECORDED": "The print could not be recorded.",
+    "EMAIL_DELIVERY_FAILED": "The receipt email could not be sent.",
+    "INVALID_EMAIL": "Enter a valid email address (up to 100 characters).",
+    "VALIDATION_ERROR": "The request was not valid.",
+    "FORBIDDEN": "You are not allowed to collect payments."
+  }
+}

@@ -1,0 +1,190 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { Alert, Button, Group, Loader, Paper, SegmentedControl, Stack, Text } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+import { PortalPageHeader } from '@/features/portal';
+import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
+import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
+import { paymentDemoEnabled } from '../api/payments.api';
+import { paymentErrorKey } from '../api/payments.queries';
+import { usePayment } from '../hooks/use-payment';
+import { refreshAfterPayment } from '../hooks/use-payment-mutations';
+import { usePaymentSummary } from '../hooks/use-payment-summary';
+import {
+  effectiveMethod, parsePaymentEntry, paymentStateKey, paymentTitle, returnPath, type PaymentEntry,
+} from '../payment-view';
+import type { Payment, PaymentMethod, PaymentSummary } from '../schemas/payment.schema';
+import { BankSimulatorMenu } from './bank-simulator-menu';
+import { CashPaymentForm } from './cash-payment-form';
+import { PaidState } from './paid-state';
+import { PaymentResultDialog } from './payment-result-dialog';
+import { PaymentSources } from './payment-sources';
+import { QrPaymentPanel } from './qr-payment-panel';
+import { ReconcileDialog } from './reconcile-dialog';
+import classes from './payments.module.css';
+
+/** BH05 "Thanh toán" for the order in `?order=<id>` (D13). */
+export function PaymentPage() {
+  const { t } = useTranslation('payments');
+  const entry = parsePaymentEntry(useSearchParams());
+  if (!entry) {
+    return (
+      <>
+        <PortalPageHeader title={t('pageTitle')} />
+        <Stack p="xl" gap="sm" align="flex-start" role="alert">
+          <Text size="sm">{t('invalidLink')}</Text>
+          <Button component={Link} href="/portal/sales" variant="default" size="sm">{t('backToPos')}</Button>
+        </Stack>
+      </>
+    );
+  }
+  // A new order starts with a fresh screen (method, dialogs, watched request).
+  return <PaymentScreen key={entry.orderId} entry={entry} />;
+}
+
+function PaymentScreen({ entry }: { entry: PaymentEntry }) {
+  const { t } = useTranslation('payments');
+  const formatMoney = useFormatMoney();
+  const client = useQueryClient();
+  const query = usePaymentSummary(entry.orderId);
+  const summary = query.data;
+  const [selected, setSelected] = useState<PaymentMethod>('CASH');
+  const method = effectiveMethod(selected, summary);
+  const [reconcileId, setReconcileId] = useState<number | null>(null);
+  const [result, setResult] = useState<PaymentSummary | null>(null);
+  const [toast, setToast] = useState<FeedbackMessage | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
+  // The request BH05 waits for; polled every 3 s while pending, also in a background tab (P11, D5).
+  const activeId = summary?.activePayment?.id ?? null;
+  const watched = usePayment(activeId);
+
+  /** A collection settled (cash, webhook or recheck) or went to reconciliation. */
+  const showOutcome = useCallback((payment: Payment, after: PaymentSummary) => {
+    if (payment.status === 'NEEDS_RECONCILIATION') { setReconcileId(payment.id); return; }
+    if (payment.status !== 'CONFIRMED') return;
+    if (after.order.serviceType === 'TAKEAWAY') setResult(after);
+    else setToast({ id: Date.now(), text: t('paid.toast', { amount: formatMoney(payment.amount), code: after.order.code }) });
+  }, [t, formatMoney]);
+
+  // P11: when the polled request leaves PENDING, the result shows without a reload.
+  const seen = useRef(new Map<number, Payment['status']>());
+  useEffect(() => {
+    const detail = watched.data;
+    if (!detail) return;
+    const before = seen.current.get(detail.payment.id);
+    seen.current.set(detail.payment.id, detail.payment.status);
+    if (before === 'PENDING' && detail.payment.status !== 'PENDING') {
+      refreshAfterPayment(client, detail);
+      showOutcome(detail.payment, detail.summary);
+    }
+  }, [watched.data, client, showOutcome]);
+
+  // BH05Reconcile opens by itself once when the order first loads in reconciliation.
+  const [autoChecked, setAutoChecked] = useState(false);
+  if (!autoChecked && summary) {
+    setAutoChecked(true);
+    if (summary.paymentState === 'NEEDS_RECONCILIATION' && summary.activePayment) setReconcileId(summary.activePayment.id);
+  }
+
+  const title = summary ? paymentTitle(summary.order) : null;
+  const back = returnPath(entry, summary);
+
+  const body = () => {
+    if (query.isError && !summary) {
+      return (
+        <Stack p="xl" gap="sm" align="flex-start" role="alert">
+          <Text size="sm">{t(paymentErrorKey(query.error))}</Text>
+          <Button variant="default" size="sm" onClick={() => query.refetch()}>{t('retry')}</Button>
+        </Stack>
+      );
+    }
+    if (!summary) return <Group justify="center" py="xl"><Loader size="sm" aria-label={t('loading')} /></Group>;
+    const reconcileButton = summary.activePayment?.status === 'NEEDS_RECONCILIATION' && (
+      <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
+        <Stack gap={6} align="flex-start">
+          <Text size="sm">{t('reconcile.notice', { code: summary.activePayment.code })}</Text>
+          <Button size="xs" variant="default" onClick={() => setReconcileId(summary.activePayment!.id)}>{t('reconcile.open')}</Button>
+        </Stack>
+      </Alert>
+    );
+    return (
+      <div className={classes.workspace}>
+        <PaymentSources summary={summary} />
+        <Stack gap="md">
+          <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('collect.due')}>
+            {summary.paymentState === 'PAID' ? (
+              <PaidState summary={summary} />
+            ) : summary.paymentState === 'CANCELLED' ? (
+              <Text size="sm">{t('collect.cancelledOrder')}</Text>
+            ) : (
+              <>
+                <div className={classes.due}>
+                  <span>{t('collect.due')}</span>
+                  <span className={classes.dueAmount}>{formatMoney(summary.amounts.due)}</span>
+                </div>
+                {summary.shift === null && (
+                  <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
+                    <Text size="sm">{t('collect.shiftClosed')}</Text>
+                  </Alert>
+                )}
+                {summary.paymentState !== 'NEEDS_RECONCILIATION' && (
+                  <>
+                    <SegmentedControl
+                      fullWidth
+                      aria-label={t('method.label')}
+                      value={method}
+                      onChange={(value) => setSelected(value as PaymentMethod)}
+                      data={[
+                        { value: 'CASH', label: t('method.CASH'), disabled: summary.paymentState === 'AWAITING_BANK' },
+                        { value: 'BANK_TRANSFER', label: t('method.BANK_TRANSFER') },
+                      ]}
+                    />
+                    {summary.paymentState === 'AWAITING_BANK' && <Text className={classes.reason}>{t('collect.qrPendingCash')}</Text>}
+                    {method === 'CASH'
+                      ? <CashPaymentForm summary={summary} onDone={({ payment, summary: after }) => showOutcome(payment, after)} />
+                      : (
+                        <QrPaymentPanel
+                          summary={summary}
+                          pending={watched.data && watched.data.payment.id === activeId ? watched.data : null}
+                          onCancelled={({ payment }) => setToast({ id: Date.now(), text: t('qr.cancelled', { code: payment.code }) })}
+                        />
+                      )}
+                  </>
+                )}
+              </>
+            )}
+            {reconcileButton}
+          </Paper>
+          {paymentDemoEnabled && <BankSimulatorMenu orderId={summary.order.id} />}
+        </Stack>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <PortalPageHeader
+        title={title ? t(title.key, title.values) : t('pageTitle')}
+        context={summary ? `${summary.order.code} · ${t(paymentStateKey(summary.paymentState))}` : undefined}
+        actions={<Button component={Link} href={back} variant="default" size="sm">{t('back')}</Button>}
+      />
+      {body()}
+      <ReconcileDialog
+        paymentId={reconcileId}
+        onClose={() => setReconcileId(null)}
+        onSettled={({ payment, summary: after }) => {
+          setReconcileId(null);
+          setToast({ id: Date.now(), text: t('reconcile.settled', { code: payment.code }) });
+          showOutcome(payment, after);
+        }}
+      />
+      <PaymentResultDialog summary={result} onClose={() => setResult(null)} />
+      <FeedbackToast message={toast} onClose={closeToast} />
+    </>
+  );
+}
