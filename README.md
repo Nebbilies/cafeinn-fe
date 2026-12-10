@@ -47,6 +47,7 @@ The build does not require a running backend or database. Health fetching happen
 | `npm run typecheck` | Generate Next route types, then check TypeScript. |
 | `npm run lint` | Run the Next.js and TypeScript ESLint configuration. |
 | `npm test` | Test the framework-independent HTTP transport using native Node TypeScript support. |
+| `npm run test:e2e:reports` | Build and smoke-test the production BL-064 screens, exercise browser workflows against an isolated HTTP fixture API, and record a video. |
 
 ESLint is pinned to a release supported by the Next lint plugins. The lockfile records the exact dependency graph; use `npm ci` to reproduce it.
 

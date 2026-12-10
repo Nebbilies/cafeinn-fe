@@ -43,4 +43,18 @@ Use the backend's `/api-docs.json` for the complete contract. There is no `/repo
 
 Run `npm run lint`, `npm run typecheck`, and `npm run build` for the repository checks. A backend and database are not required to build the frontend.
 
+### Recorded smoke and end-to-end suite
+
+Install the locked development dependencies with `npm ci`, then install the matching browser once with `npx playwright-core install chromium`. Run:
+
+```sh
+npm run test:e2e:reports
+```
+
+The suite builds the production frontend with a temporary API rewrite, starts an isolated HTTP fixture server, and drives Chromium through sign-in, BM27 filters/pagination, exact monetary values, evidence and empty states, metrics, CSV downloads, audit filters/details, access denial/recovery, delegated permissions, and a download finishing after sign-out. It also checks the login/report/audit HTML and their JavaScript/CSS assets, Vietnamese labels, dark mode, and a 390px viewport. It records the browser session and saves screenshots, downloaded CSVs, build/server logs and `results.json` under a timestamped `test-results/bl-064/` directory.
+
+Set `BL064_ARTIFACT_DIR` to choose an artifact directory and `BL064_BROWSER_PATH` to use an existing Chromium/Chrome executable. Test artifacts are ignored by Git. The suite uses fixture responses over real HTTP; it does not access MySQL or verify financial calculations and audit persistence. Its build targets the temporary fixture server; rebuild with the normal API settings before serving the application against the real backend.
+
+Verified on 2026-12-10 on `feat/bl-064-reporting-integration`, with feature changes committed as `e1f0691`: lint, typecheck, all **281 unit tests**, and all **31 production smoke/browser checks** passed. Smoke checks loaded 27 JavaScript/CSS assets. The 1440×1000 WebM recording was opened and played in Chromium to verify it decodes. The regular production build was restored and passed after the fixture suite. The recording, screenshots, CSV downloads and machine-readable results were saved as local verification artifacts.
+
 Integration verified on 2026-12-08 against backend `main` commit `b323712`: 212 frontend tests, 9 backend report/audit tests, lint, typecheck, and the production build passed. An additional 23 integration checks exercised the production frontend through the Next rewrite and the real Express application in headless Chrome, including downloads, pagination, filters, detail loading, permission denial/recovery, monetary precision, Vietnamese text, and a 390px viewport. Database transactions used in-memory substitutes; shared-database calculations and audit persistence were not verified. Remote commit freshness could not be confirmed because GitHub was unreachable.

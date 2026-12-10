@@ -15,7 +15,8 @@
     "build": "next build",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "test:e2e:reports": "node tests/e2e/bl-064.e2e.mjs"
   },
   "dependencies": {
     "@mantine/core": "9.8.0",
@@ -36,6 +37,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
     "husky": "9.1.7",
+    "playwright-core": "1.57.0",
     "typescript": "6.0.3"
   }
 }
