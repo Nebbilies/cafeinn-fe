@@ -26,7 +26,7 @@ In scope:
 
 Out of scope:
 
-- Payment, receipts, the customer-facing screen and reconciliation (BL-060, BL-061). "Thanh toán" and "Xem thanh toán" stay disabled with "Sắp ra mắt".
+- Payment, receipts, the customer-facing screen and reconciliation (BL-060, BL-061). "Thanh toán" and "Xem thanh toán" stay disabled with "Sắp ra mắt". *Since BL-060 they are enabled; see [Payment, receipts and customer display](payment-and-receipts.md).*
 - Changes to lines already prepared or already paid: adjustment, item cancellation and refunds (BL-062, UC-045–047). The cancelled count is displayed read-only and is never written by BL-058 (D13).
 - Event surcharge creation and event check-in from the POS ("Check-in · 2 khách", "Thêm phụ thu", "Sửa phụ thu"; BH03CheckIn). Surcharges already assigned to an order are displayed.
 - Menu, area and table management (BL-044, BL-045), the table board with "Kết thúc phục vụ" (BH02, UC-011; D15), and opening and closing shifts (BL-063, BH01, BH11).
@@ -172,7 +172,7 @@ POS (`/portal/sales`):
 5. **Confirm.** "Xác nhận gọi món" (table and room) or "Xác nhận đơn" (takeaway) sends the draft lines. While the request runs, the menu, the draft line buttons, item options and "Đổi" are locked and the button shows its loading state. On success, the lines sent (a snapshot taken at the click) leave the draft, the toast reads "Đã gửi N món · DHxxx", and the sent lines appear. For a new takeaway order, the URL gets `?order=<id>`, but only if the page still shows the takeaway cart it was sent from (the order cache is updated either way). On a rejected line (R4), the draft is kept, the line is marked with the reason, and nothing is saved. When the server reports `ORDER_ALREADY_PAID`, the panel says "Đơn DHxxx đã thu. Món mới sẽ vào đơn mới." and the next confirmation goes through the context (R7).
 6. **Room context from BH10.** "Gọi món cho phòng" navigates to `/portal/sales?rental=<id>`. The header context reads "DP001 · Đơn phòng DH003" (or "Nhận phòng trực tiếp" for a walk-in). "Quay lại lượt thuê" returns to the BH08 schedule with BH10 open on that rental (needs a small BL-057 change: BH08 reads `?date&rental` from the URL). If the rental is no longer in use, the POS shows "Lượt thuê đã kết thúc" and offers the context dialog.
 7. **Change context.** A "Đổi" action in the header reopens BH03Context. The draft is bound to the context of its first line (a table, a rental, or a takeaway order or cart) and unbound when it is empty. When the context on screen changes by any means ("Đổi", Back/Forward, a link) while the draft holds items of another context, nothing moves on its own: the dialog "Món chưa gửi thuộc chỗ khác" offers "Chuyển sang <new context>", "Bỏ các món" and "Quay lại <draft's context>", and "Xác nhận" stays disabled with the reason "Các món chưa gửi thuộc chỗ khác" until the user chooses. With no context on screen there is nothing to confirm, so the draft simply waits. (Review follow-up: this replaces the earlier "Giữ các món chưa gửi?" prompt, which covered "Đổi" only.)
-8. **Payment.** "Thanh toán" is shown disabled with "Sắp ra mắt" (BL-060), as in BL-057 D8.
+8. **Payment.** "Thanh toán" is shown disabled with "Sắp ra mắt" (BL-060), as in BL-057 D8. *Since BL-060 the cart's "Thanh toán" follows the server's `PAY` and opens BH05; see [Payment, receipts and customer display](payment-and-receipts.md).*
 
 Preparation (`/portal/preparation`):
 
@@ -266,7 +266,7 @@ Source "owner" means the owner decisions of 2026-12-07.
 
 | # | Topic | Decision | Source |
 | --- | --- | --- | --- |
-| D1 | Scope boundary | BL-058 covers the order side only. Payment (UC-041) is BL-060; checkout (UC-036) was delivered in BL-057. "Thanh toán" and "Xem thanh toán" render disabled with "Sắp ra mắt". | Owner brief; BL-060 |
+| D1 | Scope boundary | BL-058 covers the order side only. Payment (UC-041) is BL-060; checkout (UC-036) was delivered in BL-057. "Thanh toán" and "Xem thanh toán" render disabled with "Sắp ra mắt". Superseded by BL-060 ([Payment, receipts and customer display](payment-and-receipts.md)). | Owner brief; BL-060 |
 | D2 | Wait warning placement | UC-040 is listed by both items. The warning is delivered with the preparation queue (BL-059 commit); BL-058 only stores the send time. | Backlog |
 | D3 | Draft versus sent lines | Draft lines are edited freely (−/+, options, remove) and sent together on confirmation. Sent lines of an unpaid order offer only − and remove for their unprepared part (R8a), each sent at once. Increases and note changes on sent lines are not offered: the user adds a new draft line instead. | Owner (Q3); UC-038 A07; Figma "Chưa gửi" |
 | D4 | Item options | BH03Options writes the line note: the ice chip text plus the free note, joined with " · " (max 255, `ghi_chu`). There is no separate option model. | ERD `CHI_TIET_DON.ghi_chu`; Figma |
@@ -286,7 +286,7 @@ Source "owner" means the owner decisions of 2026-12-07.
 | D18 | Menu display | No "Hay gọi" category; the menu opens on the first category, and search covers all categories. Out-of-stock items show "Hết hàng" and are disabled; discontinued items are hidden. | Owner (Q7) |
 | D19 | "Đã làm" tab | Today's orders (Vietnam date) with nothing remaining and at least one prepared unit, newest first, read-only. | Owner (Q8) |
 | D20 | No-shift demo | The `sessionStorage` flag described under [Fixture adapter](#fixture-adapter). | Owner (Q9) |
-| D21 | After a takeaway confirmation | The order stays shown with "Thanh toán · Sắp ra mắt" and a button "Đơn mang đi mới"; the order stays open and in the queue. | Owner (Q10) |
+| D21 | After a takeaway confirmation | The order stays shown with "Thanh toán · Sắp ra mắt" and a button "Đơn mang đi mới"; the order stays open and in the queue. Since BL-060 "Thanh toán" is enabled ([Payment, receipts and customer display](payment-and-receipts.md)). | Owner (Q10) |
 | D22 | Feature folder | One feature, `src/features/orders`, with `components/pos/` and `components/preparation/`. | Owner (Q11) |
 
 ## Backend gaps

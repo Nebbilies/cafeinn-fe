@@ -1,0 +1,46 @@
+/* BH05 payment screen, BH05Reconcile, BH06 and the customer display. */
+
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 1rem; padding: 1.5rem; align-items: start; }
+@media (max-width: 62rem) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+.panel { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; }
+.panelTitle { margin: 0; font-size: var(--mantine-font-size-lg); font-weight: 600; }
+.table { width: 100%; border-collapse: collapse; font-size: var(--mantine-font-size-sm); }
+.table th { padding: .5rem .25rem; border-bottom: 1px solid var(--cafe-border-default); color: var(--cafe-text-dimmed); font-weight: 500; text-align: left; }
+.table td { padding: .5rem .25rem; border-bottom: 1px solid var(--cafe-border-default); vertical-align: top; }
+.table .number { text-align: right; white-space: nowrap; }
+.meta { display: block; font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
+.totals { display: flex; flex-direction: column; gap: .25rem; margin: 0; }
+.totalRow { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--mantine-font-size-sm); }
+.totalRow dt { color: var(--cafe-text-dimmed); }
+.totalRow dd { margin: 0; text-align: right; }
+.grandTotal { font-weight: 600; font-size: var(--mantine-font-size-md); }
+.grandTotal dt { color: var(--cafe-text-default); }
+.due { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.dueAmount { font-size: 1.75rem; font-weight: 700; color: var(--cafe-text-default); }
+.quickAmounts { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.change { display: flex; justify-content: space-between; font-size: var(--mantine-font-size-md); font-weight: 600; }
+.qr { display: flex; flex-direction: column; align-items: center; gap: .5rem; }
+.qrImage { width: 13.75rem; height: 13.75rem; border: 1px solid var(--cafe-border-default); border-radius: var(--mantine-radius-md); background: #fff; }
+.facts { display: flex; flex-direction: column; gap: .25rem; margin: 0; }
+.fact { display: flex; justify-content: space-between; gap: .75rem; font-size: var(--mantine-font-size-sm); }
+.fact dt { color: var(--cafe-text-dimmed); }
+.fact dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.demo { display: flex; flex-direction: column; gap: .5rem; padding: .75rem; border: 1px dashed var(--cafe-border-control); border-radius: var(--mantine-radius-md); }
+.demoButtons { display: flex; flex-wrap: wrap; gap: .5rem; }
+.reason { font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
+.error { font-size: var(--mantine-font-size-sm); color: var(--cafe-status-error); }
+.fullWidth { width: 100%; }
+
+/* Customer display (BH05Customer, 1280×800). */
+.display { display: flex; flex-direction: column; min-height: 100dvh; background: var(--cafe-background-page, var(--mantine-color-body)); }
+.displayHeader { display: flex; align-items: center; justify-content: space-between; padding: 1rem 2rem; border-bottom: 1px solid var(--cafe-border-default); background: var(--cafe-background-surface); }
+.displayBody { display: grid; grid-template-columns: minmax(0, 1fr) 26rem; gap: 1.5rem; padding: 2rem; flex: 1; align-items: start; }
+@media (max-width: 62rem) { .displayBody { grid-template-columns: minmax(0, 1fr); } }
+.displayIdle { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; }
+.displayGreeting { margin: 0; font-size: 2rem; font-weight: 600; }
+.displayTitle { margin: 0; font-size: 1.5rem; font-weight: 600; }
+.displayTable { font-size: var(--mantine-font-size-md); }
+.displayTotal { display: flex; justify-content: space-between; font-size: 1.5rem; font-weight: 700; padding-top: .75rem; border-top: 1px solid var(--cafe-border-default); }
+.displayAside { display: flex; flex-direction: column; align-items: center; gap: .75rem; padding: 1.5rem; text-align: center; }
+.displayAmount { font-size: 2rem; font-weight: 700; }
+.displayQr { width: 16rem; height: 16rem; border: 1px solid var(--cafe-border-default); border-radius: var(--mantine-radius-md); background: #fff; }

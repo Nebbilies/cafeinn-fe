@@ -38,7 +38,7 @@ const checkedOut = {
   status: 'CHECKED_OUT',
   endReason: 'CHECKED_OUT',
   billing: { actualMinutes: 120, billableMinutes: 120, amount: 160_000 },
-  order: { id: 3, code: 'DH003', status: 'OPEN', roomCharge: 160_000, itemsAmount: 0, paidAmount: 0, total: 160_000 },
+  order: { id: 3, code: 'DH003', status: 'OPEN', paymentState: 'UNPAID', roomCharge: 160_000, itemsAmount: 0, paidAmount: 0, total: 160_000 },
   readyBlockers: ['ORDER_UNPAID'],
   allowedActions: ['CHECK_OUT'],
 };
@@ -73,7 +73,7 @@ test('rental contract drift fails parsing', () => {
   assert.equal(roomRentalSchema.safeParse({ ...rental, status: 'AWAITING_READY' }).success, false);
   assert.equal(roomRentalSchema.safeParse({ ...rental, estimatedAmount: 1.5 }).success, false);
   assert.equal(roomRentalSchema.safeParse({ ...checkedOut, billing: { ...checkedOut.billing, amount: 160_000.5 } }).success, false);
-  assert.equal(roomRentalSchema.safeParse({ ...rental, allowedActions: ['PAY'] }).success, false);
+  assert.equal(roomRentalSchema.safeParse({ ...rental, allowedActions: ['REFUND'] }).success, false);
   assert.equal(roomRentalSchema.safeParse({ ...checkedOut, readyBlockers: ['UNKNOWN'] }).success, false);
 });
 

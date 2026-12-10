@@ -1,0 +1,32 @@
+/* BH06 receipt document; the same block is the print layout (R5, D14). */
+
+.document { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; border: 1px solid var(--cafe-border-default); border-radius: var(--mantine-radius-md); background: var(--cafe-background-surface); }
+.heading { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.code { margin: 0; font-size: var(--mantine-font-size-lg); font-weight: 700; }
+.context { font-size: var(--mantine-font-size-sm); color: var(--cafe-text-dimmed); }
+.lines { width: 100%; border-collapse: collapse; font-size: var(--mantine-font-size-sm); }
+.lines td { padding: .25rem 0; vertical-align: top; }
+.lines .amount { text-align: right; white-space: nowrap; padding-left: .5rem; }
+.meta { display: block; font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
+.rows { display: flex; flex-direction: column; gap: .25rem; margin: 0; padding-top: .5rem; border-top: 1px dashed var(--cafe-border-default); }
+.row { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--mantine-font-size-sm); }
+.row dt { color: var(--cafe-text-dimmed); }
+.row dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.strong dt, .strong dd { color: var(--cafe-text-default); font-weight: 700; }
+.internal { margin: 0; font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); text-align: center; }
+
+.printCopy { display: none; }
+
+@media print {
+  /* `size` takes no "80mm auto": the page follows the printer's paper, which must be set to 80 mm
+     roll paper (R5); the receipt itself is 72 mm wide. */
+  @page { size: auto; margin: 4mm; }
+  /* Only the open receipt prints: a copy rendered through a portal (outside the transformed
+     modal). Every element that neither is nor contains that copy is hidden; Mantine portals may
+     share one container, so this works at every level, not only below <body>. */
+  :global(body):has(.printCopy) :not(:has(.printCopy), .printCopy, .printCopy *) { display: none !important; }
+  :global(body):has(.printCopy) { background: #fff; }
+  .printCopy { display: block; width: 72mm; color: #000; }
+  .printCopy .document { padding: 0; border: 0; color: #000; background: #fff; }
+  .printCopy .context, .printCopy .meta, .printCopy .row dt, .printCopy .row dd, .printCopy .internal { color: #000; }
+}
