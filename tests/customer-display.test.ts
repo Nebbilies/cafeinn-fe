@@ -9,6 +9,7 @@ const { parseTime, toInstant } = await import('../src/features/room-bookings/roo
 const api = await import('../src/features/payments/api/payments.api.ts');
 const display = await import('../src/features/payments/customer-display.ts');
 const { customerDisplaySnapshotSchema } = await import('../src/features/payments/schemas/customer-display.schema.ts');
+type CustomerDisplaySnapshot = import('../src/features/payments/schemas/customer-display.schema.ts').CustomerDisplaySnapshot;
 
 const today = '2026-12-05';
 const at = (time: string) => toInstant(today, parseTime(time));
@@ -133,3 +134,50 @@ test('CD1 and the channel: messages are parsed, data only, and a request gets th
   staff.close();
   screen.close();
 });
+
+test('CD2: the publisher answers requests and returns the display to idle when BH05 closes or its tab goes away', async () => {
+  const latest = { ...display.idleSnapshot, state: 'UNPAID' as const, order: { code: 'DH001', location: 'Bàn B01' }, total: 175_000, method: 'CASH' as const };
+  const screen = new BroadcastChannel(display.customerDisplayChannel);
+  const received: unknown[] = [];
+  screen.onmessage = (event: MessageEvent) => received.push(display.parseDisplayMessage(event.data));
+  const next = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const page = new EventTarget();
+  try {
+    await publisherRoundTrip(page, screen, received, latest, next);
+  } finally {
+    screen.close();
+  }
+});
+
+async function publisherRoundTrip(
+  page: EventTarget, screen: BroadcastChannel, received: unknown[],
+  latest: CustomerDisplaySnapshot,
+  next: () => Promise<unknown>,
+) {
+  const publisher = display.createDisplayPublisher(page);
+  publisher.publish(latest);
+  await next();
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
+  screen.postMessage({ type: 'request' });
+  await next();
+  assert.equal(received.length, 2);
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
+
+  // The tab closes without React cleanup: `pagehide` sends idle.
+  page.dispatchEvent(new Event('pagehide'));
+  await next();
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: display.idleSnapshot });
+  // A page restored from the back/forward cache publishes again.
+  page.dispatchEvent(new Event('pageshow'));
+  await next();
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
+
+  publisher.dispose();
+  await next();
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: display.idleSnapshot });
+  const count = received.length;
+  page.dispatchEvent(new Event('pagehide'));
+  screen.postMessage({ type: 'request' });
+  await next();
+  assert.equal(received.length, count, 'a disposed publisher sends nothing');
+}

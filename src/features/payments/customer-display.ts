@@ -68,3 +68,34 @@ export function parseDisplayMessage(data: unknown): CustomerDisplayMessage | nul
   const parsed = customerDisplayMessageSchema.safeParse(data);
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * BH05 side of D7, outside React so it can be tested: publishes snapshots, answers a display's
+ * `request` with the latest one, and sends idle when BH05 goes away (CD2), also when the tab
+ * closes without React cleanup (`pagehide`). A page restored from the back/forward cache
+ * (`pageshow`) publishes again. `page` is the window.
+ */
+export function createDisplayPublisher(page: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>) {
+  const channel = new BroadcastChannel(customerDisplayChannel);
+  let latest: CustomerDisplaySnapshot = idleSnapshot;
+  const send = (snapshot: CustomerDisplaySnapshot) => channel.postMessage({ type: 'snapshot', snapshot } satisfies CustomerDisplayMessage);
+  channel.onmessage = (event: MessageEvent) => {
+    if (parseDisplayMessage(event.data)?.type === 'request') send(latest);
+  };
+  const hide = () => send(idleSnapshot);
+  const show = () => send(latest);
+  page.addEventListener('pagehide', hide);
+  page.addEventListener('pageshow', show);
+  return {
+    publish(snapshot: CustomerDisplaySnapshot) {
+      latest = snapshot;
+      send(snapshot);
+    },
+    dispose() {
+      page.removeEventListener('pagehide', hide);
+      page.removeEventListener('pageshow', show);
+      send(idleSnapshot);
+      channel.close();
+    },
+  };
+}
