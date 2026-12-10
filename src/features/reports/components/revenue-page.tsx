@@ -5,9 +5,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Group, NativeSelect, Pagination, Paper, SimpleGrid, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { downloadCsv } from '@/shared/api/download-csv';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { exportRevenue, readMetrics, readRevenue } from '../api/report.api';
 import { collectionParams, type CollectionFilterValues } from '../api/report-filters';
-import { revenueExportOptions } from '../api/report.queries';
+import { reportAccessOptions, revenueExportOptions } from '../api/report.queries';
 import { reportSources } from '../api/report.schema';
 import { useReport } from '../hooks/use-report';
 import { cafeTimeZone, currentPeriod, periodParams } from '../report-period';
@@ -38,6 +39,7 @@ function RevenueBrowser({ accountId }: { accountId: number }) {
           {(['shiftId', 'eventId', 'orderId'] as const).map(key => <TextInput key={key} inputMode="numeric" label={t(key)} value={filters[key]} onChange={e => setFilters({ ...filters, [key]: e.target.value })} />)}
         </>}
       </Group>
+      {tab === 'cash' && filters.eventId.trim() && <Text size="sm" c="dimmed">{t('eventFilterHint')}</Text>}
       {!valid && <Text role="alert">{t('invalidReportFilters')}</Text>}
       <Tabs.Panel value="cash">{tab === 'cash' && cashParams && <CashReport key={cashParams.toString()} accountId={accountId} params={cashParams.toString()} />}</Tabs.Panel>
       <Tabs.Panel value="metrics">{tab === 'metrics' && metricParams && <OperationalMetrics accountId={accountId} params={metricParams.toString()} />}</Tabs.Panel>
@@ -56,7 +58,13 @@ function CashReport({ accountId, params }: ReportProps) {
   const query = useReport(accountId, 'revenue', search.toString(), signal => readRevenue(search.toString(), signal));
   const client = useQueryClient();
   const download = useMutation(revenueExportOptions(client, accountId, async () => {
-    await downloadCsv(await exportRevenue(params), 'BM27-' + new URLSearchParams(params).get('from')?.slice(0, 10) + '.csv');
+    const generation = client.getQueryData(sessionQuery.queryKey)?.sessionGeneration;
+    const blob = await exportRevenue(params);
+    await downloadCsv(blob, 'BM27-' + new URLSearchParams(params).get('from')?.slice(0, 10) + '.csv', () => {
+      const current = client.getQueryData(sessionQuery.queryKey);
+      return Boolean(generation && current?.id === accountId && current.sessionGeneration === generation
+        && current.permissions.includes('reports.read') && !client.getQueryData(reportAccessOptions(accountId).queryKey));
+    });
   }));
   if (query.denied) return <ReportAccessDenied retry={() => query.refetch()} pending={query.isFetching} />;
   const data = query.data;
@@ -74,22 +82,32 @@ function CashReport({ accountId, params }: ReportProps) {
     ['orderCount', data.summary.orderCount],
     ['averagePayment', formatMoney(data.summary.averagePayment)],
   ] as const;
-  return <Stack>
+  return <Stack aria-busy={query.isFetching}>
     {query.isError && <QueryStatus failed refresh error={query.error} retry={() => query.refetch()} />}
     <ReportEvidence status={data.dataStatus} issues={data.issues} />
-    <Group><Button variant="light" loading={download.isPending} onClick={() => download.mutate()}>{t('export')} CSV</Button></Group>
+    <Group justify="space-between">
+      <Group>
+        <Button variant="default" loading={query.isFetching} onClick={() => query.refetch()}>{t('refresh')}</Button>
+        <Button variant="light" loading={download.isPending} onClick={() => download.mutate()}>{t('export')} CSV</Button>
+      </Group>
+      <Text size="sm" c="dimmed">{t('generatedAt', { time: date.format(new Date(data.generatedAt)) })}</Text>
+    </Group>
     {download.isError && <ReportError error={download.error} fallback="exportError" />}
     <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }}>{cards.map(([key, value]) => <Paper key={key} withBorder p="md">
       <Text size="sm">{t(key)}</Text><Text fw={600}>{value}</Text>
       {key === 'netCollection' && <Text size="xs" c="dimmed">{t('netHint')}</Text>}
     </Paper>)}</SimpleGrid>
     <Group>{(['fullyCollectedOrderCount', 'partiallyCollectedOrderCount', 'unclassifiedOrderCount'] as const).map(key => <Text key={key}>{t(key)}: {data.summary[key]}</Text>)}</Group>
-    <ReportTable title={t('sources')} columns={['source', 'totalCollections', 'totalRefunds', 'netCollection']} rows={data.summary.sources.map(row => [t(row.source), formatMoney(row.collected), formatMoney(row.refunded), formatMoney(row.net)])} />
-    <ReportTable title={t('buckets')} columns={['period', 'totalCollections', 'totalRefunds', 'netCollection']} rows={data.buckets.map(row => [row.period, formatMoney(row.collected), formatMoney(row.refunded), formatMoney(row.net)])} />
-    <ReportTable title={t('movements')} columns={['kind', 'transactionId', 'originalOrderId', 'occurredAt', 'source', 'method', 'shiftId', 'amount']} rows={data.items.map(row => [t(row.kind), row.transactionId, row.orderId, date.format(new Date(row.occurredAt)), t(row.source), t(row.method), row.shiftId, formatMoney(row.amount)])} />
-    {totalPages > 1 && <Pagination total={totalPages} value={page} onChange={setPage} />}
+    <Text size="sm" c="dimmed">{t('orderCountHint')}</Text>
+    <ReportTable title={t('sources')} columns={['source', 'totalCollections', 'totalRefunds', 'netCollection']} numericColumns={['totalCollections', 'totalRefunds', 'netCollection']} rows={data.summary.sources.map(row => [t(row.source), formatMoney(row.collected), formatMoney(row.refunded), formatMoney(row.net)])} />
+    <ReportTable title={t('buckets')} description={t('bucketsHint')} columns={['period', 'totalCollections', 'totalRefunds', 'netCollection']} numericColumns={['totalCollections', 'totalRefunds', 'netCollection']} rows={data.buckets.map(row => [row.period, formatMoney(row.collected), formatMoney(row.refunded), formatMoney(row.net)])} />
+    <ReportTable title={t('movements')} description={t('movementsHint')} columns={['kind', 'transactionId', 'originalOrderId', 'occurredAt', 'source', 'method', 'shiftId', 'amount']} numericColumns={['amount']} rows={data.items.map(row => [t(row.kind), row.transactionId, row.orderId, date.format(new Date(row.occurredAt)), t(row.source), t(row.method), row.shiftId, formatMoney(row.amount)])} />
+    <Group justify="space-between">
+      <Text size="sm">{t('matchingRecords', { count: data.pagination.totalItems })}</Text>
+      {totalPages > 1 && <Pagination aria-label={t('movementPages')} total={totalPages} value={page} onChange={setPage} />}
+    </Group>
     <ReportEvidence status={data.bestSellingItems.status} itemEvidence />
-    <ReportTable title={t('topItems')} columns={['item', 'quantity', 'salesValue']} rows={data.bestSellingItems.items.map(row => [row.name, row.quantity, formatMoney(row.salesValue)])} />
+    {data.bestSellingItems.status !== 'FILTERED_OUT' && <ReportTable title={t('topItems')} description={t('itemsHint')} columns={['item', 'quantity', 'salesValue']} numericColumns={['quantity', 'salesValue']} rows={data.bestSellingItems.items.map(row => [row.name, row.quantity, formatMoney(row.salesValue)])} />}
   </Stack>;
 }
 
@@ -101,13 +119,17 @@ function OperationalMetrics({ accountId, params }: ReportProps) {
   if (!data) return <QueryStatus failed={query.isError} error={query.error} retry={() => query.refetch()} />;
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'VND' });
   const rate = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 });
-  return <Stack>
+  return <Stack aria-busy={query.isFetching}>
     {query.isError && <QueryStatus failed refresh error={query.error} retry={() => query.refetch()} />}
+    <Group><Button variant="default" loading={query.isFetching} onClick={() => query.refetch()}>{t('refresh')}</Button></Group>
     <ReportEvidence status={data.dataStatus} issues={data.issues} />
-    <Paper withBorder p="md"><Text>{t('prep')}</Text><Text fw={600}>{data.averagePreparationMinutes?.toLocaleString(i18n.language) ?? t('empty')}</Text></Paper>
-    <ReportTable title={t('events')} columns={['event', 'bookings', 'arrivals', 'noShowRate', 'revenue']} rows={data.events.map(r => [r.name, r.bookings, r.arrivals, rate.format(r.noShowRate), money.format(r.revenue)])} />
-    <ReportTable title={t('roomUtilization')} columns={['room', 'slot', 'rate']} rows={data.roomUtilization.map(r => [r.room, r.slot, rate.format(r.utilizationRate)])} />
-    <ReportTable title={t('artists')} columns={['artist', 'events', 'arrivals', 'revenue']} rows={data.artists.map(r => [r.name, r.events, r.attendance, money.format(r.revenue)])} />
-    <ReportTable title={t('shifts')} columns={['shiftId', 'counted', 'expected', 'difference', 'explanation']} rows={data.shifts.map(r => [r.shiftId, money.format(r.countedCash), money.format(r.expectedCash), money.format(r.countedCash - r.expectedCash), r.explanation ?? '—'])} />
+    <Paper withBorder p="md">
+      <Text>{t('prep')}</Text><Text fw={600}>{data.averagePreparationMinutes?.toLocaleString(i18n.language) ?? t('noPreparationSamples')}</Text>
+      <Text size="sm" c="dimmed">{t('preparationHint')}</Text>
+    </Paper>
+    <ReportTable title={t('events')} description={t('eventsHint')} columns={['event', 'bookings', 'arrivals', 'noShowRate', 'revenue']} numericColumns={['bookings', 'arrivals', 'noShowRate', 'revenue']} rows={data.events.map(r => [r.name, r.bookings, r.arrivals, rate.format(r.noShowRate), money.format(r.revenue)])} />
+    <ReportTable title={t('roomUtilization')} description={t('roomUtilizationHint')} columns={['room', 'slot', 'rate']} numericColumns={['rate']} rows={data.roomUtilization.map(r => [r.room, r.slot, rate.format(r.utilizationRate)])} />
+    <ReportTable title={t('artists')} description={t('artistsHint')} columns={['artist', 'events', 'arrivals', 'revenue']} numericColumns={['events', 'arrivals', 'revenue']} rows={data.artists.map(r => [r.name, r.events, r.attendance, money.format(r.revenue)])} />
+    <ReportTable title={t('shifts')} columns={['shiftId', 'counted', 'expected', 'difference', 'explanation']} numericColumns={['counted', 'expected', 'difference']} rows={data.shifts.map(r => [r.shiftId, money.format(r.countedCash), money.format(r.expectedCash), money.format(r.countedCash - r.expectedCash), r.explanation ?? '—'])} />
   </Stack>;
 }

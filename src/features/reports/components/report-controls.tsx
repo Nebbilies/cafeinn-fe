@@ -19,21 +19,26 @@ export function ReportPage({ section, children }: { section: 'revenue' | 'audit-
   </>;
 }
 
-export function PeriodFields({ from, to, onChange }: { from: string; to: string; onChange: (key: 'from' | 'to', value: string) => void }) {
+export function PeriodFields({ from, to, onChange, optional = false }: {
+  from: string; to: string; onChange: (key: 'from' | 'to', value: string) => void; optional?: boolean;
+}) {
   const { t } = useTranslation('reports');
   return <>
-    <TextInput required type="datetime-local" label={t('from')} description={t('zone')} value={from} onChange={e => onChange('from', e.target.value)} />
-    <TextInput required type="datetime-local" label={t('to')} description={t('zone')} value={to} onChange={e => onChange('to', e.target.value)} />
+    <TextInput required={!optional} type="datetime-local" label={t('from')} description={t('zone')} value={from} onChange={e => onChange('from', e.target.value)} />
+    <TextInput required={!optional} type="datetime-local" label={t('to')} description={t('zone')} value={to} onChange={e => onChange('to', e.target.value)} />
   </>;
 }
 
-export function ReportTable({ title, columns, rows }: { title: string; columns: string[]; rows: ReactNode[][] }) {
+export function ReportTable({ title, columns, rows, description, numericColumns = [] }: {
+  title: string; columns: string[]; rows: ReactNode[][]; description?: string; numericColumns?: string[];
+}) {
   const { t } = useTranslation('reports');
   return <Paper p="md" withBorder>
     <Title order={3} mb="sm">{title}</Title>
+    {description && <Text size="sm" c="dimmed" mb="md">{description}</Text>}
     {rows.length ? <Table.ScrollContainer minWidth={450}><Table aria-label={title}>
-      <Table.Thead><Table.Tr>{columns.map(column => <Table.Th key={column}>{t(column)}</Table.Th>)}</Table.Tr></Table.Thead>
-      <Table.Tbody>{rows.map((row, i) => <Table.Tr key={i}>{row.map((cell, j) => <Table.Td key={columns[j]}>{cell}</Table.Td>)}</Table.Tr>)}</Table.Tbody>
+      <Table.Thead><Table.Tr>{columns.map(column => <Table.Th key={column} ta={numericColumns.includes(column) ? 'right' : undefined}>{t(column)}</Table.Th>)}</Table.Tr></Table.Thead>
+      <Table.Tbody>{rows.map((row, i) => <Table.Tr key={i}>{row.map((cell, j) => <Table.Td key={columns[j]} ta={numericColumns.includes(columns[j]) ? 'right' : undefined}>{cell}</Table.Td>)}</Table.Tr>)}</Table.Tbody>
     </Table></Table.ScrollContainer> : <Text c="dimmed">{t('empty')}</Text>}
   </Paper>;
 }

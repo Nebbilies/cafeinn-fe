@@ -9,10 +9,12 @@ test('sales precedes events for a multi-role employee', () => {
   assert.deepEqual(permittedSections({ roles: [], permissions: [] }), []);
 });
 
-test('report and audit links require ADMIN and the matching read permission', () => {
+test('report and audit links follow backend read permissions regardless of role', () => {
   const links = (roles: string[], permissions: string[]) =>
     permittedSections({ roles, permissions }).map(section => section.slug);
-  assert.deepEqual(links(['SALES_STAFF'], ['reports.read', 'audit.read']), []);
+  assert.deepEqual(links(['SALES_STAFF'], ['reports.read', 'audit.read']), ['revenue', 'audit-log']);
+  assert.deepEqual(links([], ['reports.read']), ['revenue']);
+  assert.deepEqual(links(['SALES_STAFF'], []), []);
   assert.deepEqual(links(['ADMIN'], []), []);
   assert.deepEqual(links(['ADMIN'], ['reports.read']), ['revenue']);
   assert.deepEqual(links(['ADMIN'], ['audit.read']), ['audit-log']);

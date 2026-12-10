@@ -4,9 +4,12 @@ export async function prepareCsvDownload(blob: Blob): Promise<Blob> {
   return new Blob(['\uFEFF', blob], { type: 'text/csv;charset=utf-8' });
 }
 
-export async function downloadCsv(blob: Blob, filename: string) {
+export async function downloadCsv(blob: Blob, filename: string, isCurrent: () => boolean = () => true) {
+  const prepared = await prepareCsvDownload(blob);
+  // Preparing the BOM is asynchronous: recheck access immediately before download.
+  if (!isCurrent()) return;
   const link = document.createElement('a');
-  const url = URL.createObjectURL(await prepareCsvDownload(blob));
+  const url = URL.createObjectURL(prepared);
   link.href = url;
   link.download = filename;
   link.click();

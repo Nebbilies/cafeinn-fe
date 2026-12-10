@@ -39,8 +39,7 @@ type PortalAccess = { permissions: readonly string[]; roles: readonly string[] }
 
 export function canAccessSection(session: PortalAccess, slug: PortalSection['slug']) {
   if (slug === 'menu' && session.permissions.includes('menu.status')) return true;
-  const requiresAdmin = slug === 'revenue' || slug === 'audit-log';
-  return session.permissions.includes(permissions[slug]) && (!requiresAdmin || session.roles.includes('ADMIN'));
+  return session.permissions.includes(permissions[slug]);
 }
 
 export function permittedSections(session: PortalAccess | null | undefined) {
