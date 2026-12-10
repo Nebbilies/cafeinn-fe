@@ -17,7 +17,7 @@ import { useAddOrderItems, useChangeOrderItem, usePendingOrderItemIds, usePlaceO
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import {
   confirmState, draftContextConflict, draftReducer, draftSnapshot, draftUnits, emptyDraft, followsCreatedOrder, orderContextOf,
-  parsePosContext, paymentStateKey, posContextSearch, sameContext, type DraftLine, type IceOption, type PosContext,
+  parsePosContext, paymentStateKey, posContextSearch, posExit, sameContext, type DraftLine, type IceOption, type PosContext, type PosExitTarget,
 } from '../../pos-view';
 import type { MenuItem, Order, OrderItem } from '../../schemas/order.schema';
 import { OrderDetailDialog } from '../order-detail-dialog';
@@ -55,6 +55,8 @@ export function PosPage() {
   useEffect(() => { contextRef.current = context; });
   const [editing, setEditing] = useState<DraftLine | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
+  /** BH05 or BH06, held while the user decides about the unsent lines (PR #15 R1). */
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [message, setMessage] = useState<PanelMessage | null>(null);
   const [rejectedItemId, setRejectedItemId] = useState<number | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
@@ -169,6 +171,19 @@ export function PosPage() {
       .finally(() => { changingLines.current.delete(item.id); });
   };
 
+  /** The cart's "Thanh toán" / "Mở màn thanh toán" and "Xem biên lai": the draft would be lost, so ask first (R1). */
+  const leave = (item: Order, target: PosExitTarget) => {
+    const step = posExit({ target, order: item, draftLines: draft.lines.length, confirming: confirmingDraft });
+    const href = paymentPath(item.id, 'pos', target === 'receipt');
+    if (step === 'go') router.push(href);
+    else if (step === 'ask') setLeaving(href);
+  };
+  const discardAndLeave = () => {
+    if (leaving === null) return;
+    dispatch({ type: 'clear' });
+    router.push(leaving);
+  };
+
   const addProduct = (item: MenuItem) => { setRejectedItemId(null); dispatch({ type: 'add', item, context }); };
 
   /** "Bàn B01", "P02 · Phòng Lá", "Mang đi": names a context in the draft dialog. */
@@ -248,8 +263,8 @@ export function PosPage() {
             onDraftEdit={setEditing}
             onChangeSent={changeSent}
             onViewOrder={(item) => setViewing(item.id)}
-            onPay={(item) => router.push(paymentPath(item.id, 'pos'))}
-            onViewReceipt={(item) => router.push(paymentPath(item.id, 'pos', true))}
+            onPay={(item) => leave(item, 'payment')}
+            onViewReceipt={(item) => leave(item, 'receipt')}
           />
         ) : (
           <Paper withBorder radius="md" p="md" component="section" aria-label={t('orders.pos.noContext.title')}>
@@ -290,8 +305,24 @@ export function PosPage() {
         onClose={() => setEditing(null)}
         onApply={(key, ice, note) => { dispatch({ type: 'setOptions', key, ice, note }); setEditing(null); }}
       />
-      {/* The dialog shows the cart's order, so the cart's unsent lines block its "Thanh toán" too (B4). */}
-      <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} from="pos" guard={{ draftLines: draft.lines.length, confirming: confirmingDraft }} />
+      {/* R1: BH05 and BH06 are other pages, so the unsent lines go only when the user says so. */}
+      <Modal opened={leaving !== null} onClose={() => setLeaving(null)} centered size={480} title={t('orders.pos.leaveDraft.title', { count: draftUnits(draft) })}>
+        <Stack gap="md">
+          <Text size="sm">{t('orders.pos.leaveDraft.text')}</Text>
+          <Group justify="flex-end" gap="sm">
+            <Button variant="default" size="sm" data-autofocus onClick={() => setLeaving(null)}>{t('orders.pos.leaveDraft.stay')}</Button>
+            <Button size="sm" onClick={discardAndLeave}>{t('orders.pos.leaveDraft.discard')}</Button>
+          </Group>
+        </Stack>
+      </Modal>
+      {/* The dialog shows the cart's order, so the cart's unsent lines block its "Thanh toán" too (B4).
+          It steps aside while the R1 question is open (one modal at a time) and is back after "Ở lại". */}
+      <OrderDetailDialog
+        orderId={leaving === null ? viewing : null}
+        onClose={() => setViewing(null)}
+        from="pos"
+        guard={{ draftLines: draft.lines.length, confirming: confirmingDraft, askLeave: setLeaving }}
+      />
       <FeedbackToast message={toast} onClose={closeToast} />
     </>
   );

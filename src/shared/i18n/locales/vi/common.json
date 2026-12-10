@@ -1165,6 +1165,12 @@
         "rental": "Lượt thuê #{{id}}",
         "takeawayOrder": "Đơn mang đi #{{id}}"
       },
+      "leaveDraft": {
+        "title": "Còn {{count}} món chưa gửi",
+        "text": "Các món này chưa được gửi vào đơn và chỉ nằm trên màn nhập đơn. Rời màn này sẽ bỏ chúng.",
+        "stay": "Ở lại",
+        "discard": "Bỏ các món và tiếp tục"
+      },
       "menu": {
         "categories": "DANH MỤC",
         "search": "Tìm món",

@@ -1172,6 +1172,13 @@
         "rental": "Rental #{{id}}",
         "takeawayOrder": "Takeaway order #{{id}}"
       },
+      "leaveDraft": {
+        "title_one": "{{count}} unsent item left",
+        "title_other": "{{count}} unsent items left",
+        "text": "These items have not been sent to the order and exist only on this screen. Leaving it discards them.",
+        "stay": "Stay",
+        "discard": "Discard items and continue"
+      },
       "menu": {
         "categories": "CATEGORIES",
         "search": "Search items",

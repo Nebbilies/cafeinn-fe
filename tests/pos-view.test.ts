@@ -178,3 +178,31 @@ test('B4 (PR #15): the cart and the order detail dialog decide "Thanh toán" wit
   assert.equal(payAction({ order: order('PAID', false), draftLines: 0, confirming: false }).visible, false);
   assert.equal(payAction({ order: order('UNPAID', false), draftLines: 0, confirming: false }).visible, false);
 });
+
+test('PR #15 R1: leaving the POS for BH05 or BH06 asks first while the draft has lines', async () => {
+  const { posExit } = await import('../src/features/orders/pos-view.ts');
+  type State = 'UNPAID' | 'AWAITING_BANK' | 'NEEDS_RECONCILIATION' | 'PAID';
+  const order = (paymentState: State) => ({ paymentState, allowedActions: paymentState === 'PAID' ? [] : ['PAY' as const] });
+  // The cart passes its own draft; the order detail dialog opened from the POS passes the same guard.
+  const fromPos = (draftLines: number) => ({ draftLines, confirming: false });
+  // The preparation queue opens the same dialog with no draft.
+  const fromPreparation = { draftLines: 0, confirming: false };
+
+  // A locked order keeps its way into BH05 (D23), but only through the question when lines would be lost.
+  for (const state of ['AWAITING_BANK', 'NEEDS_RECONCILIATION'] as const) {
+    assert.equal(posExit({ target: 'payment', order: order(state), ...fromPos(2) }), 'ask', state);
+    assert.equal(posExit({ target: 'payment', order: order(state), ...fromPos(0) }), 'go', state);
+    assert.equal(posExit({ target: 'payment', order: order(state), ...fromPreparation }), 'go', state);
+  }
+  // An unlocked order: unsent lines block "Thanh toán" with a reason (B4), so there is nothing to ask.
+  assert.equal(posExit({ target: 'payment', order: order('UNPAID'), ...fromPos(2) }), 'unavailable');
+  assert.equal(posExit({ target: 'payment', order: order('UNPAID'), ...fromPos(0) }), 'go');
+  assert.equal(posExit({ target: 'payment', order: order('UNPAID'), ...fromPreparation }), 'go');
+  assert.equal(posExit({ target: 'payment', order: order('UNPAID'), draftLines: 0, confirming: true }), 'unavailable');
+  assert.equal(posExit({ target: 'payment', order: order('PAID'), ...fromPos(0) }), 'unavailable');
+  // "Xem biên lai" of a paid order (BH06), from the cart or the dialog.
+  assert.equal(posExit({ target: 'receipt', order: order('PAID'), ...fromPos(1) }), 'ask');
+  assert.equal(posExit({ target: 'receipt', order: order('PAID'), ...fromPos(0) }), 'go');
+  assert.equal(posExit({ target: 'receipt', order: order('PAID'), ...fromPreparation }), 'go');
+  assert.equal(posExit({ target: 'receipt', order: order('UNPAID'), ...fromPos(0) }), 'unavailable');
+});

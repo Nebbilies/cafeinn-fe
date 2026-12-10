@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Button, Group, Loader, Modal, Stack, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { paymentPath, type PaymentOrigin } from '@/features/payments';
@@ -9,13 +9,17 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { orderErrorKey } from '../api/orders.queries';
 import { useOrder } from '../hooks/use-order';
 import { vietnamClock } from '../order-time';
-import { lineStatusView, orderLocationView, payAction, paymentStateKey } from '../pos-view';
+import { lineStatusView, orderLocationView, payAction, paymentStateKey, posExit, type PosExitTarget } from '../pos-view';
 import { lineProgress } from '../preparation-view';
 import type { Order } from '../schemas/order.schema';
 import classes from './orders.module.css';
 
-/** What the opening screen holds that the order does not: the POS cart's unsent lines and a running confirmation. */
-export type PayGuard = { draftLines: number; confirming: boolean };
+/**
+ * What the opening screen holds that the order does not: the POS cart's unsent lines and a running
+ * confirmation. `askLeave` receives BH05's or BH06's address instead of following it while those
+ * lines would be lost (`posExit`, PR #15 R1).
+ */
+export type PayGuard = { draftLines: number; confirming: boolean; askLeave?: (href: string) => void };
 
 /**
  * "Xem đơn" (BH02Orders detail rows, BH04Detail): order facts and every line's four counts (UC-039 A02, D9),
@@ -46,6 +50,11 @@ function OrderDetail({ order, onClose, from, guard }: { order: Order; onClose: (
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const pay = payAction({ order, ...guard });
+  const leave = (target: PosExitTarget) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!guard.askLeave || posExit({ target, order, ...guard }) !== 'ask') return;
+    event.preventDefault();
+    guard.askLeave(paymentPath(order.id, from, target === 'receipt'));
+  };
   const payReasonId = useId();
   const location = orderLocationView(order);
   const rows: [string, ReactNode][] = [
@@ -93,11 +102,11 @@ function OrderDetail({ order, onClose, from, guard }: { order: Order; onClose: (
       <Group justify="flex-end" gap="sm">
         <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('orders.close')}</Button>
         {order.paymentState === 'PAID' && (
-          <Button component={Link} href={paymentPath(order.id, from, true)} variant="default" size="sm">{t('orders.pos.cart.viewReceipt')}</Button>
+          <Button component={Link} href={paymentPath(order.id, from, true)} onClick={leave('receipt')} variant="default" size="sm">{t('orders.pos.cart.viewReceipt')}</Button>
         )}
         {pay.visible && (pay.disabled
           ? <Button size="sm" disabled aria-describedby={pay.reasonKey ? payReasonId : undefined}>{t(pay.labelKey)}</Button>
-          : <Button component={Link} href={paymentPath(order.id, from)} size="sm">{t(pay.labelKey)}</Button>)}
+          : <Button component={Link} href={paymentPath(order.id, from)} onClick={leave('payment')} size="sm">{t(pay.labelKey)}</Button>)}
       </Group>
     </Stack>
   );

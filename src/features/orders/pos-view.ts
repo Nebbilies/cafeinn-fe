@@ -214,6 +214,27 @@ export function payAction({ order, draftLines, confirming }: { order: Pick<Order
   };
 }
 
+/** Where a POS button leaves the page for: BH05 ("Thanh toán", "Mở màn thanh toán") or BH06 ("Xem biên lai"). */
+export type PosExitTarget = 'payment' | 'receipt';
+
+/**
+ * Leaving the POS for BH05 or BH06, from the cart or the order detail dialog opened from it (PR #15 R1).
+ * The draft lives only in the page, so leaving drops its unsent lines: with any, the user is asked first
+ * (stay, or drop them and go on); with none, the page leaves at once. `unavailable`: the button is
+ * hidden or disabled (`payAction`, or a receipt for an order that is not paid).
+ */
+export function posExit({ target, order, draftLines, confirming }: {
+  target: PosExitTarget; order: Pick<Order, 'paymentState' | 'allowedActions'>; draftLines: number; confirming: boolean;
+}): 'unavailable' | 'go' | 'ask' {
+  if (target === 'payment') {
+    const pay = payAction({ order, draftLines, confirming });
+    if (!pay.visible || pay.disabled) return 'unavailable';
+  } else if (order.paymentState !== 'PAID') {
+    return 'unavailable';
+  }
+  return draftLines > 0 ? 'ask' : 'go';
+}
+
 /** Payment state of an order for its header line and the detail dialog (BL-060). */
 export function paymentStateKey(order: Pick<Order, 'paymentState'>) {
   return `orders.paymentState.${order.paymentState}`;
