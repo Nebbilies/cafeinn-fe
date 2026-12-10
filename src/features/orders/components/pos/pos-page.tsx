@@ -290,7 +290,8 @@ export function PosPage() {
         onClose={() => setEditing(null)}
         onApply={(key, ice, note) => { dispatch({ type: 'setOptions', key, ice, note }); setEditing(null); }}
       />
-      <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} from="pos" />
+      {/* The dialog shows the cart's order, so the cart's unsent lines block its "Thanh toán" too (B4). */}
+      <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} from="pos" guard={{ draftLines: draft.lines.length, confirming: confirmingDraft }} />
       <FeedbackToast message={toast} onClose={closeToast} />
     </>
   );

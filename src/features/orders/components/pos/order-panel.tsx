@@ -4,7 +4,7 @@ import { useId, type ReactNode } from 'react';
 import { Alert, Anchor, Button, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
-import { draftEstimate, draftUnits, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
+import { draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
 import type { Order, OrderItem } from '../../schemas/order.schema';
 import { DraftLineRow, SentLine } from './order-line';
 import { OrderTotals } from './order-totals';
@@ -114,7 +114,7 @@ export function OrderPanel(props: OrderPanelProps) {
       <Button fullWidth disabled={confirm.disabled} loading={props.confirming} aria-describedby={confirm.disabled && confirm.reasonKey ? reasonId : undefined} onClick={props.onConfirm}>
         {props.confirmLabel}
       </Button>
-      {order?.allowedActions.includes('PAY') && (
+      {order && payAction({ order, draftLines: draft.lines.length, confirming: props.confirming }).visible && (
         <PayButton order={order} draftLines={draft.lines.length} confirming={props.confirming} reasonId={payReasonId} onPay={props.onPay} />
       )}
       {order?.paymentState === 'PAID' && (
@@ -133,13 +133,12 @@ function PayButton({ order, draftLines, confirming, reasonId, onPay }: {
   order: Order; draftLines: number; confirming: boolean; reasonId: string; onPay: (order: Order) => void;
 }) {
   const { t } = useTranslation();
-  const locked = order.paymentState === 'AWAITING_BANK' || order.paymentState === 'NEEDS_RECONCILIATION';
-  const blocked = !locked && draftLines > 0;
+  const action = payAction({ order, draftLines, confirming });
   return (
     <>
-      {blocked && <Text id={reasonId} size="xs" c="dimmed">{t('orders.pos.cart.payDraftFirst')}</Text>}
-      <Button fullWidth variant={locked ? 'filled' : 'default'} disabled={blocked || confirming} aria-describedby={blocked ? reasonId : undefined} onClick={() => onPay(order)}>
-        {t(locked ? 'orders.pos.cart.openPayment' : 'orders.pos.cart.pay')}
+      {action.reasonKey && <Text id={reasonId} size="xs" c="dimmed">{t(action.reasonKey)}</Text>}
+      <Button fullWidth variant={action.locked ? 'filled' : 'default'} disabled={action.disabled} aria-describedby={action.reasonKey ? reasonId : undefined} onClick={() => onPay(order)}>
+        {t(action.labelKey)}
       </Button>
     </>
   );

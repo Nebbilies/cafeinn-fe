@@ -163,3 +163,18 @@ test('order locations: table, room and takeaway', () => {
   assert.deepEqual(orderLocationView({ serviceType: 'STUDY_ROOM', table: null, rental: { id: 1, room: { id: 2, code: 'P02', name: 'Phòng Lá' }, booking: null } }), { key: 'orders.location.room', values: { code: 'P02', name: 'Phòng Lá' } });
   assert.deepEqual(orderLocationView({ serviceType: 'TAKEAWAY', table: null, rental: null }), { key: 'orders.location.TAKEAWAY', values: {} });
 });
+
+test('B4 (PR #15): the cart and the order detail dialog decide "Thanh toán" with one rule', async () => {
+  const { payAction } = await import('../src/features/orders/pos-view.ts');
+  const order = (paymentState: 'UNPAID' | 'AWAITING_BANK' | 'NEEDS_RECONCILIATION' | 'PAID', pay = true) => ({ paymentState, allowedActions: pay ? ['PAY' as const] : [] });
+  assert.deepEqual(payAction({ order: order('UNPAID'), draftLines: 0, confirming: false }), { visible: true, disabled: false, labelKey: 'orders.pos.cart.pay', reasonKey: null, locked: false });
+  // Unsent lines are not part of `due`: the dialog must not collect less than the cart holds.
+  assert.deepEqual(payAction({ order: order('UNPAID'), draftLines: 2, confirming: false }), { visible: true, disabled: true, labelKey: 'orders.pos.cart.pay', reasonKey: 'orders.pos.cart.payDraftFirst', locked: false });
+  assert.equal(payAction({ order: order('UNPAID'), draftLines: 0, confirming: true }).disabled, true);
+  // A payment in flight: BH05 opens to finish it, whatever the draft holds (D23).
+  for (const state of ['AWAITING_BANK', 'NEEDS_RECONCILIATION'] as const) {
+    assert.deepEqual(payAction({ order: order(state), draftLines: 3, confirming: false }), { visible: true, disabled: false, labelKey: 'orders.pos.cart.openPayment', reasonKey: null, locked: true });
+  }
+  assert.equal(payAction({ order: order('PAID', false), draftLines: 0, confirming: false }).visible, false);
+  assert.equal(payAction({ order: order('UNPAID', false), draftLines: 0, confirming: false }).visible, false);
+});

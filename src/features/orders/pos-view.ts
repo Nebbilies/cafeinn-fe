@@ -197,6 +197,23 @@ export function confirmState({ shiftOpen, context, contextEnded = false, draftCo
   return { disabled: false, reasonKey: null };
 }
 
+/**
+ * "Thanh toán" for the cart and the order detail dialog (BL-060, PR #15 B4), from the server's `PAY`.
+ * Unsent draft lines are not part of `due`, so they block it with a reason; an order locked by a
+ * payment in flight opens BH05 to finish it instead (D23).
+ */
+export function payAction({ order, draftLines, confirming }: { order: Pick<Order, 'paymentState' | 'allowedActions'>; draftLines: number; confirming: boolean }) {
+  const locked = order.paymentState === 'AWAITING_BANK' || order.paymentState === 'NEEDS_RECONCILIATION';
+  const blocked = !locked && draftLines > 0;
+  return {
+    visible: order.allowedActions.includes('PAY'),
+    disabled: blocked || confirming,
+    labelKey: locked ? 'orders.pos.cart.openPayment' : 'orders.pos.cart.pay',
+    reasonKey: blocked ? 'orders.pos.cart.payDraftFirst' : null,
+    locked,
+  };
+}
+
 /** Payment state of an order for its header line and the detail dialog (BL-060). */
 export function paymentStateKey(order: Pick<Order, 'paymentState'>) {
   return `orders.paymentState.${order.paymentState}`;

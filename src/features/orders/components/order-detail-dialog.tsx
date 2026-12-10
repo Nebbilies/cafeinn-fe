@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Button, Group, Loader, Modal, Stack, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { paymentPath, type PaymentOrigin } from '@/features/payments';
@@ -9,16 +9,20 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { orderErrorKey } from '../api/orders.queries';
 import { useOrder } from '../hooks/use-order';
 import { vietnamClock } from '../order-time';
-import { lineStatusView, orderLocationView, paymentStateKey } from '../pos-view';
+import { lineStatusView, orderLocationView, payAction, paymentStateKey } from '../pos-view';
 import { lineProgress } from '../preparation-view';
 import type { Order } from '../schemas/order.schema';
 import classes from './orders.module.css';
 
+/** What the opening screen holds that the order does not: the POS cart's unsent lines and a running confirmation. */
+export type PayGuard = { draftLines: number; confirming: boolean };
+
 /**
  * "Xem đơn" (BH02Orders detail rows, BH04Detail): order facts and every line's four counts (UC-039 A02, D9),
- * with "Thanh toán" or "Xem biên lai" (BL-060 D15). `from` is where BH05's "Quay lại" leads.
+ * with "Thanh toán" or "Xem biên lai" (BL-060 D15). `from` is where BH05's "Quay lại" leads; "Thanh toán"
+ * follows the same rule as the cart (`payAction`, PR #15 B4).
  */
-export function OrderDetailDialog({ orderId, onClose, from }: { orderId: number | null; onClose: () => void; from: PaymentOrigin }) {
+export function OrderDetailDialog({ orderId, onClose, from, guard }: { orderId: number | null; onClose: () => void; from: PaymentOrigin; guard: PayGuard }) {
   const { t } = useTranslation();
   const query = useOrder(orderId);
   const order = orderId !== null && query.data?.id === orderId ? query.data : null;
@@ -32,15 +36,17 @@ export function OrderDetailDialog({ orderId, onClose, from }: { orderId: number 
       ) : !order ? (
         <Group justify="center" py="xl"><Loader size="sm" aria-label={t('orders.loading')} /></Group>
       ) : (
-        <OrderDetail order={order} onClose={onClose} from={from} />
+        <OrderDetail order={order} onClose={onClose} from={from} guard={guard} />
       )}
     </Modal>
   );
 }
 
-function OrderDetail({ order, onClose, from }: { order: Order; onClose: () => void; from: PaymentOrigin }) {
+function OrderDetail({ order, onClose, from, guard }: { order: Order; onClose: () => void; from: PaymentOrigin; guard: PayGuard }) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
+  const pay = payAction({ order, ...guard });
+  const payReasonId = useId();
   const location = orderLocationView(order);
   const rows: [string, ReactNode][] = [
     [t('orders.detail.code'), order.code],
@@ -83,14 +89,15 @@ function OrderDetail({ order, onClose, from }: { order: Order; onClose: () => vo
           </Table.Tbody>
         </Table>
       )}
+      {pay.visible && pay.reasonKey && <Text id={payReasonId} size="xs" c="dimmed" ta="right">{t(pay.reasonKey)}</Text>}
       <Group justify="flex-end" gap="sm">
         <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('orders.close')}</Button>
         {order.paymentState === 'PAID' && (
           <Button component={Link} href={paymentPath(order.id, from, true)} variant="default" size="sm">{t('orders.pos.cart.viewReceipt')}</Button>
         )}
-        {order.allowedActions.includes('PAY') && (
-          <Button component={Link} href={paymentPath(order.id, from)} size="sm">{t('orders.pos.cart.pay')}</Button>
-        )}
+        {pay.visible && (pay.disabled
+          ? <Button size="sm" disabled aria-describedby={pay.reasonKey ? payReasonId : undefined}>{t(pay.labelKey)}</Button>
+          : <Button component={Link} href={paymentPath(order.id, from)} size="sm">{t(pay.labelKey)}</Button>)}
       </Group>
     </Stack>
   );
