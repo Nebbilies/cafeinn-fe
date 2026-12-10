@@ -30,7 +30,8 @@ export async function startReportFixture() {
   const failure = (response, status, code) => json(response, { error: { code } }, status);
   const server = createServer(async (request, response) => {
     try {
-      const url = new URL(request.url, 'http://fixture.local');
+      // Resolve relative request targets against the fixture's loopback host.
+      const url = new URL(request.url, 'http://127.0.0.1');
       const { pathname, searchParams: params } = url;
       calls.push({ path: pathname, query: Object.fromEntries(params), method: request.method });
       if (pathname === '/api/v1/auth/login' && request.method === 'POST') {
