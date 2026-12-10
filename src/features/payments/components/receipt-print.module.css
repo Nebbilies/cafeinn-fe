@@ -18,7 +18,9 @@
 .printCopy { display: none; }
 
 @media print {
-  @page { size: 80mm auto; margin: 4mm; }
+  /* `size` takes no "80mm auto": the page follows the printer's paper, which must be set to 80 mm
+     roll paper (R5); the receipt itself is 72 mm wide. */
+  @page { size: auto; margin: 4mm; }
   /* Only the open receipt prints: a copy rendered through a portal (outside the transformed
      modal). Every element that neither is nor contains that copy is hidden; Mantine portals may
      share one container, so this works at every level, not only below <body>. */
