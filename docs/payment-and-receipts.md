@@ -1,6 +1,6 @@
 # Payment, receipts and customer display (BL-060, BL-061)
 
-Status: **specification and implementation plan approved by the owner on 2026-12-10; implemented on `feat/payment-receipts` (not merged). Verified as recorded under [Verification](#verification); differences from the plan are under [Deviations](#deviations).** The owner accepted the proposed answers to Q1–Q3 and Q5–Q20, changed Q4 (polling continues while the tab is in the background), approved Q5, Q17, Q18 and Q19 together as one policy ("no money goes untraced"), and asked that Q18 be recorded as a deliberate deviation from UC-042 A09. The answers are now decisions and rules (see [Decisions](#decisions)). As in BL-055–059, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)). Conflicts between the source documents are listed under [Source conflicts](#source-conflicts).
+Status: **specification and implementation plan approved by the owner on 2026-12-10; implemented on `feat/payment-receipts` (not merged). Verified as recorded under [Verification](#verification); differences from the plan are under [Deviations](#deviations). Review follow-up of PR #15 applied (2026-12-10, see [Review follow-up](#review-follow-up-pr-15)).** The owner accepted the proposed answers to Q1–Q3 and Q5–Q20, changed Q4 (polling continues while the tab is in the background), approved Q5, Q17, Q18 and Q19 together as one policy ("no money goes untraced"), and asked that Q18 be recorded as a deliberate deviation from UC-042 A09. The answers are now decisions and rules (see [Decisions](#decisions)). As in BL-055–059, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)). Conflicts between the source documents are listed under [Source conflicts](#source-conflicts).
 
 ## Scope
 
@@ -62,7 +62,7 @@ Out of scope:
 | # | Conflict | Sources | Resolution in this draft |
 | --- | --- | --- | --- |
 | C1 | Staff confirm a transfer by hand ("Xác nhận đã thu", "Nhân viên xác nhận sau khi đã đối chiếu tiền nhận") | Figma BH05NewOrder vs UC-042 A06 and activity note 2 | Follow UC-042: webhook only (D3, P9) |
-| C2 | The order moves to *Cần đối soát*, but `DON_HANG.trang_thai` is only `Mo | DaThu | DaHuy` | UC-041 A13, UC-042 A14 vs ERD | The server derives `paymentState = NEEDS_RECONCILIATION` from the order's collections (D6, G4) |
+| C2 | The order moves to *Cần đối soát*, but `DON_HANG.trang_thai` is only `Mo \| DaThu \| DaHuy` | UC-041 A13, UC-042 A14 vs ERD | The server derives `paymentState = NEEDS_RECONCILIATION` from the order's collections (D6, G4) |
 | C3 | A pending QR can be abandoned in the prototype ("Hủy và quay lại"), but `GIAO_DICH.trang_thai` has no cancelled value | Figma BH05QR vs ERD, class diagram | Cancel with a fixture `CANCELLED` state (D19, P12, G5) |
 | C4 | UC-042 A02 checks a "cấu hình ngân hàng", but `CAU_HINH_HE_THONG` has no bank or provider key | UC-042 vs ERD | Error `PAYMENT_PROVIDER_NOT_CONFIGURED`; fixture account label (G2) |
 | C5 | Receipts include "miễn/giảm", but no table or column stores a discount, and no Figma field shows one | UC-044 A05, sequence note 2 vs ERD, Figma | Not shown (G11) |
@@ -170,11 +170,11 @@ The server returns `paymentState`; the UI only maps it to a label (D6, G4). UC-0
 | P12 | **Cancel a pending QR.** "Hủy và quay lại" cancels the `PENDING` collection (`POST /payments/:id/cancel`) so that cash can be taken instead. The server refuses with `PAYMENT_ALREADY_SETTLED` when the webhook has already confirmed it or put it into reconciliation, and the UI shows that result. A transfer that arrives for a cancelled collection follows P10 ("late"): it is never lost and never settles the order twice. | Figma BH05QR; UC-042 A03 "kiểm tra đối soát trước khi thử thu lại"; D19, G5 |
 | P13 | **Shift binding.** Every confirmed collection carries the shift that actually received the money: the shift open at the cash confirmation, or at the webhook. A pending QR created in one shift and confirmed in the next is rebound to the next. The receipt and the reconciliation dialog show it ("Ca 01"). The shift of a confirmed collection never changes, including when the shift is later closed (BL-063 "tiền đã thu giữ ca gốc"). | UC-041 A11; UC-042 A12; backlogs BL-060, BL-063; G6 |
 | P14 | **Payment is independent of preparation and usage.** Paying never marks lines prepared, never releases a table, and never makes a room ready. A paid order with pending lines stays in the preparation queue. | UC-041 A15; UC-042 A16; BL-045; BL-058 R16; BL-057 R16 |
-| P15 | **Reconciliation check.** "Kiểm tra lại giao dịch" asks the server to re-check a `NEEDS_RECONCILIATION` collection (`POST /payments/:id/recheck`). If the money was received with the exact amount and the order can now be settled, the server completes P6/P10 on the same collection (order `PAID`, collection `CONFIRMED`, shift per P13). Otherwise nothing changes and the reason is shown. It never creates a second collection. Only `ORDER_UPDATE_FAILED` and `NO_OPEN_SHIFT` collections can be rechecked (`PAYMENT_NOT_RECHECKABLE` otherwise); a mismatch that needs money back belongs to BL-062. | Figma BH05Reconcile; UC-042 A14 "kiểm tra trước khi thử thu lại"; D22, G13 |
+| P15 | **Reconciliation check.** "Kiểm tra lại giao dịch" asks the server to re-check a `NEEDS_RECONCILIATION` collection (`POST /payments/:id/recheck`). If the money was received with the exact amount and the order can now be settled, the server completes P6/P10 on the same collection (order `PAID`, collection `CONFIRMED`, shift per P13). Otherwise nothing changes and the reason is shown. It never creates a second collection. Only `ORDER_UPDATE_FAILED` and `NO_OPEN_SHIFT` collections can be rechecked (`PAYMENT_NOT_RECHECKABLE` otherwise); a mismatch that needs money back belongs to BL-062. An order can hold several collections in reconciliation (for example a 4a collection and a late transfer, or a late transfer next to a new pending QR): the summary lists all of them (`unresolvedPayments`), BH05Reconcile lets the user choose one, and a recheck acts on the chosen collection only (PR #15). | Figma BH05Reconcile; UC-042 A14 "kiểm tra trước khi thử thu lại"; D22, G13 |
 | P16 | **After payment, add-ons create a new order.** A paid order accepts no new lines (BL-058 R7); the POS offers the next order for the same context. | BL-058 R7; backlog BL-058 |
 | P17 | **Order locked while money is in flight.** While an order is `AWAITING_BANK` or `NEEDS_RECONCILIATION`, adding, reducing or removing lines is refused with `PAYMENT_PENDING` or `PAYMENT_NEEDS_RECONCILIATION` (including a confirmation through the context, which would reuse the order), and the POS shows the reason. This keeps the QR amount equal to `due`. | D21; G12 |
 | R1 | **Receipt gate.** A receipt can be issued only for a `CONFIRMED` collection; otherwise `RECEIPT_NOT_ALLOWED` (pending, reconciliation, cancelled, or no collection) and nothing is written. | UC-044 A02–A03 |
-| R2 | **One receipt per collection.** The first issue creates the receipt (`BL001`) for the collection (`RECEIPT_ISSUED`). Every later issue, on any channel, reuses the same receipt and code (`RECEIPT_REPRINTED`) and creates no collection and no allocation. The response says which one it was. | UC-044 A04–A06, sequence note 3; ERD `BIEN_LAI.ma_giao_dich` UNIQUE; backlog BL-061 |
+| R2 | **One receipt per collection.** The first issue creates the receipt (`BL001`) for the collection (`RECEIPT_ISSUED`). Every later issue, on any channel, reuses the same receipt and code (`RECEIPT_REPRINTED`) and creates no collection and no allocation. The response says which one it was. The receipt's content is fixed when it is first issued: every later read or reprint shows the same order, location, lines and amounts, even if the order's rental moves afterwards (PR #15); the delivery history (each view, print and email) is kept separately. | UC-044 A04–A06, sequence note 3; ERD `BIEN_LAI.ma_giao_dich` UNIQUE; backlog BL-061 |
 | R3 | **Receipt content.** Receipt code, order code and location, shift, issue time, item lines, surcharges and room charges, the three source subtotals, total, method, amount received (cash handed over, or transfer received), change, bank reference for a transfer, and the line "Biên lai nội bộ, không phải hóa đơn điện tử". No discount line (G11). | UC-044 A05, 2a; ERD note 5; Figma BH06 |
 | R4 | **Channels.** On-screen view (`VIEW`), print (`PRINT`) and email (`EMAIL`). A print or email failure keeps the receipt and the collection unchanged and offers "Thực hiện lại" on the same receipt. | UC-044 A07–A16 |
 | R5 | **Print.** "In biên lai" records the print request on the server and then opens the browser print dialog for the receipt only (print stylesheet, 80 mm width *proposal*). The stylesheet leaves the page size to the printer (`@page { size: auto }`, because CSS has no "80 mm wide, any length" page size) and lays the receipt out 72 mm wide, so the counter printer must be set to 80 mm roll paper. The browser cannot report whether paper came out, so the print counts as sent when the server accepts the request; a server error shows "Không ghi nhận được lần in" with "Thực hiện lại". | UC-044 A08–A11; C10, D14 |
@@ -191,7 +191,7 @@ The server returns `paymentState`; the UI only maps it to a label (D6, G4). UC-0
    - POS cart: "Thanh toán" (today disabled with "Sắp ra mắt", `order-panel.tsx`) is enabled when the order's `allowedActions` includes `PAY`; it navigates to `/portal/sales/payment?order=<id>`. If the cart holds unsent draft lines, it is disabled with "Gửi các món chưa gửi trước khi thanh toán" (*proposal*), because they are not part of `due`.
    - Takeaway: after "Xác nhận đơn", the same button (replacing "Thanh toán · Sắp ra mắt" of BL-058 D21) opens BH05 for the new order.
    - BH10: "Thanh toán" on a `CHECKED_OUT` rental whose order allows `PAY` opens BH05 for that order (replacing the disabled button of BL-057 D8). BL-057 D5's interim labels become the Figma labels again: "Trả phòng và thanh toán" and, after a successful checkout, the checkout dialog offers "Thanh toán ngay" (D24).
-   - Order detail dialog: "Thanh toán" when `PAY` is allowed; "Xem biên lai" when the order is paid (Figma BH04Detail).
+   - Order detail dialog: "Thanh toán" when `PAY` is allowed; "Xem biên lai" when the order is paid (Figma BH04Detail). From the POS, the dialog follows the cart's rule (`payAction`, PR #15): disabled with the same reason while the cart holds unsent lines, and "Mở màn thanh toán" for an order locked by a payment in flight.
    - Preparation keeps no payment entry; payment does not change the queue (P14).
 2. **Header.** Title by context: "Thanh toán · Bàn B01", "Thanh toán lượt thuê · P01 · Phòng Mộc", "Thanh toán đơn mang đi". Subtitle: order code and the payment state label. Action "Màn khách" opens the customer display. "Quay lại" returns to where BH05 was opened from: the POS with the same context (`?table`, `?rental`, `?order`), BH08 with BH10 open on the rental, or the previous page.
 3. **Sources (left).** "Chi tiết đơn hàng": item lines "Món / SL / Đơn giá / Thành tiền" with the note under the name; SL is `quantity − cancelledQuantity`, with "Đã hủy n" under the name when units were cancelled (*proposal*); one row per surcharge with its label; one row per rental "Phòng Mộc · 2 giờ" with date and time range (CL-30); then "Tiền món", "Phụ thu sự kiện" and "Tiền phòng" when not zero, "Đã thu" when not zero, and "Tổng cộng".
@@ -204,7 +204,7 @@ The server returns `paymentState`; the UI only maps it to a label (D6, G4). UC-0
 
 ### BH05Reconcile
 
-Opened automatically when the order's state is `NEEDS_RECONCILIATION`, and from the state badge in the header. It shows the badge "Cần đối soát", a title by reason ("Khoản thu đã ghi nhận" for cash 4a; "Khoản chuyển tiền đã thành công" when the bank confirmed but the order was not settled; "Số tiền chuyển không khớp", "Giao dịch không khớp đơn" or "Chuyển khoản đến sau khi đơn đã xử lý" for P10 mismatches), the collection code ("GD001"), method, amount (and the amount the bank reported, for a mismatch), shift, bank state and order state ("Chưa đồng bộ"), and the fixed note "Đã nhận tiền. Không tạo giao dịch thu lại.". Footer: "Quay lại đơn" and, for `ORDER_UPDATE_FAILED` and `NO_OPEN_SHIFT` only, "Kiểm tra lại giao dịch" (P15, D22). For a mismatch, the footer shows "Cần quản lý xử lý điều chỉnh hoặc hoàn tiền" with a disabled "Đề nghị điều chỉnh · Sắp ra mắt" (BL-062) (D22).
+Opened automatically when the order's state is `NEEDS_RECONCILIATION`, and from the state badge in the header. It shows the badge "Cần đối soát", a title by reason ("Khoản thu đã ghi nhận" for cash 4a; "Khoản chuyển tiền đã thành công" when the bank confirmed but the order was not settled; "Số tiền chuyển không khớp", "Giao dịch không khớp đơn" or "Chuyển khoản đến sau khi đơn đã xử lý" for P10 mismatches), the collection code ("GD001"), method, amount (and the amount the bank reported, for a mismatch), shift, bank state and order state ("Chưa đồng bộ"), and the fixed note "Đã nhận tiền. Không tạo giao dịch thu lại.". Footer: "Quay lại đơn" and, for `ORDER_UPDATE_FAILED` and `NO_OPEN_SHIFT` only, "Kiểm tra lại giao dịch" (P15, D22). When the order has more than one collection in reconciliation, a segmented control "Khoản cần đối soát" ("GD005 · Tiền mặt", "GD006 · Chuyển khoản QR") chooses the one shown; the dialog opens on the active collection (below), and BH05 shows "Xem đối soát" whenever any collection is unresolved, also next to a pending QR. For a mismatch, the footer shows "Cần quản lý xử lý điều chỉnh hoặc hoàn tiền" with a disabled "Đề nghị điều chỉnh · Sắp ra mắt" (BL-062) (D22).
 
 ### BH06 receipt
 
@@ -257,7 +257,11 @@ PaymentSummary = {
   surcharges: { id: number; label: string; unitPrice: number; quantity: number; amount: number }[];
   roomCharges: { rentalId: number; room: { code: string; name: string }; checkedInAt: string; checkedOutAt: string; billedMinutes: number; amount: number }[];
   amounts: { items: number; surcharges: number; roomCharge: number; total: number; paid: number; due: number };
+  // The pending QR when there is one; else a collection in reconciliation that a recheck can settle
+  // (ORDER_UPDATE_FAILED, NO_OPEN_SHIFT); else the latest one in reconciliation; else null (PR #15).
   activePayment: { id: number; code: string; status: 'PENDING' | 'NEEDS_RECONCILIATION' } | null;
+  // Every collection of the order in NEEDS_RECONCILIATION, oldest first; a late transfer is a record of its own.
+  unresolvedPayments: { id: number; code: string; method: 'CASH' | 'BANK_TRANSFER'; amount: number; reconciliationReason: Payment['reconciliationReason'] }[];
   lastPayment: { id: number; code: string; method: 'CASH' | 'BANK_TRANSFER'; amount: number; receiptId: number | null } | null; // when PAID
   shift: { id: number; code: string } | null;               // the open shift now; null = none (P1)
   allowedActions: Array<'PAY_CASH' | 'PAY_QR'>;
@@ -300,6 +304,8 @@ CustomerDisplaySnapshot = {                                 // browser message b
   qr: { imageDataUrl: string; transferContent: string; amount: number } | null;
 };
 ```
+
+`unresolvedPayments` was added by the PR #15 review follow-up; like every field it is required.
 
 Additive changes to existing DTOs (no field is removed or renamed):
 
@@ -687,6 +693,47 @@ Differences from this plan, with the reason.
 - There is no DOM test environment; UI behavior is covered by pure view functions and browser checks.
 - No Figma screenshots were available; several states have no frame and use the spec's wording.
 - The fixture-only two-way dependency between `room-bookings` (composition root) and the features it composes (`orders`, now `payments`) remains and disappears with the HTTP adapters.
+
+## Review follow-up (PR #15)
+
+Changes after the CodeRabbit review and the SonarQube quality gate of PR #15 (Reliability E), approved by the owner on 2026-12-10. Each point was checked on the code and reproduced first (a failing unit test, a browser check, or both). Every commit passes lint, typecheck and the unit tests.
+
+| Review point | Change | Commit |
+| --- | --- | --- |
+| Sonar (Reliability, gate): `@page { size: 80mm auto }` is invalid; the browser dropped the declaration | `size: auto` with the receipt kept 72 mm wide; R5 and D14 say the printer must be set to 80 mm roll paper; a test checks the `@page` size against the CSS grammar | `fix(payments): use a valid @page size for the receipt print (BL-061)` |
+| Sonar (Reliability, gate): the email regex `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` was duplicated in `receipt-store.ts` and `payment-view.ts` and can backtrack | One `isEmailAddress` (`email-address.ts`) with string scans and the same rule; tests for valid and invalid addresses and 10,000-character inputs | `fix(payments): check receipt email addresses in linear time with one shared rule (BL-061)` |
+| CodeRabbit (major): `summaryOf` took the newest pending or reconciliation record as the active collection. A late transfer after a 4a collection hid it (no recheck, order locked for good); a late transfer for a cancelled QR replaced a newer pending QR (BH05 lost the QR and "Hủy và quay lại") | A pending QR is always `activePayment`; otherwise a recheckable collection comes first. `PaymentSummary.unresolvedPayments` lists every collection in reconciliation; BH05Reconcile chooses one and rechecks that one (P15, [API and DTO](#api-and-dto-proposal)) | `fix(payments): keep the pending QR active and reach every collection in reconciliation (BL-060)` |
+| CodeRabbit (major): the order detail's "Thanh toán" checked only `PAY`, so from the POS it opened BH05 while the cart held unsent lines | The cart and the dialog share `payAction`: the same reason "Gửi các món chưa gửi trước khi thanh toán", and "Mở màn thanh toán" for a locked order; the preparation queue has no draft | `fix(pos): block "Thanh toán" in the order detail while the cart has unsent lines (BL-060)` |
+| CodeRabbit (minor): a receipt was rebuilt from the order's current summary, so moving the rental after payment changed a reprint | The receipt stores its content at the first issue; reads and reprints return it; the delivery history stays separate (R2) | `fix(payments): keep a receipt's content as first issued (BL-061)` |
+| CodeRabbit (minor): closing BH06 while PRINT ran still called `window.print()` after the print copy unmounted | The print is recorded and reported, but the browser print opens only while BH06 is open | `fix(payments): do not open the browser print after BH06 closed (BL-061)` |
+| CodeRabbit (minor): a payment or receipt request that returned after logout wrote `['private', 'payments']` again | `sessionScopedMutation` keeps the session generation of `auth.api.ts` (as reports and the audit log do); the four payment mutations, the receipt mutation and BH06's `VIEW` issue skip their cache writes once the session changed. The request itself is not cancelled | `fix(payments): drop payment cache writes of a session that ended (BL-060)` |
+| CodeRabbit (minor): CD1 and CD2 left channels open when an assertion failed, so the test process hung | Channels and the publisher close in `finally` | `fix(payments): close display channels when a display test fails (BL-061)` |
+| CodeRabbit (minor): unescaped `\|` inside a code span in the C2 row broke the table | Escaped; no other table in `docs/` has the problem | this documentation commit |
+| Sonar (maintainability): `.filter().at(-1)` | `findLast` in `payment-store.ts`, `receipt-store.ts` and `bank-simulator.ts` | `refactor(payments): address SonarQube findings (BL-060, BL-061)` |
+| Sonar (maintainability): nested ternaries | `if`/`return` in BH05 (`collectPanel`), BH05Reconcile, BH06 (`place`), the display location, `formatCashInput` and the BH10 button style (`primaryButton`) | same commit |
+| Sonar (maintainability): index keys on the customer display | `contentKeys`: the row's content, numbered when it repeats (display rows carry no id, CD3) | same commit |
+| Sonar (maintainability): optional chains | `payment?.orderId == null` and `target?.orderId == null` in the collection lookups | same commit |
+| Sonar (maintainability): `role="group"` on the quick cash amounts | A `<fieldset>` with the browser frame removed | same commit |
+| Sonar (maintainability): Readonly props (S6759) and the catch variable name `caught` | Not changed: both are conventions of the whole repository (every component and every `.catch`); changing them here alone would make this feature differ from the rest | — |
+
+Commands on the final commit: `npm run lint` passes with no warnings; `npm run typecheck` passes; `npm test`: 350 tests, 350 pass (337 before the follow-up, 277 before BL-060/061); `npm run build` passes, with no dev server running, and lists `/portal/sales/payment` and `/customer-display`.
+
+Browser checks with the same setup as [Verification](#verification), each run on the code before the fixes and on the final code:
+
+| # | Check | Before | After |
+| --- | --- | --- | --- |
+| A1 | BH06 of the paid B20 order: the `@page` rule as the browser parsed it, and the print copy | `size` dropped; the print copy 272 px (72 mm) | `size: auto`; the print copy 272 px |
+| B3 | B04: QR, cancel, cash with the 4a flag, then "Chuyển khoản đến muộn" | BH05Reconcile showed only "Chuyển khoản đến sau khi đơn đã xử lý" with no recheck; the 4a collection was unreachable | Two collections to choose from ("GD005 · Tiền mặt", "GD006 · Chuyển khoản QR"); the late transfer has no recheck; the 4a collection is rechecked and BH06 opens |
+| B4 | B01 with one unsent Cà phê sữa: the cart's and the order detail's "Thanh toán" | Cart disabled; dialog enabled, no reason | Both disabled, the dialog shows the reason |
+| B6 | Paid order BH06: "In biên lai", then Escape at once | `window.print()` called once after BH06 closed | Not called |
+| B7 | BH05 of B04: confirm cash, then log out at once | The login page; no error (the cache write is not visible in the page) | The same; the dropped write is covered by `tests/payment-session.test.ts` |
+| — | The 17 scenarios of [Verification](#verification) | — | 17/17 pass, no console errors |
+
+Not checked:
+- The second B3 case (a late transfer for a cancelled QR while a new QR is pending) in the browser: the demo menu always targets the latest QR request; it is covered by `tests/payment-webhook.test.ts`.
+- B5 in the browser (pay an in-use rental, move it, reprint): covered by `tests/receipt-store.test.ts`; scenarios 12 and 13 show that reprints still return the same code.
+- B6 has no unit test (no DOM test environment); the browser check covers it.
+- Real printing on an 80 mm printer.
 
 ## Risks and limits
 
