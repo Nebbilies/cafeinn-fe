@@ -6,7 +6,7 @@ Next.js App Router foundation with strict TypeScript, Mantine, TanStack Query, a
 
 Open `/login` to sign in or `/forgot-password` to reset a password. Staff with `users.manage` can administer employees at `/portal/employees`.
 
-The revenue report and audit log require the `ADMIN` role. The revenue report also requires `reports.read`, and the audit log requires `audit.read`.
+The revenue report requires `reports.read`, and the audit log requires `audit.read`, matching backend authorization. `ADMIN` receives these permissions by default; delegated read permissions also grant access.
 
 The reporting branch uses the implemented collection/refund, operational metrics, and audit APIs. See [Reports and audit integration](docs/reports-and-audit.md) for the endpoints, filter semantics, CSV downloads, and verification scope.
 

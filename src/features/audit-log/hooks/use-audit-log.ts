@@ -2,12 +2,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listAuditLogs, readAuditLog } from '../api/audit-log.api';
 import { auditAccessOptions, auditDetailQueryOptions, auditQueryOptions } from '../api/audit-log.queries';
 
-export function useAuditLog(accountId: number, params: string) {
+export function useAuditLog(accountId: number, params: string, enabled = true) {
   const client = useQueryClient();
   const access = useQuery(auditAccessOptions(accountId));
   const query = useQuery({
     ...auditQueryOptions(client, accountId, params, signal => listAuditLogs(params, signal)),
-    enabled: !access.data,
+    enabled: enabled && !access.data,
   });
   return { ...query, denied: access.data };
 }
