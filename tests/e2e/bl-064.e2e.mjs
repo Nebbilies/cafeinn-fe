@@ -337,15 +337,51 @@ try {
   await check('Revenue download finishing after sign-out is suppressed', async () => {
     await go('/portal/revenue');
     await table('Collection and refund reconciliation').waitFor();
+    await page.evaluate(() => {
+      const observation = { settled: false, bomRead: false, downloadAttempted: false };
+      window.__bl064ExportObservation = observation;
+      const readBuffer = Blob.prototype.arrayBuffer;
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download) observation.downloadAttempted = true;
+        return click.call(this);
+      };
+      Blob.prototype.arrayBuffer = function () {
+        const reading = readBuffer.call(this);
+        if (this.size === 3) {
+          Blob.prototype.arrayBuffer = readBuffer;
+          const channel = new MessageChannel();
+          // Run after the BOM read's promise continuations, including the download guard.
+          channel.port1.onmessage = () => {
+            HTMLAnchorElement.prototype.click = click;
+            channel.port1.close();
+            channel.port2.close();
+            observation.settled = true;
+          };
+          reading.then(() => {
+            observation.bomRead = true;
+            channel.port2.postMessage(null);
+          }, () => channel.port2.postMessage(null));
+        }
+        return reading;
+      };
+    });
     fixture.state.holdExport = true;
     const count = downloads.length;
+    const exportResponse = page.waitForResponse(response => new URL(response.url()).pathname === cashPath + '/export');
     await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
     await until(() => fixture.heldExports.length === 1, 'held export');
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
     fixture.state.holdExport = false;
     fixture.heldExports.splice(0).forEach(resolve => resolve());
-    await pause(700);
+    const response = await exportResponse;
+    assert.equal(response.status(), 200);
+    assert.equal(await response.finished(), null);
+    await page.waitForFunction(() => window.__bl064ExportObservation?.settled === true);
+    const observation = await page.evaluate(() => window.__bl064ExportObservation);
+    assert.equal(observation.bomRead, true, 'The export must finish reading its BOM prefix');
+    assert.equal(observation.downloadAttempted, false, 'Export attempted a browser download after sign-out');
     assert.equal(downloads.length, count);
   });
   await check('Delegated read permissions allow reports without an ADMIN role', async () => {
