@@ -27,3 +27,13 @@ test('reports reject invalid calendar dates and periods beyond the backend limit
   assert.equal(periodParams({ ...period, to: '2027-01-02T00:00' }, { maxDays: 366 }), null);
   assert.ok(periodParams({ ...period, to: '2028-01-01T00:00' }));
 });
+
+test('date bounds are checked after converting Vietnam time and including the final minute', () => {
+  assert.ok(periodParams({ from: '1970-01-01T07:01', to: '1970-01-01T07:01' }));
+  assert.equal(periodParams({ from: '1970-01-01T07:00', to: '1970-01-01T07:01' }), null);
+  assert.ok(periodParams({ from: '2038-01-19T10:00', to: '2038-01-19T10:13' }));
+  for (const inclusiveEnd of [false, true]) {
+    assert.equal(periodParams({ from: '2038-01-19T10:00', to: '2038-01-19T10:14' }, { inclusiveEnd }), null);
+  }
+  assert.equal(periodParams({ from: '2026-12-01T00:00:01', to: '2026-12-01T00:01' }), null);
+});
