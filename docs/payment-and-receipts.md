@@ -345,7 +345,7 @@ Source "owner" means the owner decisions of 2026-12-10 (answers to Q1–Q20 of t
 | D12 | Feature folder | New feature `src/features/payments` (payment, reconciliation, receipt, customer display). It reads orders through the orders feature's public surface and shares the fixture state through the existing composition root. | BL-058 D22; owner (Q13) |
 | D13 | Routes | `/portal/sales/payment?order=<id>` (static, under the sales section) and `/customer-display` outside the portal shell, with the same session and permission check. | Owner (Q3, Q6) |
 | D14 | Print | Browser print of the receipt only, 80 mm layout, through a print stylesheet, after the server records the request. | UC-044 A08; C10; owner (Q8) |
-| D15 | Reprint entry points | BH05 paid state, the POS cart of a paid order, the order detail dialog ("Xem biên lai", Figma BH04Detail), and the BH10 checked-out dialog of a paid rental. | Figma BH04Detail, BH10Paid |
+| D15 | Reprint entry points | BH05 paid state, the POS cart of a paid order, the order detail dialog ("Xem biên lai", Figma BH04Detail), and the BH10 checked-out dialog of a paid rental. For table and room orders the POS cart entry is limited by P16; see D28. | Figma BH04Detail, BH10Paid |
 | D16 | Paid order on BH05 | A paid order opens the paid state (Figma BH04CounterReceipt wording) instead of the collect panel. | Figma BH04CounterReceipt |
 | D17 | Email address | Asked on each send, not stored with the order. | UC-044 A12; owner (Q9) |
 | D18 | Unstored Figma fields | No free-form fee, discount, guest count or takeaway tag. | BL-058 D17; C5 |
@@ -358,6 +358,7 @@ Source "owner" means the owner decisions of 2026-12-10 (answers to Q1–Q20 of t
 | D25 | Customer display language | The stored browser locale, like every page; Vietnamese by default. | Owner (Q11) |
 | D26 | Takeaway result | BH06NewOrder shows "Đơn mang đi mới" instead of "Danh sách bàn" until BH02 exists. | Owner (Q14) |
 | D27 | QR image | The backend returns `imageDataUrl`; no frontend QR library. The provider stays generic until the backend team chooses one (G1). | Owner (Q1) |
+| D28 | Reprint entry for a paid table order | After payment a table or room cart moves to the next order (P16), so D15's "POS cart of a paid order" applies to takeaway only. The reprint entry for a paid table order comes with the table board BH02 and the table's order list (BL-045). Until then, a table order with lines still to prepare is reached through "Xem đơn" in the preparation queue, and every order through `/portal/sales/payment?order=<id>&receipt=1`. No code change. | Owner (Q21, raised by the browser checks) |
 
 ## Backend gaps
 
@@ -381,11 +382,7 @@ Source "owner" means the owner decisions of 2026-12-10 (answers to Q1–Q20 of t
 
 ## Open questions
 
-Q1–Q20 are answered: the owner answered them on 2026-12-10; the answers are decisions D1, D4, D5, D7–D9, D12–D14, D17 and D19–D27 and rules P1, P10–P12, P15 and P17.
-
-One question came up during the browser checks:
-
-- **Q21 · Reprint entry for a paid table order.** After payment the POS table cart moves to the next order (P16), so D15's "POS cart of a paid order" exists only for takeaway. A paid table order whose lines are all prepared is then reachable only through a BH05 link (`?order=<id>&receipt=1`). Options: (a) leave it until the table board BH02 (BL-045) lists the table's orders; (b) add "Xem biên lai đơn trước" to the table cart for the table's last paid order; (c) list paid orders of the shift somewhere in the POS. Proposed: (a). See [Deviations](#deviations).
+None. The owner answered Q1–Q20 on 2026-12-10; the answers are decisions D1, D4, D5, D7–D9, D12–D14, D17 and D19–D27 and rules P1, P10–P12, P15 and P17. Q21, raised by the browser checks, was answered with D28.
 
 ## Implementation plan
 
@@ -674,7 +671,7 @@ Differences from this plan, with the reason.
 - `4b9c409` `fix(payments): return the customer display to idle when the BH05 tab closes`. Closing the tab skips React cleanup, so the display kept the last order (CD2). The publisher, now `createDisplayPublisher` outside the hook, also sends idle on `pagehide` and republishes on `pageshow` (unit test added).
 
 **Checks whose expected result differs from the rules**
-- Scenario 1 expected the cart to show the paid order, and D15 names "the POS cart of a paid order" as a reprint entry. After payment, a table or room cart offers the next order (P16, BL-058 R7), so only a takeaway cart (`?order=`) still shows its paid order with "Xem biên lai". A paid table or room order is reached through BH05 (Back, or a `?receipt=1` link), the order detail from the preparation queue while it has pending lines, or BH10. A paid table order with every line prepared therefore has no entry point in the POS; this needs an owner decision (see [Open questions](#open-questions)).
+- Scenario 1 expected the cart to show the paid order, and D15 names "the POS cart of a paid order" as a reprint entry. After payment, a table or room cart offers the next order (P16, BL-058 R7), so only a takeaway cart (`?order=`) still shows its paid order with "Xem biên lai". A paid table or room order is reached through BH05 (Back, or a `?receipt=1` link), the order detail from the preparation queue while it has pending lines, or BH10. A paid table order with every line prepared therefore has no entry point in the POS. The owner accepted this until BL-045 (D28); no code change.
 
 ### Risks and limits (implementation)
 

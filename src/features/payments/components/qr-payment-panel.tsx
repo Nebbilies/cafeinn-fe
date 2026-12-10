@@ -96,7 +96,7 @@ function PendingQr({ payment, qr }: { payment: PaymentDetail['payment']; qr: Non
   return (
     <section className={classes.qr} aria-label={t('qr.title')}>
       {/* A data URL from the server (D27); next/image adds nothing for it. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from the server (D27) */}
       <img className={classes.qrImage} src={qr.imageDataUrl} alt={t('qr.image')} />
       <Text size="xs" c="dimmed">{t('qr.illustrative')}</Text>
       <dl className={`${classes.facts} ${classes.fullWidth}`}>
