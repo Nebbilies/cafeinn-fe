@@ -5,12 +5,13 @@ import { orderKeys, preparationKeys } from '@/features/orders';
 import { roomRentalKeys } from '@/features/room-bookings';
 import { PaymentError } from '../api/payment-error';
 import { cancelPayment, payCash, recheckPayment, requestQr, simulateBankEvent } from '../api/payments.api';
-import { paymentErrorCode, paymentKeys, paymentStaleData } from '../api/payments.queries';
+import { paymentErrorCode, paymentKeys, paymentStaleData, sessionScopedMutation } from '../api/payments.queries';
 import type { BankDemoEvent, Payment, PaymentSummary, QrInstruction } from '../schemas/payment.schema';
 
 // A collection changes the order (cart, order detail, contexts), the preparation queue's payment
 // badge and BH10 (ORDER_UNPAID, PAY). No optimistic update: the screen shows what the server
 // returned. Each user action carries one request id; collections are never retried automatically.
+// Results that return after the session ended write nothing (PR #15 B7, `sessionScopedMutation`).
 
 /** Writes the returned summary and collection, then refetches what they make stale (not awaited). */
 export function refreshAfterPayment(client: QueryClient, result: { payment?: Payment; qr?: QrInstruction | null; summary: PaymentSummary }) {
@@ -43,41 +44,41 @@ export type PaymentActionInput = { orderId: number; paymentId: number; requestId
 /** POST /orders/:id/payments/cash (P4–P7). */
 export function usePayCash() {
   const client = useQueryClient();
-  return useMutation({
+  return useMutation(sessionScopedMutation(client, {
     mutationFn: ({ orderId, ...body }: PayCashInput) => payCash(orderId, body),
     onSuccess: (result) => refreshAfterPayment(client, result),
     onError: (error, { orderId }) => refreshAfterError(client, error, orderId),
-  });
+  }));
 }
 
 /** POST /orders/:id/payments/qr (P8). */
 export function useRequestQr() {
   const client = useQueryClient();
-  return useMutation({
+  return useMutation(sessionScopedMutation(client, {
     mutationFn: ({ orderId, ...body }: RequestQrInput) => requestQr(orderId, body),
     onSuccess: (result) => refreshAfterPayment(client, result),
     onError: (error, { orderId }) => refreshAfterError(client, error, orderId),
-  });
+  }));
 }
 
 /** POST /payments/:id/cancel (P12). */
 export function useCancelPayment() {
   const client = useQueryClient();
-  return useMutation({
+  return useMutation(sessionScopedMutation(client, {
     mutationFn: ({ paymentId, requestId }: PaymentActionInput) => cancelPayment(paymentId, { requestId }),
     onSuccess: (result) => refreshAfterPayment(client, result),
     onError: (error, { orderId, paymentId }) => refreshAfterError(client, error, orderId, paymentId),
-  });
+  }));
 }
 
 /** POST /payments/:id/recheck (P15). */
 export function useRecheckPayment() {
   const client = useQueryClient();
-  return useMutation({
+  return useMutation(sessionScopedMutation(client, {
     mutationFn: ({ paymentId, requestId }: PaymentActionInput) => recheckPayment(paymentId, { requestId }),
     onSuccess: (result) => refreshAfterPayment(client, result),
     onError: (error, { orderId, paymentId }) => refreshAfterError(client, error, orderId, paymentId),
-  });
+  }));
 }
 
 /** Fixture only (D9): a simulated webhook; BH05 then sees the result as the poll would. */

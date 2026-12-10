@@ -1,4 +1,5 @@
-import { queryOptions } from '@tanstack/react-query';
+import { mutationOptions, queryOptions, type QueryClient } from '@tanstack/react-query';
+import { sessionQuery } from '../../auth/api/auth.api.ts';
 import { ApiError } from '../../../shared/api/api-error.ts';
 import { paymentFixturePolicy } from '../fixtures/payment.fixture.ts';
 import type { Payment } from '../schemas/payment.schema.ts';
@@ -10,6 +11,44 @@ export const paymentKeys = {
   payment: (paymentId: number) => ['private', 'payments', 'detail', paymentId] as const,
   receipt: (orderId: number) => ['private', 'payments', 'receipt', orderId] as const,
 };
+
+/** The staff session a request belongs to (`auth.api.ts`); a new login or a logout ends it. */
+export function sessionGeneration(client: QueryClient): string | undefined {
+  return client.getQueryData(sessionQuery.queryKey)?.sessionGeneration;
+}
+
+/** True while the session that started a request is still the current one. */
+export function sameSession(client: QueryClient, generation: string | undefined): boolean {
+  return !!generation && generation === sessionGeneration(client);
+}
+
+/**
+ * PR #15 B7, as in reports and the audit log: a payment or receipt request keeps the session it
+ * started in, and its cache writes are dropped once that session ended (logout, another login, cache
+ * removal), so a finished request never refills `['private', 'payments']` after logout. The request
+ * itself is not cancelled: money already sent stays the server's business.
+ */
+export function sessionScopedMutation<TData, TVariables>(
+  client: QueryClient,
+  options: {
+    mutationFn: (variables: TVariables) => Promise<TData>;
+    retry?: (failureCount: number, error: unknown) => boolean;
+    onSuccess?: (data: TData, variables: TVariables) => void;
+    onError?: (error: unknown, variables: TVariables) => void;
+  },
+) {
+  return mutationOptions<TData, unknown, TVariables, string | undefined>({
+    mutationFn: options.mutationFn,
+    retry: options.retry,
+    onMutate: () => sessionGeneration(client),
+    onSuccess: (data, variables, generation) => {
+      if (sameSession(client, generation)) options.onSuccess?.(data, variables);
+    },
+    onError: (error, variables, generation) => {
+      if (sameSession(client, generation)) options.onError?.(error, variables);
+    },
+  });
+}
 
 /** Items may change from another device while BH05 is open (P4 also catches it on confirmation). */
 export const summaryRefreshMs = 10_000;

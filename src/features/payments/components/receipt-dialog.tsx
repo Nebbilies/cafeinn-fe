@@ -8,7 +8,7 @@ import { orderQueryOptions } from '@/features/orders';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { issueReceipt } from '../api/payments.api';
-import { paymentErrorKey, paymentKeys, retryReceiptOnce } from '../api/payments.queries';
+import { paymentErrorKey, paymentKeys, retryReceiptOnce, sameSession, sessionGeneration } from '../api/payments.queries';
 import { useIssueReceipt } from '../hooks/use-issue-receipt';
 import { receiptTitleKey } from '../payment-view';
 import type { PaymentMethod, Receipt } from '../schemas/payment.schema';
@@ -43,8 +43,9 @@ function ReceiptBody({ target, onMessage }: { target: ReceiptTarget; onMessage: 
   const view = useQuery({
     queryKey: [...paymentKeys.all, 'receipt-view', target.paymentId, requestId],
     queryFn: async ({ signal }) => {
+      const generation = sessionGeneration(client);
       const { receipt } = await issueReceipt(target.paymentId, { channel: 'VIEW', requestId }, signal);
-      client.setQueryData(paymentKeys.receipt(target.orderId), receipt);
+      if (sameSession(client, generation)) client.setQueryData(paymentKeys.receipt(target.orderId), receipt); // B7
       return receipt;
     },
     retry: retryReceiptOnce,
