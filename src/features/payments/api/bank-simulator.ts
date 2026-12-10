@@ -48,7 +48,7 @@ export function createBankSimulator(state: PaymentFixtureState) {
     } else if (target.status !== 'PENDING' || pos.findOrder(target.orderId)?.status !== 'OPEN') {
       // D20: deliberate deviation from UC-042 A09: a new transfer after settlement or cancellation is kept.
       result = recordSeparately(transfer, 'LATE_PAYMENT', target.orderId, shiftNow ?? target.shiftId);
-    } else if (transfer.amount !== target.amount) {
+    } else if (transfer.amount !== target.amount || transfer.amount !== state.orders.getOrder(target.orderId).amounts.due) {
       reconcile(target, 'AMOUNT_MISMATCH', { reportedAmount: transfer.amount, bankReference: transfer.bankTxnId });
       result = target;
     } else if (shiftNow === null) {

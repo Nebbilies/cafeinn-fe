@@ -4,11 +4,27 @@ import {
 } from './schemas/customer-display.schema.ts';
 import type { PaymentMethod, PaymentSummary, QrInstruction } from './schemas/payment.schema.ts';
 
-/** One channel per browser profile and origin: the counter computer (D7). */
-export const customerDisplayChannel = 'cafeinn.customer-display';
 /** The window name "Màn khách" opens, so a second click focuses the same window. */
 export const customerDisplayWindow = 'cafeinn-customer-display';
-export const customerDisplayRoute = '/customer-display';
+const customerDisplayRoute = '/customer-display';
+let tabSource: string | undefined;
+
+/** This ID survives client navigation within the counter tab. */
+export function customerDisplayTabSource() {
+  return tabSource ??= crypto.randomUUID();
+}
+
+export function customerDisplayChannel(source: string) {
+  return `cafeinn.customer-display.${source}`;
+}
+
+export function customerDisplayPath(source: string) {
+  return `${customerDisplayRoute}#${source}`;
+}
+
+export function customerDisplaySource(hash: string): string | null {
+  return /^#[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(hash) ? hash.slice(1) : null;
+}
 
 export const idleSnapshot: CustomerDisplaySnapshot = {
   version: 1, state: 'IDLE', order: null, lines: [], extras: [], total: 0, method: null, qr: null,
@@ -93,8 +109,8 @@ export function parseDisplayMessage(data: unknown): CustomerDisplayMessage | nul
  * closes without React cleanup (`pagehide`). A page restored from the back/forward cache
  * (`pageshow`) publishes again. `page` is the window.
  */
-export function createDisplayPublisher(page: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>) {
-  const channel = new BroadcastChannel(customerDisplayChannel);
+export function createDisplayPublisher(page: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>, source: string) {
+  const channel = new BroadcastChannel(customerDisplayChannel(source));
   let latest: CustomerDisplaySnapshot = idleSnapshot;
   const send = (snapshot: CustomerDisplaySnapshot) => channel.postMessage({ type: 'snapshot', snapshot } satisfies CustomerDisplayMessage);
   channel.onmessage = (event: MessageEvent) => {

@@ -7,7 +7,7 @@ import { ApiError } from '@/shared/api/api-error';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { paymentErrorKey } from '../api/payments.queries';
 import { usePayCash } from '../hooks/use-payment-mutations';
-import { changePreview, collectState, formatCashInput, parseCashInput, quickCashAmounts } from '../payment-view';
+import { changePreview, collectState, formatCashInput, parseCashInput, parsePastedCashInput, quickCashAmounts } from '../payment-view';
 import type { PaymentResult, PaymentSummary } from '../schemas/payment.schema';
 import classes from './payments.module.css';
 
@@ -17,14 +17,15 @@ export function CashPaymentForm({ summary, onDone }: { summary: PaymentSummary; 
   const formatMoney = useFormatMoney();
   const reasonId = useId();
   const [text, setText] = useState('');
+  const [invalidPaste, setInvalidPaste] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const payCash = usePayCash();
   // The pending state renders a tick after mutate(), so a fast double click would collect twice.
   const sending = useRef(false);
   // One request id per user action; kept after a network error so the retry is the same action.
   const requestId = useRef<string | null>(null);
-  const cash = parseCashInput(text);
-  const invalid = text.trim() !== '' && cash === null;
+  const cash = invalidPaste ? null : parseCashInput(text);
+  const invalid = invalidPaste || (text.trim() !== '' && cash === null);
   const due = summary.amounts.due;
   const change = changePreview(due, cash);
   const state = collectState({ summary, method: 'CASH', cash, running: payCash.isPending });
@@ -32,6 +33,7 @@ export function CashPaymentForm({ summary, onDone }: { summary: PaymentSummary; 
 
   const setAmount = (value: number | null) => {
     setText(formatCashInput(value, i18n.language));
+    setInvalidPaste(false);
     setError(null);
     requestId.current = null;
   };
@@ -57,11 +59,24 @@ export function CashPaymentForm({ summary, onDone }: { summary: PaymentSummary; 
         inputMode="numeric"
         autoComplete="off"
         value={text}
+        onPaste={(event) => {
+          event.preventDefault();
+          const pasted = parsePastedCashInput(event.clipboardData.getData('text/plain'));
+          const { value, selectionStart, selectionEnd } = event.currentTarget;
+          const amount = pasted === null ? null : parseCashInput(
+            value.slice(0, selectionStart ?? 0) + pasted + value.slice(selectionEnd ?? value.length),
+          );
+          if (amount !== null) { setAmount(amount); return; }
+          setInvalidPaste(true);
+          setError(null);
+          requestId.current = null;
+        }}
         onChange={(event) => {
           // Thousands separators while typing; anything that is not an amount stays as typed and is flagged.
           const raw = event.currentTarget.value;
           const parsed = parseCashInput(raw);
           setText(parsed === null ? raw : formatCashInput(parsed, i18n.language));
+          setInvalidPaste(false);
           setError(null);
           requestId.current = null;
         }}

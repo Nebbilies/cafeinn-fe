@@ -219,7 +219,7 @@ Reprint entry points: the paid state of BH05, "Xem biên lai" in the POS cart of
 
 ### Customer display
 
-"Màn khách" opens `/customer-display` in a separate window (`window.open` with a fixed name, so a second click focuses the same window). The page has the logo header and the BH05Customer layout. It renders the last `CustomerDisplaySnapshot` published by a BH05 tab of the same browser (D7) and asks for a fresh one when it opens:
+"Màn khách" opens `/customer-display` in a named window. The page has the logo header and the BH05Customer layout. It renders the latest `CustomerDisplaySnapshot` from the BH05 tab selected by the cashier (D7) and requests a new snapshot when it connects:
 
 - `IDLE`: logo and "Xin chào quý khách" (*proposal*, no Figma frame).
 - `UNPAID`: "Chi tiết đơn hàng · Chờ thanh toán", order code and location ("Bàn B01", "Phòng Mộc · 14:00–16:00", "Mang đi"), lines, surcharges, room rows ("Dịch vụ thuê phòng học · Theo thời gian"), "Tổng thanh toán", and the right panel by method: "Thanh toán tại quầy · Vui lòng đối chiếu chi tiết đơn với nhân viên thu ngân." for cash, or nothing yet for transfer until the QR exists.
@@ -344,7 +344,7 @@ Source "owner" means the owner decisions of 2026-12-10 (answers to Q1–Q20 of t
 | D4 | Cash check in one request | The client previews change from the entered amount and the server's `due`; the server checks the amount and returns the authoritative `change` at confirmation, in one request instead of UC-041's separate check step. This is the only client-side money calculation besides BL-058's draft estimate. | UC-041 A07–A10; BL-058 D6; C9; owner (Q16) |
 | D5 | Polling, not push | The stack has no push channel. While the collection is `PENDING` and BH05 is mounted, BH05 polls `GET /payments/:id` every 3 s (*fixture*) with `refetchIntervalInBackground: true`, because the customer display depends on the BH05 tab's snapshots. Polling stops when BH05 unmounts or the collection is no longer `PENDING`. | UC-042 "đẩy kết quả"; owner (Q4, changed) |
 | D6 | Order payment state | The server returns `paymentState`; the UI never derives it from collections. | Data-fetching guideline; C2, G4 |
-| D7 | Customer display transport | Same computer, second window: BH05 publishes a `CustomerDisplaySnapshot` on `BroadcastChannel("cafeinn.customer-display")` after every change of summary, method, QR or state; the display renders the last snapshot and asks for one when it opens. No server state, no dependency. | Owner (Q6) |
+| D7 | Customer display transport | Same computer, second window: BH05 publishes a `CustomerDisplaySnapshot` on a tab-specific `BroadcastChannel`. "Màn khách" passes that source in the URL fragment. The display requests a snapshot when it opens or switches source and ignores other tabs. | Owner (Q6), PR #15 follow-up |
 | D8 | Receipt after payment | Success opens BH06, which issues the receipt with channel `VIEW` (first issue). Later channels and openings are reprints. Closing BH06 before it loads issues nothing. | Figma BH05 → BH06; UC-044 A07; C11; owner (Q15) |
 | D9 | Demo controls | Prototype buttons are not built. A fixture-only "Mô phỏng ngân hàng" menu and a `sessionStorage` flag let a demo reach each outcome. | Figma findings; owner (Q12) |
 | D10 | Labels | Method "Chuyển khoản QR"; change "Tiền trả lại"; cash confirm "Xác nhận thu tiền"; pending "Chờ ngân hàng xác nhận"; reconciliation "Cần đối soát"; paid "Đã thanh toán". | Figma findings |
@@ -686,7 +686,7 @@ Differences from this plan, with the reason.
 - A BH05 opened before a change of the order (for example before a checkout adds the room charge) shows the cached summary for a moment while it refetches; a collection sent in that moment is refused with `AMOUNT_CHANGED` and the new summary is shown (P4), so nothing wrong is collected.
 - The shift code ("Ca 01") is server data and is not translated in English.
 - Background polling is subject to browser timer throttling: Chromium runs timers in hidden tabs at most about once per second and, after several minutes hidden, about once per minute. The display can therefore lag by up to a minute when the BH05 tab has been in the background for a long time. Without a push channel this cannot be removed; the browser check covers a short hidden period only.
-- Two open BH05 tabs publish to the same channel; the display shows whichever wrote last.
+- A full reload gives the cashier tab a new display source. Click "Màn khách" again to reconnect the display.
 - Existing gap since BL-058, out of scope: leaving the POS by the side menu (or any link outside the cart and the order detail dialog) still drops the unsent draft without asking. D29 covers only the ways into BH05 and BH06.
 - Existing gap, out of scope: logout removes only employee, report, audit-log, menu and now payment queries; orders (`['private', 'orders']`, preparation) and room bookings/rentals stay in the cache until reload, so a second user on the same tab could briefly see the previous user's cached data. Fix in a separate PR.
 - The display checks the session when it opens; a logout in the staff window does not close it (separate window, separate query cache). It shows only non-sensitive order data (CD3).

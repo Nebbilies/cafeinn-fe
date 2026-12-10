@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { createDisplayPublisher } from '../customer-display';
+import { createDisplayPublisher, customerDisplayTabSource } from '../customer-display';
 import type { CustomerDisplaySnapshot } from '../schemas/customer-display.schema';
 
 /**
@@ -15,7 +15,7 @@ export function useCustomerDisplayPublisher(snapshot: CustomerDisplaySnapshot) {
 
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
-    const opened = createDisplayPublisher(window);
+    const opened = createDisplayPublisher(window, customerDisplayTabSource());
     publisher.current = opened;
     opened.publish(JSON.parse(latest.current) as CustomerDisplaySnapshot);
     return () => {

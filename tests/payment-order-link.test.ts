@@ -107,3 +107,31 @@ test('checkout while the order is locked puts the room charge on a new open orde
   assert.deepEqual([rental.order?.status, rental.order?.paymentState, rental.order?.roomCharge], ['OPEN', 'UNPAID', rental.billing?.amount]);
   assert.deepEqual([env.orders.getOrder(placed.order.id).amounts.due, env.payments.getPayment(qr.payment.id).payment.amount], [35_000, 35_000]);
 });
+
+test('checkout after a room move keeps the pending QR amount and assigns the new room charge once', () => {
+  const env = setupPayments('10:00', { seed: { rentals: [rentalSeed()] } });
+  const { to } = env.rentals.moveRental(1, { roomId: 2 });
+  const { order } = env.orders.placeOrder({
+    context: { serviceType: 'STUDY_ROOM', rentalId: to.id }, lines: [env.line('Trà đào')], requestId: env.id(),
+  });
+  const oldCharge = env.orders.getOrder(order.id).amounts.roomCharge;
+  const { payment, qr } = env.payments.requestQr(order.id, { expectedAmount: env.due(order.id), requestId: env.id() });
+
+  env.set('10:30');
+  const checkout = env.rentals.checkOut(to.id);
+  const newOrder = checkout.order!;
+  assert.notEqual(newOrder.id, order.id);
+  assert.equal(newOrder.roomCharge, checkout.billing?.amount);
+  assert.ok(newOrder.roomCharge > 0);
+  const oldOrder = env.orders.getOrder(order.id);
+  assert.equal(oldOrder.rental?.id, to.id);
+  assert.deepEqual([oldOrder.amounts.roomCharge, oldOrder.amounts.due], [oldCharge, qr.amount]);
+  assert.equal(env.bank.simulateBankEvent(order.id, 'EXACT')?.outcome, 'CONFIRMED');
+  assert.equal(env.due(newOrder.id), newOrder.roomCharge);
+  assert.deepEqual(
+    env.state.allocations.filter((entry) => entry.source === 'ROOM_CHARGE').map((entry) => entry.sourceId),
+    [1],
+  );
+  const { receipt } = env.receipts.issueReceipt(payment.id, { channel: 'VIEW', requestId: env.id() });
+  assert.deepEqual([receipt.amounts.total, receipt.amountReceived], [qr.amount, qr.amount]);
+});

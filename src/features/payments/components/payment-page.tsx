@@ -12,7 +12,7 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { paymentDemoEnabled } from '../api/payments.api';
 import { paymentErrorKey } from '../api/payments.queries';
-import { buildSnapshot, customerDisplayRoute, customerDisplayWindow } from '../customer-display';
+import { buildSnapshot, customerDisplayPath, customerDisplayTabSource, customerDisplayWindow } from '../customer-display';
 import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
 import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
@@ -213,7 +213,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
               variant="default"
               size="sm"
               // A fixed window name: a second click focuses the same window.
-              onClick={() => window.open(customerDisplayRoute, customerDisplayWindow)?.focus()}
+              onClick={() => window.open(customerDisplayPath(customerDisplayTabSource()), customerDisplayWindow)?.focus()}
             >
               {t('display.open')}
             </Button>

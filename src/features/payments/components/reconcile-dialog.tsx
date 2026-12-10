@@ -75,6 +75,8 @@ function ReconcileBody({ detail, onClose, onSettled }: { detail: NonNullable<Ret
     [t('reconcile.code'), payment.code],
     [t('reconcile.method'), t(paymentMethodKey(payment.method))],
     [t('reconcile.amount'), formatMoney(payment.amount)],
+    ...(payment.reconciliationReason === 'AMOUNT_MISMATCH' && summary.amounts.due !== payment.amount
+      ? [[t('collect.due'), formatMoney(summary.amounts.due)] as [string, ReactNode]] : []),
     ...(view.showReported && payment.reportedAmount !== null ? [[t('reconcile.reported'), formatMoney(payment.reportedAmount)] as [string, ReactNode]] : []),
     [t('reconcile.shift'), payment.shift.code],
     ...(payment.bankReference ? [[t('reconcile.bankReference'), payment.bankReference] as [string, ReactNode]] : []),

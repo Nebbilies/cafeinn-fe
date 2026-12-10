@@ -58,6 +58,21 @@ test('P7 a transfer recorded while the order update fails keeps the money on the
   assert.equal(env.state.failures.nextSettlement, false);
 });
 
+test('an exact QR transfer waits for reconciliation if the order amount changed after QR creation', () => {
+  const env = setupPayments();
+  const { order, payment, transfer } = pendingQr(env);
+  env.pos.surcharges.push({ id: env.pos.takeSurchargeId(), orderId: order.id, label: 'Acoustic', unitPrice: 30_000, quantity: 1 });
+  assert.equal(env.bank.receiveTransfer(transfer('FT-stale')).outcome, 'NEEDS_RECONCILIATION');
+  const detail = env.payments.getPayment(payment.id);
+  assert.deepEqual(
+    [detail.payment.reconciliationReason, detail.payment.reportedAmount, detail.payment.bankReference, detail.summary.amounts.due],
+    ['AMOUNT_MISMATCH', 115_000, 'FT-stale', 145_000],
+  );
+  assert.deepEqual([detail.summary.order.status, env.state.allocations.length], ['OPEN', 0]);
+  assert.equal(env.bank.receiveTransfer(transfer('FT-stale')).outcome, 'DUPLICATE');
+  assert.equal(env.state.paymentsOf(order.id).length, 1);
+});
+
 test('D19/D20 a transfer after cancelling the QR goes to reconciliation as a late payment; the order is not paid by it', () => {
   const env = setupPayments();
   const { order, payment } = pendingQr(env);

@@ -121,8 +121,9 @@ test('CD1 and the channel: messages are parsed, data only, and a request gets th
 
   // Two windows of one browser: BH05 answers a display's request with its latest snapshot.
   const latest = { ...display.idleSnapshot, state: 'UNPAID' as const, order: { code: 'DH001', location: 'Bàn B01' }, total: 175_000, method: 'CASH' as const };
-  const staff = new BroadcastChannel(display.customerDisplayChannel);
-  const screen = new BroadcastChannel(display.customerDisplayChannel);
+  const source = crypto.randomUUID();
+  const staff = new BroadcastChannel(display.customerDisplayChannel(source));
+  const screen = new BroadcastChannel(display.customerDisplayChannel(source));
   // An open channel keeps the test process alive: close both even when an assertion fails.
   try {
     staff.onmessage = (event: MessageEvent) => {
@@ -141,21 +142,39 @@ test('CD1 and the channel: messages are parsed, data only, and a request gets th
 
 test('CD2: the publisher answers requests and returns the display to idle when BH05 closes or its tab goes away', async () => {
   const latest = { ...display.idleSnapshot, state: 'UNPAID' as const, order: { code: 'DH001', location: 'Bàn B01' }, total: 175_000, method: 'CASH' as const };
-  const screen = new BroadcastChannel(display.customerDisplayChannel);
+  const source = crypto.randomUUID();
+  const screen = new BroadcastChannel(display.customerDisplayChannel(source));
   const received: unknown[] = [];
   screen.onmessage = (event: MessageEvent) => received.push(display.parseDisplayMessage(event.data));
   const next = () => new Promise((resolve) => setTimeout(resolve, 20));
   const page = new EventTarget();
-  const publisher = display.createDisplayPublisher(page);
+  const publisher = display.createDisplayPublisher(page, source);
+  const otherPage = new EventTarget();
+  const other = display.createDisplayPublisher(otherPage, crypto.randomUUID());
   let disposed = false;
   const dispose = () => { disposed = true; publisher.dispose(); };
   // The publisher's channel and the screen keep the test process alive: close both even when an assertion fails.
   try {
+    other.publish({ ...latest, order: { code: 'DH002', location: 'Bàn B04' } });
+    otherPage.dispatchEvent(new Event('pagehide'));
+    await next();
+    assert.deepEqual(received, [], 'an unrelated BH05 cannot publish an order or reset this display');
     await publisherRoundTrip({ page, publisher, dispose, screen, received, latest, next });
   } finally {
+    other.dispose();
     if (!disposed) publisher.dispose();
     screen.close();
   }
+});
+
+test('a customer display URL carries only the selected BH05 source', () => {
+  const source = crypto.randomUUID();
+  const route = new URL(display.customerDisplayPath(source), 'https://cafeinn.example');
+  assert.equal(route.pathname, '/customer-display');
+  assert.equal(route.search, '');
+  assert.equal(display.customerDisplaySource(route.hash), source);
+  assert.equal(display.customerDisplaySource(''), null);
+  assert.equal(display.customerDisplaySource('#DH001'), null);
 });
 
 async function publisherRoundTrip({ page, publisher, dispose, screen, received, latest, next }: {

@@ -223,11 +223,17 @@ export function createRoomRentalStore(state: FixtureState) {
   /**
    * R8: the first transfer or checkout creates the order; later rentals join it. The charge goes
    * to an open order only: a paid or cancelled linked order, or one with a payment in flight
-   * (BL-060 P17), is left untouched, and the rental is linked to a new order instead (BL-058 D14).
+   * (BL-060 P17), keeps its existing charges. The ending rental is billed on a new order (BL-058 D14).
    */
   function attachToOrder(rental: FixtureRental): FixtureOrder {
-    let order = orders.find((item) => item.id === rental.orderId);
+    const previous = orders.find((item) => item.id === rental.orderId);
+    let order = previous;
     if (!reusable(order)) {
+      if (previous?.rentalIds.includes(rental.id) && rental.billing === null) {
+        // A transfer links its new rental before it has a charge. Keep the POS context when splitting it off.
+        if (previous.rentalIds[0] === rental.id) previous.serviceRentalId ??= rental.id;
+        previous.rentalIds = previous.rentalIds.filter((id) => id !== rental.id);
+      }
       order = { id: state.takeOrderId(), rentalIds: [], status: 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: 0 };
       orders.push(order);
       rental.orderId = order.id;

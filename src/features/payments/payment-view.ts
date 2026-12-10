@@ -75,6 +75,13 @@ export function parseCashInput(text: string): number | null {
   return Number(digits);
 }
 
+/** A pasted value is a complete amount. Reject fractional or mixed grouping before stripping separators. */
+export function parsePastedCashInput(text: string): number | null {
+  const amount = text.trim().replace(/\s*₫$/u, '');
+  if (!/^(?:\d+|\d{1,3}([., \u00a0\u202f])\d{3}(?:\1\d{3})*)$/u.test(amount)) return null;
+  return parseCashInput(amount);
+}
+
 /** The amount with thousands separators while typing ("200.000" in Vietnamese). */
 export function formatCashInput(value: number | null, locale: string): string {
   if (value === null) return '';

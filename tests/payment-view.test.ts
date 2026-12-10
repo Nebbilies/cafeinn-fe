@@ -39,6 +39,16 @@ test('P5 change preview: only for an amount that covers the due amount (D4)', ()
   assert.equal(view.changePreview(175_000, null), null);
 });
 
+test('pasted cash only accepts integer amounts with consistent thousands grouping', () => {
+  for (const value of ['250000', '250.000', '250,000', ' 250 000 ₫ ', '250\u202f000', '250\u00a0000']) {
+    assert.equal(view.parsePastedCashInput(value), 250_000, value);
+  }
+  for (const value of ['250.000,00', '250,000.00', '250,00', '1 00 000', '1.000,000', '₫200000', '1'.repeat(13)]) {
+    assert.equal(view.parsePastedCashInput(value), null, value);
+  }
+  assert.equal(view.parseCashInput('250.0000'), 2_500_000);
+});
+
 test('collect state: the server blocker first, then the entered cash, then a running request', () => {
   const summary = { blockers: [], allowedActions: ['PAY_CASH', 'PAY_QR'], amounts: { due: 175_000 } } as never;
   const run = (fields: Record<string, unknown>) => view.collectState({ summary, method: 'CASH', cash: 200_000, running: false, ...fields });
