@@ -18,7 +18,7 @@ const summary = {
   surcharges: [{ id: 1, label: 'Acoustic', unitPrice: 30_000, quantity: 2, amount: 60_000 }],
   roomCharges: [],
   amounts: { items: 115_000, surcharges: 60_000, roomCharge: 0, total: 175_000, paid: 0, due: 175_000 },
-  activePayment: null, lastPayment: null, shift, allowedActions: ['PAY_CASH', 'PAY_QR'], blockers: [],
+  activePayment: null, unresolvedPayments: [], lastPayment: null, shift, allowedActions: ['PAY_CASH', 'PAY_QR'], blockers: [],
 };
 const qr = { imageDataUrl: 'data:image/svg+xml;base64,AAAA', transferContent: 'CAFEINN DH001 GD002', amount: 175_000, accountLabel: 'MB Bank', expiresAt: null };
 const receipt = {

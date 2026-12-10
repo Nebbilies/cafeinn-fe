@@ -80,6 +80,7 @@
     "dialogTitle": "Đối soát thanh toán",
     "badge": "Cần đối soát",
     "open": "Xem đối soát",
+    "choose": "Khoản cần đối soát",
     "notice": "Đơn có khoản thu {{code}} cần đối soát. Không thu lại tiền cho đơn này.",
     "title": {
       "CASH_RECORDED": "Khoản thu đã ghi nhận",

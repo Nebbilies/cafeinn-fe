@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
+import { Badge, Button, Group, Loader, Modal, SegmentedControl, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
@@ -15,11 +15,13 @@ import classes from './payments.module.css';
 type ReconcileDialogProps = {
   paymentId: number | null;
   onClose: () => void;
+  /** B3: another unresolved collection of the same order was chosen. */
+  onSelect: (paymentId: number) => void;
   onSettled: (result: PaymentResult) => void;
 };
 
 /** BH05Reconcile: the collection in reconciliation, and a recheck only where it can settle (P7, P15, D22). */
-export function ReconcileDialog({ paymentId, onClose, onSettled }: ReconcileDialogProps) {
+export function ReconcileDialog({ paymentId, onClose, onSelect, onSettled }: ReconcileDialogProps) {
   const { t } = useTranslation('payments');
   const query = usePayment(paymentId);
   const detail = paymentId !== null && query.data?.payment.id === paymentId ? query.data : null;
@@ -33,7 +35,21 @@ export function ReconcileDialog({ paymentId, onClose, onSettled }: ReconcileDial
       ) : !detail ? (
         <Group justify="center" py="xl"><Loader size="sm" aria-label={t('loading')} /></Group>
       ) : (
-        <ReconcileBody detail={detail} onClose={onClose} onSettled={onSettled} />
+        <Stack gap="md">
+          {detail.summary.unresolvedPayments.length > 1 && (
+            <SegmentedControl
+              fullWidth
+              aria-label={t('reconcile.choose')}
+              value={String(detail.payment.id)}
+              onChange={(value) => onSelect(Number(value))}
+              data={detail.summary.unresolvedPayments.map((item) => ({
+                value: String(item.id), label: `${item.code} · ${t(paymentMethodKey(item.method))}`,
+              }))}
+            />
+          )}
+          {/* A new key per collection: its own request id and error. */}
+          <ReconcileBody key={detail.payment.id} detail={detail} onClose={onClose} onSettled={onSettled} />
+        </Stack>
       )}
     </Modal>
   );

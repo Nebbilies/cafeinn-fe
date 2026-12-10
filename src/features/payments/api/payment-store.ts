@@ -37,7 +37,12 @@ export function createPaymentStore(state: PaymentFixtureState) {
   function summaryOf(orderId: number): PaymentSummary {
     const order = orders.getOrder(orderId);
     const stored = pos.findOrder(orderId)!;
-    const active = latest(orderId, (payment) => payment.status === 'PENDING' || payment.status === 'NEEDS_RECONCILIATION');
+    const unresolved = state.paymentsOf(orderId).filter((payment) => payment.status === 'NEEDS_RECONCILIATION');
+    // B3: a pending QR is always the active one; otherwise a collection a recheck can settle comes
+    // before the others, so a late transfer recorded afterwards never hides a 4a collection.
+    const active = latest(orderId, (payment) => payment.status === 'PENDING')
+      ?? unresolved.find((payment) => recheckable.has(payment.reconciliationReason ?? ''))
+      ?? unresolved.at(-1);
     const confirmed = stored.status === 'PAID' ? latest(orderId, (payment) => payment.status === 'CONFIRMED') : undefined;
     const blockers = blockersOf(orderId, order.amounts.due);
     const shift = pos.shift.current;
@@ -69,6 +74,9 @@ export function createPaymentStore(state: PaymentFixtureState) {
       }),
       amounts: order.amounts,
       activePayment: active ? { id: active.id, code: paymentCode(active.id), status: active.status as 'PENDING' | 'NEEDS_RECONCILIATION' } : null,
+      unresolvedPayments: unresolved.map((payment) => ({
+        id: payment.id, code: paymentCode(payment.id), method: payment.method, amount: payment.amount, reconciliationReason: payment.reconciliationReason!,
+      })),
       lastPayment: confirmed ? {
         id: confirmed.id, code: paymentCode(confirmed.id), method: confirmed.method, amount: confirmed.amount,
         receiptId: state.receipts.find((receipt) => receipt.paymentId === confirmed.id)?.id ?? null,

@@ -118,3 +118,40 @@ test('policy: after every scenario each order has at most one confirmed collecti
   }
   assert.equal(env.state.bankTransactions.size, 8);
 });
+
+test('B3 (PR #15): a late transfer after a 4a collection leaves the 4a collection active and rechecked on its own', () => {
+  const env = setupPayments();
+  const { order, payment: qr } = pendingQr(env);
+  env.payments.cancelPayment(qr.id, { requestId: env.id() });
+  env.flag.value = true;
+  const failed = env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 115_000, requestId: env.id() }).payment;
+  assert.equal(failed.reconciliationReason, 'ORDER_UPDATE_FAILED');
+  const late = env.bank.simulateBankEvent(order.id, 'LATE')!;
+  const summary = env.payments.getPaymentSummary(order.id);
+  assert.deepEqual(summary.activePayment, { id: failed.id, code: failed.code, status: 'NEEDS_RECONCILIATION' });
+  assert.deepEqual(summary.unresolvedPayments.map((item) => [item.id, item.method, item.amount, item.reconciliationReason]), [
+    [failed.id, 'CASH', 115_000, 'ORDER_UPDATE_FAILED'],
+    [late.paymentId, 'BANK_TRANSFER', 115_000, 'LATE_PAYMENT'],
+  ]);
+  const settled = env.payments.recheckPayment(failed.id, { requestId: env.id() });
+  assert.deepEqual([settled.payment.status, settled.summary.paymentState, confirmedCount(env, order.id)], ['CONFIRMED', 'PAID', 1]);
+  // The late transfer stays a record of its own, still to be handled (BL-062).
+  assert.deepEqual(settled.summary.unresolvedPayments.map((item) => [item.id, item.reconciliationReason]), [[late.paymentId, 'LATE_PAYMENT']]);
+  assert.equal(settled.summary.activePayment?.id, late.paymentId);
+});
+
+test('B3 (PR #15): while a new QR is pending, a late transfer for the cancelled one never replaces it', () => {
+  const env = setupPayments();
+  const first = pendingQr(env);
+  env.payments.cancelPayment(first.payment.id, { requestId: env.id() });
+  const second = env.payments.requestQr(first.order.id, { expectedAmount: 115_000, requestId: env.id() });
+  const late = env.bank.receiveTransfer(first.transfer('FT-LATE'));
+  assert.equal(env.state.findPayment(late.paymentId)!.reconciliationReason, 'LATE_PAYMENT');
+  const summary = env.payments.getPaymentSummary(first.order.id);
+  assert.equal(summary.paymentState, 'AWAITING_BANK');
+  assert.deepEqual(summary.activePayment, { id: second.payment.id, code: second.payment.code, status: 'PENDING' });
+  assert.deepEqual(summary.unresolvedPayments.map((item) => item.id), [late.paymentId]);
+  const detail = env.payments.getPayment(second.payment.id);
+  assert.deepEqual([detail.payment.status, detail.qr?.transferContent], ['PENDING', second.qr.transferContent]);
+  assert.equal(env.payments.cancelPayment(second.payment.id, { requestId: env.id() }).payment.status, 'CANCELLED');
+});

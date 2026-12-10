@@ -52,6 +52,8 @@ export const paymentSummarySchema = z.object({
   roomCharges: z.array(paymentRoomChargeSchema),
   amounts: z.object({ items: money, surcharges: money, roomCharge: money, total: money, paid: money, due: money }),
   activePayment: z.object({ id, code: z.string(), status: z.enum(['PENDING', 'NEEDS_RECONCILIATION']) }).nullable(),
+  /** Every collection of the order still in reconciliation, oldest first (a late transfer is one of its own). */
+  unresolvedPayments: z.array(z.object({ id, code: z.string(), method: paymentMethodSchema, amount: money, reconciliationReason: reconciliationReasonSchema })),
   lastPayment: z.object({ id, code: z.string(), method: paymentMethodSchema, amount: money, receiptId: id.nullable() }).nullable(),
   shift: shiftRef.nullable(),
   allowedActions: z.array(paymentActionSchema),

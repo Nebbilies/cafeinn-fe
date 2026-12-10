@@ -18,7 +18,7 @@ import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
 import { usePaymentSummary } from '../hooks/use-payment-summary';
 import {
-  effectiveMethod, parsePaymentEntry, paymentStateKey, paymentTitle, returnPath, watchedPaymentId, type PaymentEntry,
+  effectiveMethod, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath, watchedPaymentId, type PaymentEntry,
 } from '../payment-view';
 import type { Payment, PaymentMethod, PaymentSummary } from '../schemas/payment.schema';
 import { BankSimulatorMenu } from './bank-simulator-menu';
@@ -104,7 +104,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   const [autoChecked, setAutoChecked] = useState(false);
   if (!autoChecked && summary) {
     setAutoChecked(true);
-    if (summary.paymentState === 'NEEDS_RECONCILIATION' && summary.activePayment) setReconcileId(summary.activePayment.id);
+    if (summary.paymentState === 'NEEDS_RECONCILIATION' && reconcileTarget(summary) !== null) setReconcileId(reconcileTarget(summary));
     else if (entry.receipt && summary.paymentState === 'PAID' && summary.lastPayment) {
       setReceipt({ orderId: summary.order.id, paymentId: summary.lastPayment.id, method: summary.lastPayment.method, leave: true });
     }
@@ -126,11 +126,13 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
       );
     }
     if (!summary) return <Group justify="center" py="xl"><Loader size="sm" aria-label={t('loading')} /></Group>;
-    const reconcileButton = summary.activePayment?.status === 'NEEDS_RECONCILIATION' && (
+    // B3: every collection still in reconciliation is reachable, also next to a pending QR.
+    const target = summary.unresolvedPayments.find((payment) => payment.id === reconcileTarget(summary));
+    const reconcileButton = target && (
       <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
         <Stack gap={6} align="flex-start">
-          <Text size="sm">{t('reconcile.notice', { code: summary.activePayment.code })}</Text>
-          <Button size="xs" variant="default" onClick={() => setReconcileId(summary.activePayment!.id)}>{t('reconcile.open')}</Button>
+          <Text size="sm">{t('reconcile.notice', { code: target.code })}</Text>
+          <Button size="xs" variant="default" onClick={() => setReconcileId(target.id)}>{t('reconcile.open')}</Button>
         </Stack>
       </Alert>
     );
@@ -216,6 +218,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
       <ReconcileDialog
         paymentId={reconcileId}
         onClose={() => setReconcileId(null)}
+        onSelect={setReconcileId}
         onSettled={({ payment, summary: after }) => {
           setReconcileId(null);
           setToast({ id: Date.now(), text: t('reconcile.settled', { code: payment.code }) });

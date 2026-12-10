@@ -137,6 +137,13 @@ export function receiptTitleKey(method: PaymentMethod | null) {
  * summary may refresh before the poll and drop a request that just settled; the watched id stays,
  * so the polled detail still reports the outcome and BH06 or BH05Reconcile opens.
  */
+/** B3: the collection BH05Reconcile opens on: the active one in reconciliation, else the first unresolved one. */
+export function reconcileTarget(summary: Pick<PaymentSummary, 'activePayment' | 'unresolvedPayments'> | undefined): number | null {
+  if (!summary) return null;
+  if (summary.activePayment?.status === 'NEEDS_RECONCILIATION') return summary.activePayment.id;
+  return summary.unresolvedPayments[0]?.id ?? null;
+}
+
 export function watchedPaymentId(current: number | null, summary: Pick<PaymentSummary, 'activePayment'> | undefined): number | null {
   return summary?.activePayment?.id ?? current;
 }

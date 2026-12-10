@@ -138,3 +138,11 @@ test('BH06 title by method: "Biên lai" for cash, "Biên lai chuyển khoản" f
   assert.equal(view.receiptTitleKey('BANK_TRANSFER'), 'receipt.titleTransfer');
   assert.equal(view.receiptTitleKey(null), 'receipt.title');
 });
+
+test('B3 (PR #15): BH05Reconcile opens on the active collection in reconciliation, else on the first unresolved one', () => {
+  const unresolved = (id: number, reason: 'ORDER_UPDATE_FAILED' | 'LATE_PAYMENT') => ({ id, code: `GD00${id}`, method: 'CASH' as const, amount: 1_000, reconciliationReason: reason });
+  assert.equal(view.reconcileTarget({ activePayment: null, unresolvedPayments: [] }), null);
+  assert.equal(view.reconcileTarget({ activePayment: { id: 3, code: 'GD003', status: 'NEEDS_RECONCILIATION' }, unresolvedPayments: [unresolved(3, 'ORDER_UPDATE_FAILED'), unresolved(5, 'LATE_PAYMENT')] }), 3);
+  assert.equal(view.reconcileTarget({ activePayment: { id: 6, code: 'GD006', status: 'PENDING' }, unresolvedPayments: [unresolved(5, 'LATE_PAYMENT')] }), 5);
+  assert.equal(view.reconcileTarget(undefined), null);
+});

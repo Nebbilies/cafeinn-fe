@@ -80,6 +80,7 @@
     "dialogTitle": "Payment reconciliation",
     "badge": "Needs reconciliation",
     "open": "View reconciliation",
+    "choose": "Collections to reconcile",
     "notice": "Collection {{code}} of this order needs reconciliation. Do not collect again.",
     "title": {
       "CASH_RECORDED": "Collection recorded",
