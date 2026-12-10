@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Group, Loader, Modal, Portal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -72,6 +72,12 @@ function ReceiptView({ receipt, orderId, onMessage }: { receipt: Receipt; orderI
   const [emailOpen, setEmailOpen] = useState(false);
   const sending = useRef(false);
   const requestId = useRef<string | null>(null);
+  // B6: BH06 may close while PRINT runs; the print copy is gone then, so the browser must not print.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
   const table = receipt.order.table;
   const order = useQuery({ ...orderQueryOptions(orderId), enabled: table !== null, refetchInterval: false });
   const served = order.data?.preparation.pendingUnits === 0;
@@ -86,7 +92,7 @@ function ReceiptView({ receipt, orderId, onMessage }: { receipt: Receipt; orderI
       .then(() => {
         requestId.current = null;
         onMessage(t('receipt.printed', { code: receipt.code }));
-        window.print();
+        if (open.current) window.print();
       })
       .catch((caught: unknown) => {
         if (caught instanceof ApiError) requestId.current = null;
