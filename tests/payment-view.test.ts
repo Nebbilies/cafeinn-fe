@@ -214,7 +214,7 @@ for (const [name, events, expected] of watchCases) {
   });
 }
 
-test('P11 (PR #15 B3) watch: every order of the A/B events keeps the two invariants', () => {
+test('P11 (PR #15 B3) watch: every sequence of 1–5 distinct A/B events (B pending before final) keeps the two invariants', () => {
   const finals: Status[] = ['CONFIRMED', 'NEEDS_RECONCILIATION', 'CANCELLED'];
   let runs = 0;
   for (const final of finals) {
