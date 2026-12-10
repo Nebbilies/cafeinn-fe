@@ -235,6 +235,19 @@ export function posExit({ target, order, draftLines, confirming }: {
   return draftLines > 0 ? 'ask' : 'go';
 }
 
+/**
+ * A plain left click that follows a link in this tab (PR #15 R6). Only such a click may be held for the
+ * `posExit` question: Ctrl/Cmd/Shift/Alt, another button or `target="_blank"` open a new tab or window
+ * (or download), which leaves this POS and its draft as they are, so the browser handles it as usual.
+ */
+export function isPlainLeftClick(
+  event: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
+  target: string | null = null,
+): boolean {
+  return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+    && (target === null || target === '' || target === '_self');
+}
+
 /** Payment state of an order for its header line and the detail dialog (BL-060). */
 export function paymentStateKey(order: Pick<Order, 'paymentState'>) {
   return `orders.paymentState.${order.paymentState}`;

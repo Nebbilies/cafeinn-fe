@@ -206,3 +206,20 @@ test('PR #15 R1: leaving the POS for BH05 or BH06 asks first while the draft has
   assert.equal(posExit({ target: 'receipt', order: order('PAID'), ...fromPreparation }), 'go');
   assert.equal(posExit({ target: 'receipt', order: order('UNPAID'), ...fromPos(0) }), 'unavailable');
 });
+
+test('PR #15 R6: only a plain left click in the same tab may be held for the unsent-lines question', async () => {
+  const { isPlainLeftClick } = await import('../src/features/orders/pos-view.ts');
+  const click = (change: Partial<{ button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({
+    button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...change,
+  });
+  assert.equal(isPlainLeftClick(click()), true);
+  assert.equal(isPlainLeftClick(click(), null), true);
+  assert.equal(isPlainLeftClick(click(), '_self'), true);
+  // New tab or window, download: the browser does what the user asked; the draft stays in this tab.
+  for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'] as const) {
+    assert.equal(isPlainLeftClick(click({ [modifier]: true })), false, modifier);
+  }
+  assert.equal(isPlainLeftClick(click({ button: 1 })), false, 'middle');
+  assert.equal(isPlainLeftClick(click({ button: 2 })), false, 'right');
+  assert.equal(isPlainLeftClick(click(), '_blank'), false, 'target _blank');
+});

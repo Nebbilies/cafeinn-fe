@@ -9,7 +9,7 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { orderErrorKey } from '../api/orders.queries';
 import { useOrder } from '../hooks/use-order';
 import { vietnamClock } from '../order-time';
-import { lineStatusView, orderLocationView, payAction, paymentStateKey, posExit, type PosExitTarget } from '../pos-view';
+import { isPlainLeftClick, lineStatusView, orderLocationView, payAction, paymentStateKey, posExit, type PosExitTarget } from '../pos-view';
 import { lineProgress } from '../preparation-view';
 import type { Order } from '../schemas/order.schema';
 import classes from './orders.module.css';
@@ -50,7 +50,9 @@ function OrderDetail({ order, onClose, from, guard }: { order: Order; onClose: (
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const pay = payAction({ order, ...guard });
+  // A modified click opens a new tab and keeps this POS and its draft: the browser handles it (R6).
   const leave = (target: PosExitTarget) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainLeftClick(event, event.currentTarget.getAttribute('target'))) return;
     if (!guard.askLeave || posExit({ target, order, ...guard }) !== 'ask') return;
     event.preventDefault();
     guard.askLeave(paymentPath(order.id, from, target === 'receipt'));
