@@ -147,33 +147,103 @@ test('B3 (PR #15): BH05Reconcile opens on the active collection in reconciliatio
   assert.equal(view.reconcileTarget(undefined), null);
 });
 
-test('P11 (PR #15 B3): a settling QR stays watched until its result is shown, even when the summary moves to another collection', () => {
-  const qrB = { id: 6, code: 'GD006', status: 'PENDING' as const };
-  const lateA = { id: 5, code: 'GD005', status: 'NEEDS_RECONCILIATION' as const };
-  // BH05 watches B and the poll has seen it pending.
-  let watch = view.followSummary(view.noWatch, { activePayment: qrB });
-  assert.deepEqual(watch, { id: 6, lastStatus: null });
-  let step = view.observePayment(watch, { id: 6, status: 'PENDING' });
-  assert.equal(step.settled, false);
-  watch = step.watch;
-  // B is confirmed; the summary refreshes before the poll and now names A.
-  watch = view.followSummary(watch, { activePayment: lateA });
-  assert.deepEqual(watch, { id: 6, lastStatus: 'PENDING' }, 'B is still the watched collection');
-  assert.equal(view.watchedPaymentId(6, { activePayment: lateA }, true), 6);
-  // The poll then reports B confirmed: its outcome is shown (BH06), and only then does BH05 follow A.
-  step = view.observePayment(watch, { id: 6, status: 'CONFIRMED' });
-  assert.equal(step.settled, true);
-  watch = step.watch;
-  assert.deepEqual(view.observePayment(watch, { id: 6, status: 'CONFIRMED' }).settled, false, 'shown once');
-  assert.deepEqual(view.followSummary(watch, { activePayment: lateA }), { id: 5, lastStatus: null });
-});
+// P11 (PR #15 B3): what BH05 watches and when it shows a result, driven by events in order. A summary
+// names the active collection; a detail is a polled GET /payments/:id kept in the query cache. After
+// each event the page renders until stable: it follows the summary and observes the cached detail of
+// the watched collection, as `payment-page.tsx` does.
+type Status = 'PENDING' | 'CONFIRMED' | 'NEEDS_RECONCILIATION' | 'CANCELLED';
+type WatchEvent = { summary: { id: number; status: 'PENDING' | 'NEEDS_RECONCILIATION' } | null } | { detail: { id: number; status: Status } };
+const A = 5;
+const B = 6;
+const summaryOf = (id: number, status: 'PENDING' | 'NEEDS_RECONCILIATION') => ({ summary: { id, status } });
+const detailOf = (id: number, status: Status) => ({ detail: { id, status } });
 
-test('P11 (PR #15 B3): a detail of another collection is ignored, and a watch never seen pending follows the summary', () => {
-  const watch = { id: 6, lastStatus: null };
-  assert.deepEqual(view.observePayment(watch, { id: 5, status: 'CONFIRMED' }), { watch, settled: false });
-  assert.deepEqual(view.followSummary(watch, { activePayment: { id: 7, code: 'GD007', status: 'PENDING' } }), { id: 7, lastStatus: null });
-  const reconciled = view.observePayment({ id: 6, lastStatus: 'PENDING' }, { id: 6, status: 'NEEDS_RECONCILIATION' });
-  assert.deepEqual(reconciled, { watch: { id: 6, lastStatus: 'NEEDS_RECONCILIATION' }, settled: true });
-  const cancelled = view.observePayment({ id: 6, lastStatus: 'PENDING' }, { id: 6, status: 'CANCELLED' });
-  assert.deepEqual(cancelled, { watch: { id: 6, lastStatus: 'CANCELLED' }, settled: true });
+function runWatch(events: WatchEvent[]) {
+  let watch = view.noWatch;
+  let summary: Parameters<typeof view.followSummary>[1];
+  const cache = new Map<number, { id: number; status: Status }>();
+  const reported: number[] = [];
+  const watched: (number | null)[] = [];
+  for (const event of events) {
+    if ('summary' in event) {
+      summary = { activePayment: event.summary && { ...event.summary, code: `GD00${event.summary.id}` } };
+    } else {
+      cache.set(event.detail.id, event.detail);
+    }
+    for (let render = 0; ; render += 1) {
+      assert.ok(render < 10, 'the page settles');
+      const followed = view.followSummary(watch, summary);
+      const detail = followed.id === null ? undefined : cache.get(followed.id);
+      const step = detail ? view.observePayment(followed, detail) : { watch: followed, settled: false };
+      if (step.settled) reported.push(detail!.id);
+      if (step.watch === watch) break;
+      watch = step.watch;
+    }
+    watched.push(watch.id);
+  }
+  return { reported, watched };
+}
+
+const watchCases: [string, WatchEvent[], { reported: number[]; watched: (number | null)[] }][] = [
+  ['1. the summary names B pending, then A, before the first detail of B (confirmed)',
+    [summaryOf(B, 'PENDING'), summaryOf(A, 'NEEDS_RECONCILIATION'), detailOf(B, 'CONFIRMED')],
+    { reported: [B], watched: [B, B, A] }],
+  ['2. B polled pending, the summary moves to A, then B confirmed (f5a1ab4)',
+    [summaryOf(B, 'PENDING'), detailOf(B, 'PENDING'), summaryOf(A, 'NEEDS_RECONCILIATION'), detailOf(B, 'CONFIRMED')],
+    { reported: [B], watched: [B, B, B, A] }],
+  ['3a. B pending, then its detail says reconciliation',
+    [summaryOf(B, 'PENDING'), detailOf(B, 'NEEDS_RECONCILIATION')], { reported: [B], watched: [B, B] }],
+  ['3b. B pending, then its detail says cancelled',
+    [summaryOf(B, 'PENDING'), detailOf(B, 'CANCELLED')], { reported: [B], watched: [B, B] }],
+  ['4. A only ever in reconciliation is never reported',
+    [summaryOf(A, 'NEEDS_RECONCILIATION'), detailOf(A, 'NEEDS_RECONCILIATION')], { reported: [], watched: [A, A] }],
+  ['5a. BH05 reopened after B was confirmed: the summary no longer names B',
+    [{ summary: null }, detailOf(B, 'CONFIRMED')], { reported: [], watched: [null, null] }],
+  ['5b. BH05 reopened after B was confirmed, with A in reconciliation',
+    [detailOf(B, 'CONFIRMED'), summaryOf(A, 'NEEDS_RECONCILIATION'), detailOf(A, 'NEEDS_RECONCILIATION')], { reported: [], watched: [null, A, A] }],
+  ['6. the same confirmed detail twice is reported once',
+    [summaryOf(B, 'PENDING'), detailOf(B, 'CONFIRMED'), detailOf(B, 'CONFIRMED')], { reported: [B], watched: [B, B, B] }],
+  ['7. a stale summary naming B pending after its result was shown does not report it again',
+    [summaryOf(B, 'PENDING'), detailOf(B, 'CONFIRMED'), summaryOf(A, 'NEEDS_RECONCILIATION'), summaryOf(B, 'PENDING')],
+    { reported: [B], watched: [B, B, A, B] }],
+];
+
+for (const [name, events, expected] of watchCases) {
+  test(`P11 (PR #15 B3) watch: ${name}`, () => {
+    assert.deepEqual(runWatch(events), expected);
+  });
+}
+
+test('P11 (PR #15 B3) watch: every order of the A/B events keeps the two invariants', () => {
+  const finals: Status[] = ['CONFIRMED', 'NEEDS_RECONCILIATION', 'CANCELLED'];
+  let runs = 0;
+  for (const final of finals) {
+    const pool: [string, WatchEvent][] = [
+      ['S_B', summaryOf(B, 'PENDING')], ['S_A', summaryOf(A, 'NEEDS_RECONCILIATION')], ['S_0', { summary: null }],
+      ['D_Bp', detailOf(B, 'PENDING')], ['D_Bf', detailOf(B, final)], ['D_Bf2', detailOf(B, final)], ['D_A', detailOf(A, 'NEEDS_RECONCILIATION')],
+    ];
+    const orders: [string, WatchEvent][][] = [];
+    const extend = (order: [string, WatchEvent][], left: [string, WatchEvent][]) => {
+      if (order.length > 0) orders.push(order);
+      if (order.length === 5) return;
+      left.forEach((item, index) => extend([...order, item], left.filter((_, other) => other !== index)));
+    };
+    extend([], pool);
+    for (const order of orders) {
+      const names = order.map(([name]) => name);
+      // A collection's own status never goes back: a pending detail of B comes before its final one.
+      const pendingAt = names.indexOf('D_Bp');
+      if (pendingAt !== -1 && names.some((name, index) => name.startsWith('D_Bf') && index < pendingAt)) continue;
+      runs += 1;
+      const { reported } = runWatch(order.map(([, event]) => event));
+      const label = `${final}: ${names.join(' → ')}`;
+      const knownPending = names.includes('S_B');
+      const finished = names.includes('D_Bf') || names.includes('D_Bf2');
+      // (a) a collection ever known pending with a final result is reported exactly once.
+      assert.equal(reported.filter((id) => id === B).length, knownPending && finished ? 1 : 0, label);
+      // (b) a collection never known pending is never reported.
+      assert.equal(reported.filter((id) => id === A).length, 0, label);
+    }
+  }
+  assert.ok(runs > 5_000, `${runs} orders`);
 });

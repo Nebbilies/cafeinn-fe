@@ -2,7 +2,7 @@ import { parsePositiveId } from '../../shared/utils/url-id.ts';
 import { isEmailAddress } from './email-address.ts';
 import { paymentFixturePolicy } from './fixtures/payment.fixture.ts';
 import type {
-  Payment, PaymentMethod, PaymentState, PaymentStatus, PaymentSummary, Receipt, ReconciliationReason,
+  Payment, PaymentMethod, PaymentState, PaymentSummary, Receipt, ReconciliationReason,
 } from './schemas/payment.schema.ts';
 
 // Pure view model for BH05, BH05Reconcile and BH06. It reads the URL, maps server fields to
@@ -153,25 +153,41 @@ export function watchedPaymentId(current: number | null, summary: Pick<PaymentSu
   return summary?.activePayment?.id ?? current;
 }
 
-/** What BH05 polls, and the last status of it that BH05 has handled. */
-export type PaymentWatch = { id: number | null; lastStatus: PaymentStatus | null };
-export const noWatch: PaymentWatch = { id: null, lastStatus: null };
+/**
+ * What BH05 polls (P11, PR #15 B3). `pending`: every collection any source has reported `PENDING`
+ * (the summary's `activePayment` or a polled detail); `shown`: those whose result BH05 has shown.
+ * A pending collection whose result is not shown yet stays watched, whatever the summary names.
+ */
+export type PaymentWatch = { id: number | null; pending: readonly number[]; shown: readonly number[] };
+export const noWatch: PaymentWatch = { id: null, pending: [], shown: [] };
 
-/** On every render: follow the summary, unless the watched request is still settling (`watchedPaymentId`). */
+const settling = (watch: PaymentWatch, id: number | null) => id !== null && watch.pending.includes(id) && !watch.shown.includes(id);
+
+/** Records `id` as pending, unless its result was already shown (a stale report). */
+function markPending(watch: PaymentWatch, id: number): PaymentWatch {
+  if (watch.pending.includes(id) || watch.shown.includes(id)) return watch;
+  return { ...watch, pending: [...watch.pending, id] };
+}
+
+/** On every render: note what the summary reports pending, then follow it unless the watched collection is settling. */
 export function followSummary(watch: PaymentWatch, summary: Pick<PaymentSummary, 'activePayment'> | undefined): PaymentWatch {
-  const id = watchedPaymentId(watch.id, summary, watch.lastStatus === 'PENDING');
-  return id === watch.id ? watch : { id, lastStatus: null };
+  const active = summary?.activePayment;
+  const noted = active?.status === 'PENDING' ? markPending(watch, active.id) : watch;
+  const id = watchedPaymentId(noted.id, summary, settling(noted, noted.id));
+  return id === noted.id ? noted : { ...noted, id };
 }
 
 /**
- * When the polled detail arrives: `settled` is true once, when the watched request leaves PENDING, so
- * BH05 shows its result (BH06, BH05Reconcile, or the methods again after a cancel); afterwards
- * `followSummary` may move on. A detail of another collection changes nothing.
+ * When the polled detail of the watched collection arrives: a pending detail marks it pending; a
+ * final one (`CONFIRMED`, `NEEDS_RECONCILIATION`, `CANCELLED`) of a collection known to be pending is
+ * `settled` exactly once, so BH05 shows its result (BH06, BH05Reconcile, or the methods after a
+ * cancel). A collection never known to be pending is never reported (BH05 opened after it finished).
  */
 export function observePayment(watch: PaymentWatch, payment: Pick<Payment, 'id' | 'status'>): { watch: PaymentWatch; settled: boolean } {
   if (payment.id !== watch.id) return { watch, settled: false };
-  const settled = watch.lastStatus === 'PENDING' && payment.status !== 'PENDING';
-  return { watch: payment.status === watch.lastStatus ? watch : { id: watch.id, lastStatus: payment.status }, settled };
+  if (payment.status === 'PENDING') return { watch: markPending(watch, payment.id), settled: false };
+  if (!settling(watch, payment.id)) return { watch, settled: false };
+  return { watch: { ...watch, shown: [...watch.shown, payment.id] }, settled: true };
 }
 
 const vietnamTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' });
