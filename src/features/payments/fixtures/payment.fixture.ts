@@ -75,7 +75,7 @@ export function seedPayments(state: PaymentFixtureState) {
     state.settle(payment, payment.shiftId);
     // The paid table order already has its receipt (the reprint sample, R2).
     if (order.serviceType === 'DINE_IN' && state.receipts.length === 0) {
-      state.receipts.push({ id: state.takeReceiptId(), paymentId: payment.id, issuedAt: room.nowIso(), deliveries: [{ channel: 'VIEW', at: room.nowIso(), delivered: true }] });
+      state.receipts.push({ id: state.takeReceiptId(), paymentId: payment.id, issuedAt: room.nowIso(), content: null, deliveries: [{ channel: 'VIEW', at: room.nowIso(), delivered: true }] });
     }
   }
 

@@ -98,3 +98,23 @@ test('R5 a print request is recorded as a delivery of the same receipt; reading 
   assert.equal(env.receipts.getOrderReceipt(summary.order.id)?.code, 'BL001');
   rejects(() => env.receipts.issueReceipt(payment.id, { channel: 'FAX' as never, requestId: env.id() }), 'VALIDATION_ERROR');
 });
+
+test('B5 (PR #15) R2: a receipt keeps the content of its first issue; a room move after payment changes neither reads nor reprints', async () => {
+  const { rentalSeed } = await import('./support/payment-fixture.ts');
+  const env = setupPayments('10:00', { seed: { rentals: [rentalSeed({ id: 1 })], orders: [] } });
+  const placed = env.orders.placeOrder({ context: { serviceType: 'STUDY_ROOM', rentalId: 1 }, lines: [env.line('Cà phê sữa')], requestId: env.id() });
+  const { payment } = env.payments.payCash(placed.order.id, { expectedAmount: 35_000, cashReceived: 50_000, requestId: env.id() });
+  const issued = env.receipts.issueReceipt(payment.id, { channel: 'VIEW', requestId: env.id() }).receipt;
+  assert.equal(issued.order.rental?.id, 1);
+
+  const target = env.rentals.moveOptions(1).rooms.find((room) => room.available)!;
+  env.set('10:30');
+  env.rentals.moveRental(1, { roomId: target.id });
+  const afterMove = env.payments.getPaymentSummary(placed.order.id);
+  assert.notDeepEqual([afterMove.order, afterMove.roomCharges], [issued.order, issued.roomCharges], 'the move changes what the order reads');
+
+  assert.deepEqual(env.receipts.getOrderReceipt(placed.order.id), issued);
+  const printed = env.receipts.issueReceipt(payment.id, { channel: 'PRINT', requestId: env.id() });
+  assert.deepEqual([printed.firstIssue, printed.receipt], [false, issued]);
+  assert.deepEqual(env.state.receipts[0].deliveries.map((item) => item.channel), ['VIEW', 'PRINT']);
+});

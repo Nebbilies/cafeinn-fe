@@ -12,7 +12,13 @@ import type { PaymentStore } from './payment-store.ts';
 export function createReceiptStore(state: PaymentFixtureState, payments: Pick<PaymentStore, 'getPaymentSummary'>) {
   const { replay } = state;
 
+  /** R2: the receipt as first issued; later reads and reprints return the same content. */
   function toDto(receipt: FixtureReceipt): Receipt {
+    receipt.content ??= contentOf(receipt);
+    return structuredClone(receipt.content);
+  }
+
+  function contentOf(receipt: FixtureReceipt): Receipt {
     const payment = state.findPayment(receipt.paymentId)!;
     const summary = payments.getPaymentSummary(payment.orderId!);
     const { items, surcharges, roomCharge, total } = summary.amounts;
@@ -52,7 +58,8 @@ export function createReceiptStore(state: PaymentFixtureState, payments: Pick<Pa
         let receipt = state.receipts.find((item) => item.paymentId === paymentId);
         const firstIssue = !receipt;
         if (!receipt) {
-          receipt = { id: state.takeReceiptId(), paymentId, issuedAt: state.room.nowIso(), deliveries: [] };
+          receipt = { id: state.takeReceiptId(), paymentId, issuedAt: state.room.nowIso(), content: null, deliveries: [] };
+          receipt.content = contentOf(receipt);
           state.receipts.push(receipt);
         }
         const delivered = !(channel === 'EMAIL' && email!.trim().toLowerCase().endsWith(state.policy.failingEmailDomain));

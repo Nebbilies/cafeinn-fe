@@ -2,7 +2,7 @@ import { createOrderStore, type PosFixtureState } from '../../orders/fixture.ts'
 import { statusPaymentState, type FixtureOrder, type FixturePaymentLock, type FixturePaymentState } from '../../room-bookings/fixture.ts';
 import { paymentFixturePolicy, type PaymentFixturePolicy } from '../fixtures/payment.fixture.ts';
 import { PaymentError } from './payment-error.ts';
-import type { Payment, PaymentMethod, PaymentStatus, ReceiptChannel, ReconciliationReason } from '../schemas/payment.schema.ts';
+import type { Payment, PaymentMethod, PaymentStatus, Receipt, ReceiptChannel, ReconciliationReason } from '../schemas/payment.schema.ts';
 
 /** GIAO_DICH. `orderId` is kept for a pending or 4a collection too, which the ERD cannot store (G14). */
 export type FixturePayment = {
@@ -26,9 +26,15 @@ export type FixtureAllocation = {
   id: number; paymentId: number; orderId: number; source: 'ITEMS' | 'SURCHARGE' | 'ROOM_CHARGE'; sourceId: number | null; amount: number;
 };
 
-/** BIEN_LAI: one per confirmed collection, with every delivery on any channel (R2, R4). */
+/**
+ * BIEN_LAI: one per confirmed collection (R2, R4). `content` is what the receipt says, fixed when it is
+ * first issued, so every read and reprint shows the same receipt even if the order's rental moves later
+ * (PR #15 B5); a seeded receipt has none until it is first read. `deliveries` is the separate history
+ * of every channel.
+ */
 export type FixtureReceipt = {
   id: number; paymentId: number; issuedAt: string;
+  content: Receipt | null;
   deliveries: { channel: ReceiptChannel; at: string; delivered: boolean }[];
 };
 
