@@ -18,7 +18,7 @@ import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
 import { usePaymentSummary } from '../hooks/use-payment-summary';
 import {
-  effectiveMethod, parsePaymentEntry, paymentStateKey, paymentTitle, returnPath, type PaymentEntry,
+  effectiveMethod, parsePaymentEntry, paymentStateKey, paymentTitle, returnPath, watchedPaymentId, type PaymentEntry,
 } from '../payment-view';
 import type { Payment, PaymentMethod, PaymentSummary } from '../schemas/payment.schema';
 import { BankSimulatorMenu } from './bank-simulator-menu';
@@ -67,7 +67,10 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   const closeToast = () => setToast(null);
   // The request BH05 waits for; polled every 3 s while pending, also in a background tab (P11, D5).
   const activeId = summary?.activePayment?.id ?? null;
-  const watched = usePayment(activeId);
+  const [watchId, setWatchId] = useState<number | null>(null);
+  const nextWatchId = watchedPaymentId(watchId, summary);
+  if (nextWatchId !== watchId) setWatchId(nextWatchId);
+  const watched = usePayment(nextWatchId);
   const pendingDetail = watched.data && watched.data.payment.id === activeId && watched.data.payment.status === 'PENDING' ? watched.data : null;
   // D7, CD2: the customer display follows this screen.
   useCustomerDisplayPublisher(buildSnapshot({ summary, method, qr: pendingDetail?.qr ?? null, t: (key, values) => t(key, values ?? {}) }));

@@ -126,6 +126,15 @@ export function effectiveMethod(selected: PaymentMethod, summary: Pick<PaymentSu
   return summary?.activePayment?.status === 'PENDING' ? 'BANK_TRANSFER' : selected;
 }
 
+/**
+ * The collection BH05 polls (P11): the summary's active one, or else the last one it watched. The
+ * summary may refresh before the poll and drop a request that just settled; the watched id stays,
+ * so the polled detail still reports the outcome and BH06 or BH05Reconcile opens.
+ */
+export function watchedPaymentId(current: number | null, summary: Pick<PaymentSummary, 'activePayment'> | undefined): number | null {
+  return summary?.activePayment?.id ?? current;
+}
+
 const vietnamTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' });
 const vietnamDay = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' });
 

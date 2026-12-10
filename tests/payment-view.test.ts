@@ -119,3 +119,16 @@ test('R6 receipt email: required, email format, at most 100 characters', () => {
   assert.equal(view.validateReceiptEmail(`${'a'.repeat(88)}@example.com`), null);
   assert.equal(view.validateReceiptEmail(' khach@example.com '), null);
 });
+
+test('P11: BH05 keeps watching a pending QR after the summary no longer lists it', () => {
+  const pending = { activePayment: { id: 4, code: 'GD004', status: 'PENDING' as const } };
+  const settled = { activePayment: null };
+  // The summary can refresh first (the 10 s refresh, or a demo event) and drop the request; the
+  // watched id stays, so the polled detail still reports the outcome and BH06 opens.
+  assert.equal(view.watchedPaymentId(null, undefined), null);
+  assert.equal(view.watchedPaymentId(null, pending), 4);
+  assert.equal(view.watchedPaymentId(4, settled), 4);
+  assert.equal(view.watchedPaymentId(4, { activePayment: { id: 4, code: 'GD004', status: 'NEEDS_RECONCILIATION' as const } }), 4);
+  assert.equal(view.watchedPaymentId(4, { activePayment: { id: 6, code: 'GD006', status: 'PENDING' as const } }), 6);
+  assert.equal(view.watchedPaymentId(null, { activePayment: { id: 9, code: 'GD009', status: 'NEEDS_RECONCILIATION' as const } }), 9);
+});
