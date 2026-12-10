@@ -123,16 +123,20 @@ test('CD1 and the channel: messages are parsed, data only, and a request gets th
   const latest = { ...display.idleSnapshot, state: 'UNPAID' as const, order: { code: 'DH001', location: 'Bàn B01' }, total: 175_000, method: 'CASH' as const };
   const staff = new BroadcastChannel(display.customerDisplayChannel);
   const screen = new BroadcastChannel(display.customerDisplayChannel);
-  staff.onmessage = (event: MessageEvent) => {
-    if (display.parseDisplayMessage(event.data)?.type === 'request') staff.postMessage({ type: 'snapshot', snapshot: latest });
-  };
-  const received = new Promise<unknown>((resolve) => {
-    screen.onmessage = (event: MessageEvent) => resolve(display.parseDisplayMessage(event.data));
-  });
-  screen.postMessage({ type: 'request' });
-  assert.deepEqual(await received, { type: 'snapshot', snapshot: latest });
-  staff.close();
-  screen.close();
+  // An open channel keeps the test process alive: close both even when an assertion fails.
+  try {
+    staff.onmessage = (event: MessageEvent) => {
+      if (display.parseDisplayMessage(event.data)?.type === 'request') staff.postMessage({ type: 'snapshot', snapshot: latest });
+    };
+    const received = new Promise<unknown>((resolve) => {
+      screen.onmessage = (event: MessageEvent) => resolve(display.parseDisplayMessage(event.data));
+    });
+    screen.postMessage({ type: 'request' });
+    assert.deepEqual(await received, { type: 'snapshot', snapshot: latest });
+  } finally {
+    staff.close();
+    screen.close();
+  }
 });
 
 test('CD2: the publisher answers requests and returns the display to idle when BH05 closes or its tab goes away', async () => {
@@ -142,19 +146,22 @@ test('CD2: the publisher answers requests and returns the display to idle when B
   screen.onmessage = (event: MessageEvent) => received.push(display.parseDisplayMessage(event.data));
   const next = () => new Promise((resolve) => setTimeout(resolve, 20));
   const page = new EventTarget();
+  const publisher = display.createDisplayPublisher(page);
+  let disposed = false;
+  const dispose = () => { disposed = true; publisher.dispose(); };
+  // The publisher's channel and the screen keep the test process alive: close both even when an assertion fails.
   try {
-    await publisherRoundTrip(page, screen, received, latest, next);
+    await publisherRoundTrip({ page, publisher, dispose, screen, received, latest, next });
   } finally {
+    if (!disposed) publisher.dispose();
     screen.close();
   }
 });
 
-async function publisherRoundTrip(
-  page: EventTarget, screen: BroadcastChannel, received: unknown[],
-  latest: CustomerDisplaySnapshot,
-  next: () => Promise<unknown>,
-) {
-  const publisher = display.createDisplayPublisher(page);
+async function publisherRoundTrip({ page, publisher, dispose, screen, received, latest, next }: {
+  page: EventTarget; publisher: ReturnType<typeof display.createDisplayPublisher>; dispose: () => void;
+  screen: BroadcastChannel; received: unknown[]; latest: CustomerDisplaySnapshot; next: () => Promise<unknown>;
+}) {
   publisher.publish(latest);
   await next();
   assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
@@ -172,7 +179,7 @@ async function publisherRoundTrip(
   await next();
   assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
 
-  publisher.dispose();
+  dispose();
   await next();
   assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: display.idleSnapshot });
   const count = received.length;
