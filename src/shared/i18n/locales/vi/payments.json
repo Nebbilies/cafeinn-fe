@@ -165,6 +165,7 @@
   },
   "receipt": {
     "title": "Biên lai",
+    "titleTransfer": "Biên lai chuyển khoản",
     "code": "Biên lai {{code}}",
     "context": "Đơn {{order}} · {{place}} · {{shift}}",
     "table": "Bàn {{code}}",

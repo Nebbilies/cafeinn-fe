@@ -82,7 +82,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
     if (payment.status !== 'CONFIRMED') return;
     // D8: BH06 opens with the receipt; a takeaway order shows BH06NewOrder first (D26).
     if (after.order.serviceType === 'TAKEAWAY') setResult(after);
-    else setReceipt({ orderId: after.order.id, paymentId: payment.id, leave: true });
+    else setReceipt({ orderId: after.order.id, paymentId: payment.id, method: payment.method, leave: true });
   };
 
   // P11: when the polled request leaves PENDING, the result shows without a reload.
@@ -106,14 +106,14 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
     setAutoChecked(true);
     if (summary.paymentState === 'NEEDS_RECONCILIATION' && summary.activePayment) setReconcileId(summary.activePayment.id);
     else if (entry.receipt && summary.paymentState === 'PAID' && summary.lastPayment) {
-      setReceipt({ orderId: summary.order.id, paymentId: summary.lastPayment.id, leave: true });
+      setReceipt({ orderId: summary.order.id, paymentId: summary.lastPayment.id, method: summary.lastPayment.method, leave: true });
     }
   }
 
   const title = summary ? paymentTitle(summary.order) : null;
   const back = returnPath(entry, summary);
   const viewReceipt = (paid: PaymentSummary, leave = false) => {
-    if (paid.lastPayment) setReceipt({ orderId: paid.order.id, paymentId: paid.lastPayment.id, leave });
+    if (paid.lastPayment) setReceipt({ orderId: paid.order.id, paymentId: paid.lastPayment.id, method: paid.lastPayment.method, leave });
   };
 
   const body = () => {

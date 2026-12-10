@@ -132,3 +132,9 @@ test('P11: BH05 keeps watching a pending QR after the summary no longer lists it
   assert.equal(view.watchedPaymentId(4, { activePayment: { id: 6, code: 'GD006', status: 'PENDING' as const } }), 6);
   assert.equal(view.watchedPaymentId(null, { activePayment: { id: 9, code: 'GD009', status: 'NEEDS_RECONCILIATION' as const } }), 9);
 });
+
+test('BH06 title by method: "Biên lai" for cash, "Biên lai chuyển khoản" for a transfer (Figma BH06, BH06QR)', () => {
+  assert.equal(view.receiptTitleKey('CASH'), 'receipt.title');
+  assert.equal(view.receiptTitleKey('BANK_TRANSFER'), 'receipt.titleTransfer');
+  assert.equal(view.receiptTitleKey(null), 'receipt.title');
+});

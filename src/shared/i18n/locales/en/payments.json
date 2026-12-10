@@ -165,6 +165,7 @@
   },
   "receipt": {
     "title": "Receipt",
+    "titleTransfer": "Transfer receipt",
     "code": "Receipt {{code}}",
     "context": "Order {{order}} · {{place}} · {{shift}}",
     "table": "Table {{code}}",

@@ -126,6 +126,11 @@ export function effectiveMethod(selected: PaymentMethod, summary: Pick<PaymentSu
   return summary?.activePayment?.status === 'PENDING' ? 'BANK_TRANSFER' : selected;
 }
 
+/** BH06 title: "Biên lai", or "Biên lai chuyển khoản" for a transfer (Figma BH06, BH06QR). */
+export function receiptTitleKey(method: PaymentMethod | null) {
+  return method === 'BANK_TRANSFER' ? 'receipt.titleTransfer' : 'receipt.title';
+}
+
 /**
  * The collection BH05 polls (P11): the summary's active one, or else the last one it watched. The
  * summary may refresh before the poll and drop a request that just settled; the watched id stays,

@@ -10,12 +10,13 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { issueReceipt } from '../api/payments.api';
 import { paymentErrorKey, paymentKeys, retryReceiptOnce } from '../api/payments.queries';
 import { useIssueReceipt } from '../hooks/use-issue-receipt';
-import type { Receipt } from '../schemas/payment.schema';
+import { receiptTitleKey } from '../payment-view';
+import type { PaymentMethod, Receipt } from '../schemas/payment.schema';
 import { ReceiptDocument } from './receipt-document';
 import { ReceiptEmailForm } from './receipt-email-form';
 import printClasses from './receipt-print.module.css';
 
-export type ReceiptTarget = { orderId: number; paymentId: number };
+export type ReceiptTarget = { orderId: number; paymentId: number; method: PaymentMethod };
 
 type ReceiptDialogProps = {
   target: ReceiptTarget | null;
@@ -27,7 +28,7 @@ type ReceiptDialogProps = {
 export function ReceiptDialog({ target, onClose, onMessage }: ReceiptDialogProps) {
   const { t } = useTranslation('payments');
   return (
-    <Modal opened={target !== null} onClose={onClose} size={640} centered title={t('receipt.title')} closeButtonProps={{ 'aria-label': t('close') }}>
+    <Modal opened={target !== null} onClose={onClose} size={640} centered title={t(receiptTitleKey(target?.method ?? null))} closeButtonProps={{ 'aria-label': t('close') }}>
       {/* A new key per opening: each opening is one VIEW request with its own request id. */}
       {target && <ReceiptBody key={`${target.paymentId}`} target={target} onMessage={onMessage} />}
     </Modal>
