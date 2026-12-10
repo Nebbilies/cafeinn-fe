@@ -146,3 +146,34 @@ test('B3 (PR #15): BH05Reconcile opens on the active collection in reconciliatio
   assert.equal(view.reconcileTarget({ activePayment: { id: 6, code: 'GD006', status: 'PENDING' }, unresolvedPayments: [unresolved(5, 'LATE_PAYMENT')] }), 5);
   assert.equal(view.reconcileTarget(undefined), null);
 });
+
+test('P11 (PR #15 B3): a settling QR stays watched until its result is shown, even when the summary moves to another collection', () => {
+  const qrB = { id: 6, code: 'GD006', status: 'PENDING' as const };
+  const lateA = { id: 5, code: 'GD005', status: 'NEEDS_RECONCILIATION' as const };
+  // BH05 watches B and the poll has seen it pending.
+  let watch = view.followSummary(view.noWatch, { activePayment: qrB });
+  assert.deepEqual(watch, { id: 6, lastStatus: null });
+  let step = view.observePayment(watch, { id: 6, status: 'PENDING' });
+  assert.equal(step.settled, false);
+  watch = step.watch;
+  // B is confirmed; the summary refreshes before the poll and now names A.
+  watch = view.followSummary(watch, { activePayment: lateA });
+  assert.deepEqual(watch, { id: 6, lastStatus: 'PENDING' }, 'B is still the watched collection');
+  assert.equal(view.watchedPaymentId(6, { activePayment: lateA }, true), 6);
+  // The poll then reports B confirmed: its outcome is shown (BH06), and only then does BH05 follow A.
+  step = view.observePayment(watch, { id: 6, status: 'CONFIRMED' });
+  assert.equal(step.settled, true);
+  watch = step.watch;
+  assert.deepEqual(view.observePayment(watch, { id: 6, status: 'CONFIRMED' }).settled, false, 'shown once');
+  assert.deepEqual(view.followSummary(watch, { activePayment: lateA }), { id: 5, lastStatus: null });
+});
+
+test('P11 (PR #15 B3): a detail of another collection is ignored, and a watch never seen pending follows the summary', () => {
+  const watch = { id: 6, lastStatus: null };
+  assert.deepEqual(view.observePayment(watch, { id: 5, status: 'CONFIRMED' }), { watch, settled: false });
+  assert.deepEqual(view.followSummary(watch, { activePayment: { id: 7, code: 'GD007', status: 'PENDING' } }), { id: 7, lastStatus: null });
+  const reconciled = view.observePayment({ id: 6, lastStatus: 'PENDING' }, { id: 6, status: 'NEEDS_RECONCILIATION' });
+  assert.deepEqual(reconciled, { watch: { id: 6, lastStatus: 'NEEDS_RECONCILIATION' }, settled: true });
+  const cancelled = view.observePayment({ id: 6, lastStatus: 'PENDING' }, { id: 6, status: 'CANCELLED' });
+  assert.deepEqual(cancelled, { watch: { id: 6, lastStatus: 'CANCELLED' }, settled: true });
+});

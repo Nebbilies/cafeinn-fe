@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -18,9 +18,10 @@ import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
 import { usePaymentSummary } from '../hooks/use-payment-summary';
 import {
-  effectiveMethod, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath, watchedPaymentId, type PaymentEntry,
+  effectiveMethod, followSummary, noWatch, observePayment, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath,
+  type PaymentEntry,
 } from '../payment-view';
-import type { Payment, PaymentMethod, PaymentSummary } from '../schemas/payment.schema';
+import type { Payment, PaymentDetail, PaymentMethod, PaymentSummary } from '../schemas/payment.schema';
 import { BankSimulatorMenu } from './bank-simulator-menu';
 import { CashPaymentForm } from './cash-payment-form';
 import { PaidState } from './paid-state';
@@ -67,10 +68,12 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   const closeToast = () => setToast(null);
   // The request BH05 waits for; polled every 3 s while pending, also in a background tab (P11, D5).
   const activeId = summary?.activePayment?.id ?? null;
-  const [watchId, setWatchId] = useState<number | null>(null);
-  const nextWatchId = watchedPaymentId(watchId, summary);
-  if (nextWatchId !== watchId) setWatchId(nextWatchId);
-  const watched = usePayment(nextWatchId);
+  // A request that settles is kept until its result is shown, even if the summary moved on (PR #15 B3).
+  const [watch, setWatch] = useState(noWatch);
+  // The settled detail whose result was shown; the effect below writes it to the cache.
+  const [outcome, setOutcome] = useState<PaymentDetail | null>(null);
+  const followed = followSummary(watch, summary);
+  const watched = usePayment(followed.id);
   const pendingDetail = watched.data && watched.data.payment.id === activeId && watched.data.payment.status === 'PENDING' ? watched.data : null;
   // D7, CD2: the customer display follows this screen.
   useCustomerDisplayPublisher(buildSnapshot({ summary, method, qr: pendingDetail?.qr ?? null, t: (key, values) => t(key, values ?? {}) }));
@@ -85,19 +88,16 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
     else setReceipt({ orderId: after.order.id, paymentId: payment.id, method: payment.method, leave: true });
   };
 
-  // P11: when the polled request leaves PENDING, the result shows without a reload.
-  const seen = useRef(new Map<number, Payment['status']>());
-  const settled = useEffectEvent((payment: Payment, after: PaymentSummary) => showOutcome(payment, after));
+  // P11: when the polled request leaves PENDING, its result shows once, without a reload.
+  const step = watched.data ? observePayment(followed, watched.data.payment) : { watch: followed, settled: false };
+  if (step.watch !== watch) setWatch(step.watch);
+  if (step.settled && watched.data && watched.data !== outcome) {
+    setOutcome(watched.data);
+    showOutcome(watched.data.payment, watched.data.summary);
+  }
   useEffect(() => {
-    const detail = watched.data;
-    if (!detail) return;
-    const before = seen.current.get(detail.payment.id);
-    seen.current.set(detail.payment.id, detail.payment.status);
-    if (before === 'PENDING' && detail.payment.status !== 'PENDING') {
-      refreshAfterPayment(client, detail);
-      settled(detail.payment, detail.summary);
-    }
-  }, [watched.data, client]);
+    if (outcome) refreshAfterPayment(client, outcome);
+  }, [outcome, client]);
 
   // Once, when the order first loads: BH05Reconcile for an order in reconciliation, or BH06 for
   // a `?receipt=1` reprint link of a paid order (D15).

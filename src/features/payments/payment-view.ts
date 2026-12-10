@@ -2,7 +2,7 @@ import { parsePositiveId } from '../../shared/utils/url-id.ts';
 import { isEmailAddress } from './email-address.ts';
 import { paymentFixturePolicy } from './fixtures/payment.fixture.ts';
 import type {
-  Payment, PaymentMethod, PaymentState, PaymentSummary, Receipt, ReconciliationReason,
+  Payment, PaymentMethod, PaymentState, PaymentStatus, PaymentSummary, Receipt, ReconciliationReason,
 } from './schemas/payment.schema.ts';
 
 // Pure view model for BH05, BH05Reconcile and BH06. It reads the URL, maps server fields to
@@ -134,11 +134,6 @@ export function receiptTitleKey(method: PaymentMethod | null) {
   return method === 'BANK_TRANSFER' ? 'receipt.titleTransfer' : 'receipt.title';
 }
 
-/**
- * The collection BH05 polls (P11): the summary's active one, or else the last one it watched. The
- * summary may refresh before the poll and drop a request that just settled; the watched id stays,
- * so the polled detail still reports the outcome and BH06 or BH05Reconcile opens.
- */
 /** B3: the collection BH05Reconcile opens on: the active one in reconciliation, else the first unresolved one. */
 export function reconcileTarget(summary: Pick<PaymentSummary, 'activePayment' | 'unresolvedPayments'> | undefined): number | null {
   if (!summary) return null;
@@ -146,8 +141,37 @@ export function reconcileTarget(summary: Pick<PaymentSummary, 'activePayment' | 
   return summary.unresolvedPayments[0]?.id ?? null;
 }
 
-export function watchedPaymentId(current: number | null, summary: Pick<PaymentSummary, 'activePayment'> | undefined): number | null {
+/**
+ * The collection BH05 polls (P11): the summary's active one, or else the last one it watched. The
+ * summary may refresh before the poll and drop a request that just settled, or name another
+ * collection (a late transfer in reconciliation, PR #15 B3); while `settling` (the watched request was
+ * last seen pending and its result is not shown yet) the watched id stays, so the polled detail still
+ * reports the outcome and BH06 or BH05Reconcile opens.
+ */
+export function watchedPaymentId(current: number | null, summary: Pick<PaymentSummary, 'activePayment'> | undefined, settling = false): number | null {
+  if (settling && current !== null) return current;
   return summary?.activePayment?.id ?? current;
+}
+
+/** What BH05 polls, and the last status of it that BH05 has handled. */
+export type PaymentWatch = { id: number | null; lastStatus: PaymentStatus | null };
+export const noWatch: PaymentWatch = { id: null, lastStatus: null };
+
+/** On every render: follow the summary, unless the watched request is still settling (`watchedPaymentId`). */
+export function followSummary(watch: PaymentWatch, summary: Pick<PaymentSummary, 'activePayment'> | undefined): PaymentWatch {
+  const id = watchedPaymentId(watch.id, summary, watch.lastStatus === 'PENDING');
+  return id === watch.id ? watch : { id, lastStatus: null };
+}
+
+/**
+ * When the polled detail arrives: `settled` is true once, when the watched request leaves PENDING, so
+ * BH05 shows its result (BH06, BH05Reconcile, or the methods again after a cancel); afterwards
+ * `followSummary` may move on. A detail of another collection changes nothing.
+ */
+export function observePayment(watch: PaymentWatch, payment: Pick<Payment, 'id' | 'status'>): { watch: PaymentWatch; settled: boolean } {
+  if (payment.id !== watch.id) return { watch, settled: false };
+  const settled = watch.lastStatus === 'PENDING' && payment.status !== 'PENDING';
+  return { watch: payment.status === watch.lastStatus ? watch : { id: watch.id, lastStatus: payment.status }, settled };
 }
 
 const vietnamTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' });
