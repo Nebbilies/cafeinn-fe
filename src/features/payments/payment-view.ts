@@ -1,4 +1,5 @@
 import { parsePositiveId } from '../../shared/utils/url-id.ts';
+import { isEmailAddress } from './email-address.ts';
 import { paymentFixturePolicy } from './fixtures/payment.fixture.ts';
 import type {
   Payment, PaymentMethod, PaymentState, PaymentSummary, Receipt, ReconciliationReason,
@@ -186,6 +187,6 @@ export function receiptRows(receipt: Pick<Receipt, 'amounts' | 'method' | 'amoun
 export function validateReceiptEmail(text: string, maxLength = paymentFixturePolicy.maxEmailLength): string | null {
   const value = text.trim();
   if (value === '') return 'receipt.email.required';
-  if (value.length > maxLength || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'apiErrors.INVALID_EMAIL';
+  if (value.length > maxLength || !isEmailAddress(value)) return 'apiErrors.INVALID_EMAIL';
   return null;
 }

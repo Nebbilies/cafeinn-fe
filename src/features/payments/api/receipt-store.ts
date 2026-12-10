@@ -1,10 +1,9 @@
 import type { Receipt, ReceiptChannel, ReceiptResult } from '../schemas/payment.schema.ts';
 import { receiptChannelSchema } from '../schemas/payment.schema.ts';
+import { isEmailAddress } from '../email-address.ts';
 import { PaymentError } from './payment-error.ts';
 import { receiptCode, type FixtureReceipt, type PaymentFixtureState } from './payment-fixture-state.ts';
 import type { PaymentStore } from './payment-store.ts';
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * In-memory stand-in for the receipt endpoints (R1–R6): one receipt per confirmed collection,
@@ -37,7 +36,7 @@ export function createReceiptStore(state: PaymentFixtureState, payments: Pick<Pa
 
   /** R6: required, an email address, at most the fixture's length. */
   function validEmail(email: unknown): email is string {
-    return typeof email === 'string' && email.trim().length <= state.policy.maxEmailLength && emailPattern.test(email.trim());
+    return typeof email === 'string' && email.trim().length <= state.policy.maxEmailLength && isEmailAddress(email.trim());
   }
 
   return {
