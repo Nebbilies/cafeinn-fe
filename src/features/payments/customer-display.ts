@@ -21,6 +21,29 @@ type Translate = (key: string, values?: Record<string, unknown>) => string;
  * copied, field by field, so nothing staff-only can slip through. `t` is the `payments`
  * translator of the BH05 window.
  */
+/** "Bàn B01", "Phòng Mộc · 14:00–16:00" (once the room is billed), or "Mang đi". */
+function displayLocation({ order, roomCharges }: PaymentSummary, t: Translate): string {
+  if (order.table) return t('display.table', { code: order.table.code });
+  if (!order.rental) return t('display.takeaway');
+  const charge = roomCharges[0];
+  if (!charge) return order.rental.room.name;
+  return `${order.rental.room.name} · ${vietnamTimeRange(charge.checkedInAt, charge.checkedOutAt)}`;
+}
+
+/**
+ * React keys for display rows, which carry no id (CD3): the row's content, numbered when the same
+ * content repeats, so a row keeps its key when another row is added or removed.
+ */
+export function contentKeys<T>(rows: readonly T[], contentOf: (row: T) => string): string[] {
+  const seen = new Map<string, number>();
+  return rows.map((row) => {
+    const content = contentOf(row);
+    const count = (seen.get(content) ?? 0) + 1;
+    seen.set(content, count);
+    return `${content}#${count}`;
+  });
+}
+
 export function buildSnapshot({ summary, method, qr, t }: {
   summary: PaymentSummary | undefined;
   method: PaymentMethod;
@@ -30,12 +53,7 @@ export function buildSnapshot({ summary, method, qr, t }: {
   if (!summary || summary.paymentState === 'CANCELLED') return idleSnapshot;
   const state: CustomerDisplayState = summary.paymentState;
   const { order } = summary;
-  const charge = summary.roomCharges[0];
-  const location = order.table
-    ? t('display.table', { code: order.table.code })
-    : order.rental
-      ? charge ? `${order.rental.room.name} · ${vietnamTimeRange(charge.checkedInAt, charge.checkedOutAt)}` : order.rental.room.name
-      : t('display.takeaway');
+  const location = displayLocation(summary, t);
   const showQr = state === 'AWAITING_BANK' && qr !== null;
   return {
     version: 1,

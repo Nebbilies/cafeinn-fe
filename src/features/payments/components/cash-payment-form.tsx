@@ -68,13 +68,13 @@ export function CashPaymentForm({ summary, onDone }: { summary: PaymentSummary; 
         error={invalid ? t('cash.invalid') : undefined}
         disabled={payCash.isPending}
       />
-      <div className={classes.quickAmounts} role="group" aria-label={t('cash.quickAmounts')}>
+      <fieldset className={classes.quickAmounts} aria-label={t('cash.quickAmounts')}>
         {quickCashAmounts(due).map((amount, index) => (
           <Button key={amount} size="xs" variant="default" disabled={payCash.isPending || due === 0} onClick={() => setAmount(amount)}>
             {index === 0 ? t('cash.exact') : formatMoney(amount)}
           </Button>
         ))}
-      </div>
+      </fieldset>
       <div className={classes.change} aria-live="polite">
         <span>{t('cash.change')}</span>
         <span>{change === null ? '—' : formatMoney(change)}</span>

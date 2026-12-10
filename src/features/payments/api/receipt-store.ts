@@ -50,7 +50,7 @@ export function createReceiptStore(state: PaymentFixtureState, payments: Pick<Pa
     issueReceipt(paymentId: number, { channel, email, requestId }: { channel: ReceiptChannel; email?: string; requestId: string }): ReceiptResult {
       return replay('receipt', paymentId, requestId, () => {
         const payment = state.findPayment(paymentId);
-        if (!payment || payment.orderId === null) throw new PaymentError(404, 'PAYMENT_NOT_FOUND');
+        if (payment?.orderId == null) throw new PaymentError(404, 'PAYMENT_NOT_FOUND');
         if (!receiptChannelSchema.safeParse(channel).success) throw new PaymentError(400, 'VALIDATION_ERROR');
         if (payment.status !== 'CONFIRMED') throw new PaymentError(409, 'RECEIPT_NOT_ALLOWED');
         if (channel === 'EMAIL' && !validEmail(email)) throw new PaymentError(400, 'INVALID_EMAIL');
@@ -74,7 +74,7 @@ export function createReceiptStore(state: PaymentFixtureState, payments: Pick<Pa
     /** GET /orders/:id/receipt: the receipt of the order's confirmed collection, without issuing one. */
     getOrderReceipt(orderId: number): Receipt | null {
       payments.getPaymentSummary(orderId); // ORDER_NOT_FOUND for an unknown order
-      const confirmed = state.paymentsOf(orderId).filter((payment) => payment.status === 'CONFIRMED').at(-1);
+      const confirmed = state.paymentsOf(orderId).findLast((payment) => payment.status === 'CONFIRMED');
       const receipt = confirmed && state.receipts.find((item) => item.paymentId === confirmed.id);
       return receipt ? toDto(receipt) : null;
     },

@@ -17,7 +17,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
   const { pos, orders, replay } = state;
 
   function latest(orderId: number, test: (payment: FixturePayment) => boolean) {
-    return state.paymentsOf(orderId).filter(test).at(-1);
+    return state.paymentsOf(orderId).findLast(test);
   }
 
   /** P1: why the order cannot be collected now, most specific first. */
@@ -93,7 +93,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
 
   function findPayment(id: number) {
     const payment = state.findPayment(id);
-    if (!payment || payment.orderId === null) throw new PaymentError(404, 'PAYMENT_NOT_FOUND');
+    if (payment?.orderId == null) throw new PaymentError(404, 'PAYMENT_NOT_FOUND');
     return payment;
   }
 

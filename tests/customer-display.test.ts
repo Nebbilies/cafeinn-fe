@@ -188,3 +188,11 @@ async function publisherRoundTrip({ page, publisher, dispose, screen, received, 
   await next();
   assert.equal(received.length, count, 'a disposed publisher sends nothing');
 }
+
+test('display rows get content keys: unique when content repeats, kept when another row goes away', () => {
+  const rows = [{ name: 'Cà phê sữa' }, { name: 'Trà đào' }, { name: 'Cà phê sữa' }];
+  const keys = display.contentKeys(rows, (row) => row.name);
+  assert.deepEqual(keys, ['Cà phê sữa#1', 'Trà đào#1', 'Cà phê sữa#2']);
+  assert.deepEqual(display.contentKeys(rows.slice(1), (row) => row.name), ['Trà đào#1', 'Cà phê sữa#1']);
+  assert.equal(new Set(keys).size, keys.length);
+});

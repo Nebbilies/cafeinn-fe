@@ -77,7 +77,9 @@ export function parseCashInput(text: string): number | null {
 
 /** The amount with thousands separators while typing ("200.000" in Vietnamese). */
 export function formatCashInput(value: number | null, locale: string): string {
-  return value === null ? '' : new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'vi-VN').format(value);
+  if (value === null) return '';
+  const numberLocale = locale === 'en' ? 'en-US' : 'vi-VN';
+  return new Intl.NumberFormat(numberLocale).format(value);
 }
 
 /** P5 preview: change for the entered amount, or null while it is missing or short. */

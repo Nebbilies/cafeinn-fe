@@ -34,6 +34,13 @@ type SubDialog = 'extend' | 'move' | 'checkOut';
 /** The POS with this rental as its context (BL-058). */
 const posRentalPath = (rentalId: number) => `/portal/sales?rental=${rentalId}`;
 
+/** The filled button: checkout, "Thanh toán ngay" right after a checkout, or the ready confirmation. */
+function primaryButton(id: RentalButtonId, checkedOutNow: boolean): boolean {
+  if (id === 'checkOut') return true;
+  if (id === 'pay') return checkedOutNow;
+  return id === 'confirmReady';
+}
+
 const buttonLabels: Record<RentalButtonId, string> = {
   orderItems: 'roomBookings.rental.buttons.orderItems',
   extend: 'roomBookings.rental.buttons.extend',
@@ -116,7 +123,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
               reasonKey: button.reasonKey,
               onClick: () => press(button.id),
               buttonProps: {
-                variant: button.id === 'checkOut' || (button.id === 'pay' ? checkedOutNow : button.id === 'confirmReady') ? 'filled' : 'default',
+                variant: primaryButton(button.id, checkedOutNow) ? 'filled' : 'default',
                 loading: button.id === 'confirmReady' && ready.isPending,
                 'data-autofocus': button.id === returnTo || (button.id === 'pay' && checkedOutNow) || undefined,
               },

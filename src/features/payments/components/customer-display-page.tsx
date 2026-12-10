@@ -4,7 +4,7 @@ import { Badge, Paper, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { BrandLogo } from '@/shared/ui/brand-logo';
-import { displayStateKey } from '../customer-display';
+import { contentKeys, displayStateKey } from '../customer-display';
 import { useCustomerDisplaySnapshot } from '../hooks/use-customer-display-snapshot';
 import type { CustomerDisplaySnapshot } from '../schemas/customer-display.schema';
 import classes from './payments.module.css';
@@ -42,6 +42,8 @@ function OrderView({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
   const { t } = useTranslation('payments');
   const formatMoney = useFormatMoney();
   const order = snapshot.order!;
+  const lineKeys = contentKeys(snapshot.lines, (line) => `line|${line.name}|${line.notes ?? ''}|${line.unitPrice}`);
+  const extraKeys = contentKeys(snapshot.extras, (extra) => `extra|${extra.label}|${extra.detail ?? ''}`);
   return (
     <div className={classes.displayBody}>
       <Paper withBorder radius="md" className={classes.panel} component="section" aria-labelledby="display-order">
@@ -57,16 +59,16 @@ function OrderView({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
             </tr>
           </thead>
           <tbody>
-            {snapshot.lines.map((line, index) => (
-              <tr key={`line-${index}`}>
+            {snapshot.lines.map((line, row) => (
+              <tr key={lineKeys[row]}>
                 <td>{line.name}{line.notes && <span className={classes.meta}>{line.notes}</span>}</td>
                 <td className={classes.number}>{line.quantity}</td>
                 <td className={classes.number}>{formatMoney(line.unitPrice)}</td>
                 <td className={classes.number}>{formatMoney(line.amount)}</td>
               </tr>
             ))}
-            {snapshot.extras.map((extra, index) => (
-              <tr key={`extra-${index}`}>
+            {snapshot.extras.map((extra, row) => (
+              <tr key={extraKeys[row]}>
                 <td colSpan={3}>{extra.label}{extra.detail && <span className={classes.meta}>{extra.detail}</span>}</td>
                 <td className={classes.number}>{formatMoney(extra.amount)}</td>
               </tr>

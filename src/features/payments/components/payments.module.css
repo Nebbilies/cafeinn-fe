@@ -17,7 +17,7 @@
 .grandTotal dt { color: var(--cafe-text-default); }
 .due { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .dueAmount { font-size: 1.75rem; font-weight: 700; color: var(--cafe-text-default); }
-.quickAmounts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.quickAmounts { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .change { display: flex; justify-content: space-between; font-size: var(--mantine-font-size-md); font-weight: 600; }
 .qr { display: flex; flex-direction: column; align-items: center; gap: .5rem; }
 .qrImage { width: 13.75rem; height: 13.75rem; border: 1px solid var(--cafe-border-default); border-radius: var(--mantine-radius-md); background: #fff; }

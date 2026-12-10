@@ -12,9 +12,11 @@ export function ReceiptDocument({ receipt }: { receipt: Receipt }) {
   const formatMoney = useFormatMoney();
   const rows = receiptRows(receipt);
   const { order } = receipt;
-  const place = order.table
-    ? t('receipt.table', { code: order.table.code })
-    : order.rental ? `${order.rental.room.code} · ${order.rental.room.name}` : t('result.takeaway');
+  const place = () => {
+    if (order.table) return t('receipt.table', { code: order.table.code });
+    if (order.rental) return `${order.rental.room.code} · ${order.rental.room.name}`;
+    return t('result.takeaway');
+  };
   const row = ({ key, amount, text, strong }: (typeof rows.totals)[number]) => (
     <div key={key} className={`${classes.row} ${strong ? classes.strong : ''}`}>
       <dt>{t(key)}</dt>
@@ -27,7 +29,7 @@ export function ReceiptDocument({ receipt }: { receipt: Receipt }) {
         <h3 className={classes.code}>{t('receipt.code', { code: receipt.code })}</h3>
         <span className={classes.context}>{vietnamDateTime(receipt.issuedAt)}</span>
       </div>
-      <span className={classes.context}>{t('receipt.context', { order: order.code, place, shift: receipt.shift.code })}</span>
+      <span className={classes.context}>{t('receipt.context', { order: order.code, place: place(), shift: receipt.shift.code })}</span>
       <table className={classes.lines}>
         <tbody>
           {receipt.items.map((item) => (

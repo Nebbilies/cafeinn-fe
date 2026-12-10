@@ -25,32 +25,37 @@ export function ReconcileDialog({ paymentId, onClose, onSelect, onSettled }: Rec
   const { t } = useTranslation('payments');
   const query = usePayment(paymentId);
   const detail = paymentId !== null && query.data?.payment.id === paymentId ? query.data : null;
-  return (
-    <Modal opened={paymentId !== null} onClose={onClose} size={640} centered title={t('reconcile.dialogTitle')} closeButtonProps={{ 'aria-label': t('close') }}>
-      {query.isError && !detail ? (
+  const content = () => {
+    if (query.isError && !detail) {
+      return (
         <Stack gap="sm" align="flex-start" role="alert">
           <Text size="sm">{t(paymentErrorKey(query.error))}</Text>
           <Button variant="default" size="sm" onClick={() => query.refetch()}>{t('retry')}</Button>
         </Stack>
-      ) : !detail ? (
-        <Group justify="center" py="xl"><Loader size="sm" aria-label={t('loading')} /></Group>
-      ) : (
-        <Stack gap="md">
-          {detail.summary.unresolvedPayments.length > 1 && (
-            <SegmentedControl
-              fullWidth
-              aria-label={t('reconcile.choose')}
-              value={String(detail.payment.id)}
-              onChange={(value) => onSelect(Number(value))}
-              data={detail.summary.unresolvedPayments.map((item) => ({
-                value: String(item.id), label: `${item.code} · ${t(paymentMethodKey(item.method))}`,
-              }))}
-            />
-          )}
-          {/* A new key per collection: its own request id and error. */}
-          <ReconcileBody key={detail.payment.id} detail={detail} onClose={onClose} onSettled={onSettled} />
-        </Stack>
-      )}
+      );
+    }
+    if (!detail) return <Group justify="center" py="xl"><Loader size="sm" aria-label={t('loading')} /></Group>;
+    return (
+      <Stack gap="md">
+        {detail.summary.unresolvedPayments.length > 1 && (
+          <SegmentedControl
+            fullWidth
+            aria-label={t('reconcile.choose')}
+            value={String(detail.payment.id)}
+            onChange={(value) => onSelect(Number(value))}
+            data={detail.summary.unresolvedPayments.map((item) => ({
+              value: String(item.id), label: `${item.code} · ${t(paymentMethodKey(item.method))}`,
+            }))}
+          />
+        )}
+        {/* A new key per collection: its own request id and error. */}
+        <ReconcileBody key={detail.payment.id} detail={detail} onClose={onClose} onSettled={onSettled} />
+      </Stack>
+    );
+  };
+  return (
+    <Modal opened={paymentId !== null} onClose={onClose} size={640} centered title={t('reconcile.dialogTitle')} closeButtonProps={{ 'aria-label': t('close') }}>
+      {content()}
     </Modal>
   );
 }

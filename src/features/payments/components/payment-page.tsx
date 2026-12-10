@@ -141,57 +141,64 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
         <PaymentSources summary={summary} />
         <Stack gap="md">
           <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('collect.due')}>
-            {summary.paymentState === 'PAID' ? (
-              <PaidState
-                summary={summary}
-                actions={summary.lastPayment && (
-                  <Button size="sm" variant="default" onClick={() => viewReceipt(summary)}>{t('receipt.view')}</Button>
-                )}
-              />
-            ) : summary.paymentState === 'CANCELLED' ? (
-              <Text size="sm">{t('collect.cancelledOrder')}</Text>
-            ) : (
-              <>
-                <div className={classes.due}>
-                  <span>{t('collect.due')}</span>
-                  <span className={classes.dueAmount}>{formatMoney(summary.amounts.due)}</span>
-                </div>
-                {summary.shift === null && (
-                  <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
-                    <Text size="sm">{t('collect.shiftClosed')}</Text>
-                  </Alert>
-                )}
-                {summary.paymentState !== 'NEEDS_RECONCILIATION' && (
-                  <>
-                    <SegmentedControl
-                      fullWidth
-                      aria-label={t('method.label')}
-                      value={method}
-                      onChange={(value) => setSelected(value as PaymentMethod)}
-                      data={[
-                        { value: 'CASH', label: t('method.CASH'), disabled: summary.paymentState === 'AWAITING_BANK' },
-                        { value: 'BANK_TRANSFER', label: t('method.BANK_TRANSFER') },
-                      ]}
-                    />
-                    {summary.paymentState === 'AWAITING_BANK' && <Text className={classes.reason}>{t('collect.qrPendingCash')}</Text>}
-                    {method === 'CASH'
-                      ? <CashPaymentForm summary={summary} onDone={({ payment, summary: after }) => showOutcome(payment, after)} />
-                      : (
-                        <QrPaymentPanel
-                          summary={summary}
-                          pending={pendingDetail}
-                          onCancelled={({ payment }) => setToast({ id: Date.now(), text: t('qr.cancelled', { code: payment.code }) })}
-                        />
-                      )}
-                  </>
-                )}
-              </>
-            )}
+            {collectPanel(summary)}
             {reconcileButton}
           </Paper>
           {paymentDemoEnabled && <BankSimulatorMenu orderId={summary.order.id} />}
         </Stack>
       </div>
+    );
+  };
+
+  /** The right panel: the paid state, a cancelled order, or the amount due with the collect actions. */
+  const collectPanel = (summary: PaymentSummary) => {
+    if (summary.paymentState === 'PAID') {
+      return (
+        <PaidState
+          summary={summary}
+          actions={summary.lastPayment && (
+            <Button size="sm" variant="default" onClick={() => viewReceipt(summary)}>{t('receipt.view')}</Button>
+          )}
+        />
+      );
+    }
+    if (summary.paymentState === 'CANCELLED') return <Text size="sm">{t('collect.cancelledOrder')}</Text>;
+    return (
+      <>
+        <div className={classes.due}>
+          <span>{t('collect.due')}</span>
+          <span className={classes.dueAmount}>{formatMoney(summary.amounts.due)}</span>
+        </div>
+        {summary.shift === null && (
+          <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
+            <Text size="sm">{t('collect.shiftClosed')}</Text>
+          </Alert>
+        )}
+        {summary.paymentState !== 'NEEDS_RECONCILIATION' && (
+          <>
+            <SegmentedControl
+              fullWidth
+              aria-label={t('method.label')}
+              value={method}
+              onChange={(value) => setSelected(value as PaymentMethod)}
+              data={[
+                { value: 'CASH', label: t('method.CASH'), disabled: summary.paymentState === 'AWAITING_BANK' },
+                { value: 'BANK_TRANSFER', label: t('method.BANK_TRANSFER') },
+              ]}
+            />
+            {summary.paymentState === 'AWAITING_BANK' && <Text className={classes.reason}>{t('collect.qrPendingCash')}</Text>}
+            {method === 'CASH'
+              ? <CashPaymentForm summary={summary} onDone={({ payment, summary: after }) => showOutcome(payment, after)} />
+              : (
+                <QrPaymentPanel
+                  summary={summary}
+                  pending={pendingDetail}
+                  onCancelled={({ payment }) => setToast({ id: Date.now(), text: t('qr.cancelled', { code: payment.code }) })}
+                />
+              )}
+          </>
+        )}
+      </>
     );
   };
 

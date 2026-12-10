@@ -43,7 +43,7 @@ export function createBankSimulator(state: PaymentFixtureState) {
     let result: FixturePayment;
     if (transfer.signatureValid === false) {
       result = recordSeparately(transfer, 'SOURCE_INVALID', null, shiftNow ?? state.lastShiftId());
-    } else if (!target || target.orderId === null) {
+    } else if (target?.orderId == null) {
       result = recordSeparately(transfer, 'REFERENCE_MISMATCH', null, shiftNow ?? state.lastShiftId());
     } else if (target.status !== 'PENDING' || pos.findOrder(target.orderId)?.status !== 'OPEN') {
       // D20: deliberate deviation from UC-042 A09: a new transfer after settlement or cancellation is kept.
@@ -72,8 +72,7 @@ export function createBankSimulator(state: PaymentFixtureState) {
 
   /** The order's latest QR request, the target of the demo events. */
   function latestRequest(orderId: number) {
-    const requested = state.paymentsOf(orderId).filter((payment) => payment.transferContent !== null && requestFor(payment.transferContent) === payment);
-    const payment = requested.at(-1);
+    const payment = state.paymentsOf(orderId).findLast((item) => item.transferContent !== null && requestFor(item.transferContent) === item);
     if (!payment) throw new PaymentError(404, 'PAYMENT_NOT_FOUND');
     return payment;
   }
