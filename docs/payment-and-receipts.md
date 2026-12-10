@@ -1,6 +1,6 @@
 # Payment, receipts and customer display (BL-060, BL-061)
 
-Status: **specification and implementation plan approved by the owner on 2026-12-10; implementation in progress.** The owner accepted the proposed answers to Q1–Q3 and Q5–Q20, changed Q4 (polling continues while the tab is in the background), approved Q5, Q17, Q18 and Q19 together as one policy ("no money goes untraced"), and asked that Q18 be recorded as a deliberate deviation from UC-042 A09. The answers are now decisions and rules (see [Decisions](#decisions)). Nothing is implemented. As in BL-055–059, the UI will run on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)). Conflicts between the source documents are listed under [Source conflicts](#source-conflicts).
+Status: **specification and implementation plan approved by the owner on 2026-12-10; implemented on `feat/payment-receipts` (not merged). Verified as recorded under [Verification](#verification); differences from the plan are under [Deviations](#deviations).** The owner accepted the proposed answers to Q1–Q3 and Q5–Q20, changed Q4 (polling continues while the tab is in the background), approved Q5, Q17, Q18 and Q19 together as one policy ("no money goes untraced"), and asked that Q18 be recorded as a deliberate deviation from UC-042 A09. The answers are now decisions and rules (see [Decisions](#decisions)). As in BL-055–059, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)). Conflicts between the source documents are listed under [Source conflicts](#source-conflicts).
 
 ## Scope
 
@@ -381,11 +381,15 @@ Source "owner" means the owner decisions of 2026-12-10 (answers to Q1–Q20 of t
 
 ## Open questions
 
-None. The owner answered Q1–Q20 on 2026-12-10; the answers are decisions D1, D4, D5, D7–D9, D12–D14, D17 and D19–D27 and rules P1, P10–P12, P15 and P17.
+Q1–Q20 are answered: the owner answered them on 2026-12-10; the answers are decisions D1, D4, D5, D7–D9, D12–D14, D17 and D19–D27 and rules P1, P10–P12, P15 and P17.
+
+One question came up during the browser checks:
+
+- **Q21 · Reprint entry for a paid table order.** After payment the POS table cart moves to the next order (P16), so D15's "POS cart of a paid order" exists only for takeaway. A paid table order whose lines are all prepared is then reachable only through a BH05 link (`?order=<id>&receipt=1`). Options: (a) leave it until the table board BH02 (BL-045) lists the table's orders; (b) add "Xem biên lai đơn trước" to the table cart for the table's last paid order; (c) list paid orders of the shift somewhere in the POS. Proposed: (a). See [Deviations](#deviations).
 
 ## Implementation plan
 
-Status: **approved by the owner on 2026-12-10.** The owner also decided:
+Status: **approved by the owner on 2026-12-10; implemented in commits 1–12 plus three fixes (see [Commits](#commits)).** The owner also decided:
 
 1. Checkout while the rental's order is locked (QR pending or reconciliation): the room charge goes to a new open order.
 2. Commit 3 changes the DTOs and updates the affected existing tests in the same commit; no optional fields.
@@ -520,6 +524,8 @@ Each commit keeps `npm run lint`, `npm run typecheck` and `npm test` green; each
 11. `test(payments): add payment, webhook, receipt, view-model, display, API and i18n tests (BL-060, BL-061)`
 12. `docs(payments): record payment status, verification and cross-references (BL-060, BL-061)`
 
+The browser checks found three bugs, fixed before commit 12 in separate commits, each with a unit test: `fix(payments): keep watching a QR request after the summary drops it (BL-060)`, `fix(payments): title a transfer receipt "Biên lai chuyển khoản" (BL-061)` and `fix(payments): return the customer display to idle when the BH05 tab closes (BL-061)`.
+
 Tests are written before the code they cover (TDD). Apart from the updates that a behavior change forces into commits 3, 9 and 10, they are committed together in commit 11, following PRs #8, #9 and #13. Translations go with the commit that uses them (owner decision 4): `payments.json` is created in commit 6 and extended in commits 7 and 8; `orders.*` and `roomBookings.*` keys go with commits 3, 9 and 10.
 
 ### Unit tests (`node --test tests/*.test.ts`)
@@ -577,8 +583,103 @@ Dev server, headless Edge driven by a temporary Playwright install outside the r
 16. **Order lock.** While a QR is pending, the cart shows "Đơn đang chờ thanh toán" and confirm and line changes are disabled.
 17. **Locale and theme.** Vietnamese and English, Light and Dark, for BH05, BH06, BH05Reconcile and the display; no overflow; no console errors besides the pre-existing missing `favicon.ico`; BL-055–059 regression (BH08, BH10, POS, preparation).
 
+### Verification
+
+Run on `feat/payment-receipts` on 2026-12-10.
+
+**Commands.** `npm run lint`, `npm run typecheck` and `npm test` after every commit (the pre-commit hook also runs `npm run lint`; no hook was skipped). `npm run build` with no dev server running: it passes and lists `/portal/sales/payment` and `/customer-display` (both dynamic, like every route, because the root layout reads the locale cookie).
+
+**Tests.** Baseline 277 (at `350ac58`). After the test commit: 334. After the three fixes found by the browser checks: 337, all passing (60 new tests).
+
+**Every commit in a temporary worktree.** One worktree at a time, `node_modules` linked from the main checkout, removed before the next one:
+
+| Commit | Lint | Typecheck | Tests |
+| --- | --- | --- | --- |
+| `769ee36` docs: specification | ok | ok | 277 / 277 |
+| `dcb31f8` DTOs, fixture state, payment store, bank simulator | ok | ok | 277 / 277 |
+| `7e1a815` orders: payment state and lock | ok | ok | 277 / 277 |
+| `6953764` receipts in the store | ok | ok | 277 / 277 |
+| `b2aa655` API, query keys, hooks | ok | ok | 277 / 277 |
+| `2c8d167` BH05 | ok | ok | 277 / 277 |
+| `10ebe5f` BH06 | ok | ok | 277 / 277 |
+| `3729522` customer display | ok | ok | 277 / 277 |
+| `8a58341` POS | ok | ok | 277 / 277 |
+| `faf4dce` BH10 | ok | ok | 277 / 277 |
+| `e700ba0` tests | ok | ok | 334 / 334 |
+| `c4fb6d5` fix: keep watching a settled QR request | ok | ok | 335 / 335 |
+| `100b7ab` fix: transfer receipt title | ok | ok | 336 / 336 |
+| `4b9c409` fix: display idle when BH05 closes | ok | ok | 337 / 337 |
+
+The new payment tests are committed in `e700ba0`, so commits 2–10 run the 277 existing tests (with the updates of commits 3, 9 and 10). Each new test file was run against the code it covers before that code was committed.
+
+**Browser checks.** Dev server on port 3100, one headless Edge (Playwright installed temporarily outside the repository, not in `package.json` or `package-lock.json`), 1280×800, clock installed at 2026-12-10 10:10 (Vietnam), `GET /auth/session` answered by `page.route` with `sales.manage`. Each scenario runs in a fresh browser context, so it starts from the seeded fixture, and moves between pages by clicks and Back (a reload resets the per-tab fixture). Screenshots are in the local, uncommitted folder `.claude/screenshots/BL-060-061/`. The final run passed 17 of 17; the first runs found the three bugs fixed in `c4fb6d5`, `100b7ab` and `4b9c409` (see [Deviations](#deviations)).
+
+| # | Scenario | Result | What was checked |
+| --- | --- | --- | --- |
+| 1 | Table, cash | Pass | B01 with the acoustic surcharge (the seed's B01 is 210.000 ₫, not the spec's 175.000 ₫); 250.000 → "Tiền trả lại 40.000 ₫"; a double click on "Xác nhận thu tiền" collects once, no error; BH06 "Biên lai BL002 · Ca 01" (BL001 is the seeded paid order's receipt); the reprint shows the same code and BH05 shows one collection of 210.000 ₫. The cart then offers the next order (P16), see Deviations. |
+| 2 | Cash rejected | Pass, partly | 100.000 → confirm disabled with "Số tiền khách đưa chưa đủ."; "12ab" is flagged. The changed-amount case from another tab cannot be reproduced: each tab has its own fixture. `AMOUNT_CHANGED` is covered by the P4 unit test. |
+| 3 | QR success | Pass | QR image, "CAFEINN DH004 GD…", amount; demo "Chuyển đúng số tiền" → BH06 "Biên lai chuyển khoản" with the bank reference within one poll (3 s), same URL, no reload. |
+| 4 | QR wrong amount | Pass | BH05Reconcile "Số tiền chuyển không khớp" with "Ngân hàng báo", no recheck; BH05 offers no cash or QR action; the POS cart shows "Đơn cần đối soát" and confirm is disabled. |
+| 5 | Duplicate webhook | Pass | After a success, "Gửi lại webhook" → still paid, no reconciliation, one collection of 129.000 ₫, the same receipt code. |
+| 6 | 4a | Pass | Cash with the `fail-after-collect` flag → "Khoản thu đã ghi nhận" with GD…, "Ca 01", "Chưa đồng bộ"; cash and QR refused; recheck → BH06, one collection. QR with "Ghi thu nhưng cập nhật đơn lỗi" → "Khoản chuyển tiền đã thành công" → recheck → "Biên lai chuyển khoản". |
+| 7 | Late transfer | Pass | Cancel QR, pay cash, "Chuyển khoản đến muộn" → "Chuyển khoản đến sau khi đơn đã xử lý" with no recheck; the order stays paid and the cash collection is unchanged. |
+| 8 | No shift at the webhook | Pass | "Đóng ca rồi chuyển" → "Chuyển khoản đến khi chưa mở ca"; recheck refused with "Chưa mở ca quầy…"; "Mở lại ca (demo)" → recheck settles on "Ca 02". |
+| 9 | Cancel QR | Pass | "Hủy và quay lại" → "Đã hủy mã QR GD…", "Tạo mã QR" offered again, cash works; a cancel sent right after a demo success → "Giao dịch đã được xử lý." |
+| 10 | Takeaway | Pass | POS `?new=takeaway` → item → "Xác nhận đơn" → "Thanh toán" → cash → BH06NewOrder "Mang đi" → "Theo dõi chế biến" shows the order still pending; "Đơn mang đi mới" opens an empty takeaway cart without the context dialog. |
+| 11 | BH10 | Pass | P04 (checked out, unpaid) → "Thanh toán" → BH05 with the room row → cash → back to BH08 with BH10 "Đã thu · Chờ sẵn sàng", ready enabled (no item pending). P02: "Trả phòng và thanh toán" → "Xác nhận trả và thanh toán" → "Thanh toán ngay" → paid; ready stays disabled because items are pending. |
+| 12 | Receipt channels | Pass | First issue on opening; "In biên lai" → "Đã ghi nhận lần in BL…", then the browser print (stubbed, called once); print media shows only the receipt at 80 mm; email to `a@fail.test` → "Không gửi được email biên lai." with the address kept → another address → "Đã gửi biên lai tới …". |
+| 13 | Reprint | Pass | B04: the order detail opened from the preparation queue → "Xem biên lai" → the same code; one collection. Takeaway: the cart of the paid order → the same code. BH10 of the paid P04 → "Xem biên lai" → the same code. The table cart is not an entry point after payment (P16, see Deviations). |
+| 14 | Customer display | Pass | "Màn khách" opens the window; cash message → QR with content → with BH05 marked hidden (`visibilityState` `hidden`) a demo success reaches the display ("Cảm ơn quý khách") within one poll; no control, shift, reference, staff name or cash field; the 4a order shows only "Vui lòng chờ nhân viên kiểm tra"; closing BH05 returns the display to "Xin chào quý khách". |
+| 15 | No shift | Pass | Shift flag `closed` → warning, summary loads, cash and "Tạo mã QR" disabled; the display shows the order. |
+| 16 | Order lock | Pass | With a pending QR the cart shows "Đơn đang chờ thanh toán…", confirm stays disabled with a draft line, sent lines have no change controls, "Mở màn thanh toán" leads to BH05. |
+| 17 | Locale and theme | Pass | vi/en × light/dark for BH05, the display, BH06 and BH05Reconcile: no horizontal overflow, no Vietnamese UI text on the English BH05Reconcile (only data such as item names and the shift code "Ca 01"); BL-055–059 regression: BH08, POS, preparation queue and BH10 render without overflow. No console errors in any scenario (the missing `favicon.ico` is ignored as before). |
+
+**Not checked.**
+- `AMOUNT_CHANGED` with a second tab (per-tab fixture; unit test only).
+- Real printing: only print media emulation; `window.print` was stubbed in the headless browser.
+- Long background periods: the hidden-tab check lasted a few seconds, so Chromium's timer throttling after minutes in the background (see Risks) was not exercised.
+- Screen readers and keyboard-only use beyond the dialogs' autofocus; no accessibility audit tool was run.
+- Real backend, bank, printer and email: everything runs on the fixture.
+- The browser checks ran on the final code; earlier commits were checked by lint, typecheck and tests only.
+
+### Deviations
+
+Differences from this plan, with the reason.
+
+**Plan details that did not match the code**
+- Existing test lines: the sample order status of `tests/order-schema.test.ts` is on line 13, not 18; `tests/room-rental-store.test.ts` lines 195 and 238 also compare the whole rental order and gained `paymentState: 'UNPAID'` (commit 3).
+- `simulateBankEvent` takes `(orderId, event)`, not `(paymentId, event)`: the demo "late transfer" must target a request that is already cancelled or settled, which the summary no longer exposes, so the fixture picks the order's latest QR request.
+- `rentalStatusKey` keeps `isPaid`; the plan assumed it had no other user. Only the pay button follows `PAY`.
+- `checkoutPreviewChargeView` changed in commit 3, with the store change it mirrors, not in commit 10.
+- `src/features/orders/index.ts` (public `orderKeys`, `preparationKeys`, later `orderQueryOptions`) was added in commit 5, when payments first needed the keys.
+- `?from` values are `pos`, `rental` and `preparation` instead of `pos`, `rental` and `detail`. The order detail dialog opens from the POS and from the preparation queue, and "Quay lại" must lead back to the one it came from; `detail` could not tell them apart. The dialog takes `from`.
+
+**Implementation choices**
+- BH05 success on a table or room order opens BH06 directly (D8), with no separate toast. Closing a BH06 opened by a collection or a `?receipt=1` link returns to the entry context; closing one opened from the paid state or BH06NewOrder only closes it.
+- The BH06 `VIEW` issue runs as an abortable query, not a mutation, so that closing BH06 before it loads aborts the request and issues nothing (D8).
+- Printing uses a separate, hidden copy of the receipt rendered through a portal. Mantine's modal content is transformed and its portals share one container, so the visible dialog copy could not be isolated for print.
+- "Khách đã rời · Kết thúc bàn" and "Đề nghị điều chỉnh" carry "· Sắp ra mắt" in the label, as on BH05Reconcile, not in a tooltip.
+- BH06's "Bàn còn khách" block adds "Đã phục vụ đủ món…" from the order's `preparation.pendingUnits` (P14), read with the order query.
+- The locked POS cart labels its button "Mở màn thanh toán" instead of "Thanh toán", so the link to BH05 (D23) reads as finishing the payment in flight.
+- BH10 of a paid rental gets "Xem biên lai" (D15 lists it as a reprint entry point; the commit-10 file table named only "Thanh toán"). It is added in the dialog, not in `rentalDialogButtons`, so the existing view-model tests are unchanged.
+- "Đơn mang đi mới" on BH06NewOrder links to `/portal/sales?new=takeaway`; the POS opens an empty takeaway draft for it (commit 9).
+- With no shift and an order blocker at once, the summary lists the order blockers before `SHIFT_NOT_OPEN`; BH05 shows the first.
+- The customer display's transfer content contains the collection code (`CAFEINN DH004 GD004`), as fixed by the transfer-content format of this plan; CD3 is checked on every other field.
+- `orders.comingSoon` stays in `common.json` (no longer used by the POS); `roomBookings.rental.comingSoon` was removed as planned.
+- Process: in commits 2–5 some store code was written before its test file; every test file was run against that code before the code was committed.
+
+**Found by the browser checks and fixed in separate commits**
+- `c4fb6d5` `fix(payments): keep watching a QR request after the summary drops it`. When the summary refreshed before the 3 s poll (the 10 s refresh or a demo event), BH05 stopped polling the request that had just settled, so neither BH06 nor BH05Reconcile opened (scenarios 3, 6, 8). BH05 now keeps the last watched collection (`watchedPaymentId`, unit test added).
+- `100b7ab` `fix(payments): title a transfer receipt "Biên lai chuyển khoản"`. BH06 used "Biên lai" for every receipt; Figma BH06QR titles a transfer receipt "Biên lai chuyển khoản" (`receiptTitleKey`, unit test added).
+- `4b9c409` `fix(payments): return the customer display to idle when the BH05 tab closes`. Closing the tab skips React cleanup, so the display kept the last order (CD2). The publisher, now `createDisplayPublisher` outside the hook, also sends idle on `pagehide` and republishes on `pageshow` (unit test added).
+
+**Checks whose expected result differs from the rules**
+- Scenario 1 expected the cart to show the paid order, and D15 names "the POS cart of a paid order" as a reprint entry. After payment, a table or room cart offers the next order (P16, BL-058 R7), so only a takeaway cart (`?order=`) still shows its paid order with "Xem biên lai". A paid table or room order is reached through BH05 (Back, or a `?receipt=1` link), the order detail from the preparation queue while it has pending lines, or BH10. A paid table order with every line prepared therefore has no entry point in the POS; this needs an owner decision (see [Open questions](#open-questions)).
+
 ### Risks and limits (implementation)
 
+- A BH05 opened before a change of the order (for example before a checkout adds the room charge) shows the cached summary for a moment while it refetches; a collection sent in that moment is refused with `AMOUNT_CHANGED` and the new summary is shown (P4), so nothing wrong is collected.
+- The shift code ("Ca 01") is server data and is not translated in English.
 - Background polling is subject to browser timer throttling: Chromium runs timers in hidden tabs at most about once per second and, after several minutes hidden, about once per minute. The display can therefore lag by up to a minute when the BH05 tab has been in the background for a long time. Without a push channel this cannot be removed; the browser check covers a short hidden period only.
 - Two open BH05 tabs publish to the same channel; the display shows whichever wrote last.
 - Existing gap, out of scope: logout removes only employee, report, audit-log, menu and now payment queries; orders (`['private', 'orders']`, preparation) and room bookings/rentals stay in the cache until reload, so a second user on the same tab could briefly see the previous user's cached data. Fix in a separate PR.
