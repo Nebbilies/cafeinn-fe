@@ -85,7 +85,7 @@ export async function startProfitFixture() {
         if (expenses.some(row => row.sourceCode === input.sourceCode)) return failure(response, 409, 'EXPENSE_SOURCE_CONFLICT');
         const occurredOn = input.monthlyStatementReceivedOn && input.monthlyStatementReceivedOn > input.allocationEndsOn
           ? new Date(Date.UTC(Number(input.monthlyStatementReceivedOn.slice(0, 4)), Number(input.monthlyStatementReceivedOn.slice(5, 7)), 0)).toISOString().slice(0, 10) : input.allocationEndsOn;
-        const row = expenseSchema.parse({ ...expenseResponse, ...input, documentNumber: input.documentNumber ?? null, allocationBasis: input.allocationBasis ?? null,
+        const row = expenseSchema.parse({ ...expenseResponse, ...input, monthlyStatementReceivedOn: input.monthlyStatementReceivedOn ?? null, documentNumber: input.documentNumber ?? null, allocationBasis: input.allocationBasis ?? null,
           id: expenses.length + 1, occurredOn, revision: 1, voidedAt: null });
         expenses.push(row); return json(response, row, 201);
       }
