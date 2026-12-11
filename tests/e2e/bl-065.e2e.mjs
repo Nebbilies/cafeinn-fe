@@ -293,7 +293,7 @@ try {
   if (page && !page.isClosed()) await page.screenshot({ path: join(artifacts, 'failure.png'), fullPage: true }).catch(() => {});
 } finally {
   await context?.close(); if (video) results.recording = await video.path(); await browser?.close();
-  if (application && application.exitCode === null) { const ended = once(application, 'exit'); application.kill(); await ended; }
+  if (application && application.exitCode === null && application.signalCode === null) { const ended = once(application, 'exit'); application.kill(); await ended; }
   if (serverLog) await new Promise(resolve => serverLog.end(resolve));
   await fixture.close(); results.finishedAt = new Date().toISOString(); await writeFile(join(artifacts, 'results.json'), JSON.stringify(results, null, 2) + '\n');
   console.log('Verification artifacts: ' + artifacts);
