@@ -140,6 +140,50 @@ try {
     } finally { listResponse.resolve(); await page.unroute(listRoute); }
     assert.equal(newExpense.amount, 600000); assert.equal(newExpense.revision, 2); assert.equal(fixture.calls.findLast(call => call.path === expensePath + '/' + newExpense.id && call.method === 'PATCH').body.revision, 1);
   });
+  await check('Expense reloads and writes are serialized in both event orders', async () => {
+    const expense = fixture.expenses.find(row => row.sourceCode === 'OPERATING/12');
+    const row = table('Expense allocations').getByRole('row').filter({ hasText: expense.sourceCode }); await row.getByRole('button', { name: 'Correct expense', exact: true }).click();
+    const dialog = page.getByRole('dialog'); await dialog.getByLabel('Reason for change', { exact: false }).fill('Verify serialized expense operations');
+    const detailRoute = '**' + expensePath + '/' + expense.id; const requests = [];
+    const reloadStarted = Promise.withResolvers(); const reloadResponse = Promise.withResolvers();
+    const writeStarted = Promise.withResolvers(); const writeResponse = Promise.withResolvers();
+    let getMode = 'fail';
+    await page.route(detailRoute, async route => {
+      const method = route.request().method(); requests.push(method);
+      if (method === 'GET' && getMode !== 'pass') {
+        if (getMode === 'hold') { reloadStarted.resolve(); await reloadResponse.promise; }
+        return route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR' } } });
+      }
+      if (method === 'PATCH') { writeStarted.resolve(); await writeResponse.promise; }
+      await route.continue();
+    });
+    try {
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+      await dialog.getByText('Could not load or save the expense.', { exact: false }).waitFor();
+      assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isEnabled(), true);
+      getMode = 'hold';
+      await dialog.locator('form').evaluate(form => {
+        [...form.querySelectorAll('button')].find(button => button.textContent === 'Reload current expense').click();
+        form.requestSubmit();
+      });
+      await reloadStarted.promise;
+      assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(requests.filter(method => method === 'PATCH').length, 0);
+      reloadResponse.resolve(); await until(async () => await dialog.getByRole('button', { name: 'Save expense', exact: true }).isEnabled(), 'failed reload settles');
+      getMode = 'pass'; const reads = requests.filter(method => method === 'GET').length;
+      await dialog.locator('form').evaluate(form => {
+        form.requestSubmit();
+        [...form.querySelectorAll('button')].find(button => button.textContent === 'Reload current expense').click();
+      });
+      await writeStarted.promise;
+      assert.equal(await dialog.getByRole('button', { name: 'Reload current expense', exact: true }).isDisabled(), true);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(requests.filter(method => method === 'GET').length, reads);
+      assert.equal(requests.filter(method => method === 'PATCH').length, 1);
+      writeResponse.resolve(); await dialog.waitFor({ state: 'hidden' }); await page.getByText('Expense saved.', { exact: true }).waitFor();
+    } finally { reloadResponse.resolve(); writeResponse.resolve(); await page.unroute(detailRoute); }
+  });
   await check('A stale revision requires reloading before correction can be retried', async () => {
     fixture.state.forceExpenseConflict = true;
     const row = table('Expense allocations').getByRole('row').filter({ hasText: 'E2E/UTILITY' }); await row.getByRole('button', { name: 'Correct expense', exact: true }).click();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Group, Modal, NativeSelect, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -20,28 +20,42 @@ export function ExpenseDialog(props: DialogProps) {
   const { t } = useTranslation('expenses');
   const client = useQueryClient();
   const mutation = useExpenseWrite(props.accountId);
+  const operationPending = useRef(false);
   function save(command: ExpenseCommand) {
+    if (operationPending.current || mutation.isPending) return;
+    operationPending.current = true;
     const generation = client.getQueryData(sessionQuery.queryKey)?.sessionGeneration;
     mutation.mutate(command, {
       onSuccess: () => { if (isCurrentSession(client, props.accountId, generation, 'expenses.manage')) props.onSaved(); },
+      onSettled: () => { operationPending.current = false; },
     });
+  }
+  async function reload(request: () => Promise<boolean>) {
+    if (operationPending.current || mutation.isPending) return;
+    operationPending.current = true;
+    try {
+      if (await request()) mutation.reset();
+    } finally {
+      operationPending.current = false;
+    }
   }
   const write = { mutation, onSubmit: save };
   return <Modal opened onClose={props.onClose} title={t(props.state.kind)} size="lg" closeButtonProps={{ 'aria-label': t('close') }}>
-    {props.state.kind === 'create' ? <ExpenseForm {...props} {...write} /> : <ExistingExpense {...props} {...write} id={props.state.id} />}
+    {props.state.kind === 'create' ? <ExpenseForm {...props} {...write} /> : <ExistingExpense {...props} {...write} id={props.state.id} onReload={reload} />}
   </Modal>;
 }
 
-function ExistingExpense(props: DialogProps & ExpenseWriteProps & { id: number }) {
+function ExistingExpense(props: DialogProps & ExpenseWriteProps & { id: number; onReload: (request: () => Promise<boolean>) => Promise<void> }) {
   const { t } = useTranslation('expenses');
   const query = useExpenseDetail(props.accountId, props.id);
-  if (!query.data) return <Stack>{query.error ? <><ExpenseError error={query.error} /><Button onClick={() => query.refetch()}>{t('refresh')}</Button></> : <Text role="status">{t('loading')}</Text>}</Stack>;
+  const reload = () => props.onReload(async () => (await query.refetch()).isSuccess);
+  if (!query.data) return <Stack>{query.error ? <><ExpenseError error={query.error} /><Button loading={query.isFetching} disabled={props.mutation.isPending} onClick={reload}>{t('refresh')}</Button></> : <Text role="status">{t('loading')}</Text>}</Stack>;
   return <Stack>
     {query.error && <ExpenseError error={query.error} />}
     {props.state.kind === 'view' ? <ExpenseDetails expense={query.data} />
       : query.data.voidedAt ? <Text role="status">{t('alreadyCanceled')}</Text>
-        : <ExpenseForm key={query.data.id + ':' + query.data.revision} {...props} expense={query.data} reloadFailed={query.isError} reload={async () => (await query.refetch()).isSuccess} />}
-    {query.error && (props.state.kind === 'view' || query.data.voidedAt) && <Button loading={query.isFetching} onClick={() => query.refetch()}>{t('refresh')}</Button>}
+        : <ExpenseForm key={query.data.id + ':' + query.data.revision} {...props} expense={query.data} reloadFailed={query.isError} reloading={query.isFetching} reload={reload} />}
+    {query.error && (props.state.kind === 'view' || query.data.voidedAt) && <Button loading={query.isFetching} disabled={props.mutation.isPending} onClick={reload}>{t('refresh')}</Button>}
   </Stack>;
 }
 
@@ -57,7 +71,7 @@ function ExpenseDetails({ expense }: { expense: Expense }) {
   return <Stack>{Object.entries(fields).map(([field, value]) => <Text key={field} style={{ overflowWrap: 'anywhere' }}><Text component="span" fw={600}>{t(field)}: </Text>{value ?? t('unavailable')}</Text>)}</Stack>;
 }
 
-function ExpenseForm({ state, expense, onClose, mutation, onSubmit, reload, reloadFailed }: DialogProps & ExpenseWriteProps & { expense?: Expense; reload?: () => Promise<boolean>; reloadFailed?: boolean }) {
+function ExpenseForm({ state, expense, onClose, mutation, onSubmit, reload, reloadFailed, reloading = false }: DialogProps & ExpenseWriteProps & { expense?: Expense; reload?: () => Promise<void>; reloadFailed?: boolean; reloading?: boolean }) {
   const { t } = useTranslation('expenses');
   const [category, setCategory] = useState(expense?.category ?? 'F');
   const [receivedOn, setReceivedOn] = useState(expense?.monthlyStatementReceivedOn ?? '');
@@ -67,6 +81,7 @@ function ExpenseForm({ state, expense, onClose, mutation, onSubmit, reload, relo
   const conflict = mutation.error instanceof ApiError && mutation.error.code === 'EXPENSE_STATE_CONFLICT';
   return <form onSubmit={event => {
     event.preventDefault();
+    if (mutation.isPending || reloading || conflict) return;
     const form = new FormData(event.currentTarget);
     const reason = String(form.get('reason') ?? '').trim();
     let command: ExpenseCommand;
@@ -101,10 +116,10 @@ function ExpenseForm({ state, expense, onClose, mutation, onSubmit, reload, relo
       {(correcting || canceling) && <Textarea name="reason" label={t('reason')} required maxLength={255} />}
       {invalid && <Text role="alert" c="error">{t('invalid')}</Text>}
       {mutation.error && <ExpenseError error={mutation.error} />}
-      {(conflict || reloadFailed) && reload && <Button variant="light" onClick={async () => { if (await reload()) mutation.reset(); }}>{t('reloadExpense')}</Button>}
+      {(conflict || reloadFailed) && reload && <Button variant="light" loading={reloading} disabled={mutation.isPending} onClick={reload}>{t('reloadExpense')}</Button>}
       <Group justify="flex-end">
         <Button variant="default" disabled={mutation.isPending} onClick={onClose}>{t('close')}</Button>
-        <Button type="submit" color={canceling ? 'error' : undefined} loading={mutation.isPending} disabled={conflict}>{t(canceling ? 'confirmCancel' : 'save')}</Button>
+        <Button type="submit" color={canceling ? 'error' : undefined} loading={mutation.isPending} disabled={conflict || reloading}>{t(canceling ? 'confirmCancel' : 'save')}</Button>
       </Group>
     </Stack>
   </form>;
