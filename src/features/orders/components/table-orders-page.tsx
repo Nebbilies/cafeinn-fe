@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert, Anchor, Button, Paper, Table, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { PortalPageHeader } from '@/features/portal';
 import { parsePositiveId } from '@/shared/utils/url-id';
 import { tableOrdersQueryOptions } from '../api/orders.queries';
@@ -22,7 +23,8 @@ export function TableOrdersPage({ tableId }: { tableId: number }) {
   const filters = tableBoardFilters(params);
   const selection = params.get('order');
   const orderId = parsePositiveId(selection);
-  const query = useQuery(tableOrdersQueryOptions(tableId));
+  const session = useQuery(sessionQuery);
+  const query = useQuery(tableOrdersQueryOptions(tableId, session.data));
   const data = query.data;
   const selected = data?.orders.find((order) => order.id === orderId);
 

@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, skipToken } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/api/api-error.ts';
 import type { Order, OrderContext } from '../schemas/order.schema.ts';
 import { getCurrentShift, getOpenOrder, getOrder, getPosMenu, getServiceContexts, getTableOrders } from './orders.api.ts';
@@ -15,7 +15,7 @@ export const orderKeys = {
   open: (context: OrderContext) => ['private', 'orders', 'open', context.serviceType, contextId(context)] as const,
   shift: ['private', 'cashier-shifts', 'current'] as const,
   tableOrdersAll: ['private', 'orders', 'table-orders'] as const,
-  tableOrders: (id: number) => ['private', 'orders', 'table-orders', id] as const,
+  tableOrders: (id: number | null, generation: string | null) => ['private', 'orders', 'table-orders', generation, id] as const,
 };
 
 /**
@@ -46,8 +46,17 @@ export function serviceContextsQueryOptions() {
   return queryOptions({ queryKey: orderKeys.contexts, queryFn: ({ signal }) => getServiceContexts(signal), staleTime: 0 });
 }
 
-export function tableOrdersQueryOptions(id: number) {
-  return queryOptions({ queryKey: orderKeys.tableOrders(id), queryFn: ({ signal }) => getTableOrders(id, signal), staleTime: 0, retry: false });
+export function tableOrdersQueryOptions(
+  id: number | null,
+  session: { permissions: readonly string[]; sessionGeneration: string } | null | undefined,
+) {
+  const generation = session?.permissions.includes('sales.manage') ? session.sessionGeneration : null;
+  return queryOptions({
+    queryKey: orderKeys.tableOrders(id, generation),
+    queryFn: id !== null && generation !== null ? ({ signal }) => getTableOrders(id, signal) : skipToken,
+    staleTime: 0,
+    retry: false,
+  });
 }
 
 export function orderQueryOptions(id: number) {

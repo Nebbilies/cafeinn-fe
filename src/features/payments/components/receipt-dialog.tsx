@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Group, Loader, Modal, Portal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { tableOrdersQueryOptions } from '@/features/orders';
 import { TableReleaseDialog, type TableReleaseTarget } from '@/features/orders/components/table-release-dialog';
 import type { TableBoardFilters } from '@/features/orders/table-sales-navigation';
@@ -100,7 +101,8 @@ function ReceiptView({ receipt, orderId, onMessage, onRelease }: {
     return () => { open.current = false; };
   }, []);
   const table = receipt.order.table;
-  const tableOrders = useQuery({ ...tableOrdersQueryOptions(table?.id ?? 0), enabled: table !== null });
+  const session = useQuery(sessionQuery);
+  const tableOrders = useQuery(tableOrdersQueryOptions(table?.id ?? null, session.data));
   const currentVisit = tableOrders.data?.table.visitId;
   const receiptVisit = tableOrders.data?.orders.find((order) => order.id === orderId)?.visitId;
   const currentTableVisit = table && currentVisit != null && currentVisit === receiptVisit

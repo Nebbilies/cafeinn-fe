@@ -132,7 +132,7 @@ function Directory({ mode, staffId, generation }: { mode: DirectoryMode; staffId
             <Alert color="error" role="alert">{t('errors.areaOptions')} <Button size="compact-sm" variant="subtle" onClick={() => areaOptions.refetch()}>{t('retry')}</Button></Alert>
           )}
           {list.isError && (
-            <Alert color="error" role="alert">{listError} <Button size="compact-sm" variant="subtle" onClick={() => list.refetch()}>{t('retry')}</Button></Alert>
+            <Alert color="error" role="alert">{listError} <Button size="compact-sm" variant="subtle" loading={list.isFetching} onClick={() => list.refetch()}>{t('retry')}</Button></Alert>
           )}
           <Table.ScrollContainer minWidth="42rem" type="native" className={tableStyles.scroll}>
             <Table stickyHeader className={`${tableStyles.list} ${classes.table}`} aria-label={t(isTable ? 'tables' : 'areas')} aria-busy={list.isFetching}>

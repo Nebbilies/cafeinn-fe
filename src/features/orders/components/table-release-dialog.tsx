@@ -22,19 +22,24 @@ export function TableReleaseDialog({ target, boardFilters, onClose, onReleased }
   const { t } = useTranslation('tables');
   const client = useQueryClient();
   const session = useQuery(sessionQuery);
-  const mayRelease = session.data?.permissions.includes('sales.manage') === true;
-  const detail = useQuery({ ...tableOrdersQueryOptions(target.tableId), enabled: mayRelease });
+  const detailOptions = tableOrdersQueryOptions(target.tableId, session.data);
+  const generation = detailOptions.queryKey[3];
+  const mayRelease = generation !== null;
+  const detail = useQuery(detailOptions);
   const sending = useRef(false);
   const mutation = useMutation({
     mutationFn: () => releaseTable(target.tableId, target.visitId),
-    onSuccess: (result) => {
+    onSuccess: (result, submittedGeneration: string) => {
+      const current = client.getQueryData(sessionQuery.queryKey);
+      if (current?.sessionGeneration !== submittedGeneration || !current.permissions.includes('sales.manage')) return;
+      const queryKey = orderKeys.tableOrders(target.tableId, submittedGeneration);
       if (result.status === 'RELEASED') {
-        client.setQueryData<TableOrders>(orderKeys.tableOrders(target.tableId), (previous) => {
+        client.setQueryData<TableOrders>(queryKey, (previous) => {
           if (!previous || previous.table.visitId !== target.visitId) return previous;
           return { ...previous, table: { ...previous.table, occupancy: 'VACANT', visitId: null, latestPaidOrder: null }, blockers: [] };
         });
       }
-      void client.invalidateQueries({ queryKey: orderKeys.tableOrders(target.tableId) });
+      void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: orderKeys.contexts });
       if (result.status !== 'RELEASED') return;
       void client.invalidateQueries({ queryKey: orderKeys.open({ serviceType: 'DINE_IN', tableId: target.tableId }) });
@@ -42,13 +47,14 @@ export function TableReleaseDialog({ target, boardFilters, onClose, onReleased }
       onClose();
     },
   });
-  const stale = mutation.data?.status === 'STALE_VISIT' || (detail.data !== undefined && detail.data.table.visitId !== target.visitId);
+  const result = mutation.variables === generation ? mutation.data : undefined;
+  const stale = result?.status === 'STALE_VISIT' || (detail.data !== undefined && detail.data.table.visitId !== target.visitId);
   const blockers = !stale && detail.data ? detail.data.blockers : [];
-  const latestBlockers = mutation.data?.status === 'BLOCKED' && (detail.isFetching || detail.isError) ? mutation.data.blockers : blockers;
+  const latestBlockers = result?.status === 'BLOCKED' && (detail.isFetching || detail.isError) ? result.blockers : blockers;
   const confirm = () => {
-    if (!mayRelease || !detail.data || stale || latestBlockers.length || sending.current) return;
+    if (generation === null || !detail.data || stale || latestBlockers.length || sending.current) return;
     sending.current = true;
-    mutation.mutate(undefined, { onSettled: () => { sending.current = false; } });
+    mutation.mutate(generation, { onSettled: () => { sending.current = false; } });
   };
 
   return (
