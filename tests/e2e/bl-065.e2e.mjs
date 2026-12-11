@@ -113,6 +113,9 @@ try {
     await createExpense('e2e/utility'); await page.getByRole('dialog').waitFor({ state: 'hidden' });
     newExpense = fixture.expenses.at(-1); assert.equal(newExpense.sourceCode, 'E2E/UTILITY'); assert.equal(newExpense.occurredOn, '2026-12-31');
     const write = fixture.calls.findLast(call => call.path === expensePath && call.method === 'POST'); assert.equal(write.body.occurredOn, undefined); assert.equal(write.body.allocationEndsOn, '2026-11-30');
+    await page.getByRole('navigation', { name: 'Expense pages' }).getByRole('button', { name: 'Next page', exact: true }).click();
+    const row = table('Expense allocations').getByRole('row').filter({ hasText: 'E2E/UTILITY' }); await row.waitFor();
+    assert.equal(await row.getByRole('cell').nth(2).innerText(), '2026-12-31');
     await page.screenshot({ path: join(artifacts, 'expenses-desktop.png'), fullPage: true });
   });
   await check('Duplicate source code across categories is surfaced and preserves form input', async () => {
@@ -121,7 +124,6 @@ try {
     await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click();
   });
   await check('Correct an expense with its revision and required reason', async () => {
-    await page.getByRole('navigation', { name: 'Expense pages' }).getByRole('button', { name: 'Next page', exact: true }).click();
     const row = table('Expense allocations').getByRole('row').filter({ hasText: 'E2E/UTILITY' }); await row.getByRole('button', { name: 'Correct expense', exact: true }).click();
     const dialog = page.getByRole('dialog'); await dialog.getByLabel('Allocated amount (VND)', { exact: false }).fill('600000'); await dialog.getByLabel('Reason for change', { exact: false }).fill('Corrected statement amount');
     await dialog.getByRole('button', { name: 'Save expense', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
