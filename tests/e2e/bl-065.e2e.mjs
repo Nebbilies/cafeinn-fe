@@ -231,8 +231,13 @@ try {
   });
   await check('Later expense changes do not replace a saved snapshot', async () => {
     const report = fixture.reports.get(Math.max(...fixture.reports.keys())); const saved = structuredClone(report); fixture.expenses[0].amount += 10000; fixture.expenses[0].revision++;
-    await page.getByRole('button', { name: 'Refresh reports', exact: true }).click(); await until(() => fixture.calls.findLast(call => call.path === reportPath + '/' + report.id)?.method === 'GET', 'saved detail reread');
-    assert.deepEqual(report, saved); assert.equal((await table('BM28 profit statement').innerText()).includes('Operating profit margin'), true);
+    const before = fixture.calls.length;
+    const reread = page.waitForResponse(response => new URL(response.url()).pathname === reportPath + '/' + report.id && response.request().method() === 'GET');
+    await page.getByRole('button', { name: 'Refresh reports', exact: true }).click(); await until(() => fixture.calls.slice(before).some(call => call.path === reportPath + '/' + report.id && call.method === 'GET'), 'saved detail reread');
+    assert.equal(await (await reread).finished(), null);
+    const expected = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(saved.lines.find(line => line.code === 'H4').amount);
+    assert.equal(await table('BM28 profit statement').getByRole('row').filter({ has: page.getByRole('cell', { name: 'H4', exact: true }) }).getByRole('cell').nth(3).innerText(), expected);
+    assert.deepEqual(report, saved);
   });
   await check('Invalid service periods hide reports and block requests', async () => {
     await page.getByLabel('Service period from', { exact: false }).fill('2027-01-01'); await page.getByText('Choose valid service dates', { exact: false }).waitFor();
