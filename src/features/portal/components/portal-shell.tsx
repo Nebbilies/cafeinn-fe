@@ -35,10 +35,11 @@ export function PortalShell({ children }: { children: ReactNode }) {
     if (session.data !== undefined && !session.data?.permissions.includes('users.manage'))
       client.removeQueries({ queryKey: ['private', 'employees'] });
     if (session.data !== undefined) {
-      for (const [feature, slug] of [['reports', 'revenue'], ['audit-log', 'audit-log']] as const) {
+      for (const [feature, slug] of [['reports', 'revenue'], ['audit-log', 'audit-log'], ['expenses', 'expenses'], ['profit-reports', 'revenue']] as const) {
         client.removeQueries({
           queryKey: ['private', feature],
-          predicate: query => !session.data || !canAccessSection(session.data, slug) || query.queryKey[2] !== session.data.id,
+          predicate: query => !session.data || !canAccessSection(session.data, slug) || query.queryKey[2] !== session.data.id
+            || (feature === 'profit-reports' && query.queryKey[3] === 'manage' && !session.data.permissions.includes('reports.manage')),
         });
       }
       const scope = session.data?.permissions.includes('menu.manage') ? 'manage'
@@ -59,6 +60,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: ['private', 'reports'] });
       client.removeQueries({ queryKey: ['private', 'audit-log'] });
       client.removeQueries({ queryKey: ['private', 'menu'] });
+      client.removeQueries({ queryKey: ['private', 'expenses'] });
+      client.removeQueries({ queryKey: ['private', 'profit-reports'] });
     },
   });
   const logoutAction = (
