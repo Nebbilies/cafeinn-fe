@@ -29,6 +29,14 @@ async function until(predicate, label, timeout = 20_000) {
   while (Date.now() < deadline) { if (await predicate()) return; await pause(100); }
   throw new Error('Timed out: ' + label);
 }
+async function waitForRequestStart(promise, label, timeout = 20_000) {
+  let timer;
+  try {
+    await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Timed out: ' + label)), timeout);
+    })]);
+  } finally { clearTimeout(timer); }
+}
 async function check(name, work) {
   await work(); results.checks.push({ name, status: 'passed' }); console.log('PASS ' + name);
   if (page && !page.isClosed()) {
@@ -133,7 +141,7 @@ try {
       await route.continue();
     });
     try {
-      await dialog.getByRole('button', { name: 'Save expense', exact: true }).click(); await listStarted.promise;
+      await dialog.getByRole('button', { name: 'Save expense', exact: true }).click(); await waitForRequestStart(listStarted.promise, 'expense list request after correction');
       await until(async () => (await dialog.innerText()).includes('Revision: 2'), 'detail updated before list invalidation finishes');
       assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
       listResponse.resolve(); await dialog.waitFor({ state: 'hidden' }); await page.getByText('Expense saved.', { exact: true }).waitFor();
@@ -166,7 +174,7 @@ try {
         [...form.querySelectorAll('button')].find(button => button.textContent === 'Reload current expense').click();
         form.requestSubmit();
       });
-      await reloadStarted.promise;
+      await waitForRequestStart(reloadStarted.promise, 'expense reload request');
       assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(requests.filter(method => method === 'PATCH').length, 0);
@@ -176,7 +184,7 @@ try {
         form.requestSubmit();
         [...form.querySelectorAll('button')].find(button => button.textContent === 'Reload current expense').click();
       });
-      await writeStarted.promise;
+      await waitForRequestStart(writeStarted.promise, 'expense correction request');
       assert.equal(await dialog.getByRole('button', { name: 'Reload current expense', exact: true }).isDisabled(), true);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(requests.filter(method => method === 'GET').length, reads);
@@ -192,12 +200,13 @@ try {
     const reloadStarted = Promise.withResolvers(); const reloadResponse = Promise.withResolvers();
     const detailRoute = '**' + expensePath + '/' + newExpense.id;
     await page.route(detailRoute, async route => { reloadStarted.resolve(); await reloadResponse.promise; await route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR' } } }); });
-    await page.getByRole('button', { name: 'Reload current expense', exact: true }).click(); await reloadStarted.promise;
-    assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
-    await dialog.getByText('This expense changed or was canceled.', { exact: false }).waitFor();
-    reloadResponse.resolve(); await dialog.getByText('Could not load or save the expense.', { exact: false }).waitFor();
-    assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
-    await page.unroute(detailRoute);
+    try {
+      await page.getByRole('button', { name: 'Reload current expense', exact: true }).click(); await waitForRequestStart(reloadStarted.promise, 'stale expense reload request');
+      assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
+      await dialog.getByText('This expense changed or was canceled.', { exact: false }).waitFor();
+      reloadResponse.resolve(); await dialog.getByText('Could not load or save the expense.', { exact: false }).waitFor();
+      assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
+    } finally { reloadResponse.resolve(); await page.unroute(detailRoute); }
     await page.getByRole('button', { name: 'Reload current expense', exact: true }).click(); dialog = page.getByRole('dialog');
     await until(async () => (await dialog.innerText()).includes('Revision: 3'), 'current expense revision');
     await dialog.getByLabel('Reason for change', { exact: false }).fill('Reviewed latest revision'); await dialog.getByRole('button', { name: 'Save expense', exact: true }).click(); await dialog.waitFor({ state: 'hidden' }); assert.equal(newExpense.revision, 4);
