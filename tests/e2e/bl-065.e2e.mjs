@@ -126,7 +126,18 @@ try {
   await check('Correct an expense with its revision and required reason', async () => {
     const row = table('Expense allocations').getByRole('row').filter({ hasText: 'E2E/UTILITY' }); await row.getByRole('button', { name: 'Correct expense', exact: true }).click();
     const dialog = page.getByRole('dialog'); await dialog.getByLabel('Allocated amount (VND)', { exact: false }).fill('600000'); await dialog.getByLabel('Reason for change', { exact: false }).fill('Corrected statement amount');
-    await dialog.getByRole('button', { name: 'Save expense', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
+    const listStarted = Promise.withResolvers(); const listResponse = Promise.withResolvers();
+    const listRoute = url => url.pathname === expensePath;
+    await page.route(listRoute, async route => {
+      if (route.request().method() === 'GET') { listStarted.resolve(); await listResponse.promise; }
+      await route.continue();
+    });
+    try {
+      await dialog.getByRole('button', { name: 'Save expense', exact: true }).click(); await listStarted.promise;
+      await until(async () => (await dialog.innerText()).includes('Revision: 2'), 'detail updated before list invalidation finishes');
+      assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
+      listResponse.resolve(); await dialog.waitFor({ state: 'hidden' }); await page.getByText('Expense saved.', { exact: true }).waitFor();
+    } finally { listResponse.resolve(); await page.unroute(listRoute); }
     assert.equal(newExpense.amount, 600000); assert.equal(newExpense.revision, 2); assert.equal(fixture.calls.findLast(call => call.path === expensePath + '/' + newExpense.id && call.method === 'PATCH').body.revision, 1);
   });
   await check('A stale revision requires reloading before correction can be retried', async () => {

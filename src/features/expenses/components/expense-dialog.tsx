@@ -14,15 +14,25 @@ import { ExpenseError } from './expense-feedback';
 
 export type ExpenseDialogState = { kind: 'create' } | { kind: 'view' | 'correct' | 'cancel'; id: number };
 type DialogProps = { accountId: number; state: ExpenseDialogState; onClose: () => void; onSaved: () => void };
+type ExpenseWriteProps = { mutation: ReturnType<typeof useExpenseWrite>; onSubmit: (command: ExpenseCommand) => void };
 
 export function ExpenseDialog(props: DialogProps) {
   const { t } = useTranslation('expenses');
+  const client = useQueryClient();
+  const mutation = useExpenseWrite(props.accountId);
+  function save(command: ExpenseCommand) {
+    const generation = client.getQueryData(sessionQuery.queryKey)?.sessionGeneration;
+    mutation.mutate(command, {
+      onSuccess: () => { if (isCurrentSession(client, props.accountId, generation, 'expenses.manage')) props.onSaved(); },
+    });
+  }
+  const write = { mutation, onSubmit: save };
   return <Modal opened onClose={props.onClose} title={t(props.state.kind)} size="lg" closeButtonProps={{ 'aria-label': t('close') }}>
-    {props.state.kind === 'create' ? <ExpenseForm {...props} /> : <ExistingExpense {...props} id={props.state.id} />}
+    {props.state.kind === 'create' ? <ExpenseForm {...props} {...write} /> : <ExistingExpense {...props} {...write} id={props.state.id} />}
   </Modal>;
 }
 
-function ExistingExpense(props: DialogProps & { id: number }) {
+function ExistingExpense(props: DialogProps & ExpenseWriteProps & { id: number }) {
   const { t } = useTranslation('expenses');
   const query = useExpenseDetail(props.accountId, props.id);
   if (!query.data) return <Stack>{query.error ? <><ExpenseError error={query.error} /><Button onClick={() => query.refetch()}>{t('refresh')}</Button></> : <Text role="status">{t('loading')}</Text>}</Stack>;
@@ -47,10 +57,8 @@ function ExpenseDetails({ expense }: { expense: Expense }) {
   return <Stack>{Object.entries(fields).map(([field, value]) => <Text key={field} style={{ overflowWrap: 'anywhere' }}><Text component="span" fw={600}>{t(field)}: </Text>{value ?? t('unavailable')}</Text>)}</Stack>;
 }
 
-function ExpenseForm({ accountId, state, expense, onClose, onSaved, reload, reloadFailed }: DialogProps & { expense?: Expense; reload?: () => Promise<boolean>; reloadFailed?: boolean }) {
+function ExpenseForm({ state, expense, onClose, mutation, onSubmit, reload, reloadFailed }: DialogProps & ExpenseWriteProps & { expense?: Expense; reload?: () => Promise<boolean>; reloadFailed?: boolean }) {
   const { t } = useTranslation('expenses');
-  const client = useQueryClient();
-  const mutation = useExpenseWrite(accountId);
   const [category, setCategory] = useState(expense?.category ?? 'F');
   const [receivedOn, setReceivedOn] = useState(expense?.monthlyStatementReceivedOn ?? '');
   const [invalid, setInvalid] = useState(false);
@@ -73,8 +81,7 @@ function ExpenseForm({ accountId, state, expense, onClose, onSaved, reload, relo
       command = correcting && expense ? { kind: 'correct', id: expense.id, input: { ...input.data, revision: expense.revision, reason } } : { kind: 'create', input: input.data };
     }
     setInvalid(false);
-    const generation = client.getQueryData(sessionQuery.queryKey)?.sessionGeneration;
-    mutation.mutate(command, { onSuccess: () => { if (isCurrentSession(client, accountId, generation, 'expenses.manage')) onSaved(); } });
+    onSubmit(command);
   }}>
     <Stack>
       {canceling ? <Text>{t('cancelHint', { code: expense?.sourceCode ?? expense?.id })}</Text> : <>
