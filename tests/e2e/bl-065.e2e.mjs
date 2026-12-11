@@ -283,7 +283,7 @@ try {
     await go('/portal/expenses'); await table('Các khoản phân bổ chi phí').waitFor(); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: join(artifacts, 'expenses-mobile-vi-dark.png'), fullPage: true });
     await page.getByRole('button', { name: 'Ghi nhận chi phí', exact: true }).click(); await page.getByRole('dialog').getByLabel('Mã nguồn chi phí', { exact: false }).waitFor(); await page.screenshot({ path: join(artifacts, 'expense-form-mobile-vi-dark.png'), fullPage: true }); await page.getByRole('dialog').getByRole('button', { name: 'Đóng', exact: true }).last().click();
-    await go('/portal/revenue'); await page.getByRole('tab', { name: 'Lợi nhuận (BM28)', exact: true }).click(); await page.getByLabel('Kỳ phục vụ đến ngày', { exact: false }).fill('2026-12-31'); await table('Báo cáo lợi nhuận BM28').waitFor();
+    await go('/portal/revenue'); await page.getByRole('tab', { name: 'Lợi nhuận (BM28)', exact: true }).click(); await page.getByLabel('Kỳ phục vụ từ ngày', { exact: false }).fill('2026-12-01'); await page.getByLabel('Kỳ phục vụ đến ngày', { exact: false }).fill('2026-12-31'); await table('Báo cáo lợi nhuận BM28').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); assert.equal(await page.locator('html').getAttribute('data-mantine-color-scheme'), 'dark'); await page.screenshot({ path: join(artifacts, 'profit-mobile-vi-dark.png'), fullPage: true });
   });
   await check('No uncaught browser exceptions', async () => assert.deepEqual(exceptions, []));
