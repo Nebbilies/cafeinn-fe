@@ -149,6 +149,44 @@ test('late mutations and export failures from a previous login cannot restore or
   assert.equal(client.getQueriesData({ queryKey: expenseScope(2) }).length, 0);
 });
 
+test('checking a report cancels an older detail read and preserves the checked snapshot and invalidations', async context => {
+  const client = new QueryClient(); context.after(() => client.clear());
+  const identity = { id: 1, fullName: 'Staff', roles: [], permissions: ['reports.manage'], sessionGeneration: 'first' };
+  client.setQueryData(sessionQuery.queryKey, identity);
+  const provisional = savedProfitReport('complete', 2);
+  const checked = { ...provisional, status: 'CHECKED' as const, reviewerId: 1, checkedAt: '2026-12-06T04:00:00.000Z' };
+  const response = Promise.withResolvers<typeof provisional>(); let readSignal: AbortSignal | undefined;
+  const detail = profitQueryOptions(client, 1, 'read', ['detail', 2], signal => { readSignal = signal; return response.promise; });
+  client.setQueryData(detail.queryKey, provisional);
+  const historyKey = [...profitScope(1, 'read'), 'list', period]; const auditKey = ['private', 'audit-log', 1];
+  client.setQueryData(historyKey, { items: [provisional], pagination }); client.setQueryData(auditKey, []);
+  const pending = client.fetchQuery(detail);
+  context.mock.method(globalThis, 'fetch', async () => Response.json(checked));
+  await client.getMutationCache().build(client, profitWriteOptions(client, 1)).execute({ kind: 'check', id: 2 });
+  assert.equal(readSignal?.aborted, true);
+  response.resolve(provisional); await pending;
+  assert.deepEqual(client.getQueryData(detail.queryKey), profitReportSchema.parse(checked));
+  assert.equal(client.getQueryState(historyKey)?.isInvalidated, true); assert.equal(client.getQueryState(auditKey)?.isInvalidated, true);
+});
+
+test('a login change while canceling a report read prevents seeding or invalidating the new login cache', async context => {
+  const client = new QueryClient(); context.after(() => client.clear());
+  const identity = { id: 1, fullName: 'Staff', roles: [], permissions: ['reports.manage'], sessionGeneration: 'first' };
+  client.setQueryData(sessionQuery.queryKey, identity);
+  const canceling = Promise.withResolvers<void>(); const resume = Promise.withResolvers<void>();
+  const cancelQueries = client.cancelQueries.bind(client);
+  context.mock.method(client, 'cancelQueries', async (...args: Parameters<typeof cancelQueries>) => { await cancelQueries(...args); canceling.resolve(); await resume.promise; });
+  context.mock.method(globalThis, 'fetch', async () => Response.json(savedProfitReport()));
+  const pending = client.getMutationCache().build(client, profitWriteOptions(client, 1)).execute({ kind: 'check', id: 1 });
+  await canceling.promise;
+  client.removeQueries({ queryKey: ['private'] }); client.setQueryData<typeof identity>(sessionQuery.queryKey, { ...identity, sessionGeneration: 'second' });
+  const historyKey = [...profitScope(1, 'read'), 'list', period];
+  client.setQueryData(historyKey, { items: [savedProfitReport()], pagination });
+  resume.resolve(); await pending;
+  assert.equal(client.getQueryData([...profitScope(1, 'read'), 'detail', 1]), undefined);
+  assert.equal(client.getQueryState(historyKey)?.isInvalidated, false);
+});
+
 test('expense and profit translations have matching keys and interpolation parameters in vi and en', () => {
   function leaves(tree: Record<string, unknown>, prefix = ''): Record<string, string> {
     return Object.fromEntries(Object.entries(tree).flatMap(([key, value]) => typeof value === 'string' ? [[prefix + key, value]] : Object.entries(leaves(value as Record<string, unknown>, prefix + key + '.'))));

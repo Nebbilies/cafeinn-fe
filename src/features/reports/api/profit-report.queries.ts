@@ -18,8 +18,11 @@ export function profitWriteOptions(client: QueryClient, id: number) {
     onMutate: () => client.getQueryData(sessionQuery.queryKey)?.sessionGeneration,
     onSuccess: async (report, _command, generation) => {
       if (!isCurrentSession(client, id, generation, 'reports.manage')) return;
+      const detailKey = [...profitScope(id, 'read'), 'detail', report.id];
+      await client.cancelQueries({ queryKey: detailKey, exact: true });
+      if (!isCurrentSession(client, id, generation, 'reports.manage')) return;
       if (!client.getQueryData(profitAccessOptions(id, 'read').queryKey))
-        client.setQueryData([...profitScope(id, 'read'), 'detail', report.id], report);
+        client.setQueryData(detailKey, report);
       await Promise.all([
         client.invalidateQueries({ queryKey: [...profitScope(id, 'read'), 'list'] }),
         client.invalidateQueries({ queryKey: ['private', 'audit-log', id] }),
