@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Group, Loader, Modal, Portal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { orderQueryOptions } from '@/features/orders';
+import { sessionQuery } from '@/features/auth/api/auth.api';
+import { tableOrdersQueryOptions } from '@/features/orders';
+import { TableReleaseDialog, type TableReleaseTarget } from '@/features/orders/components/table-release-dialog';
+import type { TableBoardFilters } from '@/features/orders/table-sales-navigation';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { issueReceipt } from '../api/payments.api';
@@ -20,22 +23,34 @@ export type ReceiptTarget = { orderId: number; paymentId: number; method: Paymen
 
 type ReceiptDialogProps = {
   target: ReceiptTarget | null;
+  boardFilters?: TableBoardFilters;
   onClose: () => void;
   onMessage: (text: string) => void;
 };
 
 /** BH06 "Biên lai" (R1–R6). Opening it issues the receipt as a VIEW: the first issue or a reprint (D8, D15). */
-export function ReceiptDialog({ target, onClose, onMessage }: ReceiptDialogProps) {
+export function ReceiptDialog({ target, boardFilters, onClose, onMessage }: ReceiptDialogProps) {
   const { t } = useTranslation('payments');
+  const [release, setRelease] = useState<{ orderId: number; target: TableReleaseTarget } | null>(null);
+  const activeRelease = release && release.orderId === target?.orderId ? release.target : null;
   return (
-    <Modal opened={target !== null} onClose={onClose} size={640} centered title={t(receiptTitleKey(target?.method ?? null))} closeButtonProps={{ 'aria-label': t('close') }}>
-      {/* A new key per opening: each opening is one VIEW request with its own request id. */}
-      {target && <ReceiptBody key={`${target.paymentId}`} target={target} onMessage={onMessage} />}
-    </Modal>
+    <>
+      <Modal opened={target !== null && activeRelease === null} onClose={onClose} size={640} centered
+        keepMounted title={t(receiptTitleKey(target?.method ?? null))} closeButtonProps={{ 'aria-label': t('close') }}>
+        {/* A new key per opening: each opening is one VIEW request with its own request id. */}
+        {target && <ReceiptBody key={target.paymentId} target={target} onMessage={onMessage}
+          onRelease={(value) => setRelease({ orderId: target.orderId, target: value })} />}
+      </Modal>
+      {activeRelease && <TableReleaseDialog target={activeRelease} boardFilters={boardFilters} onClose={() => setRelease(null)} onReleased={onMessage} />}
+    </>
   );
 }
 
-function ReceiptBody({ target, onMessage }: { target: ReceiptTarget; onMessage: (text: string) => void }) {
+function ReceiptBody({ target, onMessage, onRelease }: {
+  target: ReceiptTarget;
+  onMessage: (text: string) => void;
+  onRelease: (value: TableReleaseTarget) => void;
+}) {
   const { t } = useTranslation('payments');
   const client = useQueryClient();
   const [requestId] = useState(() => crypto.randomUUID());
@@ -63,11 +78,17 @@ function ReceiptBody({ target, onMessage }: { target: ReceiptTarget; onMessage: 
     );
   }
   if (!view.data) return <Group justify="center" py="xl"><Loader size="sm" aria-label={t('loading')} /></Group>;
-  return <ReceiptView receipt={view.data} orderId={target.orderId} onMessage={onMessage} />;
+  return <ReceiptView receipt={view.data} orderId={target.orderId} onMessage={onMessage} onRelease={onRelease} />;
 }
 
-function ReceiptView({ receipt, orderId, onMessage }: { receipt: Receipt; orderId: number; onMessage: (text: string) => void }) {
+function ReceiptView({ receipt, orderId, onMessage, onRelease }: {
+  receipt: Receipt;
+  orderId: number;
+  onMessage: (text: string) => void;
+  onRelease: (value: TableReleaseTarget) => void;
+}) {
   const { t } = useTranslation('payments');
+  const { t: tableText } = useTranslation('tables');
   const print = useIssueReceipt();
   const [printError, setPrintError] = useState<string | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -80,8 +101,13 @@ function ReceiptView({ receipt, orderId, onMessage }: { receipt: Receipt; orderI
     return () => { open.current = false; };
   }, []);
   const table = receipt.order.table;
-  const order = useQuery({ ...orderQueryOptions(orderId), enabled: table !== null, refetchInterval: false });
-  const served = order.data?.preparation.pendingUnits === 0;
+  const session = useQuery(sessionQuery);
+  const tableOrders = useQuery(tableOrdersQueryOptions(table?.id ?? null, session.data));
+  const currentVisit = tableOrders.data?.table.visitId;
+  const receiptVisit = tableOrders.data?.orders.find((order) => order.id === orderId)?.visitId;
+  const currentTableVisit = table && currentVisit != null && currentVisit === receiptVisit
+    ? { tableId: table.id, code: table.code, visitId: currentVisit } : null;
+  const served = tableOrders.data?.blockers.every((order) => order.pendingUnits === 0);
 
   // R5: the server records the print first; the browser print dialog opens only after that.
   const printReceipt = () => {
@@ -107,9 +133,9 @@ function ReceiptView({ receipt, orderId, onMessage }: { receipt: Receipt; orderI
       <ReceiptDocument receipt={receipt} />
       {/* The print copy (D14): hidden on screen, the only thing on paper. */}
       <Portal><div className={printClasses.printCopy} aria-hidden><ReceiptDocument receipt={receipt} /></div></Portal>
-      {table && (
+      {currentTableVisit && (
         <Alert color="var(--cafe-status-info)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs" title={t('receipt.tableBusy')}>
-          <Text size="sm">{t('receipt.tableBusyText', { code: table.code })}{served ? ` · ${t('receipt.served')}` : ''}</Text>
+          <Text size="sm">{t('receipt.tableBusyText', { code: currentTableVisit.code })}{served && <> {t('receipt.served')}</>}</Text>
         </Alert>
       )}
       {printError && (
@@ -126,7 +152,9 @@ function ReceiptView({ receipt, orderId, onMessage }: { receipt: Receipt; orderI
         />
       )}
       <Group justify="flex-end" gap="xs">
-        {table && <Button variant="subtle" size="xs" disabled>{t('receipt.releaseTable')}</Button>}
+        {currentTableVisit && (
+          <Button variant="subtle" size="xs" onClick={() => onRelease(currentTableVisit)}>{tableText('sales.releaseReceipt')}</Button>
+        )}
         <Button variant="subtle" size="xs" disabled>{t('receipt.adjust')}</Button>
       </Group>
       <Group justify="flex-end" gap="sm">

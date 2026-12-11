@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { QueryClient, skipToken } from '@tanstack/react-query';
 import { resetFixtureBackend } from '../src/features/room-bookings/api/fixture-backend.ts';
 import { getRoomRental } from '../src/features/room-bookings/api/staff-room-rentals.api.ts';
 import { getRoomSchedule } from '../src/features/room-bookings/api/staff-room-bookings.api.ts';
@@ -8,7 +9,7 @@ import {
   addOrderItems, changeOrderItem, getCurrentShift, getOpenOrder, getOrder, getPosMenu, getServiceContexts, placeOrder,
 } from '../src/features/orders/api/orders.api.ts';
 import {
-  currentShiftQueryOptions, openOrderQueryOptions, orderCacheEntries, orderErrorKey, orderKeys, orderQueryOptions, staleDataOf,
+  currentShiftQueryOptions, openOrderQueryOptions, orderCacheEntries, orderErrorKey, orderKeys, orderQueryOptions, staleDataOf, tableOrdersQueryOptions,
 } from '../src/features/orders/api/orders.queries.ts';
 import { getPreparationOrder, getPreparationQueue, prepareItems } from '../src/features/orders/api/preparation.api.ts';
 import { preparationKeys, preparationQueueQueryOptions } from '../src/features/orders/api/preparation.queries.ts';
@@ -97,6 +98,23 @@ test('refresh intervals follow how fast the data change', () => {
   assert.equal(orderQueryOptions(1).refetchInterval, 15_000);
   assert.equal(openOrderQueryOptions({ serviceType: 'DINE_IN', tableId: 1 }).refetchInterval, 15_000);
   assert.equal(currentShiftQueryOptions().refetchInterval, 60_000);
+});
+
+test('table history is isolated by sales session and skipped without sales access', async () => {
+  resetFixtureBackend(() => new Date(at('10:10')));
+  const a = { sessionGeneration: 'staff-a', permissions: ['sales.manage'] };
+  const b = { ...a, sessionGeneration: 'staff-b' };
+  const historyA = tableOrdersQueryOptions(4, a);
+  const historyB = tableOrdersQueryOptions(4, b);
+  const client = new QueryClient();
+
+  const history = await client.fetchQuery(historyA);
+  assert.deepEqual(historyB.queryKey, [...orderKeys.tableOrdersAll, b.sessionGeneration, 4]);
+  assert.equal(client.getQueryData(historyA.queryKey), history);
+  assert.equal(client.getQueryData(historyB.queryKey), undefined);
+  assert.equal(tableOrdersQueryOptions(4, { ...b, permissions: [] }).queryFn, skipToken);
+  assert.equal(tableOrdersQueryOptions(4, null).queryFn, skipToken);
+  assert.equal(tableOrdersQueryOptions(null, b).queryFn, skipToken);
 });
 
 test('error codes map to translation keys and to the data they make stale', () => {

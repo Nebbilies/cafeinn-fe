@@ -17,11 +17,12 @@ import {
   Text,
   TextInput,
   Paper,
-  Pagination,
 } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
+import tableStyles from '@/shared/ui/data-table.module.css';
+import { ListPagination, listPageSizes, summarizeListPage } from '@/shared/ui/list-pagination';
 import { errorKey } from '@/features/auth/api/auth.api';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { PortalIcon } from '@/features/portal/components/portal-icon';
@@ -168,10 +169,11 @@ export function EmployeePage() {
   const latestGeneration = useRef(0);
   const editing = dialog?.employee;
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<(typeof listPageSizes)[number]>(listPageSizes[0]);
   const [statusFilter, setStatusFilter] = useState<EmployeeStatus | null>(null);
   const [sort, setSort] = useState<EmployeeSort>('id.asc');
   const prefix = ['private', 'employees'];
-  const listQuery = { page, pageSize: 10, search: search.trim(), status: statusFilter, sort };
+  const listQuery = { page, pageSize, search: search.trim(), status: statusFilter, sort };
   const list = useQuery({
     queryKey: [...prefix, 'list', listQuery],
     queryFn: ({ signal }) => listEmployees(listQuery, signal),
@@ -237,6 +239,8 @@ export function EmployeePage() {
               }}
             />
             <TextInput
+              size="sm"
+              className={tableStyles.search}
               leftSection={<PortalIcon name="search" />}
               leftSectionPointerEvents="none"
               aria-label={t('auth.search')}
@@ -250,8 +254,8 @@ export function EmployeePage() {
             />
           </Group>
           {!dialog && message}
-          <Table.ScrollContainer minWidth={540}>
-            <Table>
+          <Table.ScrollContainer minWidth={540} type="native" className={tableStyles.scroll}>
+            <Table stickyHeader className={tableStyles.list} aria-label={t('portal.employeesTitle')} aria-busy={list.isFetching}>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t('auth.staffId')}</Table.Th>
@@ -302,7 +306,14 @@ export function EmployeePage() {
           </Table.ScrollContainer>
           {list.isPending && <Text role="status">{t('auth.loading')}</Text>}
           {list.isSuccess && !list.data.items.length && <Text>{t('auth.empty')}</Text>}
-          {totalPages > 1 && <Pagination value={currentPage} total={totalPages} onChange={setPage} />}
+          {list.data && page === currentPage && (
+            <ListPagination
+              summary={summarizeListPage(list.data.pagination, list.data.items.length)}
+              label={t('portal.employeesTitle')} pageSize={pageSize} pageSizes={listPageSizes}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+            />
+          )}
         </Stack>
       </Paper>
       <Modal

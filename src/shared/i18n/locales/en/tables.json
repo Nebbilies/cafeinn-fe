@@ -1,0 +1,127 @@
+{
+  "title": "Service areas and tables",
+  "areas": "Service areas",
+  "tables": "Tables",
+  "table": "table",
+  "area": "area",
+  "addTable": "Add table",
+  "addArea": "Add area",
+  "code": "Table code",
+  "name": "Area name",
+  "areaKind": "Area type",
+  "seats": "Seats",
+  "tableCount": "Tables",
+  "operationalStatus": "Operational status",
+  "occupancy": "Occupancy",
+  "actions": "Actions",
+  "details": "Details",
+  "edit": "Edit",
+  "delete": "Delete",
+  "save": "Save",
+  "cancel": "Cancel",
+  "close": "Close",
+  "sort": "Sort",
+  "filters": "Filters",
+  "searchCode": "Search by table code",
+  "searchArea": "Search by area name",
+  "pagination": "List pagination",
+  "loading": "Loading…",
+  "empty": "No results.",
+  "retry": "Try again",
+  "saved": "Changes saved.",
+  "deleted": "Deleted.",
+  "confirmDelete": "Remove {{name}} from the directory?",
+  "status": {
+    "ACTIVE": "Active",
+    "INACTIVE": "Inactive"
+  },
+  "occupancies": {
+    "VACANT": "Vacant",
+    "OCCUPIED": "Serving",
+    "PAID": "Paid, guests still seated"
+  },
+  "kind": {
+    "REGULAR": "Regular",
+    "ACOUSTIC": "Acoustic"
+  },
+  "sorts": {
+    "name": {
+      "asc": "Name A–Z",
+      "desc": "Name Z–A"
+    },
+    "code": {
+      "asc": "Code ascending",
+      "desc": "Code descending"
+    },
+    "seats": {
+      "asc": "Fewest seats first",
+      "desc": "Most seats first"
+    },
+    "id": {
+      "asc": "Oldest first"
+    }
+  },
+  "dialog": {
+    "create": "Add {{subject}}",
+    "detail": "View {{subject}}",
+    "edit": "Edit {{subject}}",
+    "delete": "Delete {{subject}}"
+  },
+  "errors": {
+    "generic": "The request could not be completed. Try again.",
+    "areaOptions": "Could not load service areas.",
+    "FORBIDDEN": "You do not have permission for this action.",
+    "UNAUTHENTICATED": "Your session has ended. Sign in again.",
+    "VALIDATION_ERROR": "Check the details you entered.",
+    "AREA_NAME_EXISTS": "An area already uses this name.",
+    "TABLE_CODE_EXISTS": "A table already uses this code.",
+    "AREA_UNAVAILABLE": "Select an active service area.",
+    "AREA_NOT_FOUND": "This area is no longer in the directory.",
+    "TABLE_NOT_FOUND": "This table is no longer in the directory.",
+    "AREA_HAS_TABLES": "Move or remove this area's tables before deleting it.",
+    "AREA_HAS_BOOKINGS": "This area has booking history and cannot be deleted.",
+    "AREA_HAS_PROGRAMS": "This area is used by a program and its type cannot change.",
+    "AREA_HAS_ACTIVE_PROGRAMS": "This area has ongoing or upcoming programs.",
+    "AREA_HAS_OCCUPIED_TABLES": "Some tables in this area are still serving guests.",
+    "TABLE_OCCUPIED": "End table service before editing or deleting this table.",
+    "TABLE_HAS_OPEN_ORDER": "This table has an unpaid order.",
+    "TABLE_AREA_CHANGED": "The table's area has changed. Check the current assignment before saving."
+  },
+  "sales": {
+    "title": "Table service",
+    "context": "View orders and end table service.",
+    "newTakeaway": "New takeaway order",
+    "chooseContext": "Choose room or table",
+    "allAreas": "All areas",
+    "allStates": "All statuses",
+    "board": "Table board",
+    "currentOrder": "Current order",
+    "start": "Start order",
+    "resume": "Resume",
+    "orders": "View orders",
+    "orderHistory": "Order history",
+    "endTable": "End table service",
+    "moreActions": "More actions for table {{code}}",
+    "tableOrders": "Orders at table {{code}}",
+    "order": "Order code",
+    "payment": "Payment",
+    "preparation": "Preparation",
+    "created": "Created",
+    "pending_one": "{{count}} item remaining",
+    "pending_other": "{{count}} items remaining",
+    "prepared": "Complete",
+    "history": "Previous visit",
+    "missingOrder": "This order belongs to another table or is unavailable in this session.",
+    "release": "End table service",
+    "releaseTitle": "End service for table {{code}}",
+    "guestsLeft": "Confirm that the guests have left. The table becomes vacant once all orders and items are resolved.",
+    "paymentUnresolved": "Payment unresolved",
+    "stale": "This table visit changed. Check the table's current status.",
+    "released": "Service has ended for table {{code}}.",
+    "closeShift": "No open shift",
+    "currentVisit": "Current visit",
+    "addMore": "Add another order",
+    "demo": "Simulated sales data",
+    "releaseReceipt": "Guests have left, end table service"
+  }
+}

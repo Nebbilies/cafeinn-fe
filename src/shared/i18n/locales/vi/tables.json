@@ -1,0 +1,126 @@
+{
+  "title": "Khu vực và bàn",
+  "areas": "Khu vực",
+  "tables": "Danh sách bàn",
+  "table": "bàn",
+  "area": "khu vực",
+  "addTable": "Thêm bàn",
+  "addArea": "Thêm khu vực",
+  "code": "Mã bàn",
+  "name": "Tên khu vực",
+  "areaKind": "Loại khu vực",
+  "seats": "Số chỗ",
+  "tableCount": "Số bàn",
+  "operationalStatus": "Hoạt động",
+  "occupancy": "Trạng thái sử dụng",
+  "actions": "Thao tác",
+  "details": "Chi tiết",
+  "edit": "Sửa",
+  "delete": "Xóa",
+  "save": "Lưu",
+  "cancel": "Hủy",
+  "close": "Đóng",
+  "sort": "Sắp xếp",
+  "filters": "Bộ lọc",
+  "searchCode": "Tìm mã bàn",
+  "searchArea": "Tìm tên khu vực",
+  "pagination": "Phân trang danh sách",
+  "loading": "Đang tải…",
+  "empty": "Không có kết quả.",
+  "retry": "Thử lại",
+  "saved": "Đã lưu.",
+  "deleted": "Đã xóa.",
+  "confirmDelete": "Xóa {{name}} khỏi danh sách?",
+  "status": {
+    "ACTIVE": "Hoạt động",
+    "INACTIVE": "Ngừng hoạt động"
+  },
+  "occupancies": {
+    "VACANT": "Trống",
+    "OCCUPIED": "Đang phục vụ",
+    "PAID": "Đã thu, còn khách"
+  },
+  "kind": {
+    "REGULAR": "Khu thường",
+    "ACOUSTIC": "Khu acoustic"
+  },
+  "sorts": {
+    "name": {
+      "asc": "Tên A–Z",
+      "desc": "Tên Z–A"
+    },
+    "code": {
+      "asc": "Mã tăng dần",
+      "desc": "Mã giảm dần"
+    },
+    "seats": {
+      "asc": "Số chỗ tăng dần",
+      "desc": "Số chỗ giảm dần"
+    },
+    "id": {
+      "asc": "Cũ nhất trước"
+    }
+  },
+  "dialog": {
+    "create": "Thêm {{subject}}",
+    "detail": "Chi tiết {{subject}}",
+    "edit": "Sửa {{subject}}",
+    "delete": "Xóa {{subject}}"
+  },
+  "errors": {
+    "generic": "Không thực hiện được yêu cầu. Vui lòng thử lại.",
+    "areaOptions": "Không tải được danh sách khu vực.",
+    "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
+    "UNAUTHENTICATED": "Phiên đã hết hạn. Vui lòng đăng nhập lại.",
+    "VALIDATION_ERROR": "Kiểm tra lại dữ liệu đã nhập.",
+    "AREA_NAME_EXISTS": "Tên khu vực đã tồn tại.",
+    "TABLE_CODE_EXISTS": "Mã bàn đã tồn tại.",
+    "AREA_UNAVAILABLE": "Chọn một khu vực đang hoạt động.",
+    "AREA_NOT_FOUND": "Khu vực không còn trong danh sách.",
+    "TABLE_NOT_FOUND": "Bàn không còn trong danh sách.",
+    "AREA_HAS_TABLES": "Khu vực còn bàn nên chưa thể xóa.",
+    "AREA_HAS_BOOKINGS": "Khu vực có lịch sử đặt chỗ nên không thể xóa.",
+    "AREA_HAS_PROGRAMS": "Khu vực đã được dùng trong chương trình nên không thể đổi loại.",
+    "AREA_HAS_ACTIVE_PROGRAMS": "Khu vực còn chương trình đang diễn ra hoặc sắp diễn ra.",
+    "AREA_HAS_OCCUPIED_TABLES": "Khu vực còn bàn đang phục vụ.",
+    "TABLE_OCCUPIED": "Bàn đang phục vụ. Hãy kết thúc phục vụ trước khi sửa hoặc xóa.",
+    "TABLE_HAS_OPEN_ORDER": "Bàn còn đơn chưa thu.",
+    "TABLE_AREA_CHANGED": "Khu vực của bàn vừa thay đổi. Kiểm tra lại thông tin trước khi lưu."
+  },
+  "sales": {
+    "title": "Bán hàng theo bàn",
+    "context": "Xem đơn và kết thúc phục vụ theo bàn.",
+    "newTakeaway": "Đơn mới mang đi",
+    "chooseContext": "Chọn phòng hoặc bàn",
+    "allAreas": "Tất cả khu vực",
+    "allStates": "Mọi trạng thái",
+    "board": "Danh sách bàn",
+    "currentOrder": "Đơn hiện tại",
+    "start": "Mở đơn",
+    "resume": "Tiếp tục",
+    "orders": "Xem đơn",
+    "orderHistory": "Lịch sử đơn",
+    "endTable": "Kết thúc bàn",
+    "moreActions": "Thao tác khác cho bàn {{code}}",
+    "tableOrders": "Đơn tại bàn {{code}}",
+    "order": "Mã đơn",
+    "payment": "Thanh toán",
+    "preparation": "Chế biến",
+    "created": "Giờ tạo",
+    "pending": "Còn {{count}} món",
+    "prepared": "Đã xử lý",
+    "history": "Lượt trước",
+    "missingOrder": "Đơn này không thuộc bàn hoặc không còn trong phiên hiện tại.",
+    "release": "Kết thúc phục vụ",
+    "releaseTitle": "Kết thúc phục vụ bàn {{code}}",
+    "guestsLeft": "Xác nhận khách đã rời. Bàn sẽ chuyển về Trống khi đơn và món đã được xử lý.",
+    "paymentUnresolved": "Thanh toán chưa hoàn tất",
+    "stale": "Lượt phục vụ này đã thay đổi. Hãy kiểm tra lại bàn.",
+    "released": "Đã kết thúc phục vụ bàn {{code}}.",
+    "closeShift": "Chưa mở ca",
+    "currentVisit": "Lượt hiện tại",
+    "addMore": "Gọi thêm",
+    "demo": "Dữ liệu bán hàng giả lập",
+    "releaseReceipt": "Khách đã rời, kết thúc bàn"
+  }
+}

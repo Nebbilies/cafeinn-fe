@@ -8,6 +8,7 @@ import { contentKeys, displayStateKey } from '../customer-display';
 import { useCustomerDisplaySnapshot } from '../hooks/use-customer-display-snapshot';
 import type { CustomerDisplaySnapshot } from '../schemas/customer-display.schema';
 import classes from './payments.module.css';
+import tableStyles from '@/shared/ui/data-table.module.css';
 
 /** BH05Customer: read-only, no controls (CD1); it shows what BH05 publishes (CD2). */
 export function CustomerDisplayPage() {
@@ -49,7 +50,7 @@ function OrderView({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
       <Paper withBorder radius="md" className={classes.panel} component="section" aria-labelledby="display-order">
         <h1 id="display-order" className={classes.displayTitle}>{t('display.title')}</h1>
         <Text size="lg">{order.code} · {order.location}</Text>
-        <table className={`${classes.table} ${classes.displayTable}`}>
+        <table className={`${tableStyles.table} ${classes.table} ${classes.displayTable}`}>
           <thead>
             <tr>
               <th scope="col">{t('sources.item')}</th>

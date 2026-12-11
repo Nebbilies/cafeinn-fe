@@ -7,6 +7,20 @@ import classes from './list-pagination.module.css';
 
 export type PaginationSummary = { page: number; pageCount: number; start: number; end: number; total: number };
 
+export const listPageSizes = [10, 25, 50] as const;
+
+export function summarizeListPage(
+  { page, pageSize, totalPages, totalItems }: { page: number; pageSize: number; totalPages: number; totalItems: number },
+  itemCount: number,
+): PaginationSummary {
+  const offset = (page - 1) * pageSize;
+  return {
+    page, pageCount: Math.max(1, totalPages), total: totalItems,
+    start: itemCount ? offset + 1 : 0,
+    end: itemCount ? offset + itemCount : 0,
+  };
+}
+
 type ListPaginationProps<Size extends number> = {
   summary: PaginationSummary;
   pageSize: Size;

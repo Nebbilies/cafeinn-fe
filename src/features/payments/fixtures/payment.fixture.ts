@@ -86,7 +86,7 @@ export function seedPayments(state: PaymentFixtureState) {
     serviceType: 'DINE_IN' as const, tableId: table.id, serviceRentalId: null, createdAt: created, shiftId: pos.shift.current?.id ?? null,
   };
   room.orders.push(order);
-  table.occupancy = 'OCCUPIED';
+  pos.assignTableVisit(order);
   for (const [name, quantity] of [['Bạc xỉu', 2], ['Brownie', 1]] as const) {
     const item = pos.menuItems.find((candidate) => candidate.name === name)!;
     pos.addLine(order, { menuItemId: item.id, quantity, notes: null }, created).preparedQuantity = quantity;

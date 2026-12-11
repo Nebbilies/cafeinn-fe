@@ -17,6 +17,7 @@ function refreshAfterOrder(client: QueryClient, order: Order, context?: OrderCon
   for (const [queryKey, value] of orderCacheEntries(order, context)) client.setQueryData(queryKey, value);
   void client.invalidateQueries({ queryKey: orderKeys.openAll });
   void client.invalidateQueries({ queryKey: orderKeys.contexts });
+  void client.invalidateQueries({ queryKey: orderKeys.tableOrdersAll });
   void client.invalidateQueries({ queryKey: preparationKeys.all });
   void client.invalidateQueries({ queryKey: roomRentalKeys.all });
 }

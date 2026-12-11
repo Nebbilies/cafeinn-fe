@@ -1,0 +1,13 @@
+.workspace { padding: 1rem 1.5rem; }
+.browser { padding: 1.5rem; display: flex; flex-direction: column; gap: .75rem; }
+.search { width: 15rem; }
+.filterPopover { width: min(15rem, 65vw); }
+.table { table-layout: fixed; }
+.table th, .table td { overflow-wrap: anywhere; }
+.table .actions { width: 17rem; text-align: center; }
+.table .empty { height: 5rem; text-align: center; color: var(--cafe-text-dimmed); }
+
+@media (max-width: 47.999em) {
+  .workspace, .browser { padding: 1rem; }
+  .filters, .search { width: 100%; }
+}

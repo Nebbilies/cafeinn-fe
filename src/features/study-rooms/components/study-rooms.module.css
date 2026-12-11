@@ -6,8 +6,7 @@
 .search { width: 15rem; }
 
 .table { table-layout: fixed; }
-.table th { font-weight: 500; color: var(--cafe-text-dimmed); white-space: nowrap; }
-.table th, .table td { height: 3rem; padding-block: .375rem; }
+.table th { white-space: nowrap; }
 .code { width: 6rem; text-align: center; }
 .name { width: auto; }
 .capacity { width: 6.5rem; text-align: center; }

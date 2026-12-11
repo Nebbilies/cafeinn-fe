@@ -26,8 +26,7 @@
 .select { width: 11rem; }
 
 .table { table-layout: fixed; }
-.table th { font-weight: 500; color: var(--cafe-text-dimmed); white-space: nowrap; }
-.table th, .table td { height: 3rem; padding-block: .375rem; }
+.table th { white-space: nowrap; }
 .colCode { width: 5.5rem; }
 .colRoom { width: 8rem; }
 .colTime { width: 11.5rem; }

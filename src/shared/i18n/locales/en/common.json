@@ -270,7 +270,7 @@
     "info": "Info",
     "neutral": "Neutral",
     "table": "Table foundations",
-    "tableNote": "Shared colors and text. Row density remains a Mantine default; business table layouts are outside this gallery.",
+    "tableNote": "List tables use shared colors and text, a minimum row height of 3rem, and consistent cell padding.",
     "item": "Item",
     "state": "State",
     "price": "Price",
@@ -1095,9 +1095,7 @@
     },
     "detail": {
       "title": "Order details",
-      "code": "Order",
-      "location": "Location",
-      "createdAt": "Created at",
+      "orderTitle": "Order {{code}}",
       "total": "Total",
       "payment": "Payment",
       "preparation": "Preparation",
@@ -1105,8 +1103,10 @@
       "pendingUnits_other": "{{count}} units to prepare",
       "allPrepared": "All prepared",
       "item": "Item",
-      "counts": "Quantities",
-      "status": "Status"
+      "quantity": "Quantity",
+      "preparedCount": "{{count}} prepared",
+      "remainingCount": "{{count}} remaining",
+      "cancelledCount": "{{count}} cancelled"
     },
     "pos": {
       "title": "Counter orders",
