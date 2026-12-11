@@ -1,6 +1,6 @@
 import { parsePositiveId } from '../../shared/utils/url-id.ts';
 import { isEmailAddress } from './email-address.ts';
-import { tableBoardFilters, tableOrderPath, withTableBoardFilters, type TableBoardFilters } from '../orders/table-sales-navigation.ts';
+import { tableBoardFilters, tableBoardPath, tableOrderPath, withTableBoardFilters, type TableBoardFilters } from '../orders/table-sales-navigation.ts';
 import { paymentFixturePolicy } from './fixtures/payment.fixture.ts';
 import type {
   Payment, PaymentMethod, PaymentState, PaymentSummary, Receipt, ReconciliationReason,
@@ -42,7 +42,7 @@ const rentalPath = (rentalId: number) => `/portal/study-room-bookings?rental=${r
 
 /** "Quay lại": the page BH05 came from, or the order's own context (Behavior 2). */
 export function returnPath(entry: Pick<PaymentEntry, 'from' | 'boardFilters'>, summary: Pick<PaymentSummary, 'order' | 'roomCharges'> | undefined): string {
-  if (!summary) return posPath;
+  if (!summary) return tableBoardPath(entry.boardFilters);
   const { order } = summary;
   if (entry.from === 'preparation') return `/portal/preparation?order=${order.id}`;
   if (entry.from === 'table-orders' && order.serviceType === 'DINE_IN' && order.table) {
@@ -51,10 +51,12 @@ export function returnPath(entry: Pick<PaymentEntry, 'from' | 'boardFilters'>, s
   if (order.serviceType === 'STUDY_ROOM' && order.rental) {
     // A checked-out rental is paid from BH10; an order of a room in use belongs to the POS.
     const checkedOut = summary.roomCharges.some((charge) => charge.rentalId === order.rental!.id);
-    return entry.from === 'rental' || (entry.from === null && checkedOut) ? rentalPath(order.rental.id) : `${posPath}?rental=${order.rental.id}`;
+    return entry.from === 'rental' || (entry.from === null && checkedOut)
+      ? rentalPath(order.rental.id)
+      : withTableBoardFilters(`${posPath}?rental=${order.rental.id}`, entry.boardFilters);
   }
   if (order.serviceType === 'DINE_IN' && order.table) return withTableBoardFilters(`${posPath}?table=${order.table.id}`, entry.boardFilters);
-  return `${posPath}?order=${order.id}`;
+  return withTableBoardFilters(`${posPath}?order=${order.id}`, entry.boardFilters);
 }
 
 /** Header title by context: "Thanh toán · Bàn B01", "Thanh toán lượt thuê · P01 · Phòng Mộc", "Thanh toán đơn mang đi". */

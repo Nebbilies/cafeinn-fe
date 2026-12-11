@@ -270,7 +270,7 @@
     "info": "Info",
     "neutral": "Neutral",
     "table": "Table foundations",
-    "tableNote": "Shared colors and text. Row density remains a Mantine default; business table layouts are outside this gallery.",
+    "tableNote": "List tables use shared colors and text, a minimum row height of 3rem, and consistent cell padding.",
     "item": "Item",
     "state": "State",
     "price": "Price",

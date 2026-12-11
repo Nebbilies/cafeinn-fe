@@ -114,7 +114,7 @@
     "release": "Kết thúc phục vụ",
     "releaseTitle": "Kết thúc phục vụ bàn {{code}}",
     "guestsLeft": "Xác nhận khách đã rời. Bàn sẽ chuyển về Trống khi đơn và món đã được xử lý.",
-    "unpaid": "Chưa thu",
+    "paymentUnresolved": "Thanh toán chưa hoàn tất",
     "stale": "Lượt phục vụ này đã thay đổi. Hãy kiểm tra lại bàn.",
     "released": "Đã kết thúc phục vụ bàn {{code}}.",
     "closeShift": "Chưa mở ca",

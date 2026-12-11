@@ -131,6 +131,9 @@ function Directory({ mode, staffId, generation }: { mode: DirectoryMode; staffId
           {isTable && areaOptions.isError && (
             <Alert color="error" role="alert">{t('errors.areaOptions')} <Button size="compact-sm" variant="subtle" onClick={() => areaOptions.refetch()}>{t('retry')}</Button></Alert>
           )}
+          {list.isError && (
+            <Alert color="error" role="alert">{listError} <Button size="compact-sm" variant="subtle" onClick={() => list.refetch()}>{t('retry')}</Button></Alert>
+          )}
           <Table.ScrollContainer minWidth="42rem" type="native" className={tableStyles.scroll}>
             <Table stickyHeader className={`${tableStyles.list} ${classes.table}`} aria-label={t(isTable ? 'tables' : 'areas')} aria-busy={list.isFetching}>
               <Table.Thead>
@@ -152,10 +155,9 @@ function Directory({ mode, staffId, generation }: { mode: DirectoryMode; staffId
                     <Table.Td className={classes.actions}>{rowActions(row)}</Table.Td>
                   </Table.Tr>
                 ))}
-                {rows.length === 0 && (
+                {rows.length === 0 && !list.isError && (
                   <Table.Tr><Table.Td colSpan={5} className={classes.empty}>
-                    {list.isError ? <Group justify="center"><Text role="alert">{listError}</Text><Button size="xs" variant="default" onClick={() => list.refetch()}>{t('retry')}</Button></Group>
-                      : <Text role="status">{list.isPending || pageOutsideResult ? t('loading') : t('empty')}</Text>}
+                    <Text role="status">{list.isPending || pageOutsideResult ? t('loading') : t('empty')}</Text>
                   </Table.Td></Table.Tr>
                 )}
               </Table.Tbody>

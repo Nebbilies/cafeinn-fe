@@ -270,7 +270,7 @@
     "info": "Thông tin",
     "neutral": "Trung tính",
     "table": "Nền tảng bảng",
-    "tableNote": "Dùng màu và kiểu chữ chung. Mật độ dòng giữ mặc định Mantine; bố cục bảng nghiệp vụ nằm ngoài trang này.",
+    "tableNote": "Bảng danh sách dùng chung màu, kiểu chữ và khoảng đệm ô. Chiều cao tối thiểu của dòng là 3rem.",
     "item": "Món",
     "state": "Trạng thái",
     "price": "Giá",

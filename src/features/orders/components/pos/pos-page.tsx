@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
@@ -13,11 +13,11 @@ import { orderErrorCode, orderErrorKey } from '../../api/orders.queries';
 import { useCurrentShift } from '../../hooks/use-current-shift';
 import { useOpenOrder } from '../../hooks/use-open-order';
 import { useOrder } from '../../hooks/use-order';
-import { useAddOrderItems, useChangeOrderItem, usePendingOrderItemIds, usePlaceOrder } from '../../hooks/use-order-mutations';
+import { useChangeOrderItem, usePendingOrderItemIds, type useAddOrderItems, type usePlaceOrder } from '../../hooks/use-order-mutations';
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import {
-  confirmState, draftContextConflict, draftReducer, draftSnapshot, draftUnits, emptyDraft, followsCreatedOrder, orderContextOf,
-  parsePosContext, paymentStateKey, posContextSearch, posExit, sameContext, type DraftLine, type IceOption, type PosContext, type PosExitTarget,
+  confirmState, draftContextConflict, draftSnapshot, draftUnits, followsCreatedOrder, orderContextOf,
+  paymentStateKey, posContextSearch, posExit, sameContext, type Draft, type DraftAction, type DraftLine, type IceOption, type PosContext, type PosExitTarget,
 } from '../../pos-view';
 import type { MenuItem, Order, OrderItem } from '../../schemas/order.schema';
 import { tableBoardFilters, tableBoardPath, withTableBoardFilters } from '../../table-sales-navigation';
@@ -36,26 +36,27 @@ const rentalSchedulePath = (rentalId: number) => `/portal/study-room-bookings?re
  * BH03 "Nhập đơn tại quầy": the service context (URL, D7), the menu, the cart of the context's
  * open order and the unsent draft. The server finds or creates the open order on confirmation.
  */
-export function PosPage() {
+export function PosPage({ context, draft, dispatch, place, addItems }: {
+  context: PosContext | null;
+  draft: Draft;
+  dispatch: Dispatch<DraftAction>;
+  place: ReturnType<typeof usePlaceOrder>;
+  addItems: ReturnType<typeof useAddOrderItems>;
+}) {
   const { t } = useTranslation();
   const { t: tableText } = useTranslation('tables');
   const router = useRouter();
   const params = useSearchParams();
-  const urlContext = parsePosContext(params);
   const boardFilters = tableBoardFilters(params);
-  // A takeaway cart has no URL context until its order exists.
-  // "Đơn mang đi mới" from BH06NewOrder (BL-060 D26) opens a fresh takeaway draft.
-  const takeawayDraft = urlContext === null && params.get('new') === 'takeaway';
-  const context: PosContext | null = urlContext ?? (takeawayDraft ? { serviceType: 'TAKEAWAY', orderId: null } : null);
-  const [contextDialog, setContextDialog] = useState(() => parsePosContext(params) === null && params.get('new') !== 'takeaway');
-  const [draft, dispatch] = useReducer(draftReducer, emptyDraft);
-  // A draft started without a context belongs to the first context it is shown in.
-  if (draft.lines.length > 0 && draft.context === null && context !== null) dispatch({ type: 'bind', context });
+  const [contextDialog, setContextDialog] = useState(context === null);
   // The draft was started in another context (any URL change: "Đổi", Back/Forward, a link).
   const draftConflict = draftContextConflict(draft, context);
   // Async results compare the context they were sent from with the one shown now.
   const contextRef = useRef(context);
-  useEffect(() => { contextRef.current = context; });
+  useEffect(() => {
+    contextRef.current = context;
+    return () => { contextRef.current = null; };
+  }, [context]);
   const [editing, setEditing] = useState<DraftLine | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   /** BH05 or BH06, held while the user decides about the unsent lines (PR #15 R1). */
@@ -71,8 +72,6 @@ export function PosPage() {
   const takeawayOrder = useOrder(context?.serviceType === 'TAKEAWAY' ? context.orderId : null);
   const orderQuery = context?.serviceType === 'TAKEAWAY' ? takeawayOrder : openOrder;
   const order: Order | null = context && !(context.serviceType === 'TAKEAWAY' && context.orderId === null) ? orderQuery.data ?? null : null;
-  const place = usePlaceOrder();
-  const addItems = useAddOrderItems();
   const change = useChangeOrderItem();
   const pendingItemIds = usePendingOrderItemIds(order?.id ?? null);
   // While a confirmation sends the draft, the menu, the draft and the context stay as they are.
@@ -134,7 +133,7 @@ export function PosPage() {
   const changingLines = useRef(new Set<number>());
 
   const submit = () => {
-    if (!context || confirm.disabled || confirming.current) return;
+    if (!context || confirm.disabled || confirmingDraft || confirming.current) return;
     confirming.current = true;
     const sentFrom = context;
     // Exactly these lines are sent; a success removes only them from the draft.

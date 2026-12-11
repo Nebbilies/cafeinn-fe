@@ -71,7 +71,7 @@ export function TableReleaseDialog({ target, boardFilters, onClose, onReleased }
               <Text component="li" key={order.id}>
                 <Link href={tableOrderPath(target.tableId, order.id, boardFilters)}>{order.code}</Link>
                 {' — '}{[
-                  order.unpaid ? t('sales.unpaid') : '',
+                  order.unpaid ? t('sales.paymentUnresolved') : '',
                   order.pendingUnits > 0 ? t('sales.pending', { count: order.pendingUnits }) : '',
                 ].filter(Boolean).join(', ')}
               </Text>

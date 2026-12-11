@@ -35,7 +35,7 @@ export function ReceiptDialog({ target, boardFilters, onClose, onMessage }: Rece
   return (
     <>
       <Modal opened={target !== null && activeRelease === null} onClose={onClose} size={640} centered
-        keepMounted={activeRelease !== null} title={t(receiptTitleKey(target?.method ?? null))} closeButtonProps={{ 'aria-label': t('close') }}>
+        keepMounted title={t(receiptTitleKey(target?.method ?? null))} closeButtonProps={{ 'aria-label': t('close') }}>
         {/* A new key per opening: each opening is one VIEW request with its own request id. */}
         {target && <ReceiptBody key={target.paymentId} target={target} onMessage={onMessage}
           onRelease={(value) => setRelease({ orderId: target.orderId, target: value })} />}
