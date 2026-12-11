@@ -13,6 +13,7 @@ import { reportSources } from '../api/report.schema';
 import { useReport } from '../hooks/use-report';
 import { cafeTimeZone, currentPeriod, periodParams } from '../report-period';
 import { PeriodFields, QueryStatus, ReportAccessDenied, ReportError, ReportEvidence, ReportPage, ReportTable } from './report-controls';
+import { ProfitReports } from './profit-reports';
 
 export function RevenuePage() {
   return <ReportPage section="revenue">{id => <RevenueBrowser accountId={id} />}</ReportPage>;
@@ -29,8 +30,8 @@ function RevenueBrowser({ accountId }: { accountId: number }) {
   const valid = tab === 'cash' ? cashParams !== null : metricParams !== null;
   const options = (keys: readonly string[]) => keys.map(value => ({ value, label: t(value) }));
   return <Tabs value={tab} onChange={setTab}>
-    <Tabs.List><Tabs.Tab value="cash">{t('cash')}</Tabs.Tab><Tabs.Tab disabled value="profit">{t('profit')}</Tabs.Tab><Tabs.Tab value="metrics">{t('metrics')}</Tabs.Tab></Tabs.List>
-    <Stack mt="md">
+    <Tabs.List><Tabs.Tab value="cash">{t('cash')}</Tabs.Tab><Tabs.Tab value="profit">{t('profit')}</Tabs.Tab><Tabs.Tab value="metrics">{t('metrics')}</Tabs.Tab></Tabs.List>
+    {tab === 'profit' ? <Tabs.Panel value="profit" pt="md"><ProfitReports accountId={accountId} /></Tabs.Panel> : <Stack mt="md">
       <Group align="end"><PeriodFields {...filters} onChange={(key, value) => setFilters({ ...filters, [key]: value })} />
         {tab === 'cash' && <>
           <NativeSelect label={t('groupBy')} data={options(['day', 'month', 'year'])} value={filters.groupBy} onChange={e => setFilters({ ...filters, groupBy: e.target.value as CollectionFilterValues['groupBy'] })} />
@@ -43,7 +44,7 @@ function RevenueBrowser({ accountId }: { accountId: number }) {
       {!valid && <Text role="alert">{t('invalidReportFilters')}</Text>}
       <Tabs.Panel value="cash">{tab === 'cash' && cashParams && <CashReport key={cashParams.toString()} accountId={accountId} params={cashParams.toString()} />}</Tabs.Panel>
       <Tabs.Panel value="metrics">{tab === 'metrics' && metricParams && <OperationalMetrics accountId={accountId} params={metricParams.toString()} />}</Tabs.Panel>
-    </Stack>
+    </Stack>}
   </Tabs>;
 }
 
