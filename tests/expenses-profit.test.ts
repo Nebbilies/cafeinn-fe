@@ -70,6 +70,10 @@ test('saved report DTOs retain signed totals, nulls, evidence and unrounded marg
   assert.equal(profitReportSchema.parse(savedProfitReport('missing', 2)).lines.find(line => line.code === 'F')?.amount, null);
   assert.equal(profitReportSchema.parse(savedProfitReport('zero', 3)).totals.J, null);
   assert.equal(profitReportSchema.parse(savedProfitReport('loss', 4)).totals.I, -50_000);
+  const lossCogs = savedProfitReport('loss', 4).lines.find(line => line.code === 'F')!;
+  assert.equal(lossCogs.amount, 147_000); assert.equal(lossCogs.expenseEvidence?.entries[0].amount, lossCogs.amount);
+  const missingCogs = savedProfitReport('missing', 2).lines.find(line => line.code === 'F')!;
+  assert.equal(missingCogs.amount, null); assert.equal(missingCogs.expenseEvidence?.entries[0].amount, 40_000);
   assert.equal(profitReportSchema.parse(savedProfitReport()).totals.J, 39.310344827586206);
   const invalid = savedProfitReport(); invalid.lines[0].amount = '1000' as unknown as number;
   assert.equal(profitReportSchema.safeParse(invalid).success, false);

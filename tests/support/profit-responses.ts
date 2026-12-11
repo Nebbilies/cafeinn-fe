@@ -10,17 +10,18 @@ const amounts: Record<string, number> = { A: 100_000, B: 20_000, C: 30_000, D: 5
 export function savedProfitReport(kind: 'complete' | 'missing' | 'zero' | 'loss' = 'complete', id = 1): ProfitReport {
   const zero = kind === 'zero';
   const missing = kind === 'missing';
+  const recordedAmounts: Record<string, number> = { ...amounts, ...(kind === 'loss' && { F: 147_000 }) };
   return {
     id, version: id, fromDate: '2026-12-01', toDate: '2026-12-31', currency: 'VND', status: id === 1 ? 'CHECKED' : 'PROVISIONAL',
     dataCompleteness: missing ? 'MISSING_DATA' : 'COMPLETE', createdById: 1, reviewerId: id === 1 ? 1 : null,
     checkedAt: id === 1 ? '2026-12-06T04:00:00.000Z' : null, createdAt: '2026-12-06T03:00:00.000Z', notes: null,
     scope: 'Operating profit excludes financing costs and income tax.',
     lines: profitLineCodes.map(code => ({
-      code, amount: missing && ['F', 'H5'].includes(code) ? null : zero ? 0 : kind === 'loss' && code === 'F' ? 147_000 : amounts[code],
+      code, amount: missing && ['F', 'H5'].includes(code) ? null : zero ? 0 : recordedAmounts[code],
       dataStatus: missing && ['F', 'H5'].includes(code) ? 'MISSING_DATA' : zero ? 'NO_ACTIVITY' : 'AVAILABLE', notes: 'Reconciled fixture source',
       expenseEvidence: code === 'F' || code.startsWith('H') ? {
         expenseDigest: 'a'.repeat(64), confirmedById: missing && ['F', 'H5'].includes(code) ? null : 1,
-        entries: zero ? [] : [{ ...expenseResponse, id: 1, revision: 1, amount: amounts[code] }],
+        entries: zero ? [] : [{ ...expenseResponse, id: 1, revision: 1, amount: recordedAmounts[code] }],
       } : null,
       ...(['A', 'B', 'C', 'D'].includes(code) && { revenueEvidence: {
         revenueDigest: 'b'.repeat(64), confirmedById: 1,
