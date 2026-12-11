@@ -26,9 +26,13 @@ function ExistingExpense(props: DialogProps & { id: number }) {
   const { t } = useTranslation('expenses');
   const query = useExpenseDetail(props.accountId, props.id);
   if (!query.data) return <Stack>{query.error ? <><ExpenseError error={query.error} /><Button onClick={() => query.refetch()}>{t('refresh')}</Button></> : <Text role="status">{t('loading')}</Text>}</Stack>;
-  if (props.state.kind === 'view') return <ExpenseDetails expense={query.data} />;
-  if (query.data.voidedAt) return <Text role="status">{t('alreadyCanceled')}</Text>;
-  return <ExpenseForm key={query.data.id + ':' + query.data.revision} {...props} expense={query.data} reload={() => query.refetch()} />;
+  return <Stack>
+    {query.error && <ExpenseError error={query.error} />}
+    {props.state.kind === 'view' ? <ExpenseDetails expense={query.data} />
+      : query.data.voidedAt ? <Text role="status">{t('alreadyCanceled')}</Text>
+        : <ExpenseForm key={query.data.id + ':' + query.data.revision} {...props} expense={query.data} reloadFailed={query.isError} reload={async () => (await query.refetch()).isSuccess} />}
+    {query.error && (props.state.kind === 'view' || query.data.voidedAt) && <Button loading={query.isFetching} onClick={() => query.refetch()}>{t('refresh')}</Button>}
+  </Stack>;
 }
 
 function ExpenseDetails({ expense }: { expense: Expense }) {
@@ -43,7 +47,7 @@ function ExpenseDetails({ expense }: { expense: Expense }) {
   return <Stack>{Object.entries(fields).map(([field, value]) => <Text key={field} style={{ overflowWrap: 'anywhere' }}><Text component="span" fw={600}>{t(field)}: </Text>{value ?? t('unavailable')}</Text>)}</Stack>;
 }
 
-function ExpenseForm({ accountId, state, expense, onClose, onSaved, reload }: DialogProps & { expense?: Expense; reload?: () => void }) {
+function ExpenseForm({ accountId, state, expense, onClose, onSaved, reload, reloadFailed }: DialogProps & { expense?: Expense; reload?: () => Promise<boolean>; reloadFailed?: boolean }) {
   const { t } = useTranslation('expenses');
   const client = useQueryClient();
   const mutation = useExpenseWrite(accountId);
@@ -90,7 +94,7 @@ function ExpenseForm({ accountId, state, expense, onClose, onSaved, reload }: Di
       {(correcting || canceling) && <Textarea name="reason" label={t('reason')} required maxLength={255} />}
       {invalid && <Text role="alert" c="error">{t('invalid')}</Text>}
       {mutation.error && <ExpenseError error={mutation.error} />}
-      {conflict && reload && <Button variant="light" onClick={() => { mutation.reset(); reload(); }}>{t('reloadExpense')}</Button>}
+      {(conflict || reloadFailed) && reload && <Button variant="light" onClick={async () => { if (await reload()) mutation.reset(); }}>{t('reloadExpense')}</Button>}
       <Group justify="flex-end">
         <Button variant="default" disabled={mutation.isPending} onClick={onClose}>{t('close')}</Button>
         <Button type="submit" color={canceling ? 'error' : undefined} loading={mutation.isPending} disabled={conflict}>{t(canceling ? 'confirmCancel' : 'save')}</Button>

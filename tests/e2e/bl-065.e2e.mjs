@@ -132,6 +132,15 @@ try {
     const row = table('Expense allocations').getByRole('row').filter({ hasText: 'E2E/UTILITY' }); await row.getByRole('button', { name: 'Correct expense', exact: true }).click();
     let dialog = page.getByRole('dialog'); await dialog.getByLabel('Reason for change', { exact: false }).fill('Concurrent correction'); await dialog.getByRole('button', { name: 'Save expense', exact: true }).click();
     await page.getByText('This expense changed or was canceled.', { exact: false }).waitFor(); assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
+    const reloadStarted = Promise.withResolvers(); const reloadResponse = Promise.withResolvers();
+    const detailRoute = '**' + expensePath + '/' + newExpense.id;
+    await page.route(detailRoute, async route => { reloadStarted.resolve(); await reloadResponse.promise; await route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR' } } }); });
+    await page.getByRole('button', { name: 'Reload current expense', exact: true }).click(); await reloadStarted.promise;
+    assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
+    await dialog.getByText('This expense changed or was canceled.', { exact: false }).waitFor();
+    reloadResponse.resolve(); await dialog.getByText('Could not load or save the expense.', { exact: false }).waitFor();
+    assert.equal(await dialog.getByRole('button', { name: 'Save expense', exact: true }).isDisabled(), true);
+    await page.unroute(detailRoute);
     await page.getByRole('button', { name: 'Reload current expense', exact: true }).click(); dialog = page.getByRole('dialog');
     await until(async () => (await dialog.innerText()).includes('Revision: 3'), 'current expense revision');
     await dialog.getByLabel('Reason for change', { exact: false }).fill('Reviewed latest revision'); await dialog.getByRole('button', { name: 'Save expense', exact: true }).click(); await dialog.waitFor({ state: 'hidden' }); assert.equal(newExpense.revision, 4);
