@@ -52,7 +52,8 @@ test('expense writes preserve allocation evidence, revision and reason and use t
 
 test('expense inputs reject invalid VND, missing COGS basis and non-month-end statements', () => {
   for (const amount of [0, -1, 0.5, 4_294_967_296, Number.NaN]) assert.equal(expenseInputSchema.safeParse({ ...input, amount }).success, false);
-  assert.equal(expenseInputSchema.safeParse({ ...input, category: 'F', allocationBasis: null }).success, false);
+  assert.equal(expenseInputSchema.safeParse({ ...input, category: 'F', allocationBasis: null, monthlyStatementReceivedOn: null }).success, false);
+  assert.equal(expenseInputSchema.safeParse({ ...input, category: 'H4', allocationBasis: null, monthlyStatementReceivedOn: null }).success, true);
   assert.equal(expenseInputSchema.safeParse({ ...input, allocationEndsOn: '2026-11-29' }).success, false);
   assert.equal(expenseInputSchema.safeParse({ ...input, documentNumber: 'SAME-DOCUMENT' }).success, true);
 });
