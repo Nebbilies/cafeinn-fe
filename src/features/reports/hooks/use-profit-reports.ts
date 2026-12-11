@@ -16,9 +16,9 @@ export function useProfitHistory(id: number, filters: ProfitListFilters) {
 export function useProfitDetail(id: number, reportId: number | null) {
   return useProfitQuery(id, 'read', ['detail', reportId], signal => readProfitReport(reportId!, signal), reportId !== null);
 }
-export function useProfitPreview(id: number, period: ProfitPeriod) {
-  const expenses = useProfitQuery(id, 'manage', ['expenses', period], signal => previewExpenses(period, signal));
-  const revenue = useProfitQuery(id, 'manage', ['revenue', period], signal => previewRevenue(period, signal));
+export function useProfitPreview(id: number, period: ProfitPeriod, enabled = true) {
+  const expenses = useProfitQuery(id, 'manage', ['expenses', period], signal => previewExpenses(period, signal), enabled);
+  const revenue = useProfitQuery(id, 'manage', ['revenue', period], signal => previewRevenue(period, signal), enabled);
   return { expenses, revenue };
 }
 export function useProfitWrite(id: number) {

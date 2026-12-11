@@ -7,7 +7,7 @@ import { currentBusinessPeriod, reportPeriodSchema } from '@/shared/lib/calendar
 import { ListPagination } from '@/shared/ui/list-pagination';
 import { profitAccessOptions } from '../api/profit-report.queries';
 import { reportStatuses, type ProfitListFilters, type ProfitPeriod } from '../api/profit-report.schema';
-import { useProfitDetail, useProfitHistory } from '../hooks/use-profit-reports';
+import { useProfitDetail, useProfitHistory, useProfitPreview } from '../hooks/use-profit-reports';
 import { ProfitReconciliation } from './profit-reconciliation';
 import { ProfitStatement } from './profit-statement';
 import { ProfitDenied, ProfitError } from './profit-feedback';
@@ -24,6 +24,7 @@ export function ProfitReports({ accountId }: { accountId: number }) {
   const [created, setCreated] = useState(false);
   const period = { fromDate: filters.fromDate, toDate: filters.toDate };
   const valid = reportPeriodSchema.safeParse(period).success;
+  const manageRetry = useProfitPreview(accountId, period, false);
   const history = useProfitHistory(accountId, filters);
   const lastPage = Math.max(1, history.data?.pagination.totalPages ?? filters.page);
   const outside = filters.page > lastPage;
@@ -41,7 +42,7 @@ export function ProfitReports({ accountId }: { accountId: number }) {
       <Button variant="default" loading={history.isFetching || detail.isFetching} disabled={!valid} onClick={() => { void history.refetch(); if (id !== null) void detail.refetch(); }}>{t('refresh')}</Button>
       {manage && !manageAccess.data && <Button disabled={!valid} onClick={() => setCreating(period)}>{t('create')}</Button>}
     </Group><Text size="sm" c="dimmed" mt="sm">{t('periodHint')}</Text></Paper>
-    {manageAccess.data && <Text role="alert">{t('manageDenied')}</Text>}
+    {manageAccess.data && <Group><Text role="alert">{t('manageDenied')}</Text><Button variant="default" disabled={!valid} loading={manageRetry.expenses.isFetching} onClick={() => manageRetry.expenses.refetch()}>{t('common:auth.retry')}</Button></Group>}
     {!valid && <Text role="alert" c="error">{t('invalidPeriod')}</Text>}
     {created && <Text role="status">{t('created')}</Text>}
     {history.error && <ProfitError error={history.error} />}
