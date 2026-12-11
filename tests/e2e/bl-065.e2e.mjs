@@ -156,6 +156,16 @@ try {
     await page.getByLabel('Recognition date from', { exact: false }).fill('2027-01-01'); await page.getByText('Choose valid recognition dates', { exact: false }).waitFor();
     const count = fixture.calls.length; await pause(250); assert.equal(fixture.calls.length, count);
   });
+  await check('Expense denial keeps date controls available and retries only a valid range', async () => {
+    await page.getByLabel('Recognition date from', { exact: false }).fill('2026-12-01');
+    fixture.state.expenseStatus = 403; await page.getByRole('button', { name: 'Refresh expenses', exact: true }).click();
+    await page.getByRole('button', { name: 'Retry', exact: true }).waitFor(); assert.equal(await table('Expense allocations').count(), 0);
+    await page.getByLabel('Recognition date from', { exact: false }).fill('2027-01-01');
+    const count = fixture.calls.length; await page.getByRole('button', { name: 'Retry', exact: true }).click(); await pause(250); assert.equal(fixture.calls.length, count);
+    fixture.state.expenseStatus = 200; await page.getByLabel('Recognition date from', { exact: false }).fill('2026-12-01');
+    await page.getByRole('button', { name: 'Retry', exact: true }).click(); await table('Expense allocations').waitFor();
+    assert.equal(latest(expensePath).query.fromDate, '2026-12-01'); assert.equal(latest(expensePath).query.toDate, '2026-12-31');
+  });
   await check('BM28 history uses server pagination and inclusive date filters', async () => {
     await profit();
     await page.getByLabel('Report status', { exact: true }).selectOption('CHECKED');

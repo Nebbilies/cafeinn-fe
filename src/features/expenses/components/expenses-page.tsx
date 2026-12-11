@@ -39,19 +39,19 @@ function ExpenseBrowser({ accountId }: { accountId: number }) {
   return <>
     <PortalPageHeader title={t('title')} actions={!query.denied && <Button onClick={() => open({ kind: 'create' })}>{t('create')}</Button>} />
     <Stack p="md">
-      {query.denied ? <ExpenseDenied retry={() => query.refetch()} pending={query.isFetching} /> : <>
-        <Paper withBorder p="md">
-          <Group align="end">
-            <TextInput type="date" label={t('fromDate')} value={filters.fromDate} onChange={event => filter({ fromDate: event.target.value })} />
-            <TextInput type="date" label={t('toDate')} value={filters.toDate} onChange={event => filter({ toDate: event.target.value })} />
-            <NativeSelect label={t('category')} value={filters.category} onChange={event => filter({ category: event.target.value as ExpenseFilters['category'] })} data={[{ value: '', label: t('allCategories') }, ...expenseCategories.map(value => ({ value, label: t('categories.' + value) }))]} />
-            <NativeSelect label={t('status')} value={filters.status} onChange={event => filter({ status: event.target.value as ExpenseFilters['status'] })} data={['active', 'voided', 'all'].map(value => ({ value, label: t(value) }))} />
-            <NativeSelect label={t('sort')} value={filters.sort} onChange={event => filter({ sort: event.target.value as ExpenseFilters['sort'] })} data={[{ value: 'occurredOn.desc', label: t('newest') }, { value: 'occurredOn.asc', label: t('oldest') }]} />
-            <Button variant="default" loading={query.isFetching} disabled={!valid} onClick={() => query.refetch()}>{t('refresh')}</Button>
-          </Group>
-          <Text size="sm" c="dimmed" mt="sm">{t('filterHint')}</Text>
-        </Paper>
-        {!valid && <Text role="alert" c="error">{t('invalidPeriod')}</Text>}
+      <Paper withBorder p="md">
+        <Group align="end">
+          <TextInput type="date" label={t('fromDate')} value={filters.fromDate} onChange={event => filter({ fromDate: event.target.value })} />
+          <TextInput type="date" label={t('toDate')} value={filters.toDate} onChange={event => filter({ toDate: event.target.value })} />
+          <NativeSelect label={t('category')} value={filters.category} onChange={event => filter({ category: event.target.value as ExpenseFilters['category'] })} data={[{ value: '', label: t('allCategories') }, ...expenseCategories.map(value => ({ value, label: t('categories.' + value) }))]} />
+          <NativeSelect label={t('status')} value={filters.status} onChange={event => filter({ status: event.target.value as ExpenseFilters['status'] })} data={['active', 'voided', 'all'].map(value => ({ value, label: t(value) }))} />
+          <NativeSelect label={t('sort')} value={filters.sort} onChange={event => filter({ sort: event.target.value as ExpenseFilters['sort'] })} data={[{ value: 'occurredOn.desc', label: t('newest') }, { value: 'occurredOn.asc', label: t('oldest') }]} />
+          <Button variant="default" loading={query.isFetching} disabled={!valid} onClick={() => query.refetch()}>{t('refresh')}</Button>
+        </Group>
+        <Text size="sm" c="dimmed" mt="sm">{t('filterHint')}</Text>
+      </Paper>
+      {!valid && <Text role="alert" c="error">{t('invalidPeriod')}</Text>}
+      {query.denied ? <ExpenseDenied retry={() => { if (valid) void query.refetch(); }} pending={query.isFetching} /> : <>
         {saved && <Text role="status">{t('saved')}</Text>}
         {query.error && <ExpenseError error={query.error} />}
         {valid && !data && !query.error && <Text role="status">{t('loading')}</Text>}
