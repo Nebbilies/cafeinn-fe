@@ -304,9 +304,14 @@ try {
     const deniedBefore = fixture.calls.length; await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await until(() => fixture.calls.slice(deniedBefore).some(call => call.path === reportPath + '/expense-summary' && call.method === 'GET'), 'manage retry still denied');
     assert.equal(await page.getByRole('button', { name: 'Create BM28 report', exact: true }).count(), 0);
+    fixture.state.manageStatus = 500; await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await page.getByText('Could not load or save this report. Try again.', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Create BM28 report', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Retry', exact: true }).isVisible(), true); await table('BM28 profit statement').waitFor();
     fixture.state.manageStatus = 200; const before = fixture.calls.length; await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await page.getByRole('button', { name: 'Create BM28 report', exact: true }).waitFor(); await page.getByRole('button', { name: 'Mark checked', exact: true }).waitFor();
     assert.ok(fixture.calls.slice(before).some(call => call.path === reportPath + '/expense-summary' && call.method === 'GET'));
+    assert.equal(await page.getByText('Could not load or save this report. Try again.', { exact: true }).count(), 0);
   });
   await check('Read denial removes cached financial data and explicit retry recovers', async () => {
     fixture.state.readStatus = 403; await page.getByRole('button', { name: 'Refresh reports', exact: true }).click(); await page.getByRole('button', { name: 'Retry', exact: true }).waitFor();

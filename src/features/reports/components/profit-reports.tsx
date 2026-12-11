@@ -42,7 +42,7 @@ export function ProfitReports({ accountId }: { accountId: number }) {
       <Button variant="default" loading={history.isFetching || detail.isFetching} disabled={!valid} onClick={() => { void history.refetch(); if (id !== null) void detail.refetch(); }}>{t('refresh')}</Button>
       {manage && !manageAccess.data && <Button disabled={!valid} onClick={() => setCreating(period)}>{t('create')}</Button>}
     </Group><Text size="sm" c="dimmed" mt="sm">{t('periodHint')}</Text></Paper>
-    {manageAccess.data && <Group><Text role="alert">{t('manageDenied')}</Text><Button variant="default" disabled={!valid} loading={manageRetry.expenses.isFetching} onClick={() => manageRetry.expenses.refetch()}>{t('common:auth.retry')}</Button></Group>}
+    {manageAccess.data && <Group><Text role="alert">{t('manageDenied')}</Text>{manageRetry.expenses.error && <ProfitError error={manageRetry.expenses.error} />}<Button variant="default" disabled={!valid} loading={manageRetry.expenses.isFetching} onClick={() => manageRetry.expenses.refetch()}>{t('common:auth.retry')}</Button></Group>}
     {!valid && <Text role="alert" c="error">{t('invalidPeriod')}</Text>}
     {created && <Text role="status">{t('created')}</Text>}
     {history.error && <ProfitError error={history.error} />}
