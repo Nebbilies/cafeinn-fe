@@ -144,6 +144,7 @@ export async function startProfitFixture() {
       if (reportMatch) {
         const report = reports.get(Number(reportMatch[1])); if (!report) return failure(response, 404, 'PROFIT_REPORT_NOT_FOUND');
         if (reportMatch[3] === 'check') {
+          if (request.method !== 'POST') return failure(response, 405, 'METHOD_NOT_ALLOWED');
           if (state.forceReportError) { const code = state.forceReportError; state.forceReportError = ''; return failure(response, 409, code); }
           if (report.dataCompleteness !== 'COMPLETE') return failure(response, 409, 'REPORT_DATA_INCOMPLETE');
           report.status = 'CHECKED'; report.reviewerId = 1; report.checkedAt ??= new Date().toISOString(); return json(response, report);

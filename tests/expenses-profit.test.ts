@@ -102,7 +102,7 @@ test('report creation confirms exact digests and notes and never sends the old z
   await writeProfitReport({ kind: 'create', input: body });
   await writeProfitReport({ kind: 'check', id: 1 });
   assert.deepEqual(JSON.parse(calls[0].body!), body);
-  assert.equal(calls[1].path, '/api/v1/profit-reports/1/check'); assert.equal(calls[1].body, undefined);
+  assert.equal(calls[1].path, '/api/v1/profit-reports/1/check'); assert.equal(calls[1].method, 'POST'); assert.equal(calls[1].body, undefined);
   assert.equal(createProfitReportSchema.safeParse({ ...period, confirmedZeroCodes: ['F'] }).success, false);
   assert.equal(createProfitReportSchema.safeParse({ ...body, expenseConfirmations: [...body.expenseConfirmations, ...body.expenseConfirmations] }).success, false);
   assert.equal(createProfitReportSchema.safeParse({ ...body, expenseConfirmations: [{ ...body.expenseConfirmations[0], note: ' ' }] }).success, false);
