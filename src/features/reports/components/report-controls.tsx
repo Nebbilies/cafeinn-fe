@@ -8,6 +8,7 @@ import { sessionQuery } from '@/features/auth/api/auth.api';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { canAccessSection } from '@/features/portal/portal-navigation';
 import { ApiError } from '@/shared/api/api-error';
+import tableStyles from '@/shared/ui/data-table.module.css';
 
 export function ReportPage({ section, children }: { section: 'revenue' | 'audit-log'; children: (accountId: number) => ReactNode }) {
   const { t } = useTranslation();
@@ -36,7 +37,7 @@ export function ReportTable({ title, columns, rows, description, numericColumns 
   return <Paper p="md" withBorder>
     <Title order={3} mb="sm">{title}</Title>
     {description && <Text size="sm" c="dimmed" mb="md">{description}</Text>}
-    {rows.length ? <Table.ScrollContainer minWidth={450}><Table aria-label={title}>
+    {rows.length ? <Table.ScrollContainer minWidth={450} type="native" className={tableStyles.scroll}><Table stickyHeader tabularNums className={tableStyles.table} aria-label={title}>
       <Table.Thead><Table.Tr>{columns.map(column => <Table.Th key={column} ta={numericColumns.includes(column) ? 'right' : undefined}>{t(column)}</Table.Th>)}</Table.Tr></Table.Thead>
       <Table.Tbody>{rows.map((row, i) => <Table.Tr key={i}>{row.map((cell, j) => <Table.Td key={columns[j]} ta={numericColumns.includes(columns[j]) ? 'right' : undefined}>{cell}</Table.Td>)}</Table.Tr>)}</Table.Tbody>
     </Table></Table.ScrollContainer> : <Text c="dimmed">{t('empty')}</Text>}

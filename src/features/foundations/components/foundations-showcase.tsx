@@ -13,6 +13,7 @@ import { BrandLogo } from '@/shared/ui/brand-logo';
 import { ColorSchemeSwitcher } from '@/shared/ui/color-scheme-switcher';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 import classes from './foundations-showcase.module.css';
+import tableStyles from '@/shared/ui/data-table.module.css';
 
 const colorRoles = [
   'background-body', 'background-surface', 'text-default', 'text-dimmed',
@@ -129,7 +130,7 @@ export function FoundationsShowcase() {
           <Stack gap="md">
             <Title id="table-heading" order={2}>{label('table')}</Title>
             <Text size="sm" c="dimmed">{label('tableNote')}</Text>
-            <Table highlightOnHover withColumnBorders className={classes.table}>
+            <Table className={`${tableStyles.list} ${classes.table}`}>
               <Table.Thead><Table.Tr><Table.Th>{label('item')}</Table.Th><Table.Th>{label('state')}</Table.Th><Table.Th ta="right">{label('price')}</Table.Th></Table.Tr></Table.Thead>
               <Table.Tbody>
                 <Table.Tr><Table.Td>{label('coffee')}</Table.Td><Table.Td><Badge color="success" variant="light">{label('available')}</Badge></Table.Td><Table.Td ta="right">45.000 ₫</Table.Td></Table.Tr>

@@ -20,6 +20,7 @@ import {
   parsePosContext, paymentStateKey, posContextSearch, posExit, sameContext, type DraftLine, type IceOption, type PosContext, type PosExitTarget,
 } from '../../pos-view';
 import type { MenuItem, Order, OrderItem } from '../../schemas/order.schema';
+import { tableBoardFilters, tableBoardPath, withTableBoardFilters } from '../../table-sales-navigation';
 import { OrderDetailDialog } from '../order-detail-dialog';
 import { ItemOptionsDialog } from './item-options-dialog';
 import { MenuBrowser } from './menu-browser';
@@ -37,12 +38,14 @@ const rentalSchedulePath = (rentalId: number) => `/portal/study-room-bookings?re
  */
 export function PosPage() {
   const { t } = useTranslation();
+  const { t: tableText } = useTranslation('tables');
   const router = useRouter();
   const params = useSearchParams();
   const urlContext = parsePosContext(params);
+  const boardFilters = tableBoardFilters(params);
   // A takeaway cart has no URL context until its order exists.
   // "Đơn mang đi mới" from BH06NewOrder (BL-060 D26) opens a fresh takeaway draft.
-  const [takeawayDraft, setTakeawayDraft] = useState(() => urlContext === null && params.get('new') === 'takeaway');
+  const takeawayDraft = urlContext === null && params.get('new') === 'takeaway';
   const context: PosContext | null = urlContext ?? (takeawayDraft ? { serviceType: 'TAKEAWAY', orderId: null } : null);
   const [contextDialog, setContextDialog] = useState(() => parsePosContext(params) === null && params.get('new') !== 'takeaway');
   const [draft, dispatch] = useReducer(draftReducer, emptyDraft);
@@ -94,8 +97,8 @@ export function PosPage() {
 
   const goTo = (next: PosContext) => {
     resetFeedback();
-    setTakeawayDraft(next.serviceType === 'TAKEAWAY' && next.orderId === null);
-    router.push(`${posPath}${posContextSearch(next)}`);
+    const query = next.serviceType === 'TAKEAWAY' && next.orderId === null ? '?new=takeaway' : posContextSearch(next);
+    router.push(withTableBoardFilters(`${posPath}${query}`, boardFilters));
   };
   // A draft in another context is handled by the draft dialog after the URL changed.
   const selectContext = (selection: ContextSelection) => {
@@ -118,8 +121,7 @@ export function PosPage() {
       if (sentFrom?.serviceType === 'TAKEAWAY') {
         const fresh: PosContext = { serviceType: 'TAKEAWAY', orderId: null };
         dispatch({ type: 'bind', context: fresh });
-        setTakeawayDraft(true);
-        router.replace(posPath);
+        router.replace(withTableBoardFilters(`${posPath}?new=takeaway`, boardFilters));
       }
       return;
     }
@@ -150,7 +152,7 @@ export function PosPage() {
         if (sentFrom.serviceType !== 'TAKEAWAY') { sent(result, sentFrom); return; }
         sent(result, { serviceType: 'TAKEAWAY', orderId: result.id });
         // The cache already holds the new order; the page follows it only if it still shows this cart.
-        if (followsCreatedOrder(sentFrom, contextRef.current)) { setTakeawayDraft(false); router.replace(`${posPath}?order=${result.id}`); }
+        if (followsCreatedOrder(sentFrom, contextRef.current)) router.replace(withTableBoardFilters(`${posPath}?order=${result.id}`, boardFilters));
       });
     request
       .catch((error: unknown) => showError(error, order, sentFrom))
@@ -174,7 +176,7 @@ export function PosPage() {
   /** The cart's "Thanh toán" / "Mở màn thanh toán" and "Xem biên lai": the draft would be lost, so ask first (R1). */
   const leave = (item: Order, target: PosExitTarget) => {
     const step = posExit({ target, order: item, draftLines: draft.lines.length, confirming: confirmingDraft });
-    const href = paymentPath(item.id, 'pos', target === 'receipt');
+    const href = paymentPath(item.id, 'pos', target === 'receipt', boardFilters);
     if (step === 'go') router.push(href);
     else if (step === 'ask') setLeaving(href);
   };
@@ -226,6 +228,11 @@ export function PosPage() {
         context={headerContext()}
         actions={(
           <>
+            <Button size="sm" variant="default" disabled={confirmingDraft} onClick={() => {
+              const href = tableBoardPath(boardFilters);
+              if (draft.lines.length) setLeaving(href);
+              else router.push(href);
+            }}>{tableText('sales.board')}</Button>
             {context?.serviceType === 'STUDY_ROOM' && (
               <Button component={Link} href={rentalSchedulePath(order?.rental?.id ?? context.rentalId)} variant="default" size="sm">{t('orders.pos.backToRental')}</Button>
             )}
@@ -321,6 +328,7 @@ export function PosPage() {
         orderId={leaving === null ? viewing : null}
         onClose={() => setViewing(null)}
         from="pos"
+        boardFilters={boardFilters}
         guard={{ draftLines: draft.lines.length, confirming: confirmingDraft, askLeave: setLeaving }}
       />
       <FeedbackToast message={toast} onClose={closeToast} />

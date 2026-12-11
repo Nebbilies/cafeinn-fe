@@ -1,5 +1,6 @@
 import { parsePositiveId } from '../../shared/utils/url-id.ts';
 import { isEmailAddress } from './email-address.ts';
+import { tableBoardFilters, tableOrderPath, withTableBoardFilters, type TableBoardFilters } from '../orders/table-sales-navigation.ts';
 import { paymentFixturePolicy } from './fixtures/payment.fixture.ts';
 import type {
   Payment, PaymentMethod, PaymentState, PaymentSummary, Receipt, ReconciliationReason,
@@ -10,18 +11,18 @@ import type {
 // amount the client calculates (D4); the server decides every amount and every permission.
 
 /** Where BH05 was opened from; it only chooses the "Quay lại" target and adds no server state. */
-export const paymentOrigins = ['pos', 'rental', 'preparation'] as const;
+export const paymentOrigins = ['pos', 'rental', 'preparation', 'table-orders'] as const;
 export type PaymentOrigin = (typeof paymentOrigins)[number];
-export type PaymentEntry = { orderId: number; receipt: boolean; from: PaymentOrigin | null };
+export type PaymentEntry = { orderId: number; receipt: boolean; from: PaymentOrigin | null; boardFilters?: TableBoardFilters };
 
 export const paymentRoute = '/portal/sales/payment';
 
 /** `/portal/sales/payment?order=<id>[&from=…][&receipt=1]` (D13). */
-export function paymentPath(orderId: number, from?: PaymentOrigin, receipt = false): string {
+export function paymentPath(orderId: number, from?: PaymentOrigin, receipt = false, boardFilters?: TableBoardFilters): string {
   const params = new URLSearchParams({ order: String(orderId) });
   if (from) params.set('from', from);
   if (receipt) params.set('receipt', '1');
-  return `${paymentRoute}?${params.toString()}`;
+  return withTableBoardFilters(`${paymentRoute}?${params.toString()}`, boardFilters);
 }
 
 /** `?order` is required; an unknown `from` is ignored, `receipt=1` opens BH06 directly. */
@@ -29,23 +30,30 @@ export function parsePaymentEntry(params: { get(name: string): string | null }):
   const orderId = parsePositiveId(params.get('order'));
   if (orderId === null) return null;
   const from = params.get('from');
-  return { orderId, receipt: params.get('receipt') === '1', from: paymentOrigins.includes(from as PaymentOrigin) ? from as PaymentOrigin : null };
+  const boardFilters = tableBoardFilters(params);
+  return {
+    orderId, receipt: params.get('receipt') === '1', from: paymentOrigins.includes(from as PaymentOrigin) ? from as PaymentOrigin : null,
+    ...(from === 'table-orders' || withTableBoardFilters(paymentRoute, boardFilters) !== paymentRoute ? { boardFilters } : {}),
+  };
 }
 
 const posPath = '/portal/sales';
 const rentalPath = (rentalId: number) => `/portal/study-room-bookings?rental=${rentalId}`;
 
 /** "Quay lại": the page BH05 came from, or the order's own context (Behavior 2). */
-export function returnPath(entry: Pick<PaymentEntry, 'from'>, summary: Pick<PaymentSummary, 'order' | 'roomCharges'> | undefined): string {
+export function returnPath(entry: Pick<PaymentEntry, 'from' | 'boardFilters'>, summary: Pick<PaymentSummary, 'order' | 'roomCharges'> | undefined): string {
   if (!summary) return posPath;
   const { order } = summary;
   if (entry.from === 'preparation') return `/portal/preparation?order=${order.id}`;
+  if (entry.from === 'table-orders' && order.serviceType === 'DINE_IN' && order.table) {
+    return tableOrderPath(order.table.id, order.id, entry.boardFilters);
+  }
   if (order.serviceType === 'STUDY_ROOM' && order.rental) {
     // A checked-out rental is paid from BH10; an order of a room in use belongs to the POS.
     const checkedOut = summary.roomCharges.some((charge) => charge.rentalId === order.rental!.id);
     return entry.from === 'rental' || (entry.from === null && checkedOut) ? rentalPath(order.rental.id) : `${posPath}?rental=${order.rental.id}`;
   }
-  if (order.serviceType === 'DINE_IN' && order.table) return `${posPath}?table=${order.table.id}`;
+  if (order.serviceType === 'DINE_IN' && order.table) return withTableBoardFilters(`${posPath}?table=${order.table.id}`, entry.boardFilters);
   return `${posPath}?order=${order.id}`;
 }
 

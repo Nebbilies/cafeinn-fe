@@ -1,0 +1,22 @@
+.workspace { padding: 1rem 1.5rem; }
+.browser { padding: 1.5rem; display: flex; flex-direction: column; gap: .75rem; }
+.search { width: 15rem; }
+.table { table-layout: fixed; }
+.table .empty { height: 5rem; text-align: center; color: var(--cafe-text-dimmed); }
+.codeColumn, .seatColumn { width: 5.5rem; }
+.orderColumn { width: 8rem; }
+.actionsColumn { width: 12.5rem; }
+.rowActions {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, max-content) 2.25rem;
+  align-items: center;
+  gap: .375rem;
+  justify-content: start;
+}
+.moreActions { grid-column: 2; font-size: 1.25rem; }
+
+@media (max-width: 47.999em) {
+  .workspace, .browser { padding: 1rem; }
+  .search { width: 100%; order: -1; }
+  .filter { flex: 1 1 0; min-width: 0; }
+}

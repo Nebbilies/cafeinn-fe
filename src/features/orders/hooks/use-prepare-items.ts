@@ -28,6 +28,7 @@ export function usePrepareItems() {
       void client.invalidateQueries({ queryKey: preparationKeys.lists });
       void client.invalidateQueries({ queryKey: orderKeys.detail(order.orderId) });
       void client.invalidateQueries({ queryKey: orderKeys.openAll });
+      void client.invalidateQueries({ queryKey: orderKeys.tableOrdersAll });
       void client.invalidateQueries({ queryKey: roomRentalKeys.all }); // BH10 ITEMS_PENDING
     },
     onError: (error, { orderId }) => {

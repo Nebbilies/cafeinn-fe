@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/api/api-error.ts';
 import type { Order, OrderContext } from '../schemas/order.schema.ts';
-import { getCurrentShift, getOpenOrder, getOrder, getPosMenu, getServiceContexts } from './orders.api.ts';
+import { getCurrentShift, getOpenOrder, getOrder, getPosMenu, getServiceContexts, getTableOrders } from './orders.api.ts';
 
 /** The context's own id: the table, the rental, or nothing for takeaway. */
 const contextId = (context: OrderContext) => (context.serviceType === 'DINE_IN' ? context.tableId : context.serviceType === 'STUDY_ROOM' ? context.rentalId : null);
@@ -14,6 +14,8 @@ export const orderKeys = {
   openAll: ['private', 'orders', 'open'] as const,
   open: (context: OrderContext) => ['private', 'orders', 'open', context.serviceType, contextId(context)] as const,
   shift: ['private', 'cashier-shifts', 'current'] as const,
+  tableOrdersAll: ['private', 'orders', 'table-orders'] as const,
+  tableOrders: (id: number) => ['private', 'orders', 'table-orders', id] as const,
 };
 
 /**
@@ -42,6 +44,10 @@ export function posMenuQueryOptions() {
 /** Tables and rentals in use change often: always fetched fresh when the context dialog opens. */
 export function serviceContextsQueryOptions() {
   return queryOptions({ queryKey: orderKeys.contexts, queryFn: ({ signal }) => getServiceContexts(signal), staleTime: 0 });
+}
+
+export function tableOrdersQueryOptions(id: number) {
+  return queryOptions({ queryKey: orderKeys.tableOrders(id), queryFn: ({ signal }) => getTableOrders(id, signal), staleTime: 0, retry: false });
 }
 
 export function orderQueryOptions(id: number) {

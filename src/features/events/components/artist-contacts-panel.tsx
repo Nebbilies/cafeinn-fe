@@ -10,7 +10,6 @@ import {
   Divider,
   Group,
   Modal,
-  Pagination,
   Paper,
   Select,
   Stack,
@@ -24,6 +23,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
+import tableStyles from '@/shared/ui/data-table.module.css';
+import { ListPagination, listPageSizes, summarizeListPage } from '@/shared/ui/list-pagination';
 import { PortalIcon } from '@/features/portal/components/portal-icon';
 import { artistErrorKey } from '../api/artists.api';
 import { useArtistDetail, useArtists, useDeleteArtist } from '../hooks/use-artists';
@@ -246,6 +247,7 @@ export function ArtistContactsPanel() {
   const client = useQueryClient();
 
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<(typeof listPageSizes)[number]>(listPageSizes[0]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<ArtistStatus | null>(null);
   const [kindFilter, setKindFilter] = useState<ArtistKind | null>(null);
@@ -261,7 +263,7 @@ export function ArtistContactsPanel() {
 
   const list = useArtists({
     page,
-    pageSize: 10,
+    pageSize,
     search: search.trim(),
     status: statusFilter,
     kind: kindFilter,
@@ -297,19 +299,6 @@ export function ArtistContactsPanel() {
         <Stack gap="md">
           <Group justify="space-between" wrap="wrap" gap="sm">
             <Group gap="sm" wrap="wrap">
-              <TextInput
-                leftSection={<PortalIcon name="search" />}
-                leftSectionPointerEvents="none"
-                aria-label={t('events.artists.search')}
-                placeholder={t('events.artists.searchPlaceholder')}
-                maxLength={100}
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.currentTarget.value);
-                  setPage(1);
-                }}
-              />
-
               <Select
                 aria-label={t('events.artists.fields.kind')}
                 placeholder={t('events.artists.fields.kind')}
@@ -336,6 +325,21 @@ export function ArtistContactsPanel() {
                 }))}
                 onChange={(value) => {
                   setStatusFilter(artistStatuses.find((status) => status === value) ?? null);
+                  setPage(1);
+                }}
+              />
+
+              <TextInput
+                size="sm"
+                className={tableStyles.search}
+                leftSection={<PortalIcon name="search" />}
+                leftSectionPointerEvents="none"
+                aria-label={t('events.artists.search')}
+                placeholder={t('events.artists.searchPlaceholder')}
+                maxLength={100}
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value);
                   setPage(1);
                 }}
               />
@@ -367,8 +371,8 @@ export function ArtistContactsPanel() {
             </Alert>
           )}
 
-          <Table.ScrollContainer minWidth={820} type="native">
-            <Table verticalSpacing="xs">
+          <Table.ScrollContainer minWidth={820} type="native" className={tableStyles.scroll}>
+            <Table stickyHeader className={tableStyles.list} aria-label={t('events.tabs.artists')} aria-busy={list.isFetching}>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t('events.artists.fields.code')}</Table.Th>
@@ -531,8 +535,13 @@ export function ArtistContactsPanel() {
             </Table>
           </Table.ScrollContainer>
 
-          {pageCount > 1 && (
-            <Pagination value={currentPage} total={pageCount} onChange={setPage} />
+          {list.data && page === currentPage && (
+            <ListPagination
+              summary={summarizeListPage(list.data.pagination, list.data.items.length)}
+              label={t('events.tabs.artists')} pageSize={pageSize} pageSizes={listPageSizes}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+            />
           )}
         </Stack>
       </Paper>

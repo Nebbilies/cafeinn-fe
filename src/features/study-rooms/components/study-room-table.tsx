@@ -6,6 +6,7 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import type { StudyRoom } from '../types/study-room.types.ts';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import classes from './study-rooms.module.css';
+import tableStyles from '@/shared/ui/data-table.module.css';
 
 type StudyRoomTableProps = {
   rooms: StudyRoom[];
@@ -22,8 +23,8 @@ export function StudyRoomTable({ rooms, onDetail, onEdit, onDelete }: StudyRoomT
   const formatMoney = useFormatMoney();
 
   return (
-    <Table.ScrollContainer minWidth={960} type="native">
-      <Table className={classes.table} verticalSpacing={0}>
+    <Table.ScrollContainer minWidth={960} type="native" className={tableStyles.scroll}>
+      <Table stickyHeader className={`${tableStyles.list} ${classes.table}`}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th className={classes.code}>{t('studyRooms.columns.code')}</Table.Th>

@@ -6,6 +6,7 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { vietnamDate, vietnamTimeRange } from '../payment-view';
 import type { PaymentSummary } from '../schemas/payment.schema';
 import classes from './payments.module.css';
+import tableStyles from '@/shared/ui/data-table.module.css';
 
 /** BH05 "Chi tiết đơn hàng": items, surcharges and room charges as the server counted them (P2). */
 export function PaymentSources({ summary }: { summary: PaymentSummary }) {
@@ -23,7 +24,7 @@ export function PaymentSources({ summary }: { summary: PaymentSummary }) {
     <Paper withBorder radius="md" className={classes.panel} component="section" aria-labelledby="payment-sources-title">
       <h2 id="payment-sources-title" className={classes.panelTitle}>{t('sources.title')}</h2>
       {hasRows ? (
-        <table className={classes.table}>
+        <table className={`${tableStyles.table} ${classes.table}`}>
           <thead>
             <tr>
               <th scope="col">{t('sources.item')}</th>

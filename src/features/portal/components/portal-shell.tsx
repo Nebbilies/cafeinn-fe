@@ -47,6 +47,11 @@ export function PortalShell({ children }: { children: ReactNode }) {
         queryKey: ['private', 'menu'],
         predicate: ({ queryKey }) => !scope || queryKey[2] !== session.data?.id || queryKey[3] !== scope,
       });
+      client.removeQueries({
+        queryKey: ['private', 'tables'],
+        predicate: ({ queryKey }) => !session.data || !canAccessSection(session.data, 'tables')
+          || queryKey[2] !== session.data.id || queryKey[3] !== session.data.sessionGeneration,
+      });
     }
     if (destination) router.replace(destination);
   }, [client, destination, router, session.data]);
@@ -59,6 +64,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: ['private', 'reports'] });
       client.removeQueries({ queryKey: ['private', 'audit-log'] });
       client.removeQueries({ queryKey: ['private', 'menu'] });
+      client.removeQueries({ queryKey: ['private', 'tables'] });
       // Collections, QR content and receipts are staff data (BL-060/061).
       client.removeQueries({ queryKey: ['private', 'payments'] });
     },
