@@ -121,9 +121,12 @@ test('BM28 CSV exports a selected saved version with credentials and rejects an 
 test('manage denial evicts previews while preserving readable saved reports; read denial evicts snapshots', async context => {
   const client = new QueryClient(); context.after(() => client.clear());
   const savedKey = [...profitScope(1, 'read'), 'detail', 1]; client.setQueryData(savedKey, savedProfitReport());
-  const denied = profitQueryOptions(client, 1, 'manage', ['expenses', period], async () => { throw new ApiError(403, 'FORBIDDEN'); });
+  const denied = profitQueryOptions<{ categories: unknown[] }>(client, 1, 'manage', ['expenses', period], async () => { throw new ApiError(403, 'FORBIDDEN'); });
+  client.setQueryData(denied.queryKey, { categories: [] });
+  assert.ok(client.getQueryData(denied.queryKey));
   await assert.rejects(client.fetchQuery(denied));
   assert.equal(client.getQueryData(profitAccessOptions(1, 'manage').queryKey), true);
+  assert.equal(client.getQueryData(denied.queryKey), undefined);
   assert.ok(client.getQueryData(savedKey));
   await assert.rejects(client.fetchQuery(profitQueryOptions(client, 1, 'read', ['list'], async () => { throw new ApiError(403, 'FORBIDDEN'); })));
   assert.equal(client.getQueryData(savedKey), undefined);
