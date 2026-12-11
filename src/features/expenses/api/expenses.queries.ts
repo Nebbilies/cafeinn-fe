@@ -20,10 +20,11 @@ export function expenseDetailOptions(client: QueryClient, accountId: number, id:
 export function expenseWriteOptions(client: QueryClient, accountId: number) {
   return mutationOptions({ mutationFn: writeExpense, retry: false,
     onMutate: () => client.getQueryData(sessionQuery.queryKey)?.sessionGeneration,
-    onSuccess: async (_expense, _command, generation) => {
+    onSuccess: async (expense, _command, generation) => {
       if (!isCurrentSession(client, accountId, generation, 'expenses.manage')) return;
       await Promise.all([
         client.invalidateQueries({ queryKey: [...expenseScope(accountId), 'list'] }),
+        client.invalidateQueries({ queryKey: [...expenseScope(accountId), 'detail', expense.id], exact: true }),
         client.invalidateQueries({ queryKey: ['private', 'profit-reports', accountId, 'manage'] }),
         client.invalidateQueries({ queryKey: ['private', 'audit-log', accountId] }),
       ]);

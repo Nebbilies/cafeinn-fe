@@ -125,7 +125,7 @@ try {
     const row = table('Expense allocations').getByRole('row').filter({ hasText: 'E2E/UTILITY' }); await row.getByRole('button', { name: 'Correct expense', exact: true }).click();
     const dialog = page.getByRole('dialog'); await dialog.getByLabel('Allocated amount (VND)', { exact: false }).fill('600000'); await dialog.getByLabel('Reason for change', { exact: false }).fill('Corrected statement amount');
     await dialog.getByRole('button', { name: 'Save expense', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
-    assert.equal(newExpense.amount, 600000); assert.equal(newExpense.revision, 2); assert.equal(latest(expensePath + '/' + newExpense.id).body.revision, 1);
+    assert.equal(newExpense.amount, 600000); assert.equal(newExpense.revision, 2); assert.equal(fixture.calls.findLast(call => call.path === expensePath + '/' + newExpense.id && call.method === 'PATCH').body.revision, 1);
   });
   await check('A stale revision requires reloading before correction can be retried', async () => {
     fixture.state.forceExpenseConflict = true;
