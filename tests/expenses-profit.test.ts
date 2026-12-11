@@ -4,7 +4,7 @@ import test from 'node:test';
 import { QueryClient } from '@tanstack/react-query';
 import { expenseParams, listExpenses, writeExpense } from '../src/features/expenses/api/expenses.api.ts';
 import { expenseInputSchema, type ExpenseFilters } from '../src/features/expenses/api/expenses.schema.ts';
-import { expenseScope, expenseWriteOptions } from '../src/features/expenses/api/expenses.queries.ts';
+import { expenseDetailOptions, expenseListOptions, expenseWriteOptions } from '../src/features/expenses/api/expenses.queries.ts';
 import { exportProfitReport, listProfitReports, previewExpenses, previewRevenue, profitPeriodParams, readProfitReport, writeProfitReport } from '../src/features/reports/api/profit-report.api.ts';
 import { createProfitReportSchema, profitReportSchema } from '../src/features/reports/api/profit-report.schema.ts';
 import { profitAccessOptions, profitExportOptions, profitQueryOptions, profitScope, profitWriteOptions } from '../src/features/reports/api/profit-report.queries.ts';
@@ -147,9 +147,30 @@ test('late mutations and export failures from a previous login cannot restore or
   const exported = client.getMutationCache().build(client, profitExportOptions(client, 1, async () => { exportStarted.resolve(); await exportDone.promise; throw new ApiError(403, 'FORBIDDEN'); })).execute(undefined);
   await exportStarted.promise; client.setQueryData<typeof identity>(sessionQuery.queryKey, { ...identity, sessionGeneration: 'third' }); exportDone.resolve(); await assert.rejects(exported);
   assert.notEqual(client.getQueryData(profitAccessOptions(1, 'read').queryKey), true);
+});
+
+test('expense writes from a previous login leave the new login cache valid; current writes invalidate the affected data', async context => {
+  const client = new QueryClient(); context.after(() => client.clear());
+  const identity = { id: 1, fullName: 'Staff', roles: [], permissions: ['expenses.manage'], sessionGeneration: 'first' };
+  client.setQueryData(sessionQuery.queryKey, identity);
+  const started = Promise.withResolvers<void>(); const response = Promise.withResolvers<Response>();
+  context.mock.method(globalThis, 'fetch', () => { started.resolve(); return response.promise; });
+  const pending = client.getMutationCache().build(client, expenseWriteOptions(client, 1)).execute({ kind: 'create', input });
+  await started.promise;
+  client.removeQueries({ queryKey: ['private'] }); client.setQueryData<typeof identity>(sessionQuery.queryKey, { ...identity, sessionGeneration: 'second' });
+  const listKey = expenseListOptions(client, 1, filters).queryKey;
+  const detailKey = expenseDetailOptions(client, 1, expenseResponse.id).queryKey;
+  const otherDetailKey = expenseDetailOptions(client, 1, expenseResponse.id + 1).queryKey;
+  const currentList = { items: [{ ...expenseResponse, amount: 700_000 }], pagination };
+  client.setQueryData(listKey, currentList); client.setQueryData(detailKey, currentList.items[0]); client.setQueryData(otherDetailKey, { ...expenseResponse, id: expenseResponse.id + 1 });
+  response.resolve(Response.json(expenseResponse)); await pending;
+  assert.deepEqual(client.getQueryData(listKey), currentList);
+  assert.deepEqual(client.getQueryData(detailKey), currentList.items[0]);
+  assert.equal(client.getQueryState(listKey)?.isInvalidated, false); assert.equal(client.getQueryState(detailKey)?.isInvalidated, false);
   context.mock.method(globalThis, 'fetch', async () => Response.json(expenseResponse));
   await client.getMutationCache().build(client, expenseWriteOptions(client, 1)).execute({ kind: 'create', input });
-  assert.equal(client.getQueriesData({ queryKey: expenseScope(2) }).length, 0);
+  assert.equal(client.getQueryState(listKey)?.isInvalidated, true); assert.equal(client.getQueryState(detailKey)?.isInvalidated, true);
+  assert.equal(client.getQueryState(otherDetailKey)?.isInvalidated, false);
 });
 
 test('checking a report cancels an older detail read and preserves the checked snapshot and invalidations', async context => {
