@@ -127,7 +127,7 @@ test('R8a sent lines: − and remove only for unprepared units of a changeable o
 
 test('R2/R7 confirm is disabled with a reason: no context, ended rental, closed shift, closed order, empty draft', () => {
   const table = { serviceType: 'DINE_IN', tableId: 1 } as const;
-  const open = { status: 'OPEN' as const, allowedActions: ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] };
+  const open = { status: 'OPEN' as const, paymentState: 'UNPAID' as const, allowedActions: ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] };
   const state = (overrides: Partial<Parameters<typeof confirmState>[0]>) => confirmState({ shiftOpen: true, context: table, draftCount: 1, order: open, ...overrides });
   assert.deepEqual(state({}), { disabled: false, reasonKey: null });
   assert.deepEqual(state({ order: null }), { disabled: false, reasonKey: null });
@@ -136,7 +136,10 @@ test('R2/R7 confirm is disabled with a reason: no context, ended rental, closed 
   assert.equal(state({ contextEnded: true }).reasonKey, 'orders.pos.room.ended');
   assert.equal(state({ draftConflict: true }).reasonKey, 'orders.pos.confirm.draftElsewhere');
   assert.equal(state({ shiftOpen: false }).reasonKey, 'orders.pos.shift.closed');
-  assert.equal(state({ order: { status: 'PAID', allowedActions: [] } }).reasonKey, 'orders.pos.confirm.orderPaid');
+  assert.equal(state({ order: { status: 'PAID', paymentState: 'PAID', allowedActions: [] } }).reasonKey, 'orders.pos.confirm.orderPaid');
+  // D23: an order locked by a payment in flight names the lock.
+  assert.equal(state({ order: { status: 'OPEN', paymentState: 'AWAITING_BANK', allowedActions: ['PAY'] } }).reasonKey, 'orders.pos.confirm.paymentPending');
+  assert.equal(state({ order: { status: 'OPEN', paymentState: 'NEEDS_RECONCILIATION', allowedActions: ['PAY'] } }).reasonKey, 'orders.pos.confirm.needsReconciliation');
   assert.equal(state({ draftCount: 0 }).reasonKey, 'orders.pos.confirm.emptyDraft');
   assert.equal(state({ draftCount: 0 }).disabled, true);
 });
@@ -159,4 +162,64 @@ test('order locations: table, room and takeaway', () => {
   assert.deepEqual(orderLocationView({ serviceType: 'DINE_IN', table: { id: 1, code: 'B01', areaName: 'Khu acoustic' }, rental: null }), { key: 'orders.location.table', values: { code: 'B01' } });
   assert.deepEqual(orderLocationView({ serviceType: 'STUDY_ROOM', table: null, rental: { id: 1, room: { id: 2, code: 'P02', name: 'Phòng Lá' }, booking: null } }), { key: 'orders.location.room', values: { code: 'P02', name: 'Phòng Lá' } });
   assert.deepEqual(orderLocationView({ serviceType: 'TAKEAWAY', table: null, rental: null }), { key: 'orders.location.TAKEAWAY', values: {} });
+});
+
+test('B4 (PR #15): the cart and the order detail dialog decide "Thanh toán" with one rule', async () => {
+  const { payAction } = await import('../src/features/orders/pos-view.ts');
+  const order = (paymentState: 'UNPAID' | 'AWAITING_BANK' | 'NEEDS_RECONCILIATION' | 'PAID', pay = true) => ({ paymentState, allowedActions: pay ? ['PAY' as const] : [] });
+  assert.deepEqual(payAction({ order: order('UNPAID'), draftLines: 0, confirming: false }), { visible: true, disabled: false, labelKey: 'orders.pos.cart.pay', reasonKey: null, locked: false });
+  // Unsent lines are not part of `due`: the dialog must not collect less than the cart holds.
+  assert.deepEqual(payAction({ order: order('UNPAID'), draftLines: 2, confirming: false }), { visible: true, disabled: true, labelKey: 'orders.pos.cart.pay', reasonKey: 'orders.pos.cart.payDraftFirst', locked: false });
+  assert.equal(payAction({ order: order('UNPAID'), draftLines: 0, confirming: true }).disabled, true);
+  // A payment in flight: BH05 opens to finish it, whatever the draft holds (D23).
+  for (const state of ['AWAITING_BANK', 'NEEDS_RECONCILIATION'] as const) {
+    assert.deepEqual(payAction({ order: order(state), draftLines: 3, confirming: false }), { visible: true, disabled: false, labelKey: 'orders.pos.cart.openPayment', reasonKey: null, locked: true });
+  }
+  assert.equal(payAction({ order: order('PAID', false), draftLines: 0, confirming: false }).visible, false);
+  assert.equal(payAction({ order: order('UNPAID', false), draftLines: 0, confirming: false }).visible, false);
+});
+
+test('PR #15 R1: leaving the POS for BH05 or BH06 asks first while the draft has lines', async () => {
+  const { posExit } = await import('../src/features/orders/pos-view.ts');
+  type State = 'UNPAID' | 'AWAITING_BANK' | 'NEEDS_RECONCILIATION' | 'PAID';
+  const order = (paymentState: State) => ({ paymentState, allowedActions: paymentState === 'PAID' ? [] : ['PAY' as const] });
+  // The cart passes its own draft; the order detail dialog opened from the POS passes the same guard.
+  const fromPos = (draftLines: number) => ({ draftLines, confirming: false });
+  // The preparation queue opens the same dialog with no draft.
+  const fromPreparation = { draftLines: 0, confirming: false };
+
+  // A locked order keeps its way into BH05 (D23), but only through the question when lines would be lost.
+  for (const state of ['AWAITING_BANK', 'NEEDS_RECONCILIATION'] as const) {
+    assert.equal(posExit({ target: 'payment', order: order(state), ...fromPos(2) }), 'ask', state);
+    assert.equal(posExit({ target: 'payment', order: order(state), ...fromPos(0) }), 'go', state);
+    assert.equal(posExit({ target: 'payment', order: order(state), ...fromPreparation }), 'go', state);
+  }
+  // An unlocked order: unsent lines block "Thanh toán" with a reason (B4), so there is nothing to ask.
+  assert.equal(posExit({ target: 'payment', order: order('UNPAID'), ...fromPos(2) }), 'unavailable');
+  assert.equal(posExit({ target: 'payment', order: order('UNPAID'), ...fromPos(0) }), 'go');
+  assert.equal(posExit({ target: 'payment', order: order('UNPAID'), ...fromPreparation }), 'go');
+  assert.equal(posExit({ target: 'payment', order: order('UNPAID'), draftLines: 0, confirming: true }), 'unavailable');
+  assert.equal(posExit({ target: 'payment', order: order('PAID'), ...fromPos(0) }), 'unavailable');
+  // "Xem biên lai" of a paid order (BH06), from the cart or the dialog.
+  assert.equal(posExit({ target: 'receipt', order: order('PAID'), ...fromPos(1) }), 'ask');
+  assert.equal(posExit({ target: 'receipt', order: order('PAID'), ...fromPos(0) }), 'go');
+  assert.equal(posExit({ target: 'receipt', order: order('PAID'), ...fromPreparation }), 'go');
+  assert.equal(posExit({ target: 'receipt', order: order('UNPAID'), ...fromPos(0) }), 'unavailable');
+});
+
+test('PR #15 R6: only a plain left click in the same tab may be held for the unsent-lines question', async () => {
+  const { isPlainLeftClick } = await import('../src/features/orders/pos-view.ts');
+  const click = (change: Partial<{ button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({
+    button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...change,
+  });
+  assert.equal(isPlainLeftClick(click()), true);
+  assert.equal(isPlainLeftClick(click(), null), true);
+  assert.equal(isPlainLeftClick(click(), '_self'), true);
+  // New tab or window, download: the browser does what the user asked; the draft stays in this tab.
+  for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'] as const) {
+    assert.equal(isPlainLeftClick(click({ [modifier]: true })), false, modifier);
+  }
+  assert.equal(isPlainLeftClick(click({ button: 1 })), false, 'middle');
+  assert.equal(isPlainLeftClick(click({ button: 2 })), false, 'right');
+  assert.equal(isPlainLeftClick(click(), '_blank'), false, 'target _blank');
 });

@@ -19,6 +19,23 @@ export const minuteMs = 60_000;
 export const bookingCode = (id: number) => `DP${String(id).padStart(3, '0')}`;
 export const orderCode = (id: number) => `DH${String(id).padStart(3, '0')}`;
 
+/** Payment state of an order as the order and rental DTOs show it (BL-060, docs/payment-and-receipts.md). */
+export type FixturePaymentState = 'UNPAID' | 'AWAITING_BANK' | 'NEEDS_RECONCILIATION' | 'PAID' | 'CANCELLED';
+/** Why an order cannot change while money is in flight (P17); null when it can. */
+export type FixturePaymentLock = 'PAYMENT_PENDING' | 'PAYMENT_NEEDS_RECONCILIATION' | null;
+
+/**
+ * Payment resolvers that the order and rental stores read. The defaults derive the state from the
+ * order status alone; the payments fixture replaces them when the backend composes its stores, so
+ * neither store imports the payments feature.
+ */
+export type FixturePaymentResolvers = {
+  stateOf: (order: FixtureOrder) => FixturePaymentState;
+  lockOf: (orderId: number) => FixturePaymentLock;
+};
+
+export const statusPaymentState = (order: FixtureOrder): FixturePaymentState => (order.status === 'OPEN' ? 'UNPAID' : order.status);
+
 const nextIdAfter = (items: { id: number }[]) => Math.max(0, ...items.map((item) => item.id)) + 1;
 
 export function rentalStatus(rental: FixtureRental): RoomRentalStatus {
@@ -78,9 +95,12 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
     return heldBookings().some((booking) => booking.roomId === roomId && booking.id !== exceptBookingId && intervalsOverlap(booking, interval));
   }
 
+  const payment: FixturePaymentResolvers = { stateOf: statusPaymentState, lockOf: () => null };
+
   return {
     now,
     rooms,
+    payment,
     policy,
     bookings,
     rentals,

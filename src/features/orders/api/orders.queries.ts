@@ -54,7 +54,7 @@ export function openOrderQueryOptions(context: OrderContext) {
 
 const knownErrorCodes = new Set([
   'SHIFT_NOT_OPEN', 'TABLE_UNAVAILABLE', 'RENTAL_NOT_IN_USE', 'MENU_ITEM_UNAVAILABLE', 'ORDER_NOT_FOUND', 'ORDER_ITEM_NOT_FOUND',
-  'ORDER_ALREADY_PAID', 'ORDER_CHANGE_NOT_ALLOWED', 'PREPARE_QUANTITY_INVALID', 'PREPARATION_ORDER_NOT_FOUND', 'VALIDATION_ERROR', 'FORBIDDEN',
+  'ORDER_ALREADY_PAID', 'ORDER_CHANGE_NOT_ALLOWED', 'PAYMENT_PENDING', 'PAYMENT_NEEDS_RECONCILIATION', 'PREPARE_QUANTITY_INVALID', 'PREPARATION_ORDER_NOT_FOUND', 'VALIDATION_ERROR', 'FORBIDDEN',
 ]);
 
 export function orderErrorCode(error: unknown): string | null {
@@ -76,6 +76,8 @@ export function staleDataOf(code: string | null): Array<'shift' | 'menu' | 'cont
     case 'RENTAL_NOT_IN_USE': return ['contexts', 'order'];
     case 'ORDER_ALREADY_PAID':
     case 'ORDER_CHANGE_NOT_ALLOWED':
+    case 'PAYMENT_PENDING':
+    case 'PAYMENT_NEEDS_RECONCILIATION':
     case 'ORDER_ITEM_NOT_FOUND':
     case 'ORDER_NOT_FOUND': return ['order'];
     default: return [];

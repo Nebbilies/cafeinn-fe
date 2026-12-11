@@ -4,7 +4,7 @@ import { useId, type ReactNode } from 'react';
 import { Alert, Anchor, Button, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
-import { draftEstimate, draftUnits, paymentStatusKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
+import { draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
 import type { Order, OrderItem } from '../../schemas/order.schema';
 import { DraftLineRow, SentLine } from './order-line';
 import { OrderTotals } from './order-totals';
@@ -35,12 +35,17 @@ type OrderPanelProps = {
   onDraftEdit: (line: DraftLine) => void;
   onChangeSent: (item: OrderItem, quantity: number) => void;
   onViewOrder: (order: Order) => void;
+  /** BH05 for the order (BL-060). */
+  onPay: (order: Order) => void;
+  /** BH06 for a paid order (BL-061 D15). */
+  onViewReceipt: (order: Order) => void;
 };
 
 /** BH03 cart (320px): sent lines with status, draft lines, totals, confirm and the payment boundary. */
 export function OrderPanel(props: OrderPanelProps) {
   const { t } = useTranslation();
   const reasonId = useId();
+  const payReasonId = useId();
   const { order, draft, confirm } = props;
   const units = order ? order.items.reduce((sum, item) => sum + item.quantity - item.cancelledQuantity, 0) : 0;
   const draftCount = draftUnits(draft);
@@ -51,7 +56,7 @@ export function OrderPanel(props: OrderPanelProps) {
         <h2 className={classes.cartTitle}>{props.title}</h2>
         <Text size="sm" c="dimmed">
           {order
-            ? <>{t('orders.pos.cart.orderLine', { code: order.code, count: units, status: t(paymentStatusKey(order)) })} · <Anchor component="button" size="sm" onClick={() => props.onViewOrder(order)}>{t('orders.pos.cart.viewOrder')}</Anchor></>
+            ? <>{t('orders.pos.cart.orderLine', { code: order.code, count: units, status: t(paymentStateKey(order)) })} · <Anchor component="button" size="sm" onClick={() => props.onViewOrder(order)}>{t('orders.pos.cart.viewOrder')}</Anchor></>
             : props.orderState === 'ready' ? t('orders.pos.cart.newOrder') : null}
         </Text>
       </Stack>
@@ -109,12 +114,32 @@ export function OrderPanel(props: OrderPanelProps) {
       <Button fullWidth disabled={confirm.disabled} loading={props.confirming} aria-describedby={confirm.disabled && confirm.reasonKey ? reasonId : undefined} onClick={props.onConfirm}>
         {props.confirmLabel}
       </Button>
-      {order && order.amounts.due > 0 && (
-        <Button fullWidth variant="default" disabled title={t('orders.comingSoon')}>
-          {t('orders.pos.cart.pay')} · {t('orders.comingSoon')}
-        </Button>
+      {order && payAction({ order, draftLines: draft.lines.length, confirming: props.confirming }).visible && (
+        <PayButton order={order} draftLines={draft.lines.length} confirming={props.confirming} reasonId={payReasonId} onPay={props.onPay} />
+      )}
+      {order?.paymentState === 'PAID' && (
+        <Button fullWidth variant="default" onClick={() => props.onViewReceipt(order)}>{t('orders.pos.cart.viewReceipt')}</Button>
       )}
       {props.footer}
     </Paper>
+  );
+}
+
+/**
+ * "Thanh toán" from the server's `PAY` (BL-060). Unsent lines are sent first, so BH05 collects what
+ * the order holds; an order locked by a payment in flight opens BH05 to finish it (D23).
+ */
+function PayButton({ order, draftLines, confirming, reasonId, onPay }: {
+  order: Order; draftLines: number; confirming: boolean; reasonId: string; onPay: (order: Order) => void;
+}) {
+  const { t } = useTranslation();
+  const action = payAction({ order, draftLines, confirming });
+  return (
+    <>
+      {action.reasonKey && <Text id={reasonId} size="xs" c="dimmed">{t(action.reasonKey)}</Text>}
+      <Button fullWidth variant={action.locked ? 'filled' : 'default'} disabled={action.disabled} aria-describedby={action.reasonKey ? reasonId : undefined} onClick={() => onPay(order)}>
+        {t(action.labelKey)}
+      </Button>
+    </>
   );
 }

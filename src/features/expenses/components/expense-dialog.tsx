@@ -106,7 +106,7 @@ function ExpenseForm({ state, expense, onClose, mutation, onSubmit, reload, relo
           <TextInput name="sourceCode" label={t('sourceCode')} description={t('sourceHint')} required maxLength={100} defaultValue={expense?.sourceCode ?? ''} readOnly={Boolean(expense?.sourceCode)} />
           <NativeSelect label={t('category')} value={category} onChange={event => setCategory(event.target.value as Expense['category'])} data={expenseCategories.map(value => ({ value, label: t('categories.' + value) }))} />
           <TextInput name="amount" label={t('amount')} required inputMode="numeric" pattern="[0-9]+" maxLength={10} defaultValue={expense?.amount ?? ''} />
-          <TextInput type="date" name="allocationEndsOn" label={t('allocationEndsOn')} required min="1000-01-01" max="9999-12-31" defaultValue={expense?.allocationEndsOn ?? currentBusinessPeriod().toDate} />
+          <TextInput type="date" name="allocationEndsOn" label={t('allocationEndsOn')} required min="1000-01-01" max="9999-12-31" defaultValue={expense?.allocationEndsOn ?? expense?.occurredOn ?? currentBusinessPeriod().toDate} />
           <TextInput type="date" label={t('monthlyStatementReceivedOn')} min="1000-01-01" max="9999-12-31" value={receivedOn} onChange={event => setReceivedOn(event.target.value)} />
           <TextInput name="documentNumber" label={t('documentNumber')} maxLength={50} defaultValue={expense?.documentNumber ?? ''} />
         </SimpleGrid>

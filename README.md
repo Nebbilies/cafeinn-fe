@@ -10,6 +10,8 @@ The revenue report requires `reports.read`, and the audit log requires `audit.re
 
 The reporting branch uses the implemented collection/refund, operational metrics, and audit APIs. See [Reports and audit integration](docs/reports-and-audit.md) for the endpoints, filter semantics, CSV downloads, and verification scope.
 
+Staff with `expenses.manage` can maintain expense allocations at `/portal/expenses`. The BM28 tab in `/portal/revenue` shows saved profit reports, and `reports.manage` grants preparation and checking controls. See [Period expenses and profit reporting](docs/period-expenses-profit-reporting.md) for the BL-065 contract and verification.
+
 Use the API URL from `.env.example` for local development. For a same-origin demo, set `NEXT_PUBLIC_API_BASE_URL=/api/v1` and `API_UPSTREAM_ORIGIN` to the Express origin before building. The rewrite accepts HTTP on loopback and requires HTTPS for remote origins. Set backend `CORS_ORIGIN` to the portal origin.
 
 ## Requirements
@@ -48,7 +50,7 @@ The build does not require a running backend or database. Health fetching happen
 | `npm run lint` | Run the Next.js and TypeScript ESLint configuration. |
 | `npm test` | Test the framework-independent HTTP transport using native Node TypeScript support. |
 | `npm run test:e2e:reports` | Build and smoke-test the production BL-064 screens, exercise browser workflows against an isolated HTTP fixture API, and record a video. |
-| `npm run test:e2e:profit` | Build and smoke-test period expenses and BM28 reporting, exercise browser workflows against an isolated HTTP fixture API, and record a video. |
+| `npm run test:e2e:profit` | Build and smoke-test period expenses and BM28 workflows against an isolated HTTP fixture API, and record a video. |
 
 ESLint is pinned to a release supported by the Next lint plugins. The lockfile records the exact dependency graph; use `npm ci` to reproduce it.
 
@@ -81,9 +83,7 @@ Read [docs/foundations.md](docs/foundations.md) for source nodes, values, asset 
 
 ## Internal portal
 
-Open `/portal` for the staff portal. Its destinations share a persistent header and sidebar and are filtered by the staff session's permissions. The menu collapses on desktop and opens in a drawer below 48em. `/portal/expenses` manages expense allocations, and `/portal/revenue` includes BM27, BM28, and operational reports. See [period expenses and profit reporting](docs/period-expenses-profit-reporting.md) for the BL-065 backend contract and recorded verification.
-
-The study room management and booking flows are documented in [study room management](docs/study-room-management.md), [study room booking](docs/study-room-booking.md), and [check-in/out](docs/study-room-check-in-out.md). Public guest booking pages live at `/rooms` and `/bookings`.
+Open `/portal` for the internal layout preview. Its 15 destinations share a persistent header and sidebar; the menu collapses on desktop and opens in a drawer below 48em. Business pages currently contain placeholders, except `/portal/study-rooms`, which shows the study room management UI over local fixture data (see [docs/study-room-management.md](docs/study-room-management.md)), and `/portal/study-room-bookings`, the room schedule and booking list over a fixture-backed API adapter (see [docs/study-room-booking.md](docs/study-room-booking.md)), with check-in, extension, room transfer and checkout (see [docs/study-room-check-in-out.md](docs/study-room-check-in-out.md)). The account name `Minh` is fixture data, and all destinations are shown without authentication or permission filtering. Public guest pages for room booking live at `/rooms` and `/bookings` (same document).
 
 See [docs/portal-design.md](docs/portal-design.md) for routes, Figma references, asset provenance, and verification results.
 

@@ -14,7 +14,9 @@ export const serviceTypeSchema = z.enum(['DINE_IN', 'STUDY_ROOM', 'TAKEAWAY']);
 export const orderStatusSchema = z.enum(['OPEN', 'PAID', 'CANCELLED']);
 export const menuItemStatusSchema = z.enum(['AVAILABLE', 'OUT_OF_STOCK', 'DISCONTINUED']);
 export const orderItemStatusSchema = z.enum(['PENDING', 'PREPARED', 'CANCELLED']);
-export const orderActionSchema = z.enum(['ADD_ITEMS', 'CHANGE_ITEMS']);
+export const orderActionSchema = z.enum(['ADD_ITEMS', 'CHANGE_ITEMS', 'PAY']);
+/** Derived by the server from the order and its collections (BL-060 D6). */
+export const orderPaymentStateSchema = z.enum(['UNPAID', 'AWAITING_BANK', 'NEEDS_RECONCILIATION', 'PAID', 'CANCELLED']);
 
 export const menuCategorySchema = z.object({ id, name: z.string() });
 export const menuItemSchema = z.object({ id, categoryId: id, name: z.string(), unitPrice: money, status: menuItemStatusSchema });
@@ -72,6 +74,7 @@ export const orderSchema = z.object({
   table: z.object({ id, code: z.string(), areaName: z.string() }).nullable(),
   rental: z.object({ id, room: roomRef, booking: codeRef.nullable() }).nullable(),
   status: orderStatusSchema,
+  paymentState: orderPaymentStateSchema,
   createdAt: isoInstant,
   shiftId: id.nullable(),
   items: z.array(orderItemSchema),
@@ -89,6 +92,7 @@ export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export type MenuItemStatus = z.infer<typeof menuItemStatusSchema>;
 export type OrderItemStatus = z.infer<typeof orderItemStatusSchema>;
 export type OrderAction = z.infer<typeof orderActionSchema>;
+export type OrderPaymentState = z.infer<typeof orderPaymentStateSchema>;
 export type MenuCategory = z.infer<typeof menuCategorySchema>;
 export type MenuItem = z.infer<typeof menuItemSchema>;
 export type PosMenu = z.infer<typeof posMenuSchema>;

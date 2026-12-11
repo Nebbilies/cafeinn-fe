@@ -931,7 +931,8 @@
     },
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
-      "comingSoon": "Coming soon",
+      "viewReceipt": "View receipt",
+      "payNow": "Pay now",
       "overstay": "Past expected checkout",
       "walkIn": {
         "title": "Walk-in check-in",
@@ -969,7 +970,7 @@
         "orderItems": "Order for room",
         "extend": "Extend",
         "move": "Move room",
-        "checkOut": "Check out",
+        "checkOut": "Check out and pay",
         "pay": "Pay",
         "confirmReady": "Confirm room ready"
       },
@@ -1012,7 +1013,7 @@
         "at": "Actual checkout",
         "roomCharge": "Room charge · Rounded to {{block}} min",
         "total": "Total",
-        "confirm": "Confirm checkout",
+        "confirm": "Confirm checkout and pay",
         "previewNote": "Estimated amount. The system records the time of confirmation.",
         "resultNote": "The room charge was added to order {{order}}.",
         "toast": "Checked out · {{room}}"
@@ -1040,8 +1041,10 @@
       "STUDY_ROOM": "Study room",
       "TAKEAWAY": "Takeaway"
     },
-    "paymentStatus": {
-      "OPEN": "Unpaid",
+    "paymentState": {
+      "UNPAID": "Unpaid",
+      "AWAITING_BANK": "Waiting for bank confirmation",
+      "NEEDS_RECONCILIATION": "Needs reconciliation",
       "PAID": "Paid",
       "CANCELLED": "Cancelled"
     },
@@ -1083,6 +1086,8 @@
       "ORDER_ITEM_NOT_FOUND": "The line is no longer on the order. The order was reloaded.",
       "ORDER_ALREADY_PAID": "The order is paid. New items go to a new order.",
       "ORDER_CHANGE_NOT_ALLOWED": "Prepared or cancelled units and paid orders cannot be reduced. Use an adjustment or item cancellation.",
+      "PAYMENT_PENDING": "The order is waiting for the bank to confirm a transfer. Cancel the QR code or wait for the result before changing items.",
+      "PAYMENT_NEEDS_RECONCILIATION": "The order has a collection that needs reconciliation. Items cannot change until it is resolved.",
       "PREPARE_QUANTITY_INVALID": "The quantity is more than what is left to prepare. The data was reloaded.",
       "PREPARATION_ORDER_NOT_FOUND": "The order is not in the preparation queue.",
       "VALIDATION_ERROR": "Some data is not valid.",
@@ -1136,7 +1141,9 @@
         "emptyDraft": "No new items yet",
         "orderPaid": "The order is paid",
         "orderClosed": "The order is no longer open",
-        "draftElsewhere": "The unsent items belong to another table, room or order"
+        "draftElsewhere": "The unsent items belong to another table, room or order",
+        "paymentPending": "The order is waiting for payment. Cancel the QR code on the payment screen to change it.",
+        "needsReconciliation": "The order needs reconciliation. Open the payment screen to handle it."
       },
       "context": {
         "title": "Counter orders",
@@ -1164,6 +1171,13 @@
         "discard": "Discard items",
         "rental": "Rental #{{id}}",
         "takeawayOrder": "Takeaway order #{{id}}"
+      },
+      "leaveDraft": {
+        "title_one": "{{count}} unsent item left",
+        "title_other": "{{count}} unsent items left",
+        "text": "These items have not been sent to the order and exist only on this screen. Leaving it discards them.",
+        "stay": "Stay",
+        "discard": "Discard items and continue"
       },
       "menu": {
         "categories": "CATEGORIES",
@@ -1195,6 +1209,9 @@
         "orderLine_other": "{{code}} · {{count}} units · {{status}}",
         "newOrder": "New order",
         "viewOrder": "View order",
+        "payDraftFirst": "Send the unsent items before taking payment",
+        "viewReceipt": "View receipt",
+        "openPayment": "Open the payment screen",
         "loadError": "The order could not be loaded.",
         "empty": "Choose items from the menu.",
         "sent": "Sent items",

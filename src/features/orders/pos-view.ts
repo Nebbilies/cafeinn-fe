@@ -183,20 +183,74 @@ export function confirmState({ shiftOpen, context, contextEnded = false, draftCo
   /** The draft was started in another context (`draftContextConflict`). */
   draftConflict?: boolean;
   draftCount: number;
-  order: Pick<Order, 'allowedActions' | 'status'> | null;
+  order: Pick<Order, 'allowedActions' | 'status' | 'paymentState'> | null;
 }): ConfirmState {
   if (context === null) return { disabled: true, reasonKey: 'orders.pos.confirm.noContext' };
   if (contextEnded) return { disabled: true, reasonKey: 'orders.pos.room.ended' };
   if (draftConflict) return { disabled: true, reasonKey: 'orders.pos.confirm.draftElsewhere' };
   if (shiftOpen === false) return { disabled: true, reasonKey: 'orders.pos.shift.closed' };
+  // D23: while money is in flight the order is locked; the cart says why and offers BH05.
+  if (order?.paymentState === 'AWAITING_BANK') return { disabled: true, reasonKey: 'orders.pos.confirm.paymentPending' };
+  if (order?.paymentState === 'NEEDS_RECONCILIATION') return { disabled: true, reasonKey: 'orders.pos.confirm.needsReconciliation' };
   if (order && !order.allowedActions.includes('ADD_ITEMS')) return { disabled: true, reasonKey: order.status === 'PAID' ? 'orders.pos.confirm.orderPaid' : 'orders.pos.confirm.orderClosed' };
   if (draftCount === 0) return { disabled: true, reasonKey: 'orders.pos.confirm.emptyDraft' };
   return { disabled: false, reasonKey: null };
 }
 
-/** Payment state of an order for its header line and the detail dialog. */
-export function paymentStatusKey(order: Pick<Order, 'status'>) {
-  return `orders.paymentStatus.${order.status}`;
+/**
+ * "Thanh toán" for the cart and the order detail dialog (BL-060, PR #15 B4), from the server's `PAY`.
+ * Unsent draft lines are not part of `due`, so they block it with a reason; an order locked by a
+ * payment in flight opens BH05 to finish it instead (D23).
+ */
+export function payAction({ order, draftLines, confirming }: { order: Pick<Order, 'paymentState' | 'allowedActions'>; draftLines: number; confirming: boolean }) {
+  const locked = order.paymentState === 'AWAITING_BANK' || order.paymentState === 'NEEDS_RECONCILIATION';
+  const blocked = !locked && draftLines > 0;
+  return {
+    visible: order.allowedActions.includes('PAY'),
+    disabled: blocked || confirming,
+    labelKey: locked ? 'orders.pos.cart.openPayment' : 'orders.pos.cart.pay',
+    reasonKey: blocked ? 'orders.pos.cart.payDraftFirst' : null,
+    locked,
+  };
+}
+
+/** Where a POS button leaves the page for: BH05 ("Thanh toán", "Mở màn thanh toán") or BH06 ("Xem biên lai"). */
+export type PosExitTarget = 'payment' | 'receipt';
+
+/**
+ * Leaving the POS for BH05 or BH06, from the cart or the order detail dialog opened from it (PR #15 R1).
+ * The draft lives only in the page, so leaving drops its unsent lines: with any, the user is asked first
+ * (stay, or drop them and go on); with none, the page leaves at once. `unavailable`: the button is
+ * hidden or disabled (`payAction`, or a receipt for an order that is not paid).
+ */
+export function posExit({ target, order, draftLines, confirming }: {
+  target: PosExitTarget; order: Pick<Order, 'paymentState' | 'allowedActions'>; draftLines: number; confirming: boolean;
+}): 'unavailable' | 'go' | 'ask' {
+  if (target === 'payment') {
+    const pay = payAction({ order, draftLines, confirming });
+    if (!pay.visible || pay.disabled) return 'unavailable';
+  } else if (order.paymentState !== 'PAID') {
+    return 'unavailable';
+  }
+  return draftLines > 0 ? 'ask' : 'go';
+}
+
+/**
+ * A plain left click that follows a link in this tab (PR #15 R6). Only such a click may be held for the
+ * `posExit` question: Ctrl/Cmd/Shift/Alt, another button or `target="_blank"` open a new tab or window
+ * (or download), which leaves this POS and its draft as they are, so the browser handles it as usual.
+ */
+export function isPlainLeftClick(
+  event: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
+  target: string | null = null,
+): boolean {
+  return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+    && (target === null || target === '' || target === '_self');
+}
+
+/** Payment state of an order for its header line and the detail dialog (BL-060). */
+export function paymentStateKey(order: Pick<Order, 'paymentState'>) {
+  return `orders.paymentState.${order.paymentState}`;
 }
 
 // Menu (D18).

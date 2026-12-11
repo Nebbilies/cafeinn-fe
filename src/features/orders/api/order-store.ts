@@ -47,6 +47,9 @@ export function createOrderStore(pos: PosFixtureState) {
     const table = tables.find((item) => item.id === order.tableId);
     const rental = pos.currentRentalOf(order);
     const roomOf = rental && room.roomById(rental.roomId)!;
+    const due = Math.max(0, total - order.paidAmount);
+    // P17 (BL-060): no line changes while a payment is in flight; BH05 stays reachable.
+    const changeable = order.status === 'OPEN' && room.payment.lockOf(order.id) === null;
     return {
       id: order.id,
       code: orderCode(order.id),
@@ -58,17 +61,21 @@ export function createOrderStore(pos: PosFixtureState) {
         booking: rental.bookingId === null ? null : { id: rental.bookingId, code: bookingCode(rental.bookingId) },
       } : null,
       status: order.status,
+      paymentState: room.payment.stateOf(order),
       createdAt: pos.createdAtOf(order),
       shiftId: order.shiftId ?? null,
       items,
       surcharges,
-      amounts: { items: itemsAmount, surcharges: surchargeAmount, roomCharge, total, paid: order.paidAmount, due: Math.max(0, total - order.paidAmount) },
+      amounts: { items: itemsAmount, surcharges: surchargeAmount, roomCharge, total, paid: order.paidAmount, due },
       preparation: {
         pendingUnits: items.reduce((sum, item) => sum + item.remainingQuantity, 0),
         preparedUnits: items.reduce((sum, item) => sum + item.preparedQuantity, 0),
         cancelledUnits: items.reduce((sum, item) => sum + item.cancelledQuantity, 0),
       },
-      allowedActions: order.status === 'OPEN' ? ['ADD_ITEMS', 'CHANGE_ITEMS'] : [],
+      allowedActions: [
+        ...(changeable ? ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] : []),
+        ...(order.status === 'OPEN' && due > 0 ? ['PAY' as const] : []),
+      ],
     };
   }
 
@@ -81,6 +88,12 @@ export function createOrderStore(pos: PosFixtureState) {
   /** R2: the permission is checked by the server's auth layer; the fixture checks the shift. */
   function assertShiftOpen() {
     if (!pos.shift.current) throw new OrderError(409, 'SHIFT_NOT_OPEN');
+  }
+
+  /** P17 (BL-060): the amount of a pending QR or of money in reconciliation must not change. */
+  function assertNotLocked(order: FixtureOrder) {
+    const lock = room.payment.lockOf(order.id);
+    if (lock) throw new OrderError(409, lock);
   }
 
   /** R4: 1–99 units of an available item, with an optional note of at most 255 characters. */
@@ -210,6 +223,7 @@ export function createOrderStore(pos: PosFixtureState) {
         const valid = validateLines(lines);
         // Writes start here.
         const existing = openOrderOf(context);
+        if (existing) assertNotLocked(existing);
         const order = existing ?? createOrder(context);
         appendLines(order, valid);
         return { order: toOrderDto(order), created: !existing };
@@ -223,6 +237,7 @@ export function createOrderStore(pos: PosFixtureState) {
         assertShiftOpen();
         if (order.status === 'PAID') throw new OrderError(409, 'ORDER_ALREADY_PAID');
         if (order.status !== 'OPEN') throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED');
+        assertNotLocked(order);
         const rental = pos.currentRentalOf(order);
         if (rental && rentalStatus(rental) !== 'IN_USE') throw new OrderError(409, 'RENTAL_NOT_IN_USE');
         appendLines(order, validateLines(lines));
@@ -236,6 +251,7 @@ export function createOrderStore(pos: PosFixtureState) {
         const order = findOrder(orderId);
         assertShiftOpen();
         if (order.status !== 'OPEN') throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED');
+        assertNotLocked(order);
         const line = pos.linesOf(order.id).find((item) => item.id === itemId);
         if (!line) throw new OrderError(404, 'ORDER_ITEM_NOT_FOUND');
         if (!Number.isInteger(quantity) || quantity < 0) throw new OrderError(400, 'VALIDATION_ERROR');

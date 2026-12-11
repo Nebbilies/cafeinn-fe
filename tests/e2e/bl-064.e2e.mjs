@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
-import { mkdir as makeDirectory, readFile as readBytes, writeFile as writeText } from 'node:fs/promises';
+import { cp, mkdir as makeDirectory, mkdtemp, readFile as readBytes, realpath, rm, writeFile as writeText } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { resolve, join } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import { startReportFixture } from './report-fixture.mjs';
@@ -25,6 +25,7 @@ const results = {
 const fixture = await startReportFixture();
 const environment = { ...process.env, NEXT_PUBLIC_API_BASE_URL: '/api/v1', API_UPSTREAM_ORIGIN: fixture.origin, NEXT_TELEMETRY_DISABLED: '1' };
 const nextCli = resolve('node_modules/next/dist/bin/next');
+let buildDirectory;
 let application;
 let browser;
 let context;
@@ -62,8 +63,18 @@ async function until(predicate, label, timeout = 20_000) {
 }
 
 async function runBuild() {
+  // Next also writes TypeScript metadata into its project, so run it against a copy under out/.
+  const buildRoot = join(await realpath('.'), 'out');
+  await makeDirectory(buildRoot, { recursive: true });
+  assert.equal(await realpath(buildRoot), buildRoot, 'The test build directory must stay inside the checkout');
+  buildDirectory = await mkdtemp(join(buildRoot, '.bl-064-'));
+  const buildInputs = ['src', 'public', 'tests', 'next.config.ts', 'next-env.d.ts', 'package.json', 'tsconfig.json'];
+  for (const entry of buildInputs) {
+    await cp(entry, join(buildDirectory, entry), { recursive: true });
+  }
+
   const log = createWriteStream(join(artifacts, 'build.log'));
-  const child = spawn(process.execPath, [nextCli, 'build'], { env: environment, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [nextCli, 'build'], { cwd: buildDirectory, env: environment, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.pipe(log, { end: false });
   child.stderr.pipe(log, { end: false });
   const [code] = await once(child, 'exit');
@@ -81,7 +92,7 @@ try {
   await new Promise(resolve => probe.close(resolve));
   const base = 'http://127.0.0.1:' + port;
   const serverLog = createWriteStream(join(artifacts, 'server.log'));
-  application = spawn(process.execPath, [nextCli, 'start', '--hostname', '127.0.0.1', '--port', String(port)], { env: environment, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  application = spawn(process.execPath, [nextCli, 'start', '--hostname', '127.0.0.1', '--port', String(port)], { cwd: buildDirectory, env: environment, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   application.stdout.pipe(serverLog);
   application.stderr.pipe(serverLog);
   await until(async () => { try { return (await fetch(base + '/login')).ok; } catch { return false; } }, 'production server startup');
@@ -427,8 +438,17 @@ try {
   await context?.close();
   if (video) results.recording = await video.path();
   await browser?.close();
-  application?.kill();
+  if (application?.pid && application.exitCode === null && application.signalCode === null) {
+    const stopped = once(application, 'exit');
+    application.kill();
+    await stopped;
+  }
   await fixture.close();
+  if (buildDirectory) {
+    const buildRoot = join(await realpath('.'), 'out');
+    assert.equal(dirname(await realpath(buildDirectory)), buildRoot, 'Refusing to remove anything outside the test build directory');
+    await rm(buildDirectory, { recursive: true, force: true, maxRetries: 3 });
+  }
   results.finishedAt = new Date().toISOString();
   await writeText(join(artifacts, 'results.json'), JSON.stringify(results, null, 2) + '\n');
   console.log('Verification artifacts: ' + artifacts);

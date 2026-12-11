@@ -232,6 +232,34 @@ try {
     await page.getByRole('button', { name: 'Retry', exact: true }).click(); await table('Expense allocations').waitFor();
     assert.equal(latest(expensePath).query.fromDate, '2026-12-01'); assert.equal(latest(expensePath).query.toDate, '2026-12-31');
   });
+  await check('Linking a legacy expense preserves its original recognition date', async () => {
+    const recognitionDate = '2026-10-15';
+    const description = 'Legacy operating expense without source evidence';
+    const legacy = {
+      ...fixture.expenses[0], id: fixture.expenses.length + 1, sourceCode: null,
+      category: 'H4', occurredOn: recognitionDate, allocationEndsOn: null,
+      monthlyStatementReceivedOn: null, documentNumber: null, allocationBasis: null, description,
+      revision: 1, voidedAt: null,
+    };
+    fixture.expenses.push(legacy);
+    await go('/portal/expenses');
+    await page.getByLabel('Recognition date from', { exact: false }).fill(recognitionDate);
+    await page.getByLabel('Recognition date to', { exact: false }).fill(recognitionDate);
+    const row = table('Expense allocations').getByRole('row').filter({ hasText: description });
+    await row.getByRole('button', { name: 'Correct expense', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const allocationDate = await dialog.getByLabel('Allocation end date', { exact: false }).inputValue();
+    await dialog.getByLabel('Source code', { exact: false }).fill('LEGACY/H4');
+    await dialog.getByLabel('Reason for change', { exact: false }).fill('Link the historical source evidence');
+    await dialog.getByRole('button', { name: 'Save expense', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+
+    const write = fixture.calls.findLast(call => call.path === expensePath + '/' + legacy.id && call.method === 'PATCH');
+    assert.equal(write?.body.allocationEndsOn, recognitionDate, 'Correction must send the original recognition date');
+    assert.equal(allocationDate, recognitionDate);
+    await row.getByText('LEGACY/H4', { exact: true }).waitFor();
+    assert.equal(await row.getByRole('cell').nth(2).innerText(), recognitionDate);
+  });
   await check('BM28 history uses server pagination and inclusive date filters', async () => {
     await profit();
     await page.getByLabel('Report status', { exact: true }).selectOption('CHECKED');
