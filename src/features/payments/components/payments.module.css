@@ -5,9 +5,9 @@
 .panel { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; }
 .panelTitle { margin: 0; font-size: var(--mantine-font-size-lg); font-weight: 600; }
 .table { width: 100%; border-collapse: collapse; font-size: var(--mantine-font-size-sm); }
-.table th { padding: .5rem .25rem; border-bottom: 1px solid var(--cafe-border-default); color: var(--cafe-text-dimmed); font-weight: 500; text-align: left; }
+.table th { padding: .5rem .25rem; border-bottom: 1px solid var(--cafe-border-default); text-align: left; }
 .table td { padding: .5rem .25rem; border-bottom: 1px solid var(--cafe-border-default); vertical-align: top; }
-.table .number { text-align: right; white-space: nowrap; }
+.table .number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .meta { display: block; font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
 .totals { display: flex; flex-direction: column; gap: .25rem; margin: 0; }
 .totalRow { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--mantine-font-size-sm); }

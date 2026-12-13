@@ -187,7 +187,6 @@
     "tableBusy": "Table still occupied",
     "tableBusyText": "Table {{code}} still has guests",
     "served": "All items served. End the table when the guests leave.",
-    "releaseTable": "Guests left · End table · Coming soon",
     "adjust": "Request adjustment · Coming soon",
     "email": {
       "open": "Send email",

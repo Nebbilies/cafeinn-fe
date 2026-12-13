@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { ListPagination } from '@/shared/ui/list-pagination';
+import tableStyles from '@/shared/ui/data-table.module.css';
 import { PortalPageHeader } from '@/features/portal';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useNow } from '../../hooks/use-now';
@@ -109,8 +110,8 @@ export function RoomBookingsListPage() {
             />
           </div>
 
-          <Table.ScrollContainer minWidth={900} type="native">
-            <Table className={classes.table} verticalSpacing={0} aria-busy={list.isFetching}>
+          <Table.ScrollContainer minWidth={900} type="native" className={tableStyles.scroll}>
+            <Table stickyHeader className={`${tableStyles.list} ${classes.table}`} aria-busy={list.isFetching}>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th className={classes.colCode}>{t('roomBookings.list.columns.code')}</Table.Th>

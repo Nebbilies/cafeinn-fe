@@ -13,6 +13,7 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { ListPagination } from '@/shared/ui/list-pagination';
+import tableStyles from '@/shared/ui/data-table.module.css';
 import { listCategoryOptions, listMenu, menuStatuses, mutateMenu, type MenuMode, type MenuSort, type MenuStatus } from '../api/menu.api';
 import { MenuDialog, type MenuDialogState } from './menu-dialog';
 import classes from './menu.module.css';
@@ -165,8 +166,8 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
               {t(errorKey(error), { defaultValue: t('auth.errors.generic') })} <Button variant="subtle" size="compact-sm" onClick={() => void refetch()}>{t('auth.retry')}</Button>
             </Alert>
           )}
-          <Table.ScrollContainer minWidth={itemsMode ? (manage ? 940 : 650) : 580} className={classes.tableScroll} type="native">
-            <Table className={classes.table} withColumnBorders aria-label={title} aria-busy={isFetching}>
+          <Table.ScrollContainer minWidth={itemsMode ? (manage ? 940 : 650) : 580} className={tableStyles.scroll} type="native">
+            <Table stickyHeader className={`${tableStyles.list} ${classes.table}`} aria-label={title} aria-busy={isFetching}>
               <Table.Thead>
                 <Table.Tr>
                   {itemsMode && <Table.Th className={classes.code}>{t('menu.columns.code')}</Table.Th>}

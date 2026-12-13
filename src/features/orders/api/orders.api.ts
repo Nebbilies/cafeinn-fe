@@ -1,7 +1,9 @@
 import { simulateRequest } from '../../room-bookings/index.ts';
 import {
   currentShiftSchema, openOrderSchema, orderSchema, placeOrderResultSchema, posMenuSchema, serviceContextsSchema,
+  tableOrdersSchema, tableReleaseSchema,
   type CurrentShift, type NewOrderLine, type Order, type OrderContext, type PlaceOrderResult, type PosMenu, type ServiceContexts,
+  type TableOrders, type TableRelease,
 } from '../schemas/order.schema.ts';
 
 // Order endpoints (proposed contract in docs/pos-and-preparation.md, permission `sales.manage`).
@@ -20,6 +22,14 @@ export async function getPosMenu(signal?: AbortSignal): Promise<PosMenu> {
 /** GET /pos/service-contexts */
 export async function getServiceContexts(signal?: AbortSignal): Promise<ServiceContexts> {
   return serviceContextsSchema.parse(await simulateRequest((backend) => backend.getServiceContexts(), signal));
+}
+
+export async function getTableOrders(tableId: number, signal?: AbortSignal): Promise<TableOrders> {
+  return tableOrdersSchema.parse(await simulateRequest((backend) => backend.getTableOrders(tableId), signal));
+}
+
+export async function releaseTable(tableId: number, visitId: number): Promise<TableRelease> {
+  return tableReleaseSchema.parse(await simulateRequest((backend) => backend.releaseTable(tableId, visitId)));
 }
 
 /** GET /orders/:id */

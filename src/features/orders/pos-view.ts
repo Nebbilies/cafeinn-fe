@@ -122,7 +122,7 @@ export function draftSnapshot(draft: Draft, iceText: (ice: IceOption) => string 
  * context the order was sent from; otherwise the user has already moved on (Back, a link).
  */
 export function followsCreatedOrder(sentFrom: PosContext, current: PosContext | null): boolean {
-  return sameContext(sentFrom, current);
+  return sentFrom.serviceType === 'TAKEAWAY' && sentFrom.orderId === null && sameContext(sentFrom, current);
 }
 
 /** D4: the ice choice text and the free note, joined with " · "; "Bình thường" adds nothing. */

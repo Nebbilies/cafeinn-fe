@@ -26,11 +26,30 @@ export const posTableSchema = z.object({
   id,
   code: z.string(),
   seats: z.number().int().positive(),
-  area: z.object({ id, name: z.string(), kind: z.enum(['REGULAR', 'ACOUSTIC']) }),
+  area: z.object({ id, name: z.string(), kind: z.enum(['REGULAR', 'ACOUSTIC']), status: z.enum(['ACTIVE', 'INACTIVE']) }),
   status: z.enum(['ACTIVE', 'INACTIVE']),
   occupancy: z.enum(['VACANT', 'OCCUPIED']),
   openOrder: codeRef.nullable(),
+  visitId: id.nullable(),
+  latestPaidOrder: codeRef.nullable(),
+  hasOrderHistory: z.boolean(),
 });
+
+const tableBlockerSchema = codeRef.extend({ unpaid: z.boolean(), pendingUnits: count });
+
+export const tableOrdersSchema = z.object({
+  table: posTableSchema,
+  orders: z.array(codeRef.extend({
+    visitId: id.nullable(), paymentState: orderPaymentStateSchema, createdAt: isoInstant, pendingUnits: count,
+  })),
+  blockers: z.array(tableBlockerSchema),
+});
+
+export const tableReleaseSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('RELEASED') }),
+  z.object({ status: z.literal('STALE_VISIT') }),
+  z.object({ status: z.literal('BLOCKED'), blockers: z.array(tableBlockerSchema) }),
+]);
 
 export const posRentalSchema = z.object({
   id,
@@ -97,6 +116,9 @@ export type MenuCategory = z.infer<typeof menuCategorySchema>;
 export type MenuItem = z.infer<typeof menuItemSchema>;
 export type PosMenu = z.infer<typeof posMenuSchema>;
 export type PosTable = z.infer<typeof posTableSchema>;
+export type TableOrders = z.infer<typeof tableOrdersSchema>;
+export type TableBlocker = z.infer<typeof tableBlockerSchema>;
+export type TableRelease = z.infer<typeof tableReleaseSchema>;
 export type PosRental = z.infer<typeof posRentalSchema>;
 export type ServiceContexts = z.infer<typeof serviceContextsSchema>;
 export type CurrentShift = z.infer<typeof currentShiftSchema>;

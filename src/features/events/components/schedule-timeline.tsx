@@ -23,6 +23,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
+import tableStyles from '@/shared/ui/data-table.module.css';
 import { scheduleErrorKey } from '../api/schedules.api';
 import {
   useCreateScheduleVersion,
@@ -603,8 +604,8 @@ export function ScheduleTimeline({ program }: { program: Program }) {
               {t('events.schedules.emptyVersions')}
             </Text>
           ) : (
-            <Table.ScrollContainer minWidth={880} type="native">
-              <Table verticalSpacing="xs">
+            <Table.ScrollContainer minWidth={880} type="native" className={tableStyles.scroll}>
+              <Table stickyHeader className={tableStyles.list}>
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>{t('events.schedules.fields.timeRange')}</Table.Th>

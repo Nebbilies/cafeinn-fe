@@ -270,7 +270,7 @@
     "info": "Thông tin",
     "neutral": "Trung tính",
     "table": "Nền tảng bảng",
-    "tableNote": "Dùng màu và kiểu chữ chung. Mật độ dòng giữ mặc định Mantine; bố cục bảng nghiệp vụ nằm ngoài trang này.",
+    "tableNote": "Bảng danh sách dùng chung màu, kiểu chữ và khoảng đệm ô. Chiều cao tối thiểu của dòng là 3rem.",
     "item": "Món",
     "state": "Trạng thái",
     "price": "Giá",
@@ -1091,17 +1091,17 @@
     },
     "detail": {
       "title": "Thông tin đơn",
-      "code": "Mã đơn",
-      "location": "Vị trí",
-      "createdAt": "Tạo lúc",
+      "orderTitle": "Đơn {{code}}",
       "total": "Tổng tiền",
       "payment": "Thanh toán",
       "preparation": "Chế biến",
       "pendingUnits": "Còn {{count}} phần chưa làm",
       "allPrepared": "Đã làm xong",
       "item": "Món",
-      "counts": "Số lượng",
-      "status": "Trạng thái"
+      "quantity": "Số lượng",
+      "preparedCount": "Đã làm {{count}}",
+      "remainingCount": "Còn {{count}}",
+      "cancelledCount": "Hủy {{count}}"
     },
     "pos": {
       "title": "Nhập đơn tại quầy",

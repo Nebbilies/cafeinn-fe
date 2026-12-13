@@ -73,6 +73,12 @@ test('a created takeaway order moves the page only while it still shows the cont
   assert.equal(followsCreatedOrder(takeaway, { serviceType: 'DINE_IN', tableId: 1 }), false);
   assert.equal(followsCreatedOrder(takeaway, { serviceType: 'TAKEAWAY', orderId: 9 }), false);
   assert.equal(followsCreatedOrder(takeaway, null), false);
+  const table = { serviceType: 'DINE_IN', tableId: 4 } as const;
+  const room = { serviceType: 'STUDY_ROOM', rentalId: 7 } as const;
+  const existing = { serviceType: 'TAKEAWAY', orderId: 9 } as const;
+  assert.equal(followsCreatedOrder(table, table), false);
+  assert.equal(followsCreatedOrder(room, room), false);
+  assert.equal(followsCreatedOrder(existing, existing), false);
 });
 
 test('D4 options rebuild the note: ice text and free note joined with " · "; "Bình thường" adds nothing', () => {

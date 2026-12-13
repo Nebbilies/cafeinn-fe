@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { sessionQuery, staffRequest } from '@/features/auth/api/auth.api';
+import { orderKeys } from '@/features/orders';
 import { canAccessSection, getPortalSection, permittedSections } from '../portal-navigation';
 import Link from 'next/link';
 import { ActionIcon, AppShell, Avatar, Burger, Drawer, Group, Text } from '@mantine/core';
@@ -35,6 +36,11 @@ export function PortalShell({ children }: { children: ReactNode }) {
     if (session.data !== undefined && !session.data?.permissions.includes('users.manage'))
       client.removeQueries({ queryKey: ['private', 'employees'] });
     if (session.data !== undefined) {
+      client.removeQueries({
+        queryKey: orderKeys.tableOrdersAll,
+        predicate: ({ queryKey }) => !session.data || !canAccessSection(session.data, 'sales')
+          || queryKey[orderKeys.tableOrdersAll.length] !== session.data.sessionGeneration,
+      });
       for (const [feature, slug] of [['reports', 'revenue'], ['audit-log', 'audit-log'], ['expenses', 'expenses'], ['profit-reports', 'revenue']] as const) {
         client.removeQueries({
           queryKey: ['private', feature],
@@ -48,6 +54,11 @@ export function PortalShell({ children }: { children: ReactNode }) {
         queryKey: ['private', 'menu'],
         predicate: ({ queryKey }) => !scope || queryKey[2] !== session.data?.id || queryKey[3] !== scope,
       });
+      client.removeQueries({
+        queryKey: ['private', 'tables'],
+        predicate: ({ queryKey }) => !session.data || !canAccessSection(session.data, 'tables')
+          || queryKey[2] !== session.data.id || queryKey[3] !== session.data.sessionGeneration,
+      });
     }
     if (destination) router.replace(destination);
   }, [client, destination, router, session.data]);
@@ -60,6 +71,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: ['private', 'reports'] });
       client.removeQueries({ queryKey: ['private', 'audit-log'] });
       client.removeQueries({ queryKey: ['private', 'menu'] });
+      client.removeQueries({ queryKey: ['private', 'tables'] });
+      client.removeQueries({ queryKey: orderKeys.tableOrdersAll });
       // Collections, QR content and receipts are staff data (BL-060/061).
       client.removeQueries({ queryKey: ['private', 'payments'] });
       client.removeQueries({ queryKey: ['private', 'expenses'] });

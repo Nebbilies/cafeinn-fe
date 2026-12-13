@@ -240,6 +240,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
         )}
       />
       <ReceiptDialog
+        boardFilters={entry.boardFilters}
         target={receipt}
         onClose={() => {
           if (receipt?.leave) router.push(back);

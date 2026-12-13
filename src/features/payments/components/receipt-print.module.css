@@ -6,7 +6,7 @@
 .context { font-size: var(--mantine-font-size-sm); color: var(--cafe-text-dimmed); }
 .lines { width: 100%; border-collapse: collapse; font-size: var(--mantine-font-size-sm); }
 .lines td { padding: .25rem 0; vertical-align: top; }
-.lines .amount { text-align: right; white-space: nowrap; padding-left: .5rem; }
+.lines .amount { text-align: right; white-space: nowrap; padding-left: .5rem; font-variant-numeric: tabular-nums; }
 .meta { display: block; font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
 .rows { display: flex; flex-direction: column; gap: .25rem; margin: 0; padding-top: .5rem; border-top: 1px dashed var(--cafe-border-default); }
 .row { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--mantine-font-size-sm); }

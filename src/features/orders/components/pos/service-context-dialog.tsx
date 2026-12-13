@@ -5,6 +5,7 @@ import { Button, Group, Loader, Modal, Radio, SegmentedControl, Select, Stack, T
 import { useTranslation } from 'react-i18next';
 import { orderErrorKey } from '../../api/orders.queries';
 import { useServiceContexts } from '../../hooks/use-service-contexts';
+import { tableAvailable } from '../../table-sales-navigation';
 import type { PosContext } from '../../pos-view';
 import type { PosRental, ServiceType } from '../../schemas/order.schema';
 import classes from '../orders.module.css';
@@ -44,7 +45,7 @@ function ContextForm({ current, onClose, onSelect }: Omit<ServiceContextDialogPr
   const [rentalId, setRentalId] = useState<string | null>(current?.serviceType === 'STUDY_ROOM' ? String(current.rentalId) : null);
   const tables = contexts.data?.tables ?? [];
   const rentals = contexts.data?.rentals ?? [];
-  const usableTable = tables.find((table) => String(table.id) === tableId && table.status === 'ACTIVE');
+  const usableTable = tables.find((table) => String(table.id) === tableId && tableAvailable(table));
   const usableRental = rentals.find((rental) => String(rental.id) === rentalId);
   const ready = type === 'TAKEAWAY' || (type === 'DINE_IN' ? !!usableTable : !!usableRental);
 
@@ -76,8 +77,8 @@ function ContextForm({ current, onClose, onSelect }: Omit<ServiceContextDialogPr
           onChange={setTableId}
           data={tables.map((table) => ({
             value: String(table.id),
-            label: [table.code, table.area.name, table.openOrder?.code, table.status === 'ACTIVE' ? null : t('orders.pos.context.inactive')].filter(Boolean).join(' · '),
-            disabled: table.status !== 'ACTIVE',
+            label: [table.code, table.area.name, table.openOrder?.code, tableAvailable(table) ? null : t('orders.pos.context.inactive')].filter(Boolean).join(', '),
+            disabled: !tableAvailable(table),
           }))}
         />
       );

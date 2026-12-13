@@ -187,7 +187,6 @@
     "tableBusy": "Bàn còn khách",
     "tableBusyText": "Bàn {{code}} còn khách",
     "served": "Đã phục vụ đủ món. Kết thúc bàn khi khách rời.",
-    "releaseTable": "Khách đã rời · Kết thúc bàn · Sắp ra mắt",
     "adjust": "Đề nghị điều chỉnh · Sắp ra mắt",
     "email": {
       "open": "Gửi email",
