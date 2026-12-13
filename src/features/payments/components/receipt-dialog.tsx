@@ -153,7 +153,8 @@ function ReceiptView({ receipt, orderId, onMessage, onRelease }: {
       )}
       <Group justify="flex-end" gap="xs">
         {currentTableVisit && (
-          <Button variant="subtle" size="xs" onClick={() => onRelease(currentTableVisit)}>{tableText('sales.releaseReceipt')}</Button>
+          <Button variant="subtle" size="xs" disabled={print.isPending}
+            onClick={() => { if (!sending.current) onRelease(currentTableVisit); }}>{tableText('sales.releaseReceipt')}</Button>
         )}
         <Button variant="subtle" size="xs" disabled>{t('receipt.adjust')}</Button>
       </Group>

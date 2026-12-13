@@ -31,9 +31,12 @@ export function TableReleaseDialog({ target, boardFilters, onClose, onReleased }
     mutationFn: () => releaseTable(target.tableId, target.visitId),
     onSuccess: (result, submittedGeneration: string) => {
       const current = client.getQueryData(sessionQuery.queryKey);
-      if (current?.sessionGeneration !== submittedGeneration || !current.permissions.includes('sales.manage')) return;
-      const queryKey = orderKeys.tableOrders(target.tableId, submittedGeneration);
-      if (result.status === 'RELEASED') {
+      if (!current?.permissions.includes('sales.manage')) return;
+      const sameSession = current.sessionGeneration === submittedGeneration;
+      const released = result.status === 'RELEASED';
+      if (!sameSession && !released) return;
+      const queryKey = orderKeys.tableOrders(target.tableId, current.sessionGeneration);
+      if (sameSession && released) {
         client.setQueryData<TableOrders>(queryKey, (previous) => {
           if (!previous || previous.table.visitId !== target.visitId) return previous;
           return { ...previous, table: { ...previous.table, occupancy: 'VACANT', visitId: null, latestPaidOrder: null }, blockers: [] };
@@ -41,8 +44,9 @@ export function TableReleaseDialog({ target, boardFilters, onClose, onReleased }
       }
       void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: orderKeys.contexts });
-      if (result.status !== 'RELEASED') return;
+      if (!released) return;
       void client.invalidateQueries({ queryKey: orderKeys.open({ serviceType: 'DINE_IN', tableId: target.tableId }) });
+      if (!sameSession) return;
       onReleased(t('sales.released', { code: target.code }));
       onClose();
     },

@@ -6,6 +6,7 @@ import { Alert, Button, Group, Paper, Popover, Select, Stack, Table, Text, TextI
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '@/features/auth/api/auth.api';
+import { isCurrentSession } from '@/features/auth/api/session-scope';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
@@ -39,13 +40,23 @@ function Directory({ mode, staffId, generation }: { mode: DirectoryMode; staffId
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const closeFeedback = useCallback(() => setFeedback(null), [setFeedback]);
   const criteria = { ...query, search: query.search?.trim() };
+  const refreshSessionOnAccessError = (error: unknown) => {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)
+      && isCurrentSession(client, staffId, generation, 'tables.manage')) {
+      void client.invalidateQueries({ queryKey: sessionQuery.queryKey }, { cancelRefetch: false });
+    }
+  };
+  const onReadError = (error: unknown): never => {
+    refreshSessionOnAccessError(error);
+    throw error;
+  };
   const list = useQuery({
     queryKey: [...scope, mode, 'list', criteria],
-    queryFn: ({ signal }) => listDirectory(mode, criteria, signal),
+    queryFn: ({ signal }) => listDirectory(mode, criteria, signal).catch(onReadError),
     retry: false,
   });
   const areaOptions = useQuery({
-    queryKey: [...scope, 'area-options'], queryFn: ({ signal }) => listAreaOptions(signal), enabled: isTable, retry: false,
+    queryKey: [...scope, 'area-options'], queryFn: ({ signal }) => listAreaOptions(signal).catch(onReadError), enabled: isTable, retry: false,
   });
   const save = useMutation({
     mutationFn: async (input: Parameters<typeof saveDirectoryRecord>[0] | { mode: DirectoryMode; deleteId: number }) => {
@@ -59,7 +70,7 @@ function Directory({ mode, staffId, generation }: { mode: DirectoryMode; staffId
     },
     onError: (error) => {
       if (!(error instanceof ApiError)) return;
-      if (error.status === 401 || error.status === 403) void client.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      refreshSessionOnAccessError(error);
       if (error.status === 404 || error.status === 409 || error.status === 422) void client.invalidateQueries({ queryKey: scope });
     },
   });
@@ -171,7 +182,7 @@ function Directory({ mode, staffId, generation }: { mode: DirectoryMode; staffId
         </Paper>
       </div>
       {dialog && (
-        <DirectoryDialog mode={mode} scope={scope} dialog={dialog} areas={areaOptions.data ?? []} error={dialogError} pending={save.isPending}
+        <DirectoryDialog mode={mode} scope={scope} dialog={dialog} areaOptions={areaOptions} error={dialogError} pending={save.isPending}
           onClose={() => setDialog(null)} onSubmit={save.mutate} />
       )}
       <FeedbackToast message={feedback} onClose={closeFeedback} />

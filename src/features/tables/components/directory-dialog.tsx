@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Text, TextInput } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   areaFields, areaKind, getDirectoryRecord, operationalStatus, tableFields, type AreaRecord,
@@ -17,7 +17,7 @@ type DirectoryDialogProps = {
   mode: DirectoryMode;
   scope: readonly unknown[];
   dialog: DirectoryDialogState;
-  areas: AreaRecord[];
+  areaOptions: Pick<UseQueryResult<AreaRecord[]>, 'data' | 'isPending' | 'isError' | 'isFetching' | 'refetch'>;
   error?: string;
   pending: boolean;
   onClose: () => void;
@@ -52,8 +52,9 @@ function RecordDetail({ mode, scope, id }: Pick<DirectoryDialogProps, 'mode' | '
   );
 }
 
-export function DirectoryDialog({ mode, scope, dialog, areas, error, pending, onClose, onSubmit }: DirectoryDialogProps) {
+export function DirectoryDialog({ mode, scope, dialog, areaOptions, error, pending, onClose, onSubmit }: DirectoryDialogProps) {
   const { t } = useTranslation('tables');
+  const areas = areaOptions.data ?? [];
   const record = dialog.kind === 'create' ? undefined : dialog.record;
   const table = record && 'code' in record ? record : undefined;
   const area = record && 'kind' in record ? record : undefined;
@@ -122,7 +123,18 @@ export function DirectoryDialog({ mode, scope, dialog, areas, error, pending, on
                   onChange={(value) => { const parsed = areaKind.safeParse(value); if (parsed.success) setKind(parsed.data); }} />
               ) : (
                 <>
-                  <Select required searchable allowDeselect={false} label={t('area')} data={areaChoices} value={areaId} onChange={setAreaId} />
+                  <Select required searchable allowDeselect={false} label={t('area')} data={areaChoices} value={areaId} onChange={setAreaId}
+                    disabled={areaChoices.length === 0} />
+                  {areaOptions.isError ? (
+                    <Alert color="error" role="alert">{t('errors.areaOptions')}{' '}
+                      <Button size="compact-sm" variant="subtle" loading={areaOptions.isFetching} disabled={pending}
+                        onClick={() => areaOptions.refetch()}>{t('retry')}</Button>
+                    </Alert>
+                  ) : areaOptions.isPending || areaOptions.isFetching ? (
+                    <Text size="sm" role="status">{t(areaOptions.isPending ? 'loadingAreas' : 'refreshingAreas')}</Text>
+                  ) : areas.length === 0 && (
+                    <Text size="sm" role="status">{t('noAreas')}</Text>
+                  )}
                   <NumberInput required label={t('seats')} value={seats} onChange={setSeats} min={1} max={255} allowNegative={false} allowDecimal={false} clampBehavior="none" />
                   {inactiveDestination && !canKeepArea && <Text size="sm" c="error">{t('errors.AREA_UNAVAILABLE')}</Text>}
                 </>

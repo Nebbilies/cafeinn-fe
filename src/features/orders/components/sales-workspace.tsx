@@ -2,7 +2,9 @@
 
 import { useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { OrderError } from '../api/order-error';
 import { orderErrorCode, orderErrorKey } from '../api/orders.queries';
@@ -18,6 +20,12 @@ type CartFeedback = { context: PosContext; message: PanelMessage; rejectedItemId
 type ActiveCart = { context: PosContext | null; filters: TableBoardFilters };
 
 export function SalesWorkspace() {
+  const { data: session } = useQuery(sessionQuery);
+  if (!session?.permissions.includes('sales.manage')) return null;
+  return <SessionSalesWorkspace key={session.sessionGeneration} />;
+}
+
+function SessionSalesWorkspace() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useSearchParams();
