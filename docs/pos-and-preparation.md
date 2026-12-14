@@ -185,7 +185,9 @@ All UI text exists in Vietnamese and English.
 
 ## API and DTO (proposal)
 
-The BH04 rows describe the live contract relative to the configured API base URL. The POS rows describe the fixture adapter's proposed backend endpoints. The live BH04 routes require a staff session with `sales.manage`. Instants are ISO strings, money is whole đồng, and responses are parsed with Zod.
+The BH04 routes use the configured API base URL and require a staff session with `sales.manage`. Every non-null live BH04 instant (`serverTime`, `oldestPendingAt`, `deadlineAt`, and order or item `createdAt`) must be an ISO 8601 datetime with a `Z` suffix or a numeric UTC offset (`±HH:MM`). The backend emits UTC, for example `2026-12-14T05:00:00Z`. The client also accepts `2026-12-14T12:00:00+07:00` for the same instant and rejects datetimes without a time zone.
+
+The POS rows describe proposed backend endpoints for the fixture adapter. POS fixtures use ISO timestamps. Both adapters parse responses with Zod and represent money in whole đồng.
 
 | Method and path | Body | Response | Purpose | Owner later |
 | --- | --- | --- | --- | --- |
@@ -197,11 +199,11 @@ The BH04 rows describe the live contract relative to the configured API base URL
 | `POST /orders` | `{ context, lines, requestId }` | `{ order: Order, created: boolean }` | Find or create the open order and add lines (R3) | BL-058 |
 | `POST /orders/:id/items` | `{ lines, requestId }` | `Order` | Add-on to a known order; `ORDER_ALREADY_PAID` when paid (R7) | BL-058 |
 | `PATCH /orders/:id/items/:itemId` | `{ quantity, requestId }` (new absolute quantity, lower than the current one; 0 deletes) | `Order` | Reduce or remove the unprepared part of a sent line (R8a) | BL-058 |
-| `GET /preparation-queue?tab&search&serviceType&page&pageSize` | — | `{ items: PreparationOrderSummary[], pagination: { page, pageSize, totalItems, totalPages }, counts: { pending, prepared }, serverTime }` | BH04 queue | BL-059 |
+| `GET /preparation-queue?tab&search&serviceType&page&pageSize` | — | `{ items: PreparationOrderSummary[], pagination: { page, pageSize, totalItems, totalPages }, counts: { pending, prepared }, serverTime }` | `tab=pending` selects "Chưa làm" (default when omitted). `tab=prepared` selects "Đã làm". These are the only accepted values. | BL-059 |
 | `GET /preparation-queue/:orderId` | — | `LivePreparationOrder` | BH04 detail | BL-059 |
 | `POST /preparation-queue/:orderId/prepare` | `{ operationId, lines: [{ orderItemId, quantity }] } \| { operationId, all: true }` | `200 { order: LivePreparationOrder, alreadyProcessed: false }` or `409 {"error":{"code":"PREPARATION_ALREADY_PROCESSED","message":"PREPARATION_ALREADY_PROCESSED"}}` for an identical committed retry | R13–R15 | BL-059 |
 
-The live BH04 list uses one-based pagination with defaults of page 1 and page size 10, and a maximum page size of 50. The live API always returns `pagination`, including on empty pages. The fixture adapter keeps its unpaged response. The live detail response includes `serverTime` on the returned order. On a successful prepare response, BH04 uses `order.serverTime`. The live `operationId` is an order ID followed by a colon and a UUID v4. On an identical committed retry, the frontend reads `error.code` from the `409` response, shows the already-processed toast, and refetches the list and detail. The fresh detail GET supplies the next `serverTime`.
+The live BH04 list applies `search` (up to 100 characters after trimming) and `serviceType` (`DINE_IN`, `STUDY_ROOM`, or `TAKEAWAY`) to both tab counts. Pagination applies to the selected tab. The list uses one-based pagination with defaults of page 1 and page size 10, and a maximum page size of 50. The live API always returns `pagination`, including on empty pages. The fixture adapter keeps its unpaged response. The live detail response includes `serverTime` on the returned order. On a successful prepare response, BH04 uses `order.serverTime`. The live `operationId` is an order ID followed by a colon and a UUID v4. On an identical committed retry, the frontend reads `error.code` from the `409` response, shows the already-processed toast, and refetches the list and detail. The fresh detail GET supplies the next `serverTime`.
 
 ```ts
 MenuCategory = { id: number; name: string };
