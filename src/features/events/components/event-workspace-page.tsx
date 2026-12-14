@@ -180,7 +180,7 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
                 <Tabs.Tab value="overview">{t('events.workspace.overviewTab')}</Tabs.Tab>
               </Tabs.List>
 
-              <Tabs.Panel value="schedules" pt="md">
+              <Tabs.Panel value="schedules" pt="md" keepMounted>
                 <ScheduleTimeline program={program} />
               </Tabs.Panel>
 
