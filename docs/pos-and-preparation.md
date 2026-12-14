@@ -20,7 +20,7 @@ In scope:
 4a. **Reduce or remove the unprepared part** of a sent line while the order is unpaid (UC-038, R8a). An increase is always a new line.
 5. **Order display** of item amount, event surcharges, room charge, total and paid state (read-only; BL-060 collects).
 6. **Shift gate.** Confirming requires the permission, an open cashier shift, and the required context. When something is missing, the UI shows why and does not confirm (UC-037 A07–A08). A "no open shift" state can be shown with the fixture.
-7. **Preparation queue** at `/portal/preparation`. Orders that still have lines to prepare are listed with location, counts and wait time. Each line shows ordered / prepared / cancelled / remaining. Staff complete a line, part of a line, or "all remaining" of the selected order. Repeated operations write nothing and return the earlier result. An order leaves the queue when nothing remains to prepare.
+7. **Preparation queue** at `/portal/preparation`. Orders that still have lines to prepare are listed with location, counts and wait time. Each line shows ordered / prepared / cancelled / remaining. Staff complete a line, part of a line, or "all remaining" of the selected order. Repeated operations do not change the counts (R15). An order leaves the queue when nothing remains to prepare.
 8. **Wait warning** from a configured threshold (`NGUONG_CHO_MON_PHUT`).
 9. **BH10 integration** (BL-057). "Gọi món cho phòng" in the in-use rental dialog becomes active and opens the POS with that rental as context. The rental's order is the same order that BL-057 uses for the room charge (CL-30). The order uses the same in-memory fixture state as the rental store.
 
@@ -153,7 +153,7 @@ There is no "waiting for delivery" or "delivered" state. A partly prepared line 
 | R12 | **Queue membership.** The preparation queue lists every order (any payment state, except `CANCELLED`) with at least one line where `remaining > 0`. When the last remaining unit is prepared, the order leaves the queue. | UC-039 A01, A12–A13 |
 | R13 | **Prepare by line.** Staff mark `n` units of a line as prepared, with `1 ≤ n ≤ remaining`. Otherwise the server rejects with `PREPARE_QUANTITY_INVALID` and nothing changes. | UC-039 A09–A10; `ChiTietDon.danhDauDaLam(sl)` |
 | R14 | **Prepare all of one order.** "Làm xong tất cả" marks the remaining units of every line of **the selected order only**. It never touches cancelled units, other orders, or other orders of the same table or rental. | UC-039 A08; sequence "không tác động đơn khác" |
-| R15 | **Idempotent operations.** Every prepare request carries a client-generated `operationId`. If the server has already processed that id, it writes nothing more and returns the stored result (`alreadyProcessed: true`). | UC-039 A04, A06; sequence "định danh thao tác" |
+| R15 | **Idempotent operations.** Every prepare request carries a client-generated `operationId`. The live API acknowledges an identical committed operation with `409 PREPARATION_ALREADY_PROCESSED`. The fixture returns its stored result with `alreadyProcessed: true`. Both apply the operation once. | UC-039 A04, A06; sequence "định danh thao tác" |
 | R16 | **Payment is independent of preparation.** Paying never marks lines prepared, and preparing never changes payment. A paid order with remaining lines stays in the queue. | UC-039 note; UC-041 A15; backlog BL-059 |
 | R17 | **Wait time.** A line waits from its `createdAt` (send time) while `remaining > 0`. An order's wait is that of its oldest pending line. The order is overdue when that wait reaches the threshold `NGUONG_CHO_MON_PHUT` (*fixture* 15, ERD default). The server returns the deadline (`oldestPendingAt + threshold`), so the threshold stays a server value. The UI updates the elapsed time and the overdue mark locally once per second. | UC-039 A11 ("tính lại phần còn và thời gian chờ"); UC-040; `ChiTietDon.thoiGianCho()`; ERD config; BL-040 |
 | R18 | **Queue order.** Oldest first by `oldestPendingAt` ("Cũ nhất trước"). | Figma BH04 |
@@ -178,7 +178,7 @@ Preparation (`/portal/preparation`):
 
 1. **Queue.** Tabs "Chưa làm (N)" and "Đã làm (N)" (D19), search by order code or location, a location filter ("Tất cả vị trí", "Tại bàn", "Phòng học", "Mang đi"), and the fixed order "Cũ nhất trước". Card: order code, location ("Bàn B01", "Phòng Mộc", "Mang đi"), "1 chưa làm · 2 đã làm" (units), and either "Chờ lâu nhất mm:ss" or "Deadline HH:mm · Quá hạn" in the warning color once overdue. Selecting a card keeps the selection in `?order=<id>`.
 2. **Detail.** Header "DH001 · Bàn B01", "Xem đơn" (opens the order detail dialog), and "Gửi lúc HH:mm:ss · Deadline HH:mm" (plus "· Quá hạn"). Table "Món / SL / Trạng thái / Thao tác". The item column shows the name and the preparation note only; the status column shows "Chưa làm", the progress "1/2 đã làm", or "Đã làm". The four counts "Gọi 3 · Đã làm 1 · Hủy 0 · Còn 2" of every line are in "Xem đơn" (D9). Pending lines have "Làm xong" (all remaining of the line) and a small "Chọn số lượng" button that opens a 1…remaining picker. Footer: "Cập nhật từng món hoặc phần còn lại của đơn." and "Làm xong tất cả (N)" for the order.
-3. **Result.** After a successful operation, the counts update from the response and the toast names the order. Staff may select another order while an operation runs; its toast still appears, and its error shows in the panel only while its order is selected (otherwise as a toast with the order code). When the order is finished, the line "Đã làm xong phần còn lại. Chọn đơn tiếp hoặc xem đã làm." replaces the actions, and the card leaves the "Chưa làm" tab after the next refresh. A repeated operation (for example, a double click or a retry after a lost response) shows the same result without counting twice.
+3. **Result.** After a successful operation, the counts update from the response and the toast names the order. Staff may select another order while an operation runs; its toast still appears, and its error shows in the panel only while its order is selected (otherwise as a toast with the order code). When the order is finished, the line "Đã làm xong phần còn lại. Chọn đơn tiếp hoặc xem đã làm." replaces the actions, and the card leaves the "Chưa làm" tab after the next refresh. After a live duplicate acknowledgment, the UI shows that the operation was already processed and reloads the queue and order detail.
 4. **Freshness.** The queue refetches every 10 seconds while the page is visible and after each operation. While a new tab, search or location loads, the previous cards stay, dimmed and marked busy with "Đang tải đơn…", and keep the label of the criteria they belong to. Loading, empty ("Không có đơn phù hợp"), and error states ("Không tải được danh sách đơn", "Thử lại") follow Figma. On an error, the selected order stays displayed.
 
 All UI text exists in Vietnamese and English.
@@ -199,9 +199,9 @@ All endpoints require `sales.manage`. Instants are ISO strings, and money is who
 | `PATCH /orders/:id/items/:itemId` | `{ quantity, requestId }` (new absolute quantity, lower than the current one; 0 deletes) | `Order` | Reduce or remove the unprepared part of a sent line (R8a) | BL-058 |
 | `GET /preparation-queue?tab&search&serviceType&page&pageSize` | — | `{ items: PreparationOrderSummary[], pagination: { page, pageSize, totalItems, totalPages }, counts: { pending, prepared }, serverTime }` | BH04 queue | BL-059 |
 | `GET /preparation-queue/:orderId` | — | `LivePreparationOrder` | BH04 detail | BL-059 |
-| `POST /preparation-queue/:orderId/prepare` | `{ operationId, lines: [{ orderItemId, quantity }] } \| { operationId, all: true }` | `{ order: LivePreparationOrder, alreadyProcessed: boolean }` | R13–R15 | BL-059 |
+| `POST /preparation-queue/:orderId/prepare` | `{ operationId, lines: [{ orderItemId, quantity }] } \| { operationId, all: true }` | `200 { order: LivePreparationOrder, alreadyProcessed: false }` or `409 PREPARATION_ALREADY_PROCESSED` for an identical committed retry | R13–R15 | BL-059 |
 
-The live BH04 list uses one-based pagination with defaults of page 1 and page size 10, and a maximum page size of 50. The live API always returns `pagination`, including on empty pages. The fixture adapter keeps its unpaged response. The live detail response includes `serverTime` on the returned order. A successful prepare response includes it at `order.serverTime`.
+The live BH04 list uses one-based pagination with defaults of page 1 and page size 10, and a maximum page size of 50. The live API always returns `pagination`, including on empty pages. The fixture adapter keeps its unpaged response. The live detail response includes `serverTime` on the returned order. On a successful prepare response, BH04 uses `order.serverTime`. An identical retry of a committed prepare request returns `409 PREPARATION_ALREADY_PROCESSED`. BH04 gets a fresh clock from the next detail GET and refreshes the queue.
 
 ```ts
 MenuCategory = { id: number; name: string };
@@ -238,10 +238,11 @@ OrderItem = {
 
 PreparationOrderSummary = {
   orderId: number; code: string; serviceType: Order['serviceType']; location: string | null;  // 'B01', 'P01 · Phòng Mộc', null for takeaway
+  status: Order['status'];  // OPEN or PAID in live responses
   pendingUnits: number; preparedUnits: number;
   oldestPendingAt: string | null; deadlineAt: string | null;                           // R17; null when nothing is pending
 };
-PreparationOrder = PreparationOrderSummary & { items: OrderItem[]; waitThresholdMinutes: number };
+PreparationOrder = PreparationOrderSummary & { createdAt: string; items: OrderItem[]; waitThresholdMinutes: number };
 LivePreparationOrder = PreparationOrder & { serverTime: string };
 ```
 
@@ -251,7 +252,7 @@ Additive change to the BL-057 rental DTO: `RoomRental.order` keeps its shape (`i
 
 New codes: `SHIFT_NOT_OPEN`, `TABLE_UNAVAILABLE`, `MENU_ITEM_UNAVAILABLE` (with `menuItemId`), `ORDER_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND`, `ORDER_ALREADY_PAID`, `ORDER_CHANGE_NOT_ALLOWED` (with `minQuantity` when the quantity is too low), `PREPARE_QUANTITY_INVALID` (with `orderItemId` and `remainingQuantity`), `PREPARATION_ORDER_NOT_FOUND`.
 
-Reused codes: `RENTAL_NOT_IN_USE` (BL-057), `VALIDATION_ERROR`, `FORBIDDEN`. Unknown codes show the generic message. Order writes carry a `requestId` and prepare carries an `operationId`. The server returns the stored result for a repeated id. The client generates one id per user action and reuses it for a retry of that action. Only prepare and line changes retry automatically (once, after a network error).
+Reused codes: `RENTAL_NOT_IN_USE` (BL-057), `VALIDATION_ERROR`, `FORBIDDEN`. Unknown codes show the generic message. Order writes carry a `requestId` and prepare carries an `operationId`. The client generates one id per user action and reuses it for a retry of that action. Only prepare and line changes retry automatically (once, after a network error).
 
 ## Fixture adapter
 
@@ -302,7 +303,7 @@ Source "owner" means the owner decisions of 2026-12-07.
 | G4 | Order endpoints | As proposed above | Confirm paths, the `Order` DTO with the three-source `amounts`, `allowedActions`, and the order code format (BL-057 G12). |
 | G5 | Find-or-create concurrency | Single-threaded fixture | Lock per table or rental in the confirmation transaction (A09); a `requestId` idempotency key so a retried confirmation does not add lines twice. |
 | G6 | Price snapshot | Price at the moment the fixture processes the request | Confirm snapshot timing; say whether the client should send the price it showed (to reject silent changes). |
-| G7 | Prepare idempotency | `operationId` stored in the fixture, keyed by the id alone (the fixture does not check the order of a replayed id) | Storage for processed operation ids (no ERD column) and how long they are kept. A processed `operationId` must be bound to its `orderId`: a replay is accepted only for the same order, and the same id sent for another order is rejected instead of returning the first order's result. |
+| G7 | Prepare idempotency | `operationId` stored in the fixture, keyed by the id alone (the fixture does not check the order of a replayed id) | The live API binds the ID to its order and records it in the preparation audit. An identical committed retry returns `PREPARATION_ALREADY_PROCESSED`, as described above. |
 | G8 | Wait threshold | 15 minutes (`NGUONG_CHO_MON_PHUT`) | Return `deadlineAt` (or the threshold) with queue items, and `serverTime` for clock skew. BL-040 is paused. |
 | G9 | Queue definition | Tabs and filters as proposed (D19) | The live queue implements these tabs and filters with the pagination contract above. |
 | G10 | Room charge after a paid order | The rental's open order, created if needed (D14) | Where checkout records the room charge when the rental's order is already paid; `DON_HANG.ma_luot_thue` versus several rentals (BL-057 G5). |
