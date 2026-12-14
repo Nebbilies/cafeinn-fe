@@ -610,7 +610,7 @@
         "ACCEPTED": "Accepted",
         "DECLINED": "Declined",
         "EXPIRED": "Expired",
-        "SUPERSEDED": "Superseded"
+        "SUPERSEDED": "Withdrawn"
       },
       "delivery": {
         "SENT": "Accepted by mail server",

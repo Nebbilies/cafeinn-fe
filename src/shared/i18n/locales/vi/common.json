@@ -610,7 +610,7 @@
         "ACCEPTED": "Đã chấp nhận",
         "DECLINED": "Đã từ chối",
         "EXPIRED": "Hết hạn",
-        "SUPERSEDED": "Đã thay thế"
+        "SUPERSEDED": "Đã thu hồi"
       },
       "delivery": {
         "SENT": "Máy chủ thư đã tiếp nhận",
