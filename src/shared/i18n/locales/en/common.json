@@ -591,6 +591,7 @@
     "invitations": {
       "composeTitle": "Send performance invitation",
       "detailTitle": "Invitation details",
+      "waitingForConnection": "Waiting for a connection to refresh invitation details.",
       "supersedeTitle": "Withdraw invitation?",
       "supersedeNotice": "The email links will stop working. The invitation and reason will stay in the program history.",
       "noOverrideNote": "Only the artist can respond. To change the time, fee or content, withdraw the pending invitation and send a new one.",

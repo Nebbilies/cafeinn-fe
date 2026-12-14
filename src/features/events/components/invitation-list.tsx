@@ -206,7 +206,8 @@ function InvitationDialog({
   const eligible = invitation && (mode === 'retry'
     ? canRetryInvitation(invitation, program)
     : canResendOrSupersede(invitation));
-  const ready = eligible && !detail.isFetching && !detail.isError && !pending &&
+  const detailReady = detail.isSuccess && detail.fetchStatus === 'idle';
+  const ready = eligible && detailReady && !pending &&
     (!uncertain || confirmedAttempt === invitation.delivery.attempts);
 
   function refresh() {
@@ -258,7 +259,9 @@ function InvitationDialog({
     >
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
-          {detail.isPending && <Text role="status">{t('auth.loading')}</Text>}
+          {(detail.isPaused || detail.isPending) && (
+            <Text role="status">{t(detail.isPaused ? 'events.invitations.waitingForConnection' : 'auth.loading')}</Text>
+          )}
           {error && (
             <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
               {t(invitationErrorKey(error), { defaultValue: t('auth.errors.generic') })}
@@ -276,7 +279,7 @@ function InvitationDialog({
                     <Checkbox
                       label={t('events.invitations.confirmUncertain', { attempt: invitation.delivery.attempts })}
                       checked={confirmedAttempt === invitation.delivery.attempts}
-                      disabled={pending || detail.isFetching || detail.isError}
+                      disabled={pending || !detailReady}
                       onChange={event => setConfirmedAttempt(
                         event.currentTarget.checked ? invitation.delivery.attempts : null,
                       )}

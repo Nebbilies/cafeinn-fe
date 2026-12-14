@@ -591,6 +591,7 @@
     "invitations": {
       "composeTitle": "Gửi lời mời biểu diễn",
       "detailTitle": "Chi tiết lời mời biểu diễn",
+      "waitingForConnection": "Đang chờ kết nối để cập nhật chi tiết lời mời.",
       "supersedeTitle": "Thu hồi lời mời?",
       "supersedeNotice": "Các liên kết trong email sẽ hết hiệu lực. Lời mời và lý do thu hồi vẫn được lưu trong lịch sử chương trình.",
       "noOverrideNote": "Chỉ nghệ sĩ mới có thể phản hồi. Để đổi giờ, thù lao hoặc nội dung, hãy thu hồi lời mời đang chờ và gửi lời mời mới.",
