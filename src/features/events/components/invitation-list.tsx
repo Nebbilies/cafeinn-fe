@@ -1,39 +1,41 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   Alert,
   Badge,
   Box,
   Button,
+  Checkbox,
   Divider,
   Group,
   Modal,
+  Pagination,
   Paper,
   Select,
   Stack,
   Table,
   Text,
   Textarea,
-  Tooltip,
-  VisuallyHidden,
 } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import tableStyles from '@/shared/ui/data-table.module.css';
-import { invitationErrorKey } from '../api/invitations.api';
+import { invitationErrorKey, invitationWarningKey } from '../api/invitations.api';
 import {
+  useInvitationAction,
+  useInvitationDetail,
   useProgramInvitations,
-  useResendInvitation,
-  useSupersedeInvitation,
 } from '../hooks/use-invitations';
 import { formatArtistCode } from '../schemas/artist.schema';
 import {
   canResendOrSupersede,
+  canRetryInvitation,
+  canSendInvitation,
   formatInvitationCode,
   invitationStatuses,
+  MAX_WITHDRAW_REASON_LENGTH,
   supersedeInvitationSchema,
   type ArtistInvitation,
   type InvitationStatus,
@@ -46,231 +48,283 @@ import {
 } from '../schemas/program.schema';
 import { InviteComposeModal } from './invite-compose-modal';
 
-const tooltipEvents = { hover: true, focus: true, touch: true };
+const statusColors = {
+  PENDING: 'warning',
+  ACCEPTED: 'success',
+  DECLINED: 'error',
+  EXPIRED: 'neutral',
+  SUPERSEDED: 'neutral',
+};
 
-function invitationStatusColor(status: InvitationStatus): string {
-  switch (status) {
-    case 'PENDING':
-      return 'warning';
-    case 'ACCEPTED':
-      return 'success';
-    case 'DECLINED':
-      return 'error';
-    case 'EXPIRED':
-      return 'neutral';
-    case 'SUPERSEDED':
-      return 'neutral';
-  }
-}
+const deliveryColors = {
+  PENDING: 'neutral',
+  CLAIMED: 'info',
+  SENT: 'success',
+  FAILED: 'error',
+  UNKNOWN: 'warning',
+};
 
-function InvitationDetailModal({
-  invitation,
-  onClose,
-}: {
-  invitation: ArtistInvitation | null;
-  onClose: () => void;
-}) {
+type Dialog = { id: number; mode: 'detail' | 'retry' | 'withdraw' };
+type Feedback = { invitation: ArtistInvitation; action: 'create' | 'retry' | 'withdraw' };
+
+function InvitationBadges({ invitation }: { invitation: ArtistInvitation }) {
   const { t } = useTranslation();
-
+  const { status, delivery } = invitation;
   return (
-    <Modal
-      opened={invitation !== null}
-      onClose={onClose}
-      size={560}
-      centered
-      title={t('events.invitations.detailTitle')}
-      closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}
-    >
-      {invitation && (
-        <Stack gap="md">
-          <Group justify="space-between" align="flex-start" wrap="wrap">
-            <Box>
-              <Text fw={600} size="lg">
-                {invitation.artist
-                  ? `${formatArtistCode(invitation.artist.id)} · ${invitation.artist.stageName}`
-                  : formatArtistCode(invitation.artistId)}
-              </Text>
-              <Group gap="xs" mt={4} wrap="wrap">
-                <Text size="sm" c="dimmed">
-                  {formatInvitationCode(invitation.id)}
-                </Text>
-                <Badge variant="dot" color={invitationStatusColor(invitation.status)}>
-                  {t(`events.invitations.status.${invitation.status}`)}
-                </Badge>
-                {invitation.emailDeliveryStatus && (
-                  <Badge
-                    variant="light"
-                    size="sm"
-                    tt="none"
-                    color={invitation.emailDeliveryStatus === 'SENT' ? 'success' : 'error'}
-                  >
-                    {t(`events.invitations.delivery.${invitation.emailDeliveryStatus}`)}
-                  </Badge>
-                )}
-              </Group>
-            </Box>
-          </Group>
-
-          <Divider />
-
-          <Box
-            component="dl"
-            m={0}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 11rem), 1fr))',
-              gap: 'var(--mantine-spacing-md)',
-              overflowWrap: 'anywhere',
-            }}
-          >
-            <Box>
-              <Text component="dt" size="sm" c="dimmed">
-                {t('events.invitations.fields.performanceTime')}
-              </Text>
-              <Text component="dd" m={0}>
-                {formatVietnamDateTime(invitation.startsAt)} –{' '}
-                {formatVietnamTime(invitation.endsAt)}
-              </Text>
-            </Box>
-
-            <Box>
-              <Text component="dt" size="sm" c="dimmed">
-                {t('events.invitations.fields.fee')}
-              </Text>
-              <Text component="dd" m={0}>
-                {formatVnd(invitation.fee)}
-              </Text>
-            </Box>
-
-            <Box>
-              <Text component="dt" size="sm" c="dimmed">
-                {t('events.invitations.fields.responseDeadline')}
-              </Text>
-              <Text component="dd" m={0}>
-                {formatVietnamDateTime(invitation.responseDeadline)}
-              </Text>
-            </Box>
-
-            {invitation.artist?.email && (
-              <Box>
-                <Text component="dt" size="sm" c="dimmed">
-                  {t('events.artists.fields.email')}
-                </Text>
-                <Text component="dd" m={0}>
-                  {invitation.artist.email}
-                </Text>
-              </Box>
-            )}
-
-            <Box style={{ gridColumn: '1 / -1' }}>
-              <Text component="dt" size="sm" c="dimmed">
-                {t('events.invitations.fields.content')}
-              </Text>
-              <Text component="dd" m={0}>
-                {invitation.content}
-              </Text>
-            </Box>
-          </Box>
-
-          <Alert color="info" icon={<CafeIcon name="info" />}>
-            {t('events.invitations.noOverrideNote')}
-          </Alert>
-
-          <Group justify="flex-end">
-            <Button variant="default" size="sm" onClick={onClose} data-autofocus>
-              {t('studyRooms.close')}
-            </Button>
-          </Group>
-        </Stack>
+    <>
+      {!invitation.snapshotStale && (
+        <Badge variant="dot" color={statusColors[status]}>
+          {t(`events.invitations.status.${status}`)}
+        </Badge>
       )}
-    </Modal>
+      <Badge variant="light" size="sm" tt="none" color={deliveryColors[delivery.status]}>
+        {t(`events.invitations.delivery.${delivery.status}`)}
+      </Badge>
+    </>
   );
 }
 
-function SupersedeInvitationModal({
-  invitation,
-  pending,
-  error,
+function InvitationWarnings({ invitation }: { invitation: ArtistInvitation }) {
+  const { t } = useTranslation();
+  const code = invitation.deliveryWarning?.code;
+  return (
+    <>
+      {code && <Text size="sm">{t(invitationWarningKey(code))}</Text>}
+      {invitation.snapshotStale && code !== 'DELIVERY_STATE_UNAVAILABLE' && (
+        <Text size="sm">{t('events.invitations.errors.DELIVERY_STATE_UNAVAILABLE')}</Text>
+      )}
+    </>
+  );
+}
+
+function InvitationFeedback({ invitation, action, onClose }: Feedback & { onClose: () => void }) {
+  const { t } = useTranslation();
+  const withdrawn = invitation.status === 'SUPERSEDED';
+  const success = !invitation.snapshotStale && !invitation.deliveryWarning &&
+    (action === 'withdraw' ? withdrawn : invitation.delivery.status === 'SENT');
+  const message = action === 'withdraw'
+    ? withdrawn ? 'superseded' : 'responsePreserved'
+    : action === 'create' ? 'saved' : 'deliveryResult';
+
+  return (
+    <Alert
+      color={success ? 'success' : 'warning'}
+      withCloseButton
+      closeButtonLabel={t('studyRooms.dismiss')}
+      onClose={onClose}
+    >
+      <Stack gap="xs">
+        <Group gap="xs">
+          <Text size="sm" fw={600}>
+            {formatInvitationCode(invitation.id)} · {t(`events.invitations.${message}`)}
+          </Text>
+          <InvitationBadges invitation={invitation} />
+        </Group>
+        <InvitationWarnings invitation={invitation} />
+        {action !== 'withdraw' && !invitation.deliveryWarning && invitation.status === 'PENDING' &&
+          invitation.delivery.status !== 'SENT' && (
+            <Text size="sm">{t('events.invitations.checkDelivery')}</Text>
+          )}
+      </Stack>
+    </Alert>
+  );
+}
+
+function InvitationSummary({ invitation }: { invitation: ArtistInvitation }) {
+  const { t } = useTranslation();
+  const { delivery } = invitation;
+  const fields = [
+    ['performanceTime', `${formatVietnamDateTime(invitation.startsAt)} – ${formatVietnamTime(invitation.endsAt)}`],
+    ['fee', formatVnd(invitation.fee)],
+    ['responseDeadline', formatVietnamDateTime(invitation.responseDeadline)],
+    ['respondedAt', invitation.respondedAt && !invitation.snapshotStale ? formatVietnamDateTime(invitation.respondedAt) : null],
+    ['attempts', String(delivery.attempts)],
+    ['lastAttempt', delivery.lastAttemptAt && formatVietnamDateTime(delivery.lastAttemptAt)],
+  ] as const;
+
+  return (
+    <>
+      <Text fw={600} size="lg" style={{ overflowWrap: 'anywhere' }}>
+        {formatInvitationCode(invitation.id)} · {invitation.artistName || formatArtistCode(invitation.artistId)}
+      </Text>
+      <Group gap="xs"><InvitationBadges invitation={invitation} /></Group>
+      {(invitation.snapshotStale || invitation.deliveryWarning) && (
+        <Alert color="warning"><InvitationWarnings invitation={invitation} /></Alert>
+      )}
+      <Divider />
+      <Box
+        component="dl"
+        m={0}
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 11rem), 1fr))',
+          gap: 'var(--mantine-spacing-md)',
+          overflowWrap: 'anywhere',
+        }}
+      >
+        {fields.map(([key, value]) => value !== null && (
+          <Box key={key}>
+            <Text component="dt" size="sm" c="dimmed">{t(`events.invitations.fields.${key}`)}</Text>
+            <Text component="dd" m={0}>{value}</Text>
+          </Box>
+        ))}
+        <Box style={{ gridColumn: '1 / -1' }}>
+          <Text component="dt" size="sm" c="dimmed">{t('events.invitations.fields.content')}</Text>
+          <Text component="dd" m={0} style={{ whiteSpace: 'pre-wrap' }}>{invitation.content}</Text>
+        </Box>
+      </Box>
+    </>
+  );
+}
+
+const dialogTitles = {
+  detail: 'events.invitations.detailTitle',
+  retry: 'events.invitations.retryTitle',
+  withdraw: 'events.invitations.supersedeTitle',
+};
+
+function InvitationDialog({
+  program,
+  dialog: { mode, id },
   onClose,
-  onConfirm,
+  onDone,
 }: {
-  invitation: ArtistInvitation | null;
-  pending: boolean;
-  error: unknown;
+  program: Program;
+  dialog: Dialog;
   onClose: () => void;
-  onConfirm: (invitation: ArtistInvitation, reason: string) => void;
+  onDone: (feedback: Feedback) => void;
 }) {
   const { t } = useTranslation();
+  const detail = useInvitationDetail(program.id, id);
+  const mutation = useInvitationAction(program.id);
   const [reason, setReason] = useState('');
-  const [reasonError, setReasonError] = useState<string | undefined>(undefined);
+  const [reasonError, setReasonError] = useState<string>();
+  const [confirmedAttempt, setConfirmedAttempt] = useState<number | null>(null);
+  const invitation = detail.data;
+  const pending = mutation.isPending;
+  const uncertain = mode === 'retry' && invitation?.delivery.status === 'UNKNOWN';
+  const eligible = invitation && (mode === 'retry'
+    ? canRetryInvitation(invitation, program)
+    : canResendOrSupersede(invitation));
+  const detailReady = detail.isSuccess && detail.fetchStatus === 'idle';
+  const ready = eligible && detailReady && !pending &&
+    (!uncertain || confirmedAttempt === invitation.delivery.attempts);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  function refresh() {
+    setConfirmedAttempt(null);
+    mutation.reset();
+    void detail.refetch();
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!invitation || pending) return;
+    if (!invitation || !ready || mode === 'detail') return;
+    const callbacks = {
+      onSuccess: (updated: ArtistInvitation) => onDone({ invitation: updated, action: mode }),
+      onError: (error: Error) => {
+        setConfirmedAttempt(null);
+        if (error instanceof ApiError && [401, 403].includes(error.status)) return;
+        void detail.refetch();
+      },
+    };
+
+    if (mode === 'retry') {
+      if (!canRetryInvitation(invitation, program)) return refresh();
+      const confirmUncertainAttempt = uncertain ? invitation.delivery.attempts : undefined;
+      mutation.mutate({ kind: 'retry', id, confirmUncertainAttempt }, callbacks);
+      return;
+    }
+
+    if (!canResendOrSupersede(invitation)) return refresh();
     const parsed = supersedeInvitationSchema.safeParse({ reason });
     if (!parsed.success) {
       setReasonError(parsed.error.issues[0]?.message);
       return;
     }
     setReasonError(undefined);
-    onConfirm(invitation, parsed.data.reason);
-  };
+    mutation.mutate({ kind: 'withdraw', id, reason: parsed.data.reason }, callbacks);
+  }
 
+  const error = detail.error ?? mutation.error;
   return (
     <Modal
-      opened={invitation !== null}
-      onClose={() => {
-        if (!pending) onClose();
-      }}
+      opened
+      onClose={() => { if (!pending) onClose(); }}
       closeOnClickOutside={!pending}
       closeOnEscape={!pending}
-      size={500}
+      size={560}
       centered
-      title={t('events.invitations.supersedeTitle')}
+      title={t(dialogTitles[mode])}
       closeButtonProps={{ 'aria-label': t('auth.closeDialog'), disabled: pending }}
     >
-      <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={submit} noValidate>
         <Stack gap="md">
-          {error ? (
+          {(detail.isPaused || detail.isPending) && (
+            <Text role="status">{t(detail.isPaused ? 'events.invitations.waitingForConnection' : 'auth.loading')}</Text>
+          )}
+          {error && (
             <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
               {t(invitationErrorKey(error), { defaultValue: t('auth.errors.generic') })}
             </Alert>
-          ) : null}
-
-          <Stack gap="xs">
-            <Text size="sm" fw={600}>
-              {invitation
-                ? `${formatInvitationCode(invitation.id)} · ${
-                    invitation.artist?.stageName ?? formatArtistCode(invitation.artistId)
-                  }`
-                : null}
-            </Text>
-            <Text size="sm" c="dimmed">
-              {t('events.invitations.supersedeNotice')}
-            </Text>
-          </Stack>
-
-          <Textarea
-            label={t('events.invitations.fields.reason')}
-            placeholder={t('events.invitations.placeholders.reason')}
-            required
-            disabled={pending}
-            minRows={2}
-            autosize
-            maxLength={500}
-            value={reason}
-            error={reasonError ? t(reasonError) : undefined}
-            onChange={(e) => setReason(e.currentTarget.value)}
-            data-autofocus
-          />
-
-          <Group justify="flex-end" gap="sm">
-            <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
-              {t('foundations.cancel')}
+          )}
+          {invitation && (
+            <>
+              <InvitationSummary invitation={invitation} />
+              {mode !== 'detail' && !eligible && (
+                <Alert color="warning">{t('events.invitations.actionUnavailable')}</Alert>
+              )}
+              {mode === 'retry' && eligible && (
+                <Alert color={uncertain ? 'warning' : 'info'}>
+                  {uncertain ? (
+                    <Checkbox
+                      label={t('events.invitations.confirmUncertain', { attempt: invitation.delivery.attempts })}
+                      checked={confirmedAttempt === invitation.delivery.attempts}
+                      disabled={pending || !detailReady}
+                      onChange={event => setConfirmedAttempt(
+                        event.currentTarget.checked ? invitation.delivery.attempts : null,
+                      )}
+                    />
+                  ) : t('events.invitations.retryNotice')}
+                </Alert>
+              )}
+              {mode === 'withdraw' && eligible && (
+                <Textarea
+                  label={t('events.invitations.fields.reason')}
+                  description={t('events.invitations.supersedeNotice')}
+                  placeholder={t('events.invitations.placeholders.reason')}
+                  required
+                  disabled={pending}
+                  minRows={2}
+                  autosize
+                  maxLength={MAX_WITHDRAW_REASON_LENGTH}
+                  value={reason}
+                  error={reasonError ? t(reasonError) : undefined}
+                  onChange={event => setReason(event.currentTarget.value)}
+                  data-autofocus
+                />
+              )}
+            </>
+          )}
+          <Group justify="space-between" gap="sm">
+            <Button variant="subtle" size="sm" loading={detail.isFetching} disabled={pending} onClick={refresh}>
+              {t('events.invitations.actions.refresh')}
             </Button>
-            <Button type="submit" color="error" size="sm" loading={pending}>
-              {t('events.invitations.actions.confirmSupersede')}
-            </Button>
+            <Group gap="sm">
+              <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
+                {t(mode === 'detail' ? 'studyRooms.close' : 'foundations.cancel')}
+              </Button>
+              {mode !== 'detail' && (
+                <Button
+                  type="submit"
+                  size="sm"
+                  color={mode === 'withdraw' ? 'error' : undefined}
+                  disabled={!ready}
+                  loading={pending}
+                >
+                  {t(mode === 'retry' ? 'events.invitations.actions.resend' : 'events.invitations.actions.confirmSupersede')}
+                </Button>
+              )}
+            </Group>
           </Group>
         </Stack>
       </form>
@@ -278,58 +332,35 @@ function SupersedeInvitationModal({
   );
 }
 
-/**
- * Staff performance invitation list for a specific program (SK04, BL-047).
- */
 export function InvitationList({ program }: { program: Program }) {
   const { t } = useTranslation();
-  const client = useQueryClient();
-  const mountedRef = useRef(true);
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<InvitationStatus | null>(null);
+  const [dialog, setDialog] = useState<Dialog | 'compose' | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const list = useProgramInvitations(program.id, { page, pageSize: 10, status });
+  const pagination = list.data?.pagination;
+  const items = list.data?.items ?? [];
+  const canSend = canSendInvitation(program);
 
-  const [statusFilter, setStatusFilter] = useState<InvitationStatus | null>(null);
-  const [composeOpen, setComposeOpen] = useState(false);
-  const [detailInvitationId, setDetailInvitationId] = useState<number | null>(null);
-  const [superseding, setSuperseding] = useState<ArtistInvitation | null>(null);
-  const [resendingId, setResendingId] = useState<number | null>(null);
-  const [feedback, setFeedback] = useState<{ color: 'success' | 'warning'; text: string } | null>(
-    null,
-  );
+  if (pagination && page > Math.max(1, pagination.totalPages)) {
+    setPage(Math.max(1, pagination.totalPages));
+  }
 
-  const list = useProgramInvitations(program.id);
-  const resendMutation = useResendInvitation(program.id);
-  const supersedeMutation = useSupersedeInvitation(program.id);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const denied = [list.error, resendMutation.error, supersedeMutation.error].find(
-    (value) => value instanceof ApiError && (value.status === 401 || value.code === 'FORBIDDEN'),
-  );
-
-  useEffect(() => {
-    if (denied) {
-      client.removeQueries({ queryKey: ['private'] });
-      window.location.replace(
-        denied instanceof ApiError && denied.status === 401 ? '/login' : '/portal',
-      );
-    }
-  }, [denied, client]);
-
-  if (denied) return null;
-
-  const canSendNew = program.status !== 'CANCELLED';
-  const allItems = list.data ?? [];
-  const detailInvitation =
-    detailInvitationId !== null
-      ? (allItems.find((item) => item.id === detailInvitationId) ?? null)
-      : null;
-  const filteredItems = statusFilter
-    ? allItems.filter((item) => item.status === statusFilter)
-    : allItems;
+  if (list.denied) {
+    if (dialog) setDialog(null);
+    if (feedback) setFeedback(null);
+    return (
+      <Alert color="error" role="alert">
+        <Group justify="space-between">
+          {t('auth.errors.FORBIDDEN')}
+          <Button variant="default" loading={list.isFetching} onClick={() => void list.refetch()}>
+            {t('retry')}
+          </Button>
+        </Group>
+      </Alert>
+    );
+  }
 
   return (
     <Stack gap="md">
@@ -340,74 +371,39 @@ export function InvitationList({ program }: { program: Program }) {
               aria-label={t('events.invitations.fields.status')}
               placeholder={t('events.invitations.fields.status')}
               clearable
-              value={statusFilter}
-              data={invitationStatuses.map((value) => ({
+              value={status}
+              data={invitationStatuses.map(value => ({
                 value,
                 label: t(`events.invitations.status.${value}`),
               }))}
-              onChange={(value) => {
-                setStatusFilter(invitationStatuses.find((status) => status === value) ?? null);
+              onChange={value => {
+                setStatus(invitationStatuses.find(item => item === value) ?? null);
+                setPage(1);
               }}
             />
-
-            <Tooltip
-              label={t('events.invitations.cancelledProgramNote')}
-              disabled={canSendNew}
-              events={tooltipEvents}
-              withinPortal
-            >
+            <Group gap="sm">
+              <Button variant="default" size="sm" loading={list.isFetching} onClick={() => void list.refetch()}>
+                {t('events.invitations.actions.refresh')}
+              </Button>
               <Button
                 size="sm"
                 leftSection={<CafeIcon name="plus" />}
-                data-disabled={!canSendNew || undefined}
-                aria-disabled={!canSendNew || undefined}
-                onClick={canSendNew ? () => setComposeOpen(true) : undefined}
+                disabled={!canSend}
+                onClick={() => setDialog('compose')}
               >
                 {t('events.invitations.actions.send')}
               </Button>
-            </Tooltip>
+            </Group>
           </Group>
 
           <Alert color="info" icon={<CafeIcon name="info" />}>
-            {t('events.invitations.noOverrideNote')}
+            {t(canSend ? 'events.invitations.noOverrideNote' : 'events.invitations.errors.PROGRAM_NOT_ELIGIBLE')}
           </Alert>
 
-          {feedback && (
-            <Alert
-              color={feedback.color}
-              withCloseButton
-              closeButtonLabel={t('studyRooms.dismiss')}
-              onClose={() => setFeedback(null)}
-            >
-              {feedback.text}
-            </Alert>
-          )}
-
+          {feedback && <InvitationFeedback {...feedback} onClose={() => setFeedback(null)} />}
           {list.error && (
             <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
-              <Group justify="space-between" align="center" gap="sm" wrap="wrap">
-                <Text size="sm">
-                  {t(invitationErrorKey(list.error), { defaultValue: t('auth.errors.generic') })}
-                </Text>
-                <Button
-                  variant="default"
-                  size="xs"
-                  loading={list.isFetching}
-                  onClick={() => {
-                    void list.refetch();
-                  }}
-                >
-                  {t('retry')}
-                </Button>
-              </Group>
-            </Alert>
-          )}
-
-          {resendMutation.error && (
-            <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
-              {t(invitationErrorKey(resendMutation.error), {
-                defaultValue: t('auth.errors.generic'),
-              })}
+              {t(invitationErrorKey(list.error), { defaultValue: t('auth.errors.generic') })}
             </Alert>
           )}
 
@@ -425,206 +421,111 @@ export function InvitationList({ program }: { program: Program }) {
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {list.isPending ? (
+                {list.isPending && (
                   <Table.Tr>
                     <Table.Td colSpan={7}>
-                      <Text role="status" c="dimmed" ta="center" py="md">
-                        {t('auth.loading')}
-                      </Text>
+                      <Text role="status" c="dimmed" ta="center" py="md">{t('auth.loading')}</Text>
                     </Table.Td>
                   </Table.Tr>
-                ) : filteredItems.length === 0 ? (
-                  <Table.Tr>
-                    <Table.Td colSpan={7}>
-                      <Text c="dimmed" ta="center" py="md">
-                        {t('events.invitations.empty')}
-                      </Text>
-                    </Table.Td>
-                  </Table.Tr>
-                ) : (
-                  filteredItems.map((invitation) => {
-                    const actionable = canResendOrSupersede(invitation);
-                    const isResending = resendingId === invitation.id && resendMutation.isPending;
-                    return (
-                      <Table.Tr key={invitation.id}>
-                        <Table.Td>{formatInvitationCode(invitation.id)}</Table.Td>
-                        <Table.Td>
-                          <Text size="sm" fw={500}>
-                            {invitation.artist?.stageName ?? formatArtistCode(invitation.artistId)}
-                          </Text>
-                          <Text size="xs" c="dimmed">
-                            {formatArtistCode(invitation.artistId)}
-                            {invitation.artist?.email ? ` · ${invitation.artist.email}` : ''}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm">
-                            {formatVietnamDateTime(invitation.startsAt)} –{' '}
-                            {formatVietnamTime(invitation.endsAt)}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>{formatVnd(invitation.fee)}</Table.Td>
-                        <Table.Td>{formatVietnamDateTime(invitation.responseDeadline)}</Table.Td>
-                        <Table.Td>
-                          <Stack gap={4}>
-                            <Badge variant="dot" color={invitationStatusColor(invitation.status)}>
-                              {t(`events.invitations.status.${invitation.status}`)}
-                            </Badge>
-                            {invitation.emailDeliveryStatus && (
-                              <Badge
-                                variant="light"
-                                size="xs"
-                                tt="none"
-                                color={
-                                  invitation.emailDeliveryStatus === 'SENT' ? 'success' : 'error'
-                                }
-                              >
-                                {t(`events.invitations.delivery.${invitation.emailDeliveryStatus}`)}
-                              </Badge>
-                            )}
-                          </Stack>
-                        </Table.Td>
-                        <Table.Td>
-                          <Box pos="relative">
-                            <Group gap={4} wrap="nowrap">
-                              <Button
-                                variant="default"
-                                size="xs"
-                                leftSection={<CafeIcon name="eye" size={14} />}
-                                onClick={() => setDetailInvitationId(invitation.id)}
-                              >
-                                {t('studyRooms.actions.detail')}
-                              </Button>
-                              <Tooltip
-                                label={t('events.invitations.onlyPendingAction')}
-                                disabled={actionable}
-                                events={tooltipEvents}
-                                withinPortal
-                              >
-                                <Button
-                                  variant="default"
-                                  size="xs"
-                                  loading={isResending}
-                                  data-disabled={!actionable || undefined}
-                                  aria-disabled={!actionable || undefined}
-                                  aria-describedby={
-                                    !actionable ? `invite-locked-${invitation.id}` : undefined
-                                  }
-                                  onClick={
-                                    actionable
-                                      ? async () => {
-                                          if (resendMutation.isPending) return;
-                                          setResendingId(invitation.id);
-                                          try {
-                                            const updated = await resendMutation.mutateAsync(
-                                              invitation.id,
-                                            );
-                                            if (!mountedRef.current) return;
-                                            setFeedback(
-                                              updated.emailDeliveryStatus === 'FAILED'
-                                                ? {
-                                                    color: 'warning',
-                                                    text: t('events.invitations.resendFailed'),
-                                                  }
-                                                : {
-                                                    color: 'success',
-                                                    text: t('events.invitations.resent'),
-                                                  },
-                                            );
-                                          } catch {
-                                            // Error shown inline.
-                                          } finally {
-                                            if (mountedRef.current) setResendingId(null);
-                                          }
-                                        }
-                                      : undefined
-                                  }
-                                >
-                                  {t('events.invitations.actions.resend')}
-                                </Button>
-                              </Tooltip>
-                              <Tooltip
-                                label={t('events.invitations.onlyPendingAction')}
-                                disabled={actionable}
-                                events={tooltipEvents}
-                                withinPortal
-                              >
-                                <Button
-                                  variant="default"
-                                  size="xs"
-                                  data-disabled={!actionable || undefined}
-                                  aria-disabled={!actionable || undefined}
-                                  aria-describedby={
-                                    !actionable ? `invite-locked-${invitation.id}` : undefined
-                                  }
-                                  onClick={
-                                    actionable
-                                      ? () => {
-                                          if (supersedeMutation.isPending) return;
-                                          supersedeMutation.reset();
-                                          setSuperseding(invitation);
-                                        }
-                                      : undefined
-                                  }
-                                >
-                                  {t('events.invitations.actions.supersede')}
-                                </Button>
-                              </Tooltip>
-                            </Group>
-                            {!actionable && (
-                              <VisuallyHidden id={`invite-locked-${invitation.id}`}>
-                                {t('events.invitations.onlyPendingAction')}
-                              </VisuallyHidden>
-                            )}
-                          </Box>
-                        </Table.Td>
-                      </Table.Tr>
-                    );
-                  })
                 )}
+                {list.isSuccess && items.length === 0 && (
+                  <Table.Tr>
+                    <Table.Td colSpan={7}>
+                      <Text c="dimmed" ta="center" py="md">{t('events.invitations.empty')}</Text>
+                    </Table.Td>
+                  </Table.Tr>
+                )}
+                {items.map(invitation => (
+                  <Table.Tr key={invitation.id}>
+                    <Table.Td>{formatInvitationCode(invitation.id)}</Table.Td>
+                    <Table.Td>
+                      <Text size="sm" fw={500}>{invitation.artistName}</Text>
+                      <Text size="xs" c="dimmed">{formatArtistCode(invitation.artistId)}</Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size="sm">
+                        {formatVietnamDateTime(invitation.startsAt)} – {formatVietnamTime(invitation.endsAt)}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>{formatVnd(invitation.fee)}</Table.Td>
+                    <Table.Td>{formatVietnamDateTime(invitation.responseDeadline)}</Table.Td>
+                    <Table.Td>
+                      <Stack gap={4}><InvitationBadges invitation={invitation} /></Stack>
+                    </Table.Td>
+                    <Table.Td>
+                      <Group gap={4} wrap="nowrap">
+                        <Button
+                          variant="default"
+                          size="xs"
+                          leftSection={<CafeIcon name="eye" size={14} />}
+                          onClick={() => setDialog({ mode: 'detail', id: invitation.id })}
+                        >
+                          {t('studyRooms.actions.detail')}
+                        </Button>
+                        <Button
+                          variant="default"
+                          size="xs"
+                          disabled={!canRetryInvitation(invitation, program)}
+                          onClick={() => setDialog({ mode: 'retry', id: invitation.id })}
+                        >
+                          {t('events.invitations.actions.resend')}
+                        </Button>
+                        <Button
+                          variant="default"
+                          size="xs"
+                          disabled={!canResendOrSupersede(invitation)}
+                          onClick={() => setDialog({ mode: 'withdraw', id: invitation.id })}
+                        >
+                          {t('events.invitations.actions.supersede')}
+                        </Button>
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          {pagination && (
+            <Group justify="space-between">
+              <Text size="sm" c="dimmed">
+                {t('events.invitations.total', { count: pagination.totalItems })}
+              </Text>
+              {pagination.totalPages > 1 && (
+                <Pagination
+                  aria-label={t('events.invitations.pagination')}
+                  value={page}
+                  total={pagination.totalPages}
+                  onChange={setPage}
+                />
+              )}
+            </Group>
+          )}
         </Stack>
       </Paper>
 
       <InviteComposeModal
-        opened={composeOpen}
+        opened={dialog === 'compose'}
         program={program}
-        onClose={() => setComposeOpen(false)}
-        onSent={(created) => {
-          setFeedback(
-            created.emailDeliveryStatus === 'FAILED'
-              ? { color: 'warning', text: t('events.invitations.sentEmailFailed') }
-              : { color: 'success', text: t('events.invitations.sent') },
-          );
+        onClose={() => setDialog(null)}
+        onSent={invitation => {
+          setFeedback({ action: 'create', invitation });
+          setStatus(null);
+          setPage(1);
         }}
       />
 
-      <InvitationDetailModal
-        invitation={detailInvitation}
-        onClose={() => setDetailInvitationId(null)}
-      />
-
-      <SupersedeInvitationModal
-        key={superseding ? `supersede-${superseding.id}` : 'supersede-closed'}
-        invitation={superseding}
-        pending={supersedeMutation.isPending}
-        error={supersedeMutation.error}
-        onClose={() => {
-          if (!supersedeMutation.isPending) setSuperseding(null);
-        }}
-        onConfirm={async (invitation, reason) => {
-          try {
-            await supersedeMutation.mutateAsync({ id: invitation.id, reason });
-            if (!mountedRef.current) return;
-            setSuperseding((current) => (current?.id === invitation.id ? null : current));
-            setFeedback({ color: 'success', text: t('events.invitations.superseded') });
-          } catch {
-            // Error shown in modal.
-          }
-        }}
-      />
+      {dialog && dialog !== 'compose' && (
+        <InvitationDialog
+          key={`${dialog.mode}-${dialog.id}`}
+          program={program}
+          dialog={dialog}
+          onClose={() => setDialog(null)}
+          onDone={result => {
+            setFeedback(result);
+            setDialog(null);
+          }}
+        />
+      )}
     </Stack>
   );
 }
