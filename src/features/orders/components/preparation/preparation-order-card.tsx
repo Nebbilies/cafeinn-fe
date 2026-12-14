@@ -8,7 +8,7 @@ import { WaitLabel } from './wait-label';
 import classes from '../orders.module.css';
 
 /** Cafe/POS/PreparationOrder: code, location, units and the wait (pending tab only). */
-export function PreparationOrderCard({ item, selected, onSelect }: { item: PreparationOrderSummary; selected: boolean; onSelect: (orderId: number) => void }) {
+export function PreparationOrderCard({ item, serverTime, receivedAt, selected, onSelect }: { item: PreparationOrderSummary; serverTime: string; receivedAt: number; selected: boolean; onSelect: (orderId: number) => void }) {
   const { t } = useTranslation();
   const location = preparationLocationView(item);
   return (
@@ -19,7 +19,7 @@ export function PreparationOrderCard({ item, selected, onSelect }: { item: Prepa
       </span>
       <span className={classes.queueCardRow}>
         <span className={classes.queueUnits}>{t('orders.preparation.units', { pending: item.pendingUnits, prepared: item.preparedUnits })}</span>
-        <WaitLabel oldestPendingAt={item.oldestPendingAt} deadlineAt={item.deadlineAt} variant="card" />
+        <WaitLabel oldestPendingAt={item.oldestPendingAt} deadlineAt={item.deadlineAt} serverTime={serverTime} receivedAt={receivedAt} variant="card" />
       </span>
     </UnstyledButton>
   );

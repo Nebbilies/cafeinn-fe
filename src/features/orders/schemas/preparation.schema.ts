@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { paginationSchema } from '../../../shared/api/pagination.schema.ts';
 import { orderItemSchema, orderStatusSchema, serviceTypeSchema } from './order.schema.ts';
 
 // Preparation queue DTOs (BL-059), proposed in docs/pos-and-preparation.md.
@@ -26,10 +27,12 @@ export const preparationQueueSchema = z.object({
   items: z.array(preparationOrderSummarySchema),
   counts: z.object({ pending: count, prepared: count }),
   serverTime: isoInstant,
+  pagination: paginationSchema.optional(),
 });
 
 export const preparationOrderSchema = preparationOrderSummarySchema.extend({
   createdAt: isoInstant,
+  serverTime: isoInstant.optional(),
   items: z.array(orderItemSchema),
   waitThresholdMinutes: z.number().int().positive(),
 });
@@ -43,7 +46,7 @@ export type PreparationOrder = z.infer<typeof preparationOrderSchema>;
 export type PrepareResult = z.infer<typeof prepareResultSchema>;
 
 /** Request types. */
-export type PreparationCriteria = { tab: PreparationTab; search: string; serviceType: z.infer<typeof serviceTypeSchema> | null };
+export type PreparationCriteria = { tab: PreparationTab; search: string; serviceType: z.infer<typeof serviceTypeSchema> | null; page?: number; pageSize?: number };
 export type PrepareRequest =
   | { operationId: string; lines: { orderItemId: number; quantity: number }[] }
   | { operationId: string; all: true };

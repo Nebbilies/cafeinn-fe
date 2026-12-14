@@ -16,6 +16,12 @@ export function formatElapsed(ms: number): string {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds % 60)}` : `${pad(minutes)}:${pad(seconds % 60)}`;
 }
 
+/** Advance the latest server time by the elapsed time on the device. */
+export function preparationClockTime(now: number, receivedAt: number, serverTime?: string) {
+  if (!serverTime || receivedAt <= 0) return now;
+  return Date.parse(serverTime) + Math.max(0, now - receivedAt);
+}
+
 export type WaitView = { elapsed: string; deadline: string; sentAt: string; overdue: boolean };
 
 /** R17: the wait of the oldest pending line; overdue from the deadline on. Null when nothing waits. */

@@ -1089,6 +1089,9 @@
       "PAYMENT_PENDING": "The order is waiting for the bank to confirm a transfer. Cancel the QR code or wait for the result before changing items.",
       "PAYMENT_NEEDS_RECONCILIATION": "The order has a collection that needs reconciliation. Items cannot change until it is resolved.",
       "PREPARE_QUANTITY_INVALID": "The quantity is more than what is left to prepare. The data was reloaded.",
+      "PREPARATION_CHANGED": "The order changed. Check the updated quantities.",
+      "PREPARATION_OPERATION_CONFLICT": "The operation ID does not match the earlier request.",
+      "PREPARATION_SETTINGS_INVALID": "The preparation wait threshold is invalid.",
       "PREPARATION_ORDER_NOT_FOUND": "The order is not in the preparation queue.",
       "VALIDATION_ERROR": "Some data is not valid.",
       "FORBIDDEN": "You do not have permission to do this."
@@ -1230,6 +1233,7 @@
       }
     },
     "preparation": {
+      "lineCounts": "Ordered {{ordered}} · Prepared {{prepared}} · Cancelled {{cancelled}} · Remaining {{remaining}}",
       "title": "Preparation",
       "queue": "Preparation queue",
       "detail": "Preparation details",

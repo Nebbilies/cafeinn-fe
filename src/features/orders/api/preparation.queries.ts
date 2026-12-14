@@ -5,7 +5,7 @@ import { getPreparationOrder, getPreparationQueue } from './preparation.api.ts';
 export const preparationKeys = {
   all: ['private', 'preparation-queue'] as const,
   lists: ['private', 'preparation-queue', 'list'] as const,
-  list: ({ tab, search, serviceType }: PreparationCriteria) => ['private', 'preparation-queue', 'list', { tab, search, serviceType }] as const,
+  list: (criteria: PreparationCriteria) => ['private', 'preparation-queue', 'list', criteria] as const,
   detail: (orderId: number) => ['private', 'preparation-queue', 'detail', orderId] as const,
 };
 

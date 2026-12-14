@@ -2,6 +2,7 @@
 
 import { Anchor, Button, Group, Loader, Paper, Stack, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { livePreparationEnabled } from '../../api/preparation.api';
 import { orderErrorKey } from '../../api/orders.queries';
 import { usePreparationOrder } from '../../hooks/use-preparation-order';
 import { preparationLocationView } from '../../preparation-view';
@@ -39,7 +40,7 @@ export function PreparationDetail({ orderId, ...props }: PreparationDetailProps)
       );
     }
     if (!order) return <Loader size="sm" aria-label={t('orders.loading')} />;
-    return <DetailBody order={order} {...props} />;
+    return <DetailBody order={order} receivedAt={query.dataUpdatedAt} {...props} />;
   };
 
   return (
@@ -49,7 +50,7 @@ export function PreparationDetail({ orderId, ...props }: PreparationDetailProps)
   );
 }
 
-function DetailBody({ order, busy, error, onPrepareLine, onPrepareAll, onViewOrder, onShowPrepared }: { order: PreparationOrder } & Omit<PreparationDetailProps, 'orderId'>) {
+function DetailBody({ order, receivedAt, busy, error, onPrepareLine, onPrepareAll, onViewOrder, onShowPrepared }: { order: PreparationOrder; receivedAt: number } & Omit<PreparationDetailProps, 'orderId'>) {
   const { t } = useTranslation();
   const location = preparationLocationView(order);
   const finished = order.pendingUnits === 0;
@@ -58,9 +59,9 @@ function DetailBody({ order, busy, error, onPrepareLine, onPrepareAll, onViewOrd
       <Group justify="space-between" align="flex-start">
         <Stack gap={2}>
           <h2 className={classes.cartTitle}>{`${order.code} · ${t(location.key, location.values)}`}</h2>
-          <Text size="sm"><WaitLabel oldestPendingAt={order.oldestPendingAt} deadlineAt={order.deadlineAt} variant="detail" /></Text>
+          <Text size="sm"><WaitLabel oldestPendingAt={order.oldestPendingAt} deadlineAt={order.deadlineAt} serverTime={order.serverTime} receivedAt={receivedAt} variant="detail" /></Text>
         </Stack>
-        <Anchor component="button" size="sm" onClick={() => onViewOrder(order.orderId)}>{t('orders.pos.cart.viewOrder')}</Anchor>
+        {!livePreparationEnabled && <Anchor component="button" size="sm" onClick={() => onViewOrder(order.orderId)}>{t('orders.pos.cart.viewOrder')}</Anchor>}
       </Group>
       <Table verticalSpacing="xs" className={`${tableStyles.table} ${classes.detailTable}`}>
         <Table.Thead>

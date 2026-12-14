@@ -2,8 +2,9 @@
 
 import { Button, Group, Menu, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { livePreparationEnabled } from '../../api/preparation.api';
 import { lineStatusView } from '../../pos-view';
-import { prepareQuantityOptions } from '../../preparation-view';
+import { lineProgress, prepareQuantityOptions } from '../../preparation-view';
 import type { OrderItem } from '../../schemas/order.schema';
 import classes from '../orders.module.css';
 
@@ -25,6 +26,7 @@ export function PreparationLine({ item, busy, onPrepare }: PreparationLineProps)
       <Table.Td>
         <Text size="sm" fw={500}>{item.menuItem.name}</Text>
         {item.notes && <Text size="xs" c="dimmed">{item.notes}</Text>}
+        {livePreparationEnabled && <Text size="xs" c="dimmed">{t('orders.preparation.lineCounts', lineProgress(item))}</Text>}
       </Table.Td>
       <Table.Td className={classes.colQuantity}>{item.quantity}</Table.Td>
       <Table.Td>{t(status.key, status.values)}</Table.Td>

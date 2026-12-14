@@ -1085,6 +1085,9 @@
       "PAYMENT_PENDING": "Đơn đang chờ ngân hàng xác nhận chuyển khoản. Hủy mã QR hoặc chờ kết quả trước khi đổi món.",
       "PAYMENT_NEEDS_RECONCILIATION": "Đơn có khoản thu cần đối soát. Không đổi món cho tới khi đối soát xong.",
       "PREPARE_QUANTITY_INVALID": "Số lượng vượt phần còn phải làm. Dữ liệu đã được tải lại.",
+      "PREPARATION_CHANGED": "Đơn vừa thay đổi. Vui lòng kiểm tra số lượng mới.",
+      "PREPARATION_OPERATION_CONFLICT": "Mã thao tác không khớp với lần gửi trước.",
+      "PREPARATION_SETTINGS_INVALID": "Ngưỡng cảnh báo chờ đang được cấu hình sai.",
       "PREPARATION_ORDER_NOT_FOUND": "Không tìm thấy đơn trong hàng chế biến.",
       "VALIDATION_ERROR": "Dữ liệu chưa hợp lệ.",
       "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này."
@@ -1219,6 +1222,7 @@
       }
     },
     "preparation": {
+      "lineCounts": "Gọi {{ordered}} · Đã làm {{prepared}} · Hủy {{cancelled}} · Còn {{remaining}}",
       "title": "Theo dõi chế biến",
       "queue": "Danh sách đơn chế biến",
       "detail": "Chi tiết đơn chế biến",

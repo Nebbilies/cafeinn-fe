@@ -2,13 +2,15 @@
 
 import { useTranslation } from 'react-i18next';
 import { useTickingNow } from '../../hooks/use-ticking-now';
-import { waitView } from '../../preparation-view';
+import { preparationClockTime, waitView } from '../../preparation-view';
 import classes from '../orders.module.css';
 
 type WaitLabelProps = {
   oldestPendingAt: string | null;
   deadlineAt: string | null;
   /** Card: "Chờ lâu nhất 05:20" or "Deadline 20:50 · Quá hạn". Detail: "Gửi lúc 20:42:00 · Deadline 20:50". */
+  serverTime?: string;
+  receivedAt: number;
   variant: 'card' | 'detail';
 };
 
@@ -16,10 +18,11 @@ type WaitLabelProps = {
  * The only part of BH04 that changes every second (R17): it owns the one-second clock, so the
  * queue and the detail table re-render only when their data change.
  */
-export function WaitLabel({ oldestPendingAt, deadlineAt, variant }: WaitLabelProps) {
+export function WaitLabel({ oldestPendingAt, deadlineAt, serverTime, receivedAt, variant }: WaitLabelProps) {
   const { t } = useTranslation();
-  const now = useTickingNow(1000);
-  const wait = waitView({ oldestPendingAt, deadlineAt, now });
+  const now = useTickingNow();
+  const serverNow = preparationClockTime(now, receivedAt, serverTime);
+  const wait = waitView({ oldestPendingAt, deadlineAt, now: serverNow });
   if (!wait) return null;
   const overdue = wait.overdue ? ` · ${t('orders.preparation.overdue')}` : '';
   const text = variant === 'detail'
