@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useId, type MouseEvent } from 'react';
-import { Badge, Button, Group, Loader, Modal, Stack, Table, Text } from '@mantine/core';
+import { Button, Group, Loader, Modal, Stack, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { paymentPath, type PaymentOrigin } from '@/features/payments';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
@@ -12,6 +12,7 @@ import { vietnamClock } from '../order-time';
 import { isPlainLeftClick, orderLocationView, payAction, paymentStateKey, posExit, type PosExitTarget } from '../pos-view';
 import type { Order } from '../schemas/order.schema';
 import type { TableBoardFilters } from '../table-sales-navigation';
+import { OrderLinePreparation } from './order-line-preparation';
 import classes from './orders.module.css';
 import tableStyles from '@/shared/ui/data-table.module.css';
 
@@ -93,37 +94,16 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {order.items.map((item) => {
-              const { quantity, preparedQuantity, remainingQuantity, cancelledQuantity } = item;
-              return (
-                <Table.Tr key={item.id}>
-                  <Table.Td>
-                    {item.menuItem.name}
-                    {item.notes && <Text size="xs" c="dimmed">{item.notes}</Text>}
-                  </Table.Td>
-                  <Table.Td className={classes.orderDetailQuantity}>{quantity}</Table.Td>
-                  <Table.Td>
-                    <Group gap={4}>
-                      {remainingQuantity > 0 && (
-                        <Badge color="warning" variant="light" size="sm" tt="none">
-                          {t('orders.detail.remainingCount', { count: remainingQuantity })}
-                        </Badge>
-                      )}
-                      {preparedQuantity > 0 && (
-                        <Badge color="success" variant="light" size="sm" tt="none">
-                          {preparedQuantity === quantity ? t('orders.lineStatus.PREPARED') : t('orders.detail.preparedCount', { count: preparedQuantity })}
-                        </Badge>
-                      )}
-                      {cancelledQuantity > 0 && (
-                        <Badge color="error" variant="light" size="sm" tt="none">
-                          {cancelledQuantity === quantity ? t('orders.lineStatus.CANCELLED') : t('orders.detail.cancelledCount', { count: cancelledQuantity })}
-                        </Badge>
-                      )}
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
-              );
-            })}
+            {order.items.map((item) => (
+              <Table.Tr key={item.id}>
+                <Table.Td>
+                  {item.menuItem.name}
+                  {item.notes && <Text size="xs" c="dimmed">{item.notes}</Text>}
+                </Table.Td>
+                <Table.Td className={classes.orderDetailQuantity}>{item.quantity}</Table.Td>
+                <Table.Td><OrderLinePreparation item={item} /></Table.Td>
+              </Table.Tr>
+            ))}
           </Table.Tbody>
         </Table>
       )}

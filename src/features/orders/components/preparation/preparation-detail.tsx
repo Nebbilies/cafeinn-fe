@@ -2,8 +2,10 @@
 
 import { Anchor, Button, Group, Loader, Paper, Stack, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { livePreparationEnabled } from '../../api/preparation.api';
 import { orderErrorKey } from '../../api/orders.queries';
 import { usePreparationOrder } from '../../hooks/use-preparation-order';
+import { vietnamClock } from '../../order-time';
 import { preparationLocationView } from '../../preparation-view';
 import type { OrderItem } from '../../schemas/order.schema';
 import type { PreparationOrder } from '../../schemas/preparation.schema';
@@ -39,7 +41,7 @@ export function PreparationDetail({ orderId, ...props }: PreparationDetailProps)
       );
     }
     if (!order) return <Loader size="sm" aria-label={t('orders.loading')} />;
-    return <DetailBody order={order} {...props} />;
+    return <DetailBody order={order} receivedAt={query.dataUpdatedAt} {...props} />;
   };
 
   return (
@@ -49,44 +51,55 @@ export function PreparationDetail({ orderId, ...props }: PreparationDetailProps)
   );
 }
 
-function DetailBody({ order, busy, error, onPrepareLine, onPrepareAll, onViewOrder, onShowPrepared }: { order: PreparationOrder } & Omit<PreparationDetailProps, 'orderId'>) {
+function DetailBody({ order, receivedAt, busy, error, onPrepareLine, onPrepareAll, onViewOrder, onShowPrepared }: { order: PreparationOrder; receivedAt: number } & Omit<PreparationDetailProps, 'orderId'>) {
   const { t } = useTranslation();
   const location = preparationLocationView(order);
+  const locationName = t(location.key, location.values);
+  const locationLabel = location.roomCode ? `${locationName} (${location.roomCode})` : locationName;
   const finished = order.pendingUnits === 0;
   return (
-    <Stack gap="md">
+    <Stack gap="md" className={classes.preparationDetailBody}>
       <Group justify="space-between" align="flex-start">
         <Stack gap={2}>
-          <h2 className={classes.cartTitle}>{`${order.code} · ${t(location.key, location.values)}`}</h2>
-          <Text size="sm"><WaitLabel oldestPendingAt={order.oldestPendingAt} deadlineAt={order.deadlineAt} variant="detail" /></Text>
+          <h2 className={classes.cartTitle}>{t('orders.detail.orderTitle', { code: order.code })}</h2>
+          <Text size="sm" c="dimmed">
+            {order.oldestPendingAt
+              ? t('orders.preparation.locationAndSentAt', { location: locationLabel, time: vietnamClock(order.oldestPendingAt, true) })
+              : locationLabel}
+          </Text>
+          <WaitLabel oldestPendingAt={order.oldestPendingAt} deadlineAt={order.deadlineAt} serverTime={order.serverTime} receivedAt={receivedAt} variant="detail" />
         </Stack>
-        <Anchor component="button" size="sm" onClick={() => onViewOrder(order.orderId)}>{t('orders.pos.cart.viewOrder')}</Anchor>
+        {!livePreparationEnabled && <Anchor component="button" size="sm" onClick={() => onViewOrder(order.orderId)}>{t('orders.pos.cart.viewOrder')}</Anchor>}
       </Group>
-      <Table verticalSpacing="xs" className={`${tableStyles.table} ${classes.detailTable}`}>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>{t('orders.preparation.columns.item')}</Table.Th>
-            <Table.Th className={classes.colQuantity}>{t('orders.preparation.columns.quantity')}</Table.Th>
-            <Table.Th>{t('orders.preparation.columns.status')}</Table.Th>
-            <Table.Th>{t('orders.preparation.columns.actions')}</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {order.items.map((item) => <PreparationLine key={item.id} item={item} busy={busy} onPrepare={(line, quantity) => onPrepareLine(order, line, quantity)} />)}
-        </Table.Tbody>
-      </Table>
-      <Text size="sm" role="alert" c="var(--cafe-status-error)">{error}</Text>
-      {finished ? (
-        <Group justify="space-between">
-          <Text size="sm" role="status">{t('orders.preparation.finished')}</Text>
-          <Button variant="default" size="sm" onClick={onShowPrepared}>{t('orders.preparation.showPrepared')}</Button>
-        </Group>
-      ) : (
-        <Group justify="space-between">
-          <Text size="xs" c="dimmed">{t('orders.preparation.hint')}</Text>
-          <Button size="sm" loading={busy} onClick={() => onPrepareAll(order)}>{t('orders.preparation.prepareAll', { count: order.pendingUnits })}</Button>
-        </Group>
-      )}
+      <Table.ScrollContainer minWidth={480} type="native">
+        <Table verticalSpacing="xs" className={`${tableStyles.table} ${classes.preparationTable}`}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('orders.preparation.columns.item')}</Table.Th>
+              <Table.Th className={classes.colQuantity}>{t('orders.preparation.columns.quantity')}</Table.Th>
+              <Table.Th className={classes.preparationStatus}>{t('orders.detail.preparation')}</Table.Th>
+              <Table.Th className={classes.preparationActions}>{t('orders.preparation.columns.actions')}</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {order.items.map((item) => <PreparationLine key={item.id} item={item} busy={busy} onPrepare={(line, quantity) => onPrepareLine(order, line, quantity)} />)}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      {error && <Text size="sm" role="alert" c="var(--cafe-status-error)">{error}</Text>}
+      <Group component="footer" justify="space-between" className={classes.preparationDetailFooter}>
+        {finished ? (
+          <>
+            <Text size="sm" role="status">{t('orders.preparation.finished')}</Text>
+            <Button variant="default" size="sm" onClick={onShowPrepared}>{t('orders.preparation.showPrepared')}</Button>
+          </>
+        ) : (
+          <>
+            <Text size="xs" c="dimmed">{t('orders.preparation.hint')}</Text>
+            <Button size="sm" loading={busy} onClick={() => onPrepareAll(order)}>{t('orders.preparation.prepareAll', { count: order.pendingUnits })}</Button>
+          </>
+        )}
+      </Group>
     </Stack>
   );
 }

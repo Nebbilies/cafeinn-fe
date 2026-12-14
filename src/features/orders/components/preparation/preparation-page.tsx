@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { PortalPageHeader } from '@/features/portal';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
-import { orderErrorKey } from '../../api/orders.queries';
+import { livePreparationEnabled } from '../../api/preparation.api';
+import { orderErrorCode, orderErrorKey } from '../../api/orders.queries';
 import { usePendingPreparationOrderIds, usePrepareItems, type PrepareItemsInput } from '../../hooks/use-prepare-items';
 import { selectedOrderFromUrl } from '../../preparation-view';
 import type { PreparationCriteria, PreparationOrder } from '../../schemas/preparation.schema';
@@ -57,6 +58,10 @@ export function PreparationPage() {
           text: t(alreadyProcessed ? 'orders.preparation.toast.repeated' : 'orders.preparation.toast.prepared', { code: result.code }),
         }),
         (cause: unknown) => {
+          if (orderErrorCode(cause) === 'PREPARATION_ALREADY_PROCESSED') {
+            setToast({ id: Date.now(), text: t('orders.preparation.toast.repeated', { code: order.code }) });
+            return;
+          }
           const text = t(orderErrorKey(cause));
           if (selectedRef.current === input.orderId) setFailure({ orderId: input.orderId, text });
           else setToast({ id: Date.now(), tone: 'warning', text: t('orders.preparation.toast.failed', { code: order.code, error: text }) });
@@ -64,8 +69,9 @@ export function PreparationPage() {
       )
       .finally(() => { inFlight.current.delete(input.orderId); });
   };
-  const prepareLine = (order: PreparationOrder, item: { id: number }, quantity: number) => run(order, { orderId: order.orderId, operationId: crypto.randomUUID(), lines: [{ orderItemId: item.id, quantity }] });
-  const prepareAll = (order: PreparationOrder) => run(order, { orderId: order.orderId, operationId: crypto.randomUUID(), all: true });
+  const operationId = (orderId: number) => `${orderId}:${crypto.randomUUID()}`;
+  const prepareLine = (order: PreparationOrder, item: { id: number }, quantity: number) => run(order, { orderId: order.orderId, operationId: operationId(order.orderId), lines: [{ orderItemId: item.id, quantity }] });
+  const prepareAll = (order: PreparationOrder) => run(order, { orderId: order.orderId, operationId: operationId(order.orderId), all: true });
 
   return (
     <>
@@ -79,10 +85,10 @@ export function PreparationPage() {
           onPrepareLine={prepareLine}
           onPrepareAll={prepareAll}
           onViewOrder={setViewing}
-          onShowPrepared={() => setCriteria({ ...criteria, tab: 'prepared' })}
+          onShowPrepared={() => setCriteria({ ...criteria, tab: 'prepared', page: 1 })}
         />
       </div>
-      <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} from="preparation" guard={{ draftLines: 0, confirming: false }} />
+      {!livePreparationEnabled && <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} from="preparation" guard={{ draftLines: 0, confirming: false }} />}
       <FeedbackToast message={toast} onClose={closeToast} />
     </>
   );

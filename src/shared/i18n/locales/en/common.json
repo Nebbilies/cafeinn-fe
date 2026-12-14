@@ -151,6 +151,7 @@
       "summary": "{{start}}–{{end}} of {{total}} results",
       "empty": "0 results",
       "pageSize": "{{count}} rows / page",
+      "compactPageSize": "{{count}} rows",
       "pageSizeLabel": "Rows per page",
       "page": "Page {{page}}",
       "first": "First page",
@@ -1103,6 +1104,9 @@
       "PAYMENT_PENDING": "The order is waiting for the bank to confirm a transfer. Cancel the QR code or wait for the result before changing items.",
       "PAYMENT_NEEDS_RECONCILIATION": "The order has a collection that needs reconciliation. Items cannot change until it is resolved.",
       "PREPARE_QUANTITY_INVALID": "The quantity is more than what is left to prepare. The data was reloaded.",
+      "PREPARATION_CHANGED": "The order changed. Check the updated quantities.",
+      "PREPARATION_OPERATION_CONFLICT": "The operation ID does not match the earlier request.",
+      "PREPARATION_SETTINGS_INVALID": "The preparation wait threshold is invalid.",
       "PREPARATION_ORDER_NOT_FOUND": "The order is not in the preparation queue.",
       "VALIDATION_ERROR": "Some data is not valid.",
       "FORBIDDEN": "You do not have permission to do this."
@@ -1252,7 +1256,7 @@
         "prepared": "Prepared ({{count}})"
       },
       "search": "Search orders",
-      "searchPlaceholder": "Search order code or location",
+      "searchPlaceholder": "Order code or location",
       "location": "Location",
       "filters": {
         "ALL": "All locations",
@@ -1260,7 +1264,6 @@
         "STUDY_ROOM": "Study room",
         "TAKEAWAY": "Takeaway"
       },
-      "oldestFirst": "Oldest first",
       "newestFirst": "Newest first (today)",
       "loading": "Loading orders…",
       "loadError": "The order list could not be loaded",
@@ -1269,19 +1272,24 @@
       "emptyHint": "Switch tabs or clear the search.",
       "clearFilters": "Clear filters",
       "selectOrder": "Select an order to see its details",
-      "units": "{{pending}} to prepare · {{prepared}} prepared",
-      "longestWait": "Longest wait {{elapsed}}",
+      "pendingUnits_one": "{{count}} portion remaining",
+      "pendingUnits_other": "{{count}} portions remaining",
+      "preparedUnits_one": "{{count}} portion prepared",
+      "preparedUnits_other": "{{count}} portions prepared",
+      "waited": "Waiting {{duration}}",
       "deadline": "Deadline {{time}}",
-      "overdue": "Overdue",
-      "sentAt": "Sent at {{time}}",
+      "overdueBy": "Overdue by {{duration}}",
+      "lessThanMinute": "under 1 min",
+      "durationMinutes": "{{count}} min",
+      "durationHoursAndMinutes": "{{hours}} hr {{minutes}} min",
+      "locationAndSentAt": "{{location}}, sent at {{time}}",
       "columns": {
         "item": "Item",
-        "quantity": "Qty",
-        "status": "Status",
+        "quantity": "Quantity",
         "actions": "Actions"
       },
       "prepareLine": "Done",
-      "quantityShort": "Qty…",
+      "quantityMenu": "Choose quantity",
       "chooseQuantity": "Choose how many {{name}} are done",
       "prepareCount": "{{count}} done",
       "prepareAll": "All done ({{count}})",
@@ -1289,8 +1297,8 @@
       "finished": "Everything left is prepared. Choose the next order or view prepared orders.",
       "showPrepared": "View prepared",
       "toast": {
-        "prepared": "Preparation updated · {{code}}",
-        "repeated": "This action was already recorded · {{code}}",
+        "prepared": "Preparation updated for order {{code}}",
+        "repeated": "This action was already recorded for order {{code}}",
         "failed": "Could not update {{code}}: {{error}}"
       }
     }

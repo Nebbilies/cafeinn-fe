@@ -1,3 +1,12 @@
 .pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .summary { flex: 1; min-width: 10rem; }
 .pageLabel { min-width: 4.625rem; text-align: center; }
+
+.compact {
+  display: grid;
+  grid-template-columns: repeat(3, max-content) minmax(max-content, 1fr) repeat(2, max-content);
+  gap: .25rem;
+  overflow-x: auto;
+}
+.compact .summary { grid-column: 1 / -1; min-width: 0; }
+.compact .pageLabel { min-width: 0; padding-inline: .125rem; white-space: nowrap; }
