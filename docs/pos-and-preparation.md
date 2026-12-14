@@ -1,6 +1,6 @@
 # POS ordering and preparation queue (BL-058, BL-059)
 
-Status: **implemented on the fixture adapter (2026-12-07); review follow-up of PR #13 applied (2026-12-09, see [Review follow-up](#review-follow-up-pr-13)).** The specification was approved by the owner on 2026-12-07 with the answers to Q1–Q11, and the [implementation plan](#implementation-plan) was approved the same day with four adjustments (a separate room-rentals commit, the R8a lock while a line change is in flight, the commit pattern sentence, and Playwright kept out of the repository). See [Verification](#verification) and [Deviations](#deviations). As in BL-055–057, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
+Status: **implemented on the fixture adapter (2026-12-07); review follow-up of PR #13 applied (2026-12-09, see [Review follow-up](#review-follow-up-pr-13)).** The specification was approved by the owner on 2026-12-07 with the answers to Q1–Q11, and the [implementation plan](#implementation-plan) was approved the same day with four adjustments (a separate room-rentals commit, the R8a lock while a line change is in flight, the commit pattern sentence, and Playwright kept out of the repository). See [Verification](#verification) and [Deviations](#deviations). POS and BH04 use local fixture data by default. Set `NEXT_PUBLIC_LIVE_PREPARATION=true` to make BH04 send HTTP requests to the preparation API. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
 ## Scope
 
@@ -197,9 +197,11 @@ All endpoints require `sales.manage`. Instants are ISO strings, and money is who
 | `POST /orders` | `{ context, lines, requestId }` | `{ order: Order, created: boolean }` | Find or create the open order and add lines (R3) | BL-058 |
 | `POST /orders/:id/items` | `{ lines, requestId }` | `Order` | Add-on to a known order; `ORDER_ALREADY_PAID` when paid (R7) | BL-058 |
 | `PATCH /orders/:id/items/:itemId` | `{ quantity, requestId }` (new absolute quantity, lower than the current one; 0 deletes) | `Order` | Reduce or remove the unprepared part of a sent line (R8a) | BL-058 |
-| `GET /preparation-queue?tab&search&serviceType` | — | `{ items: PreparationOrderSummary[], counts: { pending, prepared }, serverTime }` | BH04 queue | BL-059 |
-| `GET /preparation-queue/:orderId` | — | `PreparationOrder` | BH04 detail | BL-059 |
-| `POST /preparation-queue/:orderId/prepare` | `{ operationId, lines: [{ orderItemId, quantity }] } \| { operationId, all: true }` | `{ order: PreparationOrder, alreadyProcessed: boolean }` | R13–R15 | BL-059 |
+| `GET /preparation-queue?tab&search&serviceType&page&pageSize` | — | `{ items: PreparationOrderSummary[], pagination: { page, pageSize, totalItems, totalPages }, counts: { pending, prepared }, serverTime }` | BH04 queue | BL-059 |
+| `GET /preparation-queue/:orderId` | — | `LivePreparationOrder` | BH04 detail | BL-059 |
+| `POST /preparation-queue/:orderId/prepare` | `{ operationId, lines: [{ orderItemId, quantity }] } \| { operationId, all: true }` | `{ order: LivePreparationOrder, alreadyProcessed: boolean }` | R13–R15 | BL-059 |
+
+The live BH04 list uses one-based pagination with defaults of page 1 and page size 10, and a maximum page size of 50. The live API always returns `pagination`, including on empty pages. The fixture adapter keeps its unpaged response. The live detail response includes `serverTime` on the returned order. A successful prepare response includes it at `order.serverTime`.
 
 ```ts
 MenuCategory = { id: number; name: string };
@@ -240,6 +242,7 @@ PreparationOrderSummary = {
   oldestPendingAt: string | null; deadlineAt: string | null;                           // R17; null when nothing is pending
 };
 PreparationOrder = PreparationOrderSummary & { items: OrderItem[]; waitThresholdMinutes: number };
+LivePreparationOrder = PreparationOrder & { serverTime: string };
 ```
 
 Additive change to the BL-057 rental DTO: `RoomRental.order` keeps its shape (`itemsAmount` now comes from real lines), and `readyBlockers` follows R20.
@@ -301,7 +304,7 @@ Source "owner" means the owner decisions of 2026-12-07.
 | G6 | Price snapshot | Price at the moment the fixture processes the request | Confirm snapshot timing; say whether the client should send the price it showed (to reject silent changes). |
 | G7 | Prepare idempotency | `operationId` stored in the fixture, keyed by the id alone (the fixture does not check the order of a replayed id) | Storage for processed operation ids (no ERD column) and how long they are kept. A processed `operationId` must be bound to its `orderId`: a replay is accepted only for the same order, and the same id sent for another order is rejected instead of returning the first order's result. |
 | G8 | Wait threshold | 15 minutes (`NGUONG_CHO_MON_PHUT`) | Return `deadlineAt` (or the threshold) with queue items, and `serverTime` for clock skew. BL-040 is paused. |
-| G9 | Queue definition | Tabs and filters as proposed (D19) | Queue endpoint, tab semantics, and paging if lists can be long. |
+| G9 | Queue definition | Tabs and filters as proposed (D19) | The live queue implements these tabs and filters with the pagination contract above. |
 | G10 | Room charge after a paid order | The rental's open order, created if needed (D14) | Where checkout records the room charge when the rental's order is already paid; `DON_HANG.ma_luot_thue` versus several rentals (BL-057 G5). |
 | G11 | Line status | Derived from the counts | Confirm the derivation; no stored status, no delivery state. |
 | G12 | Audit | — | `ORDER_CREATED`, `ORDER_ITEMS_CHANGED` (one entry per add-on, lines in `thay_doi`), `ITEM_PREPARED` (one per line with its quantity). |
@@ -457,7 +460,7 @@ Dev server, headless Edge driven by a temporary Playwright install outside the r
 - The two-way fixture dependency between `room-bookings` and `orders` breaks the feature dependency rule for fixture files only. It is documented here and disappears with the HTTP adapters.
 - All DTOs and endpoints are proposals (G1–G16). BL-044, BL-045 and BL-063 may choose other paths; the API functions are the replacement points.
 - The fixture is single-threaded, so concurrent confirmations (A09 locking) and lost responses cannot be reproduced. Idempotency is tested by repeating ids, not by network failures.
-- Clock skew between device and server is not handled (`serverTime` is returned but not used, G8).
+- Live BH04 uses the server clock for wait alerts, including while retained list data is displayed during a filter change.
 - There is no DOM test environment. UI behavior is covered by pure view functions and browser checks.
 - No Figma screenshots were available, so visual fidelity is checked against node texts and sizes only.
 
