@@ -270,7 +270,7 @@
     "info": "Thông tin",
     "neutral": "Trung tính",
     "table": "Nền tảng bảng",
-    "tableNote": "Dùng màu và kiểu chữ chung. Mật độ dòng giữ mặc định Mantine; bố cục bảng nghiệp vụ nằm ngoài trang này.",
+    "tableNote": "Bảng danh sách dùng chung màu, kiểu chữ và khoảng đệm ô. Chiều cao tối thiểu của dòng là 3rem.",
     "item": "Món",
     "state": "Trạng thái",
     "price": "Giá",
@@ -940,7 +940,8 @@
     },
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
-      "comingSoon": "Sắp ra mắt",
+      "viewReceipt": "Xem biên lai",
+      "payNow": "Thanh toán ngay",
       "overstay": "Quá giờ dự kiến",
       "walkIn": {
         "title": "Nhận phòng trực tiếp",
@@ -978,7 +979,7 @@
         "orderItems": "Gọi món cho phòng",
         "extend": "Gia hạn",
         "move": "Chuyển phòng",
-        "checkOut": "Trả phòng",
+        "checkOut": "Trả phòng và thanh toán",
         "pay": "Thanh toán",
         "confirmReady": "Xác nhận phòng sẵn sàng"
       },
@@ -1021,7 +1022,7 @@
         "at": "Giờ trả thực tế",
         "roomCharge": "Tiền phòng · Làm tròn {{block}} phút",
         "total": "Tổng cộng",
-        "confirm": "Xác nhận trả phòng",
+        "confirm": "Xác nhận trả và thanh toán",
         "previewNote": "Số tiền tạm tính. Hệ thống chốt theo thời điểm xác nhận.",
         "resultNote": "Đã ghi tiền phòng vào đơn {{order}}.",
         "toast": "Đã trả phòng · {{room}}"
@@ -1049,8 +1050,10 @@
       "STUDY_ROOM": "Phòng học",
       "TAKEAWAY": "Mang đi"
     },
-    "paymentStatus": {
-      "OPEN": "Chưa thanh toán",
+    "paymentState": {
+      "UNPAID": "Chưa thanh toán",
+      "AWAITING_BANK": "Chờ ngân hàng xác nhận",
+      "NEEDS_RECONCILIATION": "Cần đối soát",
       "PAID": "Đã thu",
       "CANCELLED": "Đã hủy"
     },
@@ -1092,6 +1095,8 @@
       "ORDER_ITEM_NOT_FOUND": "Dòng món không còn trong đơn. Đơn đã được tải lại.",
       "ORDER_ALREADY_PAID": "Đơn đã thu tiền. Món mới sẽ vào đơn mới.",
       "ORDER_CHANGE_NOT_ALLOWED": "Không giảm được phần món đã làm, đã hủy hoặc đơn đã thu. Dùng điều chỉnh hoặc hủy món.",
+      "PAYMENT_PENDING": "Đơn đang chờ ngân hàng xác nhận chuyển khoản. Hủy mã QR hoặc chờ kết quả trước khi đổi món.",
+      "PAYMENT_NEEDS_RECONCILIATION": "Đơn có khoản thu cần đối soát. Không đổi món cho tới khi đối soát xong.",
       "PREPARE_QUANTITY_INVALID": "Số lượng vượt phần còn phải làm. Dữ liệu đã được tải lại.",
       "PREPARATION_ORDER_NOT_FOUND": "Không tìm thấy đơn trong hàng chế biến.",
       "VALIDATION_ERROR": "Dữ liệu chưa hợp lệ.",
@@ -1099,17 +1104,17 @@
     },
     "detail": {
       "title": "Thông tin đơn",
-      "code": "Mã đơn",
-      "location": "Vị trí",
-      "createdAt": "Tạo lúc",
+      "orderTitle": "Đơn {{code}}",
       "total": "Tổng tiền",
       "payment": "Thanh toán",
       "preparation": "Chế biến",
       "pendingUnits": "Còn {{count}} phần chưa làm",
       "allPrepared": "Đã làm xong",
       "item": "Món",
-      "counts": "Số lượng",
-      "status": "Trạng thái"
+      "quantity": "Số lượng",
+      "preparedCount": "Đã làm {{count}}",
+      "remainingCount": "Còn {{count}}",
+      "cancelledCount": "Hủy {{count}}"
     },
     "pos": {
       "title": "Nhập đơn tại quầy",
@@ -1143,7 +1148,9 @@
         "emptyDraft": "Chưa có món mới",
         "orderPaid": "Đơn đã thu tiền",
         "orderClosed": "Đơn không còn mở",
-        "draftElsewhere": "Các món chưa gửi thuộc chỗ khác"
+        "draftElsewhere": "Các món chưa gửi thuộc chỗ khác",
+        "paymentPending": "Đơn đang chờ thanh toán. Hủy mã QR ở màn thanh toán để sửa đơn.",
+        "needsReconciliation": "Đơn cần đối soát. Mở màn thanh toán để xử lý."
       },
       "context": {
         "title": "Nhập đơn tại quầy",
@@ -1170,6 +1177,12 @@
         "discard": "Bỏ các món",
         "rental": "Lượt thuê #{{id}}",
         "takeawayOrder": "Đơn mang đi #{{id}}"
+      },
+      "leaveDraft": {
+        "title": "Còn {{count}} món chưa gửi",
+        "text": "Các món này chưa được gửi vào đơn và chỉ nằm trên màn nhập đơn. Rời màn này sẽ bỏ chúng.",
+        "stay": "Ở lại",
+        "discard": "Bỏ các món và tiếp tục"
       },
       "menu": {
         "categories": "DANH MỤC",
@@ -1198,6 +1211,9 @@
         "orderLine": "{{code}} · {{count}} phần · {{status}}",
         "newOrder": "Đơn mới",
         "viewOrder": "Xem đơn",
+        "payDraftFirst": "Gửi các món chưa gửi trước khi thanh toán",
+        "viewReceipt": "Xem biên lai",
+        "openPayment": "Mở màn thanh toán",
         "loadError": "Không tải được đơn.",
         "empty": "Chọn món từ thực đơn.",
         "sent": "Món đã gửi",

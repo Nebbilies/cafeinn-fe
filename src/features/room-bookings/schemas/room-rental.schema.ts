@@ -9,7 +9,7 @@ const minutes = z.number().int().nonnegative();
 const roomRef = z.object({ id: z.number().int(), code: z.string(), name: z.string() });
 
 export const roomRentalStatusSchema = z.enum(['IN_USE', 'CHECKED_OUT', 'COMPLETED']);
-export const rentalActionSchema = z.enum(['EXTEND', 'MOVE', 'CHECK_OUT', 'CONFIRM_READY']);
+export const rentalActionSchema = z.enum(['EXTEND', 'MOVE', 'CHECK_OUT', 'PAY', 'CONFIRM_READY']);
 export const readyBlockerSchema = z.enum(['ORDER_UNPAID', 'ITEMS_PENDING', 'ORDER_CANCELLATION_PENDING']);
 export const checkInBlockerSchema = z.enum(['ROOM_OCCUPIED', 'ROOM_NOT_READY', 'ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'TOO_EARLY']);
 export const moveTargetReasonSchema = z.enum(['ROOM_OCCUPIED', 'ROOM_NOT_READY', 'ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'CAPACITY_EXCEEDED']);
@@ -28,6 +28,8 @@ export const rentalOrderSchema = z.object({
   id: z.number().int(),
   code: z.string(),
   status: z.enum(['OPEN', 'PAID', 'CANCELLED']),
+  /** BL-060: derived by the server from the order and its collections. */
+  paymentState: z.enum(['UNPAID', 'AWAITING_BANK', 'NEEDS_RECONCILIATION', 'PAID', 'CANCELLED']),
   roomCharge: money,
   itemsAmount: money,
   paidAmount: money,

@@ -3,11 +3,7 @@
 .toolbar { min-width: 0; }
 .spacer { flex: 1; }
 .search { width: 15rem; }
-.tableScroll { max-height: min(31.375rem, 68vh); overflow: auto; }
 .table { table-layout: fixed; }
-.table thead { position: sticky; z-index: 1; top: 0; background: var(--cafe-background-hover); }
-.table th { font-size: var(--mantine-font-size-xs); font-weight: 500; color: var(--cafe-text-dimmed); }
-.table th, .table td { height: 3rem; padding: .375rem .75rem; }
 .breakText { overflow-wrap: anywhere; }
 .table .code { width: 5rem; text-align: center; }
 .table .category { width: 9rem; }

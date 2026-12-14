@@ -13,7 +13,7 @@ export type PosFixtureOptions = {
 };
 
 export type PosAuditEntry = {
-  action: 'ORDER_CREATED' | 'ORDER_ITEMS_CHANGED' | 'ITEM_PREPARED';
+  action: 'ORDER_CREATED' | 'ORDER_ITEMS_CHANGED' | 'ITEM_PREPARED' | 'TABLE_RELEASED';
   orderId: number;
   at: string;
   payload: unknown;
@@ -85,6 +85,14 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
     return rental?.checkedOutAt ?? rental?.checkedInAt ?? room.nowIso();
   }
 
+  function assignTableVisit(order: FixtureOrder) {
+    const table = tables.find((entry) => entry.id === order.tableId);
+    if (!table) return;
+    table.visitId ??= order.id;
+    table.occupancy = 'OCCUPIED';
+    order.tableVisitId = table.visitId;
+  }
+
   return {
     room,
     policy,
@@ -107,6 +115,7 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
     serviceTypeOf,
     currentRentalOf,
     createdAtOf,
+    assignTableVisit,
     takeSurchargeId: () => nextSurchargeId++,
     record(action: PosAuditEntry['action'], orderId: number, payload: unknown) {
       audit.push({ action, orderId, at: room.nowIso(), payload });

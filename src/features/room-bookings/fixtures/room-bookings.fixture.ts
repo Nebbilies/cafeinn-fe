@@ -60,7 +60,7 @@ export type FixtureOrder = {
   id: number; rentalIds: number[]; status: 'OPEN' | 'PAID' | 'CANCELLED';
   itemsAmount: number; pendingItems: number; paidAmount: number;
   serviceType?: 'DINE_IN' | 'STUDY_ROOM' | 'TAKEAWAY'; tableId?: number | null; serviceRentalId?: number | null;
-  createdAt?: string; shiftId?: number | null;
+  createdAt?: string; shiftId?: number | null; tableVisitId?: number;
 };
 
 /** BL-054 rooms plus the backend's minimum duration, which the room form does not edit yet. */

@@ -3,11 +3,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { sep } from 'node:path';
 import test from 'node:test';
 
-const { iceOptions, lineStatusView, orderLocationView, paymentStatusKey, confirmState } = await import('../src/features/orders/pos-view.ts');
+const { iceOptions, lineStatusView, orderLocationView, paymentStateKey, confirmState } = await import('../src/features/orders/pos-view.ts');
 const { preparationLocationView } = await import('../src/features/orders/preparation-view.ts');
 const { orderErrorKey } = await import('../src/features/orders/api/orders.queries.ts');
 const { OrderError } = await import('../src/features/orders/api/order-error.ts');
-const { orderItemStatusSchema, orderStatusSchema, serviceTypeSchema } = await import('../src/features/orders/schemas/order.schema.ts');
+const { orderItemStatusSchema, orderPaymentStateSchema, serviceTypeSchema } = await import('../src/features/orders/schemas/order.schema.ts');
 
 type Tree = { [key: string]: string | Tree };
 const load = (locale: string): Tree => JSON.parse(readFileSync(new URL(`../src/shared/i18n/locales/${locale}/common.json`, import.meta.url), 'utf8'));
@@ -48,7 +48,7 @@ test('every key the view models and error mapping produce exists in both languag
     preparationLocationView({ serviceType: 'DINE_IN', location: 'B01' }).key,
     preparationLocationView({ serviceType: 'STUDY_ROOM', location: 'P02 · Phòng Lá' }).key,
     'orders.preparation.filters.ALL',
-    ...orderStatusSchema.options.map((status) => paymentStatusKey({ status })),
+    ...orderPaymentStateSchema.options.map((paymentState) => paymentStateKey({ paymentState })),
     ...orderItemStatusSchema.options.map((status) => lineStatusView({ status, quantity: 2, preparedQuantity: 0, cancelledQuantity: 0 }).key),
     lineStatusView({ status: 'PENDING', quantity: 2, preparedQuantity: 1, cancelledQuantity: 0 }).key,
     ...iceOptions.map((ice) => `orders.ice.${ice}`),
@@ -61,8 +61,10 @@ test('every key the view models and error mapping produce exists in both languag
       confirmState({ shiftOpen: false, context: { serviceType: 'TAKEAWAY', orderId: null }, draftCount: 1, order: null }),
       confirmState({ shiftOpen: true, context: { serviceType: 'STUDY_ROOM', rentalId: 1 }, contextEnded: true, draftCount: 1, order: null }),
       confirmState({ shiftOpen: true, context: { serviceType: 'DINE_IN', tableId: 1 }, draftCount: 0, order: null }),
-      confirmState({ shiftOpen: true, context: { serviceType: 'DINE_IN', tableId: 1 }, draftCount: 1, order: { status: 'PAID', allowedActions: [] } }),
-      confirmState({ shiftOpen: true, context: { serviceType: 'DINE_IN', tableId: 1 }, draftCount: 1, order: { status: 'CANCELLED', allowedActions: [] } }),
+      confirmState({ shiftOpen: true, context: { serviceType: 'DINE_IN', tableId: 1 }, draftCount: 1, order: { status: 'PAID', paymentState: 'PAID', allowedActions: [] } }),
+      confirmState({ shiftOpen: true, context: { serviceType: 'DINE_IN', tableId: 1 }, draftCount: 1, order: { status: 'CANCELLED', paymentState: 'CANCELLED', allowedActions: [] } }),
+      confirmState({ shiftOpen: true, context: { serviceType: 'DINE_IN', tableId: 1 }, draftCount: 1, order: { status: 'OPEN', paymentState: 'AWAITING_BANK', allowedActions: ['PAY'] } }),
+      confirmState({ shiftOpen: true, context: { serviceType: 'DINE_IN', tableId: 1 }, draftCount: 1, order: { status: 'OPEN', paymentState: 'NEEDS_RECONCILIATION', allowedActions: ['PAY'] } }),
     ].map((state) => state.reasonKey!),
   ];
   for (const key of keys) {

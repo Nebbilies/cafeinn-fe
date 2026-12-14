@@ -1,7 +1,8 @@
 import { bookingCode, orderCode, rentalStatus, type FixtureOrder } from '../../room-bookings/fixture.ts';
-import type { FixtureOrderLine } from '../fixtures/pos.fixture.ts';
+import type { FixtureOrderLine, FixtureTable } from '../fixtures/pos.fixture.ts';
 import type {
-  CurrentShift, NewOrderLine, Order, OrderContext, OrderItem, PlaceOrderResult, PosMenu, ServiceContexts,
+  CurrentShift, NewOrderLine, Order, OrderContext, OrderItem, PlaceOrderResult, PosMenu, PosTable, ServiceContexts,
+  TableBlocker, TableOrders, TableRelease,
 } from '../schemas/order.schema.ts';
 import { OrderError } from './order-error.ts';
 import type { PosFixtureState } from './pos-fixture-state.ts';
@@ -47,6 +48,9 @@ export function createOrderStore(pos: PosFixtureState) {
     const table = tables.find((item) => item.id === order.tableId);
     const rental = pos.currentRentalOf(order);
     const roomOf = rental && room.roomById(rental.roomId)!;
+    const due = Math.max(0, total - order.paidAmount);
+    // P17 (BL-060): no line changes while a payment is in flight; BH05 stays reachable.
+    const changeable = order.status === 'OPEN' && room.payment.lockOf(order.id) === null;
     return {
       id: order.id,
       code: orderCode(order.id),
@@ -58,17 +62,21 @@ export function createOrderStore(pos: PosFixtureState) {
         booking: rental.bookingId === null ? null : { id: rental.bookingId, code: bookingCode(rental.bookingId) },
       } : null,
       status: order.status,
+      paymentState: room.payment.stateOf(order),
       createdAt: pos.createdAtOf(order),
       shiftId: order.shiftId ?? null,
       items,
       surcharges,
-      amounts: { items: itemsAmount, surcharges: surchargeAmount, roomCharge, total, paid: order.paidAmount, due: Math.max(0, total - order.paidAmount) },
+      amounts: { items: itemsAmount, surcharges: surchargeAmount, roomCharge, total, paid: order.paidAmount, due },
       preparation: {
         pendingUnits: items.reduce((sum, item) => sum + item.remainingQuantity, 0),
         preparedUnits: items.reduce((sum, item) => sum + item.preparedQuantity, 0),
         cancelledUnits: items.reduce((sum, item) => sum + item.cancelledQuantity, 0),
       },
-      allowedActions: order.status === 'OPEN' ? ['ADD_ITEMS', 'CHANGE_ITEMS'] : [],
+      allowedActions: [
+        ...(changeable ? ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] : []),
+        ...(order.status === 'OPEN' && due > 0 ? ['PAY' as const] : []),
+      ],
     };
   }
 
@@ -81,6 +89,12 @@ export function createOrderStore(pos: PosFixtureState) {
   /** R2: the permission is checked by the server's auth layer; the fixture checks the shift. */
   function assertShiftOpen() {
     if (!pos.shift.current) throw new OrderError(409, 'SHIFT_NOT_OPEN');
+  }
+
+  /** P17 (BL-060): the amount of a pending QR or of money in reconciliation must not change. */
+  function assertNotLocked(order: FixtureOrder) {
+    const lock = room.payment.lockOf(order.id);
+    if (lock) throw new OrderError(409, lock);
   }
 
   /** R4: 1–99 units of an available item, with an optional note of at most 255 characters. */
@@ -116,7 +130,10 @@ export function createOrderStore(pos: PosFixtureState) {
   /** R1/R2: the context must exist and be usable now. */
   function assertContext(context: OrderContext) {
     if (context.serviceType === 'DINE_IN') {
-      if (tables.find((table) => table.id === context.tableId)?.status !== 'ACTIVE') throw new OrderError(409, 'TABLE_UNAVAILABLE');
+      const table = tables.find((entry) => entry.id === context.tableId);
+      if (table?.status !== 'ACTIVE' || areas.find((area) => area.id === table.areaId)?.status !== 'ACTIVE') {
+        throw new OrderError(409, 'TABLE_UNAVAILABLE');
+      }
     } else if (context.serviceType === 'STUDY_ROOM') {
       const rental = pos.findRental(context.rentalId);
       if (!rental || rentalStatus(rental) !== 'IN_USE') throw new OrderError(409, 'RENTAL_NOT_IN_USE');
@@ -135,7 +152,7 @@ export function createOrderStore(pos: PosFixtureState) {
       shiftId: pos.shift.current?.id ?? null,
     };
     room.orders.push(order);
-    if (context.serviceType === 'DINE_IN') tables.find((table) => table.id === context.tableId)!.occupancy = 'OCCUPIED'; // R21
+    if (context.serviceType === 'DINE_IN') pos.assignTableVisit(order); // R21
     // R19/D14: the rental now points to its open order; checkout records the room charge there.
     if (context.serviceType === 'STUDY_ROOM') pos.findRental(context.rentalId)!.orderId = order.id;
     pos.record('ORDER_CREATED', order.id, { serviceType: context.serviceType });
@@ -162,6 +179,41 @@ export function createOrderStore(pos: PosFixtureState) {
     return result;
   }
 
+  const orderRef = (order: FixtureOrder) => ({ id: order.id, code: orderCode(order.id) });
+  const openRef = (order: FixtureOrder | undefined) => (order ? orderRef(order) : null);
+  const ordersAtTable = (tableId: number) => room.orders
+    .filter((order) => order.serviceType === 'DINE_IN' && order.tableId === tableId)
+    .sort((left, right) => right.id - left.id);
+
+  function tableDto(table: FixtureTable, orders: FixtureOrder[]): PosTable {
+    const paid = table.visitId === undefined ? undefined : orders.find((order) =>
+      order.tableVisitId === table.visitId && room.payment.stateOf(order) === 'PAID');
+    return {
+      id: table.id, code: table.code, seats: table.seats, status: table.status, occupancy: table.occupancy,
+      area: { ...areas.find((area) => area.id === table.areaId)! },
+      visitId: table.visitId ?? null,
+      openOrder: openRef(orders.find((order) => order.status === 'OPEN')),
+      latestPaidOrder: openRef(paid),
+      hasOrderHistory: orders.length > 0,
+    };
+  }
+
+  function releaseBlockers(orders: FixtureOrder[], visitId: number | undefined): TableBlocker[] {
+    if (visitId === undefined) return [];
+    return orders.flatMap((order) => {
+      if (order.tableVisitId !== visitId || order.status === 'CANCELLED') return [];
+      const unpaid = order.status === 'OPEN' || room.payment.stateOf(order) !== 'PAID';
+      const pendingUnits = pos.linesOf(order.id).reduce((sum, line) => sum + pos.remainingOf(line), 0);
+      return unpaid || pendingUnits > 0 ? [{ ...orderRef(order), unpaid, pendingUnits }] : [];
+    });
+  }
+
+  function requireTable(tableId: number) {
+    const table = tables.find((entry) => entry.id === tableId);
+    if (!table) throw new OrderError(404, 'TABLE_NOT_FOUND');
+    return table;
+  }
+
   return {
     getCurrentShift(): CurrentShift {
       return { shift: pos.shift.current ? { ...pos.shift.current } : null };
@@ -172,13 +224,8 @@ export function createOrderStore(pos: PosFixtureState) {
     },
 
     getServiceContexts(): ServiceContexts {
-      const openRef = (order: FixtureOrder | undefined) => (order ? { id: order.id, code: orderCode(order.id) } : null);
       return {
-        tables: tables.map((table) => ({
-          id: table.id, code: table.code, seats: table.seats, status: table.status, occupancy: table.occupancy,
-          area: { ...areas.find((area) => area.id === table.areaId)! },
-          openOrder: openRef(openOrderOf({ serviceType: 'DINE_IN', tableId: table.id })),
-        })),
+        tables: tables.map((table) => tableDto(table, ordersAtTable(table.id))),
         rentals: room.rentals.filter((rental) => rentalStatus(rental) === 'IN_USE').map((rental) => {
           const roomOf = room.roomById(rental.roomId)!;
           return {
@@ -190,6 +237,30 @@ export function createOrderStore(pos: PosFixtureState) {
           };
         }),
       };
+    },
+
+    getTableOrders(tableId: number): TableOrders {
+      const table = requireTable(tableId);
+      const orders = ordersAtTable(tableId);
+      return {
+        table: tableDto(table, orders),
+        orders: orders.map((order) => ({
+          ...orderRef(order), visitId: order.tableVisitId ?? null, paymentState: room.payment.stateOf(order),
+          createdAt: pos.createdAtOf(order), pendingUnits: order.pendingItems,
+        })),
+        blockers: releaseBlockers(orders, table.visitId),
+      };
+    },
+
+    releaseTable(tableId: number, visitId: number): TableRelease {
+      const table = requireTable(tableId);
+      if (table.occupancy !== 'OCCUPIED' || table.visitId !== visitId) return { status: 'STALE_VISIT' };
+      const blockers = releaseBlockers(ordersAtTable(tableId), visitId);
+      if (blockers.length) return { status: 'BLOCKED', blockers };
+      table.occupancy = 'VACANT';
+      delete table.visitId;
+      pos.record('TABLE_RELEASED', visitId, { tableId });
+      return { status: 'RELEASED' };
     },
 
     getOrder(id: number): Order {
@@ -210,6 +281,7 @@ export function createOrderStore(pos: PosFixtureState) {
         const valid = validateLines(lines);
         // Writes start here.
         const existing = openOrderOf(context);
+        if (existing) assertNotLocked(existing);
         const order = existing ?? createOrder(context);
         appendLines(order, valid);
         return { order: toOrderDto(order), created: !existing };
@@ -223,6 +295,7 @@ export function createOrderStore(pos: PosFixtureState) {
         assertShiftOpen();
         if (order.status === 'PAID') throw new OrderError(409, 'ORDER_ALREADY_PAID');
         if (order.status !== 'OPEN') throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED');
+        assertNotLocked(order);
         const rental = pos.currentRentalOf(order);
         if (rental && rentalStatus(rental) !== 'IN_USE') throw new OrderError(409, 'RENTAL_NOT_IN_USE');
         appendLines(order, validateLines(lines));
@@ -236,6 +309,7 @@ export function createOrderStore(pos: PosFixtureState) {
         const order = findOrder(orderId);
         assertShiftOpen();
         if (order.status !== 'OPEN') throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED');
+        assertNotLocked(order);
         const line = pos.linesOf(order.id).find((item) => item.id === itemId);
         if (!line) throw new OrderError(404, 'ORDER_ITEM_NOT_FOUND');
         if (!Number.isInteger(quantity) || quantity < 0) throw new OrderError(400, 'VALIDATION_ERROR');

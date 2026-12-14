@@ -6,9 +6,11 @@ Next.js App Router foundation with strict TypeScript, Mantine, TanStack Query, a
 
 Open `/login` to sign in or `/forgot-password` to reset a password. Staff with `users.manage` can administer employees at `/portal/employees`.
 
-The revenue report and audit log require the `ADMIN` role. The revenue report also requires `reports.read`, and the audit log requires `audit.read`.
+The revenue report requires `reports.read`, and the audit log requires `audit.read`, matching backend authorization. `ADMIN` receives these permissions by default; delegated read permissions also grant access.
 
 The reporting branch uses the implemented collection/refund, operational metrics, and audit APIs. See [Reports and audit integration](docs/reports-and-audit.md) for the endpoints, filter semantics, CSV downloads, and verification scope.
+
+Staff with `expenses.manage` can maintain expense allocations at `/portal/expenses`. The BM28 tab in `/portal/revenue` shows saved profit reports, and `reports.manage` grants preparation and checking controls. See [Period expenses and profit reporting](docs/period-expenses-profit-reporting.md) for the BL-065 contract and verification.
 
 Use the API URL from `.env.example` for local development. For a same-origin demo, set `NEXT_PUBLIC_API_BASE_URL=/api/v1` and `API_UPSTREAM_ORIGIN` to the Express origin before building. The rewrite accepts HTTP on loopback and requires HTTPS for remote origins. Set backend `CORS_ORIGIN` to the portal origin.
 
@@ -47,6 +49,8 @@ The build does not require a running backend or database. Health fetching happen
 | `npm run typecheck` | Generate Next route types, then check TypeScript. |
 | `npm run lint` | Run the Next.js and TypeScript ESLint configuration. |
 | `npm test` | Test the framework-independent HTTP transport using native Node TypeScript support. |
+| `npm run test:e2e:reports` | Build and smoke-test the production BL-064 screens, exercise browser workflows against an isolated HTTP fixture API, and record a video. |
+| `npm run test:e2e:profit` | Build and smoke-test period expenses and BM28 workflows against an isolated HTTP fixture API, and record a video. |
 
 ESLint is pinned to a release supported by the Next lint plugins. The lockfile records the exact dependency graph; use `npm ci` to reproduce it.
 

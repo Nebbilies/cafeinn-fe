@@ -10,7 +10,6 @@ import {
   Button,
   Group,
   Modal,
-  Pagination,
   Paper,
   Select,
   Stack,
@@ -24,6 +23,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
+import tableStyles from '@/shared/ui/data-table.module.css';
+import { ListPagination, listPageSizes, summarizeListPage } from '@/shared/ui/list-pagination';
 import { PortalIcon } from '@/features/portal/components/portal-icon';
 import { programErrorKey } from '../api/programs.api';
 import { useDeleteProgram, usePrograms } from '../hooks/use-programs';
@@ -125,6 +126,7 @@ export function ProgramList() {
   const client = useQueryClient();
 
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<(typeof listPageSizes)[number]>(listPageSizes[0]);
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState<ProgramKind | null>(null);
   const [statusFilter, setStatusFilter] = useState<ProgramStatus | null>(null);
@@ -147,7 +149,7 @@ export function ProgramList() {
 
   const list = usePrograms({
     page,
-    pageSize: 10,
+    pageSize,
     search: search.trim(),
     kind: kindFilter,
     status: statusFilter,
@@ -187,19 +189,6 @@ export function ProgramList() {
         <Stack gap="md">
           <Group justify="space-between" wrap="wrap" gap="sm">
             <Group gap="sm" wrap="wrap">
-              <TextInput
-                leftSection={<PortalIcon name="search" />}
-                leftSectionPointerEvents="none"
-                aria-label={t('events.programs.search')}
-                placeholder={t('events.programs.searchPlaceholder')}
-                maxLength={150}
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.currentTarget.value);
-                  setPage(1);
-                }}
-              />
-
               <Select
                 aria-label={t('events.programs.fields.kind')}
                 placeholder={t('events.programs.fields.kind')}
@@ -252,6 +241,21 @@ export function ProgramList() {
                   setPage(1);
                 }}
               />
+
+              <TextInput
+                size="sm"
+                className={tableStyles.search}
+                leftSection={<PortalIcon name="search" />}
+                leftSectionPointerEvents="none"
+                aria-label={t('events.programs.search')}
+                placeholder={t('events.programs.searchPlaceholder')}
+                maxLength={150}
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value);
+                  setPage(1);
+                }}
+              />
             </Group>
 
             <Group gap="xs" wrap="wrap">
@@ -290,8 +294,8 @@ export function ProgramList() {
             </Alert>
           )}
 
-          <Table.ScrollContainer minWidth={880} type="native">
-            <Table verticalSpacing="xs">
+          <Table.ScrollContainer minWidth={880} type="native" className={tableStyles.scroll}>
+            <Table stickyHeader className={tableStyles.list} aria-label={t('events.tabs.programs')} aria-busy={list.isFetching}>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t('events.programs.fields.code')}</Table.Th>
@@ -522,8 +526,13 @@ export function ProgramList() {
             </Table>
           </Table.ScrollContainer>
 
-          {pageCount > 1 && (
-            <Pagination value={currentPage} total={pageCount} onChange={setPage} />
+          {list.data && page === currentPage && (
+            <ListPagination
+              summary={summarizeListPage(list.data.pagination, list.data.items.length)}
+              label={t('events.tabs.programs')} pageSize={pageSize} pageSizes={listPageSizes}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+            />
           )}
         </Stack>
       </Paper>

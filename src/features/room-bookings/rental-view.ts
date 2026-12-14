@@ -12,8 +12,6 @@ export type BookingButtonId = 'checkIn' | 'cancel' | 'markNoShow';
 export type DialogButton<Id extends string> = { id: Id; disabled: boolean; reasonKey: string | null };
 
 /** Hint for buttons of later backlog items (D8): payment (BL-060). Ordering for a room arrived with BL-058. */
-export const comingSoonKey = 'roomBookings.rental.comingSoon';
-
 const minuteMs = 60_000;
 const enabled = <Id extends string>(id: Id): DialogButton<Id> => ({ id, disabled: false, reasonKey: null });
 const blocked = <Id extends string>(id: Id, reasonKey: string): DialogButton<Id> => ({ id, disabled: true, reasonKey });
@@ -41,7 +39,8 @@ export function rentalDialogButtons(rental: RoomRental): DialogButton<RentalButt
     case 'CHECKED_OUT': {
       const ready = readyButton(rental, can('CONFIRM_READY'));
       // Checkout stays allowed for safe retries but never gets a button (spec "allowedActions").
-      return [...(rental.endReason === 'CHECKED_OUT' && !isPaid(rental) ? [blocked('pay' as const, comingSoonKey)] : []), ...ready];
+      // "Thanh toán" follows the server's PAY (BL-060 D24): a locked or paid order has none.
+      return [...(can('PAY') ? [enabled('pay' as const)] : []), ...ready];
     }
     case 'COMPLETED':
       return [];
@@ -140,8 +139,9 @@ export function rentalActionToast(action: RentalActionResult, rental: RoomRental
  * order's roomCharge, both server values. Same line as BH10 after checkout ("Lượt này …").
  */
 export function checkoutPreviewChargeView(rental: RoomRental, preview: CheckoutPreview) {
-  // Checkout reuses the linked order only while it is open (BL-058 D14); otherwise the preview holds this rental alone.
-  const earlier = rental.order?.status === 'OPEN' ? rental.order.roomCharge : 0;
+  // Checkout reuses the linked order only while it is open and has no payment in flight (BL-058 D14,
+  // BL-060 P17); otherwise the preview holds this rental alone.
+  const earlier = rental.order?.paymentState === 'UNPAID' ? rental.order.roomCharge : 0;
   return { roomCharge: preview.roomCharge, rentalCharge: preview.roomCharge - earlier, partOfOrder: earlier > 0 };
 }
 

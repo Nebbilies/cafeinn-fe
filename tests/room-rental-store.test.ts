@@ -191,8 +191,8 @@ test('after an early checkout the rest of the plan is bookable, but check-in wai
   assert.equal(bookings.getBooking(booking.id).checkInBlocker, 'ROOM_NOT_READY');
   rejects(() => rentals.checkIn(booking.id, { guestCount: 2 }), 'ROOM_NOT_READY');
   const rental = rentals.getRental(1);
-  assert.deepEqual([rental.status, rental.readyBlockers, rental.allowedActions], ['CHECKED_OUT', ['ORDER_UNPAID'], ['CHECK_OUT']]);
-  assert.deepEqual(rental.order, { id: 1, code: 'DH001', status: 'OPEN', roomCharge: 80_000, itemsAmount: 0, paidAmount: 0, total: 80_000 });
+  assert.deepEqual([rental.status, rental.readyBlockers, rental.allowedActions], ['CHECKED_OUT', ['ORDER_UNPAID'], ['CHECK_OUT', 'PAY']]);
+  assert.deepEqual(rental.order, { id: 1, code: 'DH001', status: 'OPEN', paymentState: 'UNPAID', roomCharge: 80_000, itemsAmount: 0, paidAmount: 0, total: 80_000 });
   assert.equal(rental.estimatedAmount, 80_000);
 });
 
@@ -235,8 +235,8 @@ test('E9 checkout records the charge once; a retry returns the stored result', (
   assert.doesNotThrow(() => roomRentalSchema.parse(result));
   assert.deepEqual([result.status, result.endReason, result.checkedOutAt], ['CHECKED_OUT', 'CHECKED_OUT', at('16:00')]);
   assert.deepEqual(result.billing, { actualMinutes: 120, billableMinutes: 120, amount: 160_000 });
-  assert.deepEqual(result.order, { id: 1, code: 'DH001', status: 'OPEN', roomCharge: 160_000, itemsAmount: 0, paidAmount: 0, total: 160_000 });
-  assert.deepEqual([result.readyBlockers, result.allowedActions], [['ORDER_UNPAID'], ['CHECK_OUT']]);
+  assert.deepEqual(result.order, { id: 1, code: 'DH001', status: 'OPEN', paymentState: 'UNPAID', roomCharge: 160_000, itemsAmount: 0, paidAmount: 0, total: 160_000 });
+  assert.deepEqual([result.readyBlockers, result.allowedActions], [['ORDER_UNPAID'], ['CHECK_OUT', 'PAY']]);
   set('16:20');
   assert.deepEqual(rentals.checkOut(rental.id), result);
   const booking = bookings.getBooking(1);
@@ -522,7 +522,7 @@ test('the seed demonstrates every step of the rental flow at 10:10', () => {
   assert.ok(rentals.moveOptions(p02.id).rooms.some((room) => room.code === 'P08' && room.available));
 
   const p04 = rentals.getRental(rentalIdOn(bookings, 'P04')!);
-  assert.deepEqual([p04.status, p04.checkInType, p04.readyBlockers, p04.allowedActions], ['CHECKED_OUT', 'WALK_IN', ['ORDER_UNPAID'], ['CHECK_OUT']]);
+  assert.deepEqual([p04.status, p04.checkInType, p04.readyBlockers, p04.allowedActions], ['CHECKED_OUT', 'WALK_IN', ['ORDER_UNPAID'], ['CHECK_OUT', 'PAY']]);
   assert.deepEqual([p04.billing?.amount, p04.order?.status, p04.order?.paidAmount], [80_000, 'OPEN', 0]); // 30 minutes, minimum 60
 
   const p05 = rentals.getRental(rentalIdOn(bookings, 'P05')!);

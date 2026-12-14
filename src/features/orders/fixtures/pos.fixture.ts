@@ -18,9 +18,9 @@ export type PosFixturePolicy = typeof posFixturePolicy;
 /** Session storage key of the "no open shift" demo flag (D20). */
 export const fixtureShiftStorageKey = 'cafeinn.fixture.shift';
 
-export type FixtureArea = { id: number; name: string; kind: 'REGULAR' | 'ACOUSTIC' };
+export type FixtureArea = { id: number; name: string; kind: 'REGULAR' | 'ACOUSTIC'; status: 'ACTIVE' | 'INACTIVE' };
 export type FixtureTable = {
-  id: number; code: string; seats: number; areaId: number; status: 'ACTIVE' | 'INACTIVE'; occupancy: 'VACANT' | 'OCCUPIED';
+  id: number; code: string; seats: number; areaId: number; status: 'ACTIVE' | 'INACTIVE'; occupancy: 'VACANT' | 'OCCUPIED'; visitId?: number;
 };
 /** CHI_TIET_DON: one sent line with its price snapshot and counts. */
 export type FixtureOrderLine = {
@@ -66,9 +66,9 @@ export function fixtureMenuItems(): MenuItem[] {
 }
 
 export const fixtureAreas: FixtureArea[] = [
-  { id: 1, name: 'Khu acoustic', kind: 'ACOUSTIC' },
-  { id: 2, name: 'Khu thường', kind: 'REGULAR' },
-  { id: 3, name: 'Khu ngoài trời', kind: 'REGULAR' },
+  { id: 1, name: 'Khu acoustic', kind: 'ACOUSTIC', status: 'ACTIVE' },
+  { id: 2, name: 'Khu thường', kind: 'REGULAR', status: 'ACTIVE' },
+  { id: 3, name: 'Khu ngoài trời', kind: 'REGULAR', status: 'ACTIVE' },
 ];
 
 /** B01–B36: B01–B08 acoustic, B09–B28 regular, B29–B36 outdoor; B36 is out of service. */
@@ -113,8 +113,7 @@ export function seedPosOrders(pos: PosFixtureState) {
       tableId: null, serviceRentalId: null, createdAt: ago(minutesAgo), shiftId: pos.shift.current?.id ?? null, ...fields,
     };
     room.orders.push(created);
-    const table = pos.tables.find((item) => item.id === created.tableId);
-    if (table) table.occupancy = 'OCCUPIED';
+    pos.assignTableVisit(created);
     return created;
   }
   function line(target: FixtureOrder, name: string, quantity: number, minutesAgo: number, prepared = 0, notes: string | null = null) {

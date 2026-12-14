@@ -82,7 +82,7 @@ export function PreparationPage() {
           onShowPrepared={() => setCriteria({ ...criteria, tab: 'prepared' })}
         />
       </div>
-      <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} />
+      <OrderDetailDialog orderId={viewing} onClose={() => setViewing(null)} from="preparation" guard={{ draftLines: 0, confirming: false }} />
       <FeedbackToast message={toast} onClose={closeToast} />
     </>
   );

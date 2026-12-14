@@ -10,6 +10,7 @@ import type { PreparationOrder } from '../../schemas/preparation.schema';
 import { PreparationLine } from './preparation-line';
 import { WaitLabel } from './wait-label';
 import classes from '../orders.module.css';
+import tableStyles from '@/shared/ui/data-table.module.css';
 
 type PreparationDetailProps = {
   orderId: number | null;
@@ -61,7 +62,7 @@ function DetailBody({ order, busy, error, onPrepareLine, onPrepareAll, onViewOrd
         </Stack>
         <Anchor component="button" size="sm" onClick={() => onViewOrder(order.orderId)}>{t('orders.pos.cart.viewOrder')}</Anchor>
       </Group>
-      <Table verticalSpacing="xs" className={classes.detailTable}>
+      <Table verticalSpacing="xs" className={`${tableStyles.table} ${classes.detailTable}`}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t('orders.preparation.columns.item')}</Table.Th>

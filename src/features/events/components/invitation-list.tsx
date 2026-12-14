@@ -21,6 +21,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
+import tableStyles from '@/shared/ui/data-table.module.css';
 import { invitationErrorKey, invitationWarningKey } from '../api/invitations.api';
 import {
   useInvitationAction,
@@ -403,8 +404,8 @@ export function InvitationList({ program }: { program: Program }) {
             </Alert>
           )}
 
-          <Table.ScrollContainer minWidth={880} type="native">
-            <Table verticalSpacing="xs">
+          <Table.ScrollContainer minWidth={880} type="native" className={tableStyles.scroll}>
+            <Table stickyHeader className={tableStyles.list}>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t('events.invitations.fields.code')}</Table.Th>

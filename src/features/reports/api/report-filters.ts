@@ -1,16 +1,14 @@
 import { z } from 'zod';
+import { optionalIntId } from '../../../shared/api/query-id.schema.ts';
 import { periodParams } from '../report-period.ts';
 import { reportSources } from './report.schema.ts';
 
-const optionalId = z.string().trim().refine(value => value === '' || (
-  /^[1-9]\d*$/.test(value) && Number(value) <= 2_147_483_647
-));
 const filterValues = z.object({
   from: z.string(), to: z.string(),
   groupBy: z.enum(['day', 'month', 'year']),
   method: z.enum(['ALL', 'CASH', 'BANK_TRANSFER']),
   source: z.enum(['ALL', ...reportSources]),
-  eventId: optionalId, shiftId: optionalId, orderId: optionalId,
+  eventId: optionalIntId, shiftId: optionalIntId, orderId: optionalIntId,
 });
 
 export function collectionParams(values: z.input<typeof filterValues>) {
