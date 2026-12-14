@@ -5,6 +5,8 @@ import {
   defaultInviteFormValues,
   formatInvitationCode,
   invitationListSchema,
+  invitationPageSchema,
+  invitationSchema,
   inviteComposeFormSchema,
   isValidInvitationToken,
   publicInvitationResponseSchema,
@@ -173,4 +175,43 @@ test('supersedeInvitationSchema, invitationListSchema, and publicInvitationRespo
   });
   assert.equal(publicResult.outcome, 'ACCEPTED');
   assert.equal(publicResult.alreadyResponded, true);
+});
+
+test('staff invitation detail and paginated list match the current backend contract', () => {
+  const invitation = {
+    id: 5,
+    programId: 12,
+    title: 'Đêm nhạc Acoustic',
+    artistId: 2,
+    artistName: 'Ban nhạc Mộc',
+    startsAt: '2027-06-15T12:30:00.000Z',
+    endsAt: '2027-06-15T14:30:00.000Z',
+    content: 'Acoustic 2 sets',
+    fee: 800_000,
+    responseDeadline: '2027-06-14T11:00:00.000Z',
+    status: 'PENDING',
+    respondedAt: null,
+    createdAt: '2027-06-01T10:00:00.000Z',
+    updatedAt: '2027-06-01T10:00:00.000Z',
+    delivery: {
+      status: 'SENT',
+      attempts: 1,
+      lastAttemptAt: '2027-06-01T10:00:01.000Z',
+    },
+  };
+  assert.deepEqual(invitationSchema.parse(invitation), invitation);
+
+  const releasedInvitation = {
+    ...invitation,
+    id: 6,
+    status: 'ACCEPTED',
+    respondedAt: '2027-06-02T10:00:00.000Z',
+    commitmentReleasedAt: '2027-06-03T10:00:00.000Z',
+    updatedAt: '2027-06-03T10:00:00.000Z',
+  };
+  const page = {
+    items: [invitation, releasedInvitation],
+    pagination: { page: 1, pageSize: 10, totalItems: 2, totalPages: 1 },
+  };
+  assert.deepEqual(invitationPageSchema.parse(page), page);
 });
