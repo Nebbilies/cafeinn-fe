@@ -58,8 +58,11 @@ const invitationFields = z.object({
 
 export const invitationSchema = z.strictObject({
   ...invitationFields.shape,
+  title: z.string().min(1),
   artistName: z.string(),
+  commitmentReleasedAt: z.iso.datetime().optional(),
   respondedAt: z.iso.datetime().nullable(),
+  updatedAt: z.iso.datetime(),
   delivery: z.object({
     status: z.enum(emailDeliveryStatuses),
     attempts: z.int().nonnegative(),
