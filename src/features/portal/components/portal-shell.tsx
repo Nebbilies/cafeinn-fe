@@ -35,6 +35,16 @@ export function PortalShell({ children }: { children: ReactNode }) {
     if (session.data !== undefined && !session.data?.permissions.includes('users.manage'))
       client.removeQueries({ queryKey: ['private', 'employees'] });
     if (session.data !== undefined) {
+      client.removeQueries({
+        queryKey: ['private', 'invitations'],
+        predicate: ({ queryKey }) => !session.data?.permissions.includes('events.manage')
+          || queryKey[2] !== session.data.id || queryKey[3] !== session.data.sessionGeneration,
+      });
+      if (!session.data?.permissions.includes('events.manage')) {
+        for (const feature of ['artists', 'programs', 'schedules']) {
+          client.removeQueries({ queryKey: ['private', feature] });
+        }
+      }
       for (const [feature, slug] of [['reports', 'revenue'], ['audit-log', 'audit-log']] as const) {
         client.removeQueries({
           queryKey: ['private', feature],
@@ -55,6 +65,9 @@ export function PortalShell({ children }: { children: ReactNode }) {
     onSuccess: async () => {
       await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
       client.setQueryData(sessionQuery.queryKey, null);
+      for (const feature of ['invitations', 'artists', 'programs', 'schedules']) {
+        client.removeQueries({ queryKey: ['private', feature] });
+      }
       client.removeQueries({ queryKey: ['private', 'employees'] });
       client.removeQueries({ queryKey: ['private', 'reports'] });
       client.removeQueries({ queryKey: ['private', 'audit-log'] });

@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Badge, Box, Button, Group, Paper, Stack, Tabs, Text } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
@@ -25,6 +26,7 @@ import { ScheduleTimeline } from './schedule-timeline';
 export function EventWorkspacePage({ rawId }: { rawId: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
+  const session = useQuery({ ...sessionQuery, enabled: false });
   const [cancelOpen, setCancelOpen] = useState(false);
   const [workspaceFeedback, setWorkspaceFeedback] = useState<string | null>(null);
 
@@ -167,10 +169,14 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
               </Group>
             </Paper>
 
-            <Tabs defaultValue="schedules">
+            <Tabs
+              key={`${program.id}-${session.data?.sessionGeneration}`}
+              defaultValue="invitations"
+              keepMounted={false}
+            >
               <Tabs.List>
-                <Tabs.Tab value="schedules">{t('events.workspace.schedulesTab')}</Tabs.Tab>
                 <Tabs.Tab value="invitations">{t('events.workspace.invitationsTab')}</Tabs.Tab>
+                <Tabs.Tab value="schedules">{t('events.workspace.schedulesTab')}</Tabs.Tab>
                 <Tabs.Tab value="overview">{t('events.workspace.overviewTab')}</Tabs.Tab>
               </Tabs.List>
 

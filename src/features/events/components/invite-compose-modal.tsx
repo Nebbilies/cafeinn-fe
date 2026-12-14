@@ -12,15 +12,15 @@ import {
   TextInput,
   Textarea,
 } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { invitationErrorKey } from '../api/invitations.api';
 import { useCreateInvitation } from '../hooks/use-invitations';
 import {
+  canSendInvitation,
   defaultInviteFormValues,
   inviteComposeFormSchema,
+  MAX_INVITATION_CONTENT_LENGTH,
   toCreateInvitationPayload,
   validateInviteAgainstProgram,
   type ArtistInvitation,
@@ -55,7 +55,6 @@ function InviteComposeBody({
   onNestedModalOpenChange?: (opened: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const client = useQueryClient();
   const createMutation = useCreateInvitation(program.id);
   const mountedRef = useRef(true);
 
@@ -64,25 +63,14 @@ function InviteComposeBody({
   const [eventDate, setEventDate] = useState(defaults.eventDate);
   const [startTime, setStartTime] = useState(defaults.startTime);
   const [endTime, setEndTime] = useState(defaults.endTime);
-  const [fee, setFee] = useState<number>(500_000);
+  const [fee, setFee] = useState<number | string>(500_000);
   const [content, setContent] = useState('');
   const [responseDeadlineDate, setResponseDeadlineDate] = useState(defaults.responseDeadlineDate);
   const [responseDeadlineTime, setResponseDeadlineTime] = useState(defaults.responseDeadlineTime);
   const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({});
 
   const pending = createMutation.isPending;
-  const denied =
-    createMutation.error instanceof ApiError &&
-    (createMutation.error.status === 401 || createMutation.error.code === 'FORBIDDEN')
-      ? createMutation.error
-      : null;
-
-  useEffect(() => {
-    if (denied) {
-      client.removeQueries({ queryKey: ['private'] });
-      window.location.replace(denied.status === 401 ? '/login' : '/portal');
-    }
-  }, [denied, client]);
+  const eligible = canSendInvitation(program);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -98,7 +86,7 @@ function InviteComposeBody({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !canSendInvitation(program)) return;
 
     const parsed = inviteComposeFormSchema.safeParse({
       artistId: artistId ?? 0,
@@ -140,6 +128,9 @@ function InviteComposeBody({
   return (
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
+        {!eligible && (
+          <Alert color="warning" role="alert">{t('events.invitations.errors.PROGRAM_NOT_ELIGIBLE')}</Alert>
+        )}
         {createMutation.error && (
           <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
             {t(invitationErrorKey(createMutation.error), {
@@ -202,9 +193,7 @@ function InviteComposeBody({
           decimalSeparator=","
           value={fee}
           error={fieldErrors.fee ? t(fieldErrors.fee) : undefined}
-          onChange={(value) => {
-            if (typeof value === 'number') setFee(value);
-          }}
+          onChange={setFee}
         />
 
         <Textarea
@@ -214,7 +203,7 @@ function InviteComposeBody({
           disabled={pending}
           minRows={3}
           autosize
-          maxLength={2000}
+          maxLength={MAX_INVITATION_CONTENT_LENGTH}
           value={content}
           error={fieldErrors.content ? t(fieldErrors.content) : undefined}
           onChange={(e) => setContent(e.currentTarget.value)}
@@ -234,8 +223,7 @@ function InviteComposeBody({
           />
           <TextInput
             type="time"
-            label={t('events.programs.fields.startTime')}
-            aria-label={t('events.invitations.fields.responseDeadline')}
+            label={t('events.invitations.fields.deadlineTime')}
             required
             disabled={pending}
             value={responseDeadlineTime}
@@ -250,7 +238,7 @@ function InviteComposeBody({
           <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
             {t('foundations.cancel')}
           </Button>
-          <Button type="submit" size="sm" loading={pending}>
+          <Button type="submit" size="sm" loading={pending} disabled={!eligible}>
             {t('events.invitations.actions.send')}
           </Button>
         </Group>
