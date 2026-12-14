@@ -64,7 +64,7 @@ export function PreparationQueue({ criteria, selectedId, onCriteriaChange, onSel
         aria-busy={retained}
       >
         {data.items.map((item) => (
-          <li key={item.orderId}><PreparationOrderCard item={item} serverTime={data.serverTime} receivedAt={queue.dataUpdatedAt} selected={item.orderId === selectedId} onSelect={onSelect} /></li>
+          <li key={item.orderId}><PreparationOrderCard item={item} serverTime={data.serverTime} receivedAt={data.receivedAt} selected={item.orderId === selectedId} onSelect={onSelect} /></li>
         ))}
       </ul>
     );

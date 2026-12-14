@@ -15,10 +15,13 @@ export const preparationRefreshMs = 10_000;
 export function preparationQueueQueryOptions(criteria: PreparationCriteria) {
   return queryOptions({
     queryKey: preparationKeys.list(criteria),
-    queryFn: ({ signal }) => getPreparationQueue(criteria, signal),
+    queryFn: async ({ signal }) => {
+      const response = await getPreparationQueue(criteria, signal);
+      return { ...response, receivedAt: Date.now() };
+    },
     staleTime: 5_000,
     refetchInterval: preparationRefreshMs,
-    // Keep the current cards while a new search or tab loads.
+    // Keep the current cards and their clock anchor while new criteria load.
     placeholderData: keepPreviousData,
   });
 }
