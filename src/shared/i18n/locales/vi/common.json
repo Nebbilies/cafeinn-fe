@@ -151,6 +151,7 @@
       "summary": "{{start}}–{{end}} trong {{total}} kết quả",
       "empty": "0 kết quả",
       "pageSize": "{{count}} dòng / trang",
+      "compactPageSize": "{{count}} dòng",
       "pageSizeLabel": "Số dòng mỗi trang",
       "page": "Trang {{page}}",
       "first": "Trang đầu",
@@ -1222,7 +1223,6 @@
       }
     },
     "preparation": {
-      "lineCounts": "Gọi {{ordered}} · Đã làm {{prepared}} · Hủy {{cancelled}} · Còn {{remaining}}",
       "title": "Theo dõi chế biến",
       "queue": "Danh sách đơn chế biến",
       "detail": "Chi tiết đơn chế biến",
@@ -1231,7 +1231,7 @@
         "prepared": "Đã làm ({{count}})"
       },
       "search": "Tìm đơn",
-      "searchPlaceholder": "Tìm mã đơn hoặc vị trí",
+      "searchPlaceholder": "Mã đơn hoặc vị trí",
       "location": "Vị trí",
       "filters": {
         "ALL": "Tất cả vị trí",
@@ -1239,7 +1239,6 @@
         "STUDY_ROOM": "Phòng học",
         "TAKEAWAY": "Mang đi"
       },
-      "oldestFirst": "Cũ nhất trước",
       "newestFirst": "Mới nhất trước (hôm nay)",
       "loading": "Đang tải đơn…",
       "loadError": "Không tải được danh sách đơn",
@@ -1248,19 +1247,22 @@
       "emptyHint": "Đổi tab hoặc xóa điều kiện tìm kiếm.",
       "clearFilters": "Xóa bộ lọc",
       "selectOrder": "Chọn đơn để xem chi tiết",
-      "units": "{{pending}} chưa làm · {{prepared}} đã làm",
-      "longestWait": "Chờ lâu nhất {{elapsed}}",
-      "deadline": "Deadline {{time}}",
-      "overdue": "Quá hạn",
-      "sentAt": "Gửi lúc {{time}}",
+      "pendingUnits": "Còn {{count}} phần",
+      "preparedUnits": "Đã làm {{count}} phần",
+      "waited": "Đã chờ {{duration}}",
+      "deadline": "Hạn {{time}}",
+      "overdueBy": "Quá hạn {{duration}}",
+      "lessThanMinute": "dưới 1 phút",
+      "durationMinutes": "{{count}} phút",
+      "durationHoursAndMinutes": "{{hours}} giờ {{minutes}} phút",
+      "locationAndSentAt": "{{location}}, gửi lúc {{time}}",
       "columns": {
         "item": "Món",
-        "quantity": "SL",
-        "status": "Trạng thái",
+        "quantity": "Số lượng",
         "actions": "Thao tác"
       },
       "prepareLine": "Làm xong",
-      "quantityShort": "SL…",
+      "quantityMenu": "Chọn số lượng",
       "chooseQuantity": "Chọn số lượng đã làm cho {{name}}",
       "prepareCount": "Làm xong {{count}}",
       "prepareAll": "Làm xong tất cả ({{count}})",
@@ -1268,8 +1270,8 @@
       "finished": "Đã làm xong phần còn lại. Chọn đơn tiếp hoặc xem đã làm.",
       "showPrepared": "Xem đã làm",
       "toast": {
-        "prepared": "Đã cập nhật chế biến · {{code}}",
-        "repeated": "Thao tác đã được ghi nhận trước đó · {{code}}",
+        "prepared": "Đã cập nhật chế biến cho đơn {{code}}",
+        "repeated": "Thao tác cho đơn {{code}} đã được ghi nhận",
         "failed": "Không cập nhật được {{code}}: {{error}}"
       }
     }

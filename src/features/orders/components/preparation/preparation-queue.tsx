@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Group, Loader, Paper, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { ListPagination } from '@/shared/ui/list-pagination';
 import { usePreparationQueue } from '../../hooks/use-preparation-queue';
 import type { PreparationCriteria } from '../../schemas/preparation.schema';
@@ -72,37 +73,45 @@ export function PreparationQueue({ criteria, selectedId, onCriteriaChange, onSel
 
   return (
     <Paper withBorder radius="md" className={classes.queue} component="section" aria-label={t('orders.preparation.queue')}>
-      <SegmentedControl
-        fullWidth
-        value={criteria.tab}
-        onChange={(tab) => onCriteriaChange({ ...criteria, tab: tab as PreparationCriteria['tab'], page: 1 })}
-        data={(['pending', 'prepared'] as const).map((tab) => ({ value: tab, label: t(`orders.preparation.tabs.${tab}`, { count: data?.counts[tab] ?? 0 }) }))}
-      />
-      <TextInput
-        value={criteria.search}
-        onChange={(event) => onCriteriaChange({ ...criteria, search: event.currentTarget.value, page: 1 })}
-        placeholder={t('orders.preparation.searchPlaceholder')}
-        aria-label={t('orders.preparation.search')}
-      />
-      <Select
-        aria-label={t('orders.preparation.location')}
-        value={criteria.serviceType ?? 'ALL'}
-        allowDeselect={false}
-        onChange={(value) => onCriteriaChange({ ...criteria, page: 1, serviceType: value === 'ALL' || value === null ? null : value as PreparationCriteria['serviceType'] })}
-        data={filters.map((value) => ({ value, label: t(`orders.preparation.filters.${value}`) }))}
-      />
-      <Group justify="space-between" gap="xs">
-        <Text size="xs" c="dimmed">{t(shown.tab === 'pending' ? 'orders.preparation.oldestFirst' : 'orders.preparation.newestFirst')}</Text>
-        {retained && (
-          <Group gap={6} role="status">
-            <Loader size={12} aria-hidden />
-            <Text size="xs" c="dimmed">{t('orders.preparation.loading')}</Text>
-          </Group>
-        )}
-      </Group>
+      <Stack gap="md">
+        <SegmentedControl
+          fullWidth
+          value={criteria.tab}
+          onChange={(tab) => onCriteriaChange({ ...criteria, tab: tab as PreparationCriteria['tab'], page: 1 })}
+          data={(['pending', 'prepared'] as const).map((tab) => ({ value: tab, label: t(`orders.preparation.tabs.${tab}`, { count: data?.counts[tab] ?? 0 }) }))}
+        />
+        <TextInput
+          leftSection={<CafeIcon name="search" />}
+          leftSectionPointerEvents="none"
+          value={criteria.search}
+          onChange={(event) => onCriteriaChange({ ...criteria, search: event.currentTarget.value, page: 1 })}
+          placeholder={t('orders.preparation.searchPlaceholder')}
+          aria-label={t('orders.preparation.search')}
+        />
+        <Select
+          aria-label={t('orders.preparation.location')}
+          value={criteria.serviceType ?? 'ALL'}
+          allowDeselect={false}
+          onChange={(value) => onCriteriaChange({ ...criteria, page: 1, serviceType: value === 'ALL' || value === null ? null : value as PreparationCriteria['serviceType'] })}
+          data={filters.map((value) => ({ value, label: t(`orders.preparation.filters.${value}`) }))}
+        />
+      </Stack>
+      {(shown.tab === 'prepared' || retained) && (
+        <Group justify="space-between" gap="xs">
+          {shown.tab === 'prepared' && (
+            <Text size="xs" c="dimmed">{t('orders.preparation.newestFirst')}</Text>
+          )}
+          {retained && (
+            <Group gap={6} ml="auto" role="status">
+              <Loader size={12} aria-hidden />
+              <Text size="xs" c="dimmed">{t('orders.preparation.loading')}</Text>
+            </Group>
+          )}
+        </Group>
+      )}
       {list()}
       {data && pagination && !retained && (
-        <ListPagination label={t('orders.preparation.queue')} pageSize={pagination.pageSize} pageSizes={[10, 25, 50]}
+        <ListPagination compact label={t('orders.preparation.queue')} pageSize={pagination.pageSize} pageSizes={[10, 25, 50]}
           summary={{ page: pagination.page, pageCount: lastPage, total: pagination.totalItems,
             start: data.items.length ? (pagination.page - 1) * pagination.pageSize + 1 : 0,
             end: data.items.length ? (pagination.page - 1) * pagination.pageSize + data.items.length : 0 }}
