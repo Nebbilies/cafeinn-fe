@@ -41,6 +41,8 @@ type InviteComposeModalProps = {
 
 type FormFieldErrors = Record<string, string>;
 
+const programNotEligible = 'events.invitations.errors.PROGRAM_NOT_ELIGIBLE';
+
 function InviteComposeBody({
   program,
   onClose,
@@ -86,7 +88,11 @@ function InviteComposeBody({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending || !canSendInvitation(program)) return;
+    if (pending) return;
+    if (!canSendInvitation(program)) {
+      setFieldErrors({ program: programNotEligible });
+      return;
+    }
 
     const parsed = inviteComposeFormSchema.safeParse({
       artistId: artistId ?? 0,
@@ -129,7 +135,7 @@ function InviteComposeBody({
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
         {!eligible && (
-          <Alert color="warning" role="alert">{t('events.invitations.errors.PROGRAM_NOT_ELIGIBLE')}</Alert>
+          <Alert color="warning" role="alert">{t(fieldErrors.program ?? programNotEligible)}</Alert>
         )}
         {createMutation.error && (
           <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
