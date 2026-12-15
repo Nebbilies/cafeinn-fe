@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Alert, Badge, Box, Button, Group, Paper, Stack, Tabs, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { programErrorKey } from '../api/programs.api';
@@ -32,7 +33,8 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
     : null;
   const detail = useProgramDetail(programId);
 
-  const program = detail.isSuccess ? detail.data : undefined;
+  const missing = detail.error instanceof ApiError && detail.error.code === 'PROGRAM_NOT_FOUND';
+  const program = missing ? undefined : detail.data;
   const displayState = program ? getProgramDisplayState(program) : null;
 
   return (
