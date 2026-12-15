@@ -186,7 +186,7 @@ export function ProgramDetailModal({
   const detail = useProgramDetail(programId, onMissing);
   const directory = useProgramAreas();
   const [nestedModalOpen, setNestedModalOpen] = useState(false);
-  const program = detail.isSuccess ? detail.data : undefined;
+  const program = detail.data;
   const displayState = program ? getProgramDisplayState(program) : null;
   const editable = detail.isSuccess && detail.fetchStatus === 'idle' && canEditOrDeleteDraft(detail.data);
 
