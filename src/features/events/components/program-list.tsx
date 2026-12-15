@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   ActionIcon,
@@ -19,15 +19,15 @@ import {
   Tooltip,
   VisuallyHidden,
 } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import tableStyles from '@/shared/ui/data-table.module.css';
 import { ListPagination, listPageSizes, summarizeListPage } from '@/shared/ui/list-pagination';
 import { PortalIcon } from '@/features/portal/components/portal-icon';
 import { programErrorKey } from '../api/programs.api';
-import { useDeleteProgram, usePrograms } from '../hooks/use-programs';
+import { useDeleteProgram, useProgramAreas, useProgramDetail, usePrograms } from '../hooks/use-programs';
+import { ProgramAreaSelect } from './program-area-select';
+import { ProgramWriteError, programWriteBlock } from './program-write-error';
 import {
   canEditOrDeleteDraft,
   formatProgramCode,
@@ -37,8 +37,9 @@ import {
   getProgramDisplayState,
   programKinds,
   programStatuses,
-  toVietnamDateAndTime,
-  toVietnamIso,
+  MIN_PROGRAM_DATE,
+  MAX_PROGRAM_DATE,
+  programDateFilters,
   type Program,
   type ProgramKind,
   type ProgramSort,
@@ -50,26 +51,25 @@ import { RecurringBatchModal } from './recurring-batch-modal';
 
 const tooltipEvents = { hover: true, focus: true, touch: true };
 
-function nextDayIso(date: string): string {
-  const nextMs = Date.parse(toVietnamIso(date, '00:00')) + 86_400_000;
-  const nextDate = toVietnamDateAndTime(new Date(nextMs).toISOString()).date;
-  return toVietnamIso(nextDate, '00:00');
-}
-
 function ProgramDeleteModal({
   program,
   pending,
   error,
   onClose,
   onConfirm,
+  onMissing,
 }: {
   program: Program | null;
   pending: boolean;
   error: unknown;
   onClose: () => void;
   onConfirm: (program: Program) => void;
+  onMissing: () => void;
 }) {
   const { t } = useTranslation();
+  const detail = useProgramDetail(program?.id ?? null, onMissing);
+  const block = programWriteBlock(error, detail.data, program?.revision);
+  const ready = detail.isSuccess && detail.fetchStatus === 'idle' && !block && !pending;
 
   return (
     <Modal
@@ -85,11 +85,14 @@ function ProgramDeleteModal({
       closeButtonProps={{ 'aria-label': t('auth.closeDialog'), disabled: pending }}
     >
       <Stack gap="md">
-        {error ? (
-          <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
-            {t(programErrorKey(error), { defaultValue: t('auth.errors.generic') })}
+        {!pending && <ProgramWriteError error={error} block={block} programId={program?.id} />}
+        {detail.isPaused && <Text role="status">{t('events.programs.paused')}</Text>}
+        {detail.error && !pending && (
+          <Alert color="error" role="alert">
+            {t(programErrorKey(detail.error), { defaultValue: t('auth.errors.generic') })}
+            <Button size="xs" variant="subtle" onClick={() => void detail.refetch()}>{t('retry')}</Button>
           </Alert>
-        ) : null}
+        )}
         <Stack gap="xs">
           <Text size="sm" fw={600}>
             {program ? `${formatProgramCode(program.id)} · ${program.name}` : null}
@@ -107,7 +110,8 @@ function ProgramDeleteModal({
             size="sm"
             loading={pending}
             leftSection={<CafeIcon name="trash" />}
-            onClick={() => program && onConfirm(program)}
+            disabled={!ready}
+            onClick={() => program && ready && onConfirm(program)}
           >
             {t('studyRooms.actions.delete')}
           </Button>
@@ -123,7 +127,8 @@ function ProgramDeleteModal({
  */
 export function ProgramList() {
   const { t } = useTranslation();
-  const client = useQueryClient();
+  const directory = useProgramAreas();
+  const [areaId, setAreaId] = useState<number | null>(null);
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<(typeof listPageSizes)[number]>(listPageSizes[0]);
@@ -141,11 +146,10 @@ export function ProgramList() {
   const [batchModalOpened, setBatchModalOpened] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [deletingProgram, setDeletingProgram] = useState<Program | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string; color: string } | null>(null);
 
-  const validRange = !fromDate || !toDate || fromDate <= toDate;
-  const fromIso = validRange && fromDate ? toVietnamIso(fromDate, '00:00') : null;
-  const toIso = validRange && toDate ? nextDayIso(toDate) : null;
+  const dates = programDateFilters(fromDate, toDate);
+  const invalidOrder = fromDate && toDate && fromDate > toDate;
 
   const list = usePrograms({
     page,
@@ -153,25 +157,13 @@ export function ProgramList() {
     search: search.trim(),
     kind: kindFilter,
     status: statusFilter,
-    from: fromIso,
-    to: toIso,
+    areaId,
+    from: dates?.from ?? null,
+    to: dates?.to ?? null,
     sort,
-  });
+  }, !!dates);
 
   const deleteMutation = useDeleteProgram();
-
-  const denied = [list.error, deleteMutation.error].find(
-    (value) => value instanceof ApiError && (value.status === 401 || value.code === 'FORBIDDEN'),
-  );
-
-  useEffect(() => {
-    if (denied) {
-      client.removeQueries({ queryKey: ['private'] });
-      window.location.replace(
-        denied instanceof ApiError && denied.status === 401 ? '/login' : '/portal',
-      );
-    }
-  }, [denied, client]);
 
   const totalPages = list.data?.pagination.totalPages;
   const pageCount = totalPages ?? 0;
@@ -181,14 +173,20 @@ export function ProgramList() {
     setPage(Math.max(1, totalPages));
   }
 
-  if (denied) return null;
+  function handleMissing() {
+    setDetailId(null);
+    setDeletingProgram(null);
+    setFormModal({ opened: false, program: null });
+    setFeedback({ message: t('events.programs.errors.PROGRAM_NOT_FOUND'), color: 'error' });
+    void list.refetch();
+  }
 
   return (
     <Stack gap="md">
       <Paper withBorder p="md">
         <Stack gap="md">
           <Group justify="space-between" wrap="wrap" gap="sm">
-            <Group gap="sm" wrap="wrap">
+            <Group gap="sm" wrap="wrap" align="flex-start">
               <Select
                 aria-label={t('events.programs.fields.kind')}
                 placeholder={t('events.programs.fields.kind')}
@@ -219,8 +217,20 @@ export function ProgramList() {
                 }}
               />
 
+              <ProgramAreaSelect
+                directory={directory}
+                filter
+                value={areaId}
+                onChange={value => {
+                  setAreaId(value);
+                  setPage(1);
+                }}
+              />
+
               <TextInput
                 type="date"
+                min={MIN_PROGRAM_DATE}
+                max={MAX_PROGRAM_DATE}
                 aria-label={t('events.programs.fromDate')}
                 placeholder={t('events.programs.fromDate')}
                 value={fromDate}
@@ -232,10 +242,14 @@ export function ProgramList() {
 
               <TextInput
                 type="date"
+                min={MIN_PROGRAM_DATE}
+                max={MAX_PROGRAM_DATE}
                 aria-label={t('events.programs.toDate')}
                 placeholder={t('events.programs.toDate')}
                 value={toDate}
-                error={!validRange ? t('events.programs.errors.dateRangeInvalid') : undefined}
+                error={!dates ? t(invalidOrder
+                  ? 'events.programs.errors.dateRangeInvalid'
+                  : 'events.programs.errors.timestampRange') : undefined}
                 onChange={(event) => {
                   setToDate(event.currentTarget.value);
                   setPage(1);
@@ -279,18 +293,19 @@ export function ProgramList() {
 
           {feedback && (
             <Alert
-              color="success"
+              color={feedback.color}
               withCloseButton
               closeButtonLabel={t('studyRooms.dismiss')}
               onClose={() => setFeedback(null)}
             >
-              {feedback}
+              {feedback.message}
             </Alert>
           )}
 
           {list.error && (
             <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
               {t(programErrorKey(list.error), { defaultValue: t('auth.errors.generic') })}
+              <Button size="xs" variant="subtle" onClick={() => void list.refetch()}>{t('retry')}</Button>
             </Alert>
           )}
 
@@ -372,11 +387,12 @@ export function ProgramList() {
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {list.isPending ? (
+                {!dates || list.isPaused || list.isPending ? (
                   <Table.Tr>
                     <Table.Td colSpan={7}>
                       <Text role="status" c="dimmed" ta="center" py="md">
-                        {t('auth.loading')}
+                        {t(!dates ? 'events.programs.errors.dateRequired'
+                          : list.isPaused ? 'events.programs.paused' : 'auth.loading')}
                       </Text>
                     </Table.Td>
                   </Table.Tr>
@@ -391,7 +407,7 @@ export function ProgramList() {
                 ) : (
                   list.data.items.map((program) => {
                     const displayState = getProgramDisplayState(program);
-                    const editable = canEditOrDeleteDraft(program);
+                    const editable = list.isSuccess && canEditOrDeleteDraft(program);
                     return (
                       <Table.Tr key={program.id}>
                         <Table.Td>{formatProgramCode(program.id)}</Table.Td>
@@ -400,7 +416,7 @@ export function ProgramList() {
                             {program.name}
                           </Text>
                           <Text size="xs" c="dimmed">
-                            {t('events.programs.areaLabel', { id: program.areaId })}
+                            {directory.name(program.areaId) ?? t('events.programs.areaLabel', { id: program.areaId })}
                           </Text>
                         </Table.Td>
                         <Table.Td>
@@ -438,6 +454,9 @@ export function ProgramList() {
                           <Badge variant="dot" color={displayStateColor(displayState)}>
                             {t(`events.programs.displayState.${displayState}`)}
                           </Badge>
+                          {program.status === 'PUBLISHED' && program.scheduleDisruptedAt && (
+                            <Text size="xs">{t('events.programs.scheduleUpdating')}</Text>
+                          )}
                         </Table.Td>
                         <Table.Td>
                           <Box pos="relative">
@@ -526,7 +545,7 @@ export function ProgramList() {
             </Table>
           </Table.ScrollContainer>
 
-          {list.data && page === currentPage && (
+          {dates && list.data && page === currentPage && (
             <ListPagination
               summary={summarizeListPage(list.data.pagination, list.data.items.length)}
               label={t('events.tabs.programs')} pageSize={pageSize} pageSizes={listPageSizes}
@@ -538,11 +557,12 @@ export function ProgramList() {
       </Paper>
 
       <ProgramFormModal
+        onMissing={handleMissing}
         opened={formModal.opened}
         program={formModal.program}
         onClose={() => setFormModal({ opened: false, program: null })}
         onSaved={() => {
-          setFeedback(t('events.programs.saved'));
+          setFeedback({ message: t('events.programs.saved'), color: 'success' });
         }}
       />
 
@@ -550,11 +570,12 @@ export function ProgramList() {
         opened={batchModalOpened}
         onClose={() => setBatchModalOpened(false)}
         onCreated={(result) => {
-          setFeedback(t('events.programs.batchCreated', { count: result.createdCount }));
+          setFeedback({ message: t('events.programs.batchCreated', { count: result.createdCount }), color: 'success' });
         }}
       />
 
       <ProgramDetailModal
+        onMissing={handleMissing}
         programId={detailId}
         onClose={() => setDetailId(null)}
         onEdit={(program) => {
@@ -564,6 +585,7 @@ export function ProgramList() {
       />
 
       <ProgramDeleteModal
+        onMissing={handleMissing}
         program={deletingProgram}
         pending={deleteMutation.isPending}
         error={deleteMutation.error}
@@ -573,11 +595,8 @@ export function ProgramList() {
         onConfirm={async (program) => {
           try {
             await deleteMutation.mutateAsync({ id: program.id, revision: program.revision });
-            if (list.data && list.data.items.length <= 1 && page > 1) {
-              setPage((current) => Math.max(1, current - 1));
-            }
             setDeletingProgram((current) => (current?.id === program.id ? null : current));
-            setFeedback(t('events.programs.deleted'));
+            setFeedback({ message: t('events.programs.deleted'), color: 'success' });
           } catch {
             // Error is shown in the confirmation dialog.
           }

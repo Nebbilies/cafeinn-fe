@@ -37,6 +37,11 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: ['private', 'employees'] });
     if (session.data !== undefined) {
       client.removeQueries({
+        queryKey: ['private', 'programs'],
+        predicate: ({ queryKey }) => !session.data?.permissions.includes('events.manage')
+          || queryKey[2] !== session.data.id || queryKey[3] !== session.data.sessionGeneration,
+      });
+      client.removeQueries({
         queryKey: orderKeys.tableOrdersAll,
         predicate: ({ queryKey }) => !session.data || !canAccessSection(session.data, 'sales')
           || queryKey[orderKeys.tableOrdersAll.length] !== session.data.sessionGeneration,
@@ -68,6 +73,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
       await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
       client.setQueryData(sessionQuery.queryKey, null);
       client.removeQueries({ queryKey: ['private', 'employees'] });
+      client.removeQueries({ queryKey: ['private', 'programs'] });
       client.removeQueries({ queryKey: ['private', 'reports'] });
       client.removeQueries({ queryKey: ['private', 'audit-log'] });
       client.removeQueries({ queryKey: ['private', 'menu'] });
