@@ -1,13 +1,15 @@
 import { ApiError } from './api-error.ts';
 
 export function requestStaffJson(url: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
+  const binary = body instanceof Blob;
+  const multipart = body instanceof FormData;
   return requestJson(url, {
     method,
     signal,
     credentials: 'include',
     cache: 'no-store',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined || multipart ? undefined : { 'Content-Type': binary ? body.type : 'application/json' },
+    body: body === undefined || multipart || binary ? body : JSON.stringify(body),
   });
 }
 

@@ -1,4 +1,33 @@
 {
+  "images": {
+    "choose": "Choose or drop an image",
+    "replace": "Replace or drop a new image",
+    "limit": "JPEG, PNG, or WebP. Up to {{size}} MB.",
+    "oneFile": "Choose one image at a time.",
+    "clearSelection": "Discard selected image",
+    "preview": "Image preview",
+    "saving": "Saving image…",
+    "unavailable": "No image available",
+    "remove": "Remove image",
+    "willRemove": "The image will be removed when you save.",
+    "retry": "Try again",
+    "tooLarge": "Choose an image that is 5 MB or smaller.",
+    "invalid": "Choose a valid JPEG, PNG, or WebP image.",
+    "unconfigured": "Image storage is unavailable.",
+    "failed": "The image could not be uploaded. Try again.",
+    "changed": "The image changed. Reload and try again."
+  },
+  "publicMenu": {
+    "title": "Menu",
+    "search": "Search dishes",
+    "searchHint": "Enter a dish name",
+    "allCategories": "All categories",
+    "clear": "Clear filters",
+    "updated": "Menu updated {{date}} at {{time}}",
+    "noResults": "No dishes match your filters.",
+    "empty": "The menu currently has no dishes.",
+    "error": "Could not load the menu."
+  },
   "menu": {
     "itemsTitle": "Categories and menu",
     "categoriesTitle": "Menu categories",
@@ -364,6 +393,7 @@
         "description": "Description",
         "coverImageUrl": "Cover image URL (optional)",
         "areaId": "Acoustic area ID",
+        "area": "Event area",
         "eventDate": "Event date",
         "timeRange": "Time window",
         "startTime": "Start time",
@@ -372,7 +402,9 @@
         "capacityLimit": "Capacity limit",
         "surchargePerPerson": "Surcharge / guest (VND)",
         "registrationDeadline": "Registration deadline",
-        "cancellationDeadline": "Cancellation deadline",
+        "registrationDeadlineTime": "Registration cutoff time",
+        "cancellationDeadline": "Registration cancellation deadline",
+        "cancellationDeadlineTime": "Cancellation cutoff time",
         "holdMinutes": "Hold duration (min)",
         "holdUntil": "Hold until",
         "bookingStatus": "Booking",
@@ -385,8 +417,15 @@
         "description": "Program overview, music style, guest notes...",
         "coverImageUrl": "https://example.com/poster.jpg"
       },
+      "areaOptions": {
+        "choose": "Select an area",
+        "loading": "Loading areas…",
+        "error": "Could not load areas.",
+        "empty": "There are no active acoustic areas.",
+        "saved": "Saved area"
+      },
       "errors": {
-        "areaIdRequired": "Enter a valid acoustic area ID.",
+        "areaIdRequired": "Select an event area.",
         "nameRequired": "Enter a program name.",
         "nameTooLong": "Program name can be at most 150 characters.",
         "descriptionRequired": "Enter a program description.",

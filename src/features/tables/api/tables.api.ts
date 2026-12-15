@@ -73,8 +73,11 @@ export async function listDirectory(mode: DirectoryMode, query: DirectoryQuery, 
   return pages[mode].parse(response);
 }
 
-export async function listAreaOptions(signal: AbortSignal) {
-  const query = { page: 1, pageSize: 50, sort: 'name.asc' } as const;
+export async function listAreaOptions(
+  signal: AbortSignal,
+  filters: Pick<DirectoryQuery, 'kind' | 'status'> = {},
+) {
+  const query = { page: 1, pageSize: 50, sort: 'name.asc', ...filters } as const;
   const first = await listDirectory('areas', query, signal);
   const rest = await Promise.all(Array.from({ length: Math.max(0, first.pagination.totalPages - 1) }, (_, index) =>
     listDirectory('areas', { ...query, page: index + 2 }, signal)));

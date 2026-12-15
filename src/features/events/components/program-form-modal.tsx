@@ -16,10 +16,10 @@ import {
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
-import { programErrorKey } from '../api/programs.api';
-import { useCreateProgram, useProgramDetail, useUpdateProgram } from '../hooks/use-programs';
+import { ImagePicker, type ImageChange } from '@/shared/ui/image-picker';
+import { programCoverPayload, programErrorKey } from '../api/programs.api';
+import { useCreateProgram, useProgramArea, useProgramDetail, useUpdateProgram } from '../hooks/use-programs';
 import {
-  DEFAULT_ACOUSTIC_AREA_ID,
   DEFAULT_HOLD_MINUTES,
   buildProgramPatchPayload,
   formatProgramCode,
@@ -34,6 +34,7 @@ import {
   type EditableProgramSnapshot,
   type Program,
 } from '../schemas/program.schema';
+import { ProgramAreaField } from './program-area-field';
 
 type ProgramFormModalProps = {
   opened: boolean;
@@ -71,16 +72,15 @@ function ProgramFormBody({
   const initialRecurring = program && program.kind === 'RECURRING' ? programToRecurringFormValues(program) : null;
   const today = defaultDateToday();
 
-  const [areaId, setAreaId] = useState<number>(
-    initialSpecial?.areaId ?? initialRecurring?.areaId ?? DEFAULT_ACOUSTIC_AREA_ID,
-  );
+  const areaSelection = useProgramArea(program?.areaId);
+  const areaId = areaSelection.areaId ?? 0;
+  const awaitingArea = !isEdit && areaSelection.areas.length === 0;
   const [name, setName] = useState(initialSpecial?.name ?? initialRecurring?.name ?? '');
   const [description, setDescription] = useState(
     initialSpecial?.description ?? initialRecurring?.description ?? '',
   );
-  const [coverImageUrl, setCoverImageUrl] = useState(
-    initialSpecial?.coverImageUrl ?? initialRecurring?.coverImageUrl ?? '',
-  );
+  const currentCoverUrl = program?.coverImageUrl ?? null;
+  const [coverImage, setCoverImage] = useState<ImageChange>();
   const [eventDate, setEventDate] = useState(
     initialSpecial?.eventDate ?? initialRecurring?.eventDate ?? today,
   );
@@ -138,14 +138,14 @@ function ProgramFormBody({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || awaitingArea) return;
 
     if (isSpecial) {
       const parsed = specialProgramFormSchema.safeParse({
         areaId,
         name,
         description,
-        coverImageUrl,
+        coverImageUrl: coverImage === undefined ? currentCoverUrl ?? '' : '',
         eventDate,
         startTime,
         endTime,
@@ -172,18 +172,18 @@ function ProgramFormBody({
         if (program && baseline && editRevision !== null) {
           const nextSnapshot = toEditableSnapshotFromSpecial(parsed.data);
           const patch = buildProgramPatchPayload(baseline, nextSnapshot, editRevision);
-          if (!patch) {
+          if (!patch && !coverImage) {
             onClose();
             return;
           }
-          const saved = await updateMutation.mutateAsync({ id: program.id, body: patch });
+          const saved = await updateMutation.mutateAsync({ id: program.id, body: programCoverPayload(patch ?? { revision: editRevision }, coverImage) });
           if (!mountedRef.current) return;
           onSaved?.(saved);
           onClose();
           return;
         }
 
-        const saved = await createMutation.mutateAsync(toCreateSpecialProgramPayload(parsed.data));
+        const saved = await createMutation.mutateAsync(programCoverPayload(toCreateSpecialProgramPayload(parsed.data), coverImage));
         if (!mountedRef.current) return;
         onSaved?.(saved);
         onClose();
@@ -197,7 +197,7 @@ function ProgramFormBody({
       areaId,
       name,
       description,
-      coverImageUrl,
+      coverImageUrl: coverImage === undefined ? currentCoverUrl ?? '' : '',
       eventDate,
       startTime,
       endTime,
@@ -217,11 +217,11 @@ function ProgramFormBody({
     try {
       const nextSnapshot = toEditableSnapshotFromRecurring(parsed.data);
       const patch = buildProgramPatchPayload(baseline, nextSnapshot, editRevision);
-      if (!patch) {
+      if (!patch && !coverImage) {
         onClose();
         return;
       }
-      const saved = await updateMutation.mutateAsync({ id: program.id, body: patch });
+      const saved = await updateMutation.mutateAsync({ id: program.id, body: programCoverPayload(patch ?? { revision: editRevision }, coverImage) });
       if (!mountedRef.current) return;
       onSaved?.(saved);
       onClose();
@@ -278,27 +278,13 @@ function ProgramFormBody({
           onChange={(e) => setDescription(e.currentTarget.value)}
         />
 
-        <Group grow align="flex-start">
-          <NumberInput
-            label={t('events.programs.fields.areaId')}
-            required
-            min={1}
-            allowDecimal={false}
-            value={areaId}
-            error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
-            onChange={(value) => {
-              if (typeof value === 'number') setAreaId(value);
-            }}
-          />
-
-          <TextInput
-            label={t('events.programs.fields.coverImageUrl')}
-            placeholder={t('events.programs.placeholders.coverImageUrl')}
-            value={coverImageUrl}
-            error={fieldErrors.coverImageUrl ? t(fieldErrors.coverImageUrl) : undefined}
-            onChange={(e) => setCoverImageUrl(e.currentTarget.value)}
-          />
-        </Group>
+        <ProgramAreaField
+          selection={areaSelection}
+          disabled={pending}
+          error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
+        />
+        <ImagePicker current={currentCoverUrl} change={coverImage} disabled={pending} ratio="16 / 9"
+          saving={pending && coverImage instanceof File} onChange={setCoverImage} />
 
         <Group grow align="flex-start">
           <TextInput
@@ -391,8 +377,7 @@ function ProgramFormBody({
               />
               <TextInput
                 type="time"
-                label={t('events.programs.fields.startTime')}
-                aria-label={t('events.programs.fields.registrationDeadline')}
+                label={t('events.programs.fields.registrationDeadlineTime')}
                 required
                 value={registrationDeadlineTime}
                 error={
@@ -419,8 +404,7 @@ function ProgramFormBody({
               />
               <TextInput
                 type="time"
-                label={t('events.programs.fields.startTime')}
-                aria-label={t('events.programs.fields.cancellationDeadline')}
+                label={t('events.programs.fields.cancellationDeadlineTime')}
                 required
                 value={cancellationDeadlineTime}
                 error={
@@ -438,7 +422,7 @@ function ProgramFormBody({
           <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
             {t('foundations.cancel')}
           </Button>
-          <Button type="submit" size="sm" loading={pending}>
+          <Button type="submit" size="sm" loading={pending} disabled={awaitingArea}>
             {t('auth.save')}
           </Button>
         </Group>

@@ -12,6 +12,7 @@ const record = option.extend({ code: z.string(), description: z.string().nullabl
 const category = record.extend({ itemCount: z.int().nonnegative() });
 const item = record.extend({
   categoryId: z.int().positive(), category: option, unitPrice: z.int().nonnegative(), status, hasOrderHistory: z.boolean(),
+  imageUrl: z.string().nullable().default(null),
 });
 const historyEvent = z.object({
   id: z.string(), createdAt: z.iso.datetime(), employeeId: z.int().nullable(), employeeName: z.string().nullable(), before: status, after: status,
@@ -38,7 +39,7 @@ export type MenuListQuery = {
 };
 
 export type MenuMutation =
-  | { kind: 'save'; mode: MenuMode; id?: number; body: { name?: string; description?: string | null; categoryId?: number; unitPrice?: number } }
+  | { kind: 'save'; mode: MenuMode; id?: number; body: { name?: string; description?: string | null; categoryId?: number; unitPrice?: number }; image?: File | null }
   | { kind: 'delete'; mode: MenuMode; id: number }
   | { kind: 'status'; id: number; status: MenuStatus };
 
@@ -73,6 +74,22 @@ export async function mutateMenu(input: MenuMutation) {
     await staffRequest(path, 'DELETE');
     return;
   }
-  const response = await staffRequest(path, input.id === undefined ? 'POST' : 'PATCH', input.body);
-  return input.mode === 'items' ? item.parse(response) : category.parse(response);
+  const response = input.id === undefined || Object.keys(input.body).length > 0
+    ? await staffRequest(path, input.id === undefined ? 'POST' : 'PATCH', input.body) : undefined;
+  if (input.mode === 'categories') return category.parse(response);
+  const saved = response === undefined ? undefined : item.parse(response);
+  if (input.image === undefined) return saved;
+  try {
+    const result = await staffRequest(`/menu/items/${saved?.id ?? input.id}/image`, input.image ? 'PUT' : 'DELETE', input.image ?? undefined);
+    return item.parse(result);
+  } catch (error) {
+    if (saved) throw new MenuImageSaveError(saved, error);
+    throw error;
+  }
+}
+
+export class MenuImageSaveError extends Error {
+  constructor(readonly saved: MenuItem, cause: unknown) {
+    super('Dish saved, image change failed.', { cause });
+  }
 }

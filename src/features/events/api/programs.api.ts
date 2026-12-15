@@ -1,4 +1,5 @@
 import { ApiError } from '@/shared/api/api-error';
+import { imageErrorKey } from '@/shared/api/image-errors';
 import { errorKey, staffRequest } from '@/features/auth/api/auth.api';
 import {
   programPageSchema,
@@ -27,7 +28,15 @@ export function programErrorKey(error: unknown): string {
   if (error instanceof ApiError && error.code && programDomainErrorCodes.has(error.code)) {
     return 'events.programs.errors.' + error.code;
   }
-  return errorKey(error);
+  return imageErrorKey(error) ?? errorKey(error);
+}
+
+export function programCoverPayload(fields: unknown, image: File | null | undefined) {
+  if (!image) return fields;
+  const form = new FormData();
+  form.set('fields', JSON.stringify(fields));
+  form.set('image', image);
+  return form;
 }
 
 export async function listPrograms(

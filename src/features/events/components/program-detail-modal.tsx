@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
-  Alert,
   Anchor,
+  Alert,
   Badge,
   Box,
   Button,
@@ -17,6 +17,7 @@ import {
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
+import { CafeImage } from '@/shared/ui/cafe-image';
 import { artistErrorKey } from '../api/artists.api';
 import { programErrorKey } from '../api/programs.api';
 import { useArtistDetail } from '../hooks/use-artists';
@@ -362,9 +363,11 @@ export function ProgramDetailModal({
                   {t('events.programs.fields.coverImageUrl')}
                 </Text>
                 <Text component="dd" m={0}>
-                  <Anchor href={program.coverImageUrl} target="_blank" rel="noreferrer">
-                    {program.coverImageUrl}
-                  </Anchor>
+                  <Box maw={440}>
+                    <Anchor href={program.coverImageUrl} target="_blank" rel="noreferrer">
+                      <CafeImage src={program.coverImageUrl} alt={program.name} ratio="16 / 9" />
+                    </Anchor>
+                  </Box>
                 </Text>
               </Box>
             )}
