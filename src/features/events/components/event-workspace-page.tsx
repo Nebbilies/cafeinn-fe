@@ -1,16 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { Alert, Badge, Box, Button, Group, Paper, Stack, Tabs, Text } from '@mantine/core';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { sessionQuery } from '@/features/auth/api/auth.api';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { programErrorKey } from '../api/programs.api';
-import { useProgramDetail } from '../hooks/use-programs';
+import { useProgramAreas, useProgramDetail } from '../hooks/use-programs';
 import {
   formatProgramCode,
   formatVietnamDateTime,
@@ -23,42 +21,27 @@ import { InvitationList } from './invitation-list';
 import { displayStateColor } from './program-detail-modal';
 import { ScheduleTimeline } from './schedule-timeline';
 
-export function EventWorkspacePage({ rawId }: { rawId: string }) {
+export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; showOverview: boolean }) {
   const { t } = useTranslation();
-  const client = useQueryClient();
-  const session = useQuery({ ...sessionQuery, enabled: false });
+  const directory = useProgramAreas();
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
   const [workspaceFeedback, setWorkspaceFeedback] = useState<string | null>(null);
 
-  const programId = /^\d+$/.test(rawId) && Number(rawId) > 0 ? Number(rawId) : null;
+  const programId = /^\d+$/.test(rawId) && Number(rawId) > 0 && Number(rawId) <= 2_147_483_647
+    ? Number(rawId)
+    : null;
   const detail = useProgramDetail(programId);
 
-  const denied =
-    detail.error instanceof ApiError &&
-    (detail.error.status === 401 || detail.error.code === 'FORBIDDEN')
-      ? detail.error
-      : null;
-
-  useEffect(() => {
-    if (denied) {
-      client.removeQueries({ queryKey: ['private'] });
-      window.location.replace(denied.status === 401 ? '/login' : '/portal');
-    }
-  }, [denied, client]);
-
-  if (denied) return null;
-
-  const program = detail.data;
+  const missing = detail.error instanceof ApiError && detail.error.code === 'PROGRAM_NOT_FOUND';
+  const program = missing ? undefined : detail.data;
   const displayState = program ? getProgramDisplayState(program) : null;
 
   return (
     <>
       <PortalPageHeader
-        title={
-          program
-            ? `${formatProgramCode(program.id)} · ${program.name}`
-            : t('portal.sections.events')
-        }
+        title={program?.name ?? t('portal.sections.events')}
+        context={program ? formatProgramCode(program.id) : undefined}
       />
 
       <Stack p="lg" gap="md">
@@ -91,9 +74,9 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
           </Alert>
         )}
 
-        {programId !== null && detail.isPending && (
+        {programId !== null && (detail.isPaused || detail.isPending) && (
           <Text role="status" c="dimmed">
-            {t('auth.loading')}
+            {t(detail.isPaused ? 'events.programs.paused' : 'auth.loading')}
           </Text>
         )}
 
@@ -134,8 +117,10 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
                     </Badge>
                   </Group>
                   <Text size="sm" c="dimmed" mt={4}>
-                    {formatVietnamDateTime(program.startsAt)} – {formatVietnamTime(program.endsAt)}{' '}
-                    · {t('events.programs.areaLabel', { id: program.areaId })}
+                    {formatVietnamDateTime(program.startsAt)} – {formatVietnamTime(program.endsAt)}
+                  </Text>
+                  <Text size="sm" c="dimmed">
+                    {directory.name(program.areaId) ?? t('events.programs.areaLabel', { id: program.areaId })}
                   </Text>
                 </Box>
 
@@ -155,7 +140,7 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
                     </Group>
                   )}
 
-                  {program.status !== 'CANCELLED' && (
+                  {program.status !== 'CANCELLED' && detail.isSuccess && detail.fetchStatus === 'idle' && (
                     <Button
                       variant="light"
                       color="error"
@@ -169,10 +154,17 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
               </Group>
             </Paper>
 
+            {program.publicationState === 'UPDATING' && (
+              <Alert color="warning">
+                {t(program.kind === 'SPECIAL' ? 'events.programs.updating' : 'events.programs.scheduleUpdating')}
+              </Alert>
+            )}
             <Tabs
-              key={`${program.id}-${session.data?.sessionGeneration}`}
-              defaultValue="invitations"
+              defaultValue={showOverview ? 'overview' : 'invitations'}
               keepMounted={false}
+              onChange={(tab) => {
+                if (tab === 'schedules') setScheduleMounted(true);
+              }}
             >
               <Tabs.List>
                 <Tabs.Tab value="invitations">{t('events.workspace.invitationsTab')}</Tabs.Tab>
@@ -181,7 +173,7 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
               </Tabs.List>
 
               <Tabs.Panel value="schedules" pt="md" keepMounted>
-                <ScheduleTimeline program={program} />
+                {scheduleMounted && <ScheduleTimeline program={program} />}
               </Tabs.Panel>
 
               <Tabs.Panel value="invitations" pt="md">
@@ -206,6 +198,7 @@ export function EventWorkspacePage({ rawId }: { rawId: string }) {
             </Tabs>
 
             <CancelProgramModal
+              key={program.id}
               opened={cancelOpen}
               program={program}
               onClose={() => setCancelOpen(false)}

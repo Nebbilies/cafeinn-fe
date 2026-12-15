@@ -9,6 +9,7 @@ import {
   Group,
   Modal,
   NumberInput,
+  SimpleGrid,
   Stack,
   Text,
   TextInput,
@@ -18,8 +19,13 @@ import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { ImagePicker, type ImageChange } from '@/shared/ui/image-picker';
 import { programCoverPayload, programErrorKey } from '../api/programs.api';
-import { useCreateProgram, useProgramArea, useProgramDetail, useUpdateProgram } from '../hooks/use-programs';
+import { ProgramAreaSelect } from './program-area-select';
+import { ProgramWriteError, programWriteBlock } from './program-write-error';
+import { useCreateProgram, useProgramAreas, useProgramDetail, useUpdateProgram } from '../hooks/use-programs';
 import {
+  MIN_PROGRAM_DATE,
+  MAX_PROGRAM_DATE,
+  canEditOrDeleteDraft,
   DEFAULT_HOLD_MINUTES,
   buildProgramPatchPayload,
   formatProgramCode,
@@ -34,9 +40,9 @@ import {
   type EditableProgramSnapshot,
   type Program,
 } from '../schemas/program.schema';
-import { ProgramAreaField } from './program-area-field';
 
 type ProgramFormModalProps = {
+  onMissing: () => void;
   opened: boolean;
   program?: Program | null;
   onClose: () => void;
@@ -54,13 +60,18 @@ function ProgramFormBody({
   onClose,
   onSaved,
   onPendingChange,
+  canSubmit = true,
+  onReload,
 }: {
   program?: Program | null;
+  canSubmit?: boolean;
+  onReload?: () => void;
   onClose: () => void;
   onSaved?: (program: Program) => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const directory = useProgramAreas();
   const createMutation = useCreateProgram();
   const updateMutation = useUpdateProgram();
   const mountedRef = useRef(true);
@@ -72,15 +83,14 @@ function ProgramFormBody({
   const initialRecurring = program && program.kind === 'RECURRING' ? programToRecurringFormValues(program) : null;
   const today = defaultDateToday();
 
-  const areaSelection = useProgramArea(program?.areaId);
-  const areaId = areaSelection.areaId ?? 0;
-  const awaitingArea = !isEdit && areaSelection.areas.length === 0;
+  const [areaId, setAreaId] = useState<number | null>(program?.areaId ?? null);
   const [name, setName] = useState(initialSpecial?.name ?? initialRecurring?.name ?? '');
   const [description, setDescription] = useState(
     initialSpecial?.description ?? initialRecurring?.description ?? '',
   );
   const currentCoverUrl = program?.coverImageUrl ?? null;
   const [coverImage, setCoverImage] = useState<ImageChange>();
+  const coverImageUrl = coverImage === undefined ? currentCoverUrl ?? '' : '';
   const [eventDate, setEventDate] = useState(
     initialSpecial?.eventDate ?? initialRecurring?.eventDate ?? today,
   );
@@ -111,18 +121,22 @@ function ProgramFormBody({
     initialSpecial?.holdMinutes ?? DEFAULT_HOLD_MINUTES,
   );
 
-  const [baseline] = useState<EditableProgramSnapshot | null>(() => {
-    if (!program) return null;
-    if (program.kind === 'SPECIAL') {
-      return toEditableSnapshotFromSpecial(programToSpecialFormValues(program));
-    }
-    return toEditableSnapshotFromRecurring(programToRecurringFormValues(program));
-  });
+  const [baseline] = useState<EditableProgramSnapshot | null>(() => program ? {
+    areaId: program.areaId,
+    name: program.name,
+    description: program.description ?? '',
+    coverImageUrl: program.coverImageUrl,
+    startsAt: program.startsAt,
+    endsAt: program.endsAt,
+    specialEvent: program.specialEvent ?? undefined,
+  } : null);
   const [editRevision] = useState<number | null>(() => program?.revision ?? null);
   const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({});
 
   const pending = createMutation.isPending || updateMutation.isPending;
   const serverError = isEdit ? updateMutation.error : createMutation.error;
+  const block = programWriteBlock(serverError, program, editRevision);
+  const disabled = !canSubmit || !!block || areaId === null || !directory.available(areaId);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -138,14 +152,14 @@ function ProgramFormBody({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending || awaitingArea) return;
+    if (pending || disabled) return;
 
     if (isSpecial) {
       const parsed = specialProgramFormSchema.safeParse({
         areaId,
         name,
         description,
-        coverImageUrl: coverImage === undefined ? currentCoverUrl ?? '' : '',
+        coverImageUrl,
         eventDate,
         startTime,
         endTime,
@@ -176,14 +190,19 @@ function ProgramFormBody({
             onClose();
             return;
           }
-          const saved = await updateMutation.mutateAsync({ id: program.id, body: programCoverPayload(patch ?? { revision: editRevision }, coverImage) });
+          const saved = await updateMutation.mutateAsync({
+            id: program.id,
+            body: programCoverPayload(patch ?? { revision: editRevision }, coverImage),
+          });
           if (!mountedRef.current) return;
           onSaved?.(saved);
           onClose();
           return;
         }
 
-        const saved = await createMutation.mutateAsync(programCoverPayload(toCreateSpecialProgramPayload(parsed.data), coverImage));
+        const saved = await createMutation.mutateAsync(
+          programCoverPayload(toCreateSpecialProgramPayload(parsed.data), coverImage),
+        );
         if (!mountedRef.current) return;
         onSaved?.(saved);
         onClose();
@@ -197,7 +216,7 @@ function ProgramFormBody({
       areaId,
       name,
       description,
-      coverImageUrl: coverImage === undefined ? currentCoverUrl ?? '' : '',
+      coverImageUrl,
       eventDate,
       startTime,
       endTime,
@@ -221,7 +240,10 @@ function ProgramFormBody({
         onClose();
         return;
       }
-      const saved = await updateMutation.mutateAsync({ id: program.id, body: programCoverPayload(patch ?? { revision: editRevision }, coverImage) });
+      const saved = await updateMutation.mutateAsync({
+        id: program.id,
+        body: programCoverPayload(patch ?? { revision: editRevision }, coverImage),
+      });
       if (!mountedRef.current) return;
       onSaved?.(saved);
       onClose();
@@ -233,10 +255,8 @@ function ProgramFormBody({
   return (
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
-        {serverError && (
-          <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
-            {t(programErrorKey(serverError), { defaultValue: t('auth.errors.generic') })}
-          </Alert>
+        {!pending && (
+          <ProgramWriteError error={serverError} block={block} programId={program?.id} onReload={onReload} />
         )}
 
         {program && (
@@ -278,17 +298,27 @@ function ProgramFormBody({
           onChange={(e) => setDescription(e.currentTarget.value)}
         />
 
-        <ProgramAreaField
-          selection={areaSelection}
+        <ProgramAreaSelect
+          directory={directory}
+          value={areaId}
           disabled={pending}
           error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
+          onChange={setAreaId}
         />
-        <ImagePicker current={currentCoverUrl} change={coverImage} disabled={pending} ratio="16 / 9"
-          saving={pending && coverImage instanceof File} onChange={setCoverImage} />
+        <ImagePicker
+          current={currentCoverUrl}
+          change={coverImage}
+          disabled={pending}
+          saving={pending && coverImage instanceof File}
+          ratio="16 / 9"
+          onChange={setCoverImage}
+        />
 
-        <Group grow align="flex-start">
+        <SimpleGrid cols={{ base: 1, xs: 3 }}>
           <TextInput
             type="date"
+            min={MIN_PROGRAM_DATE}
+            max={MAX_PROGRAM_DATE}
             label={t('events.programs.fields.eventDate')}
             required
             value={eventDate}
@@ -297,6 +327,7 @@ function ProgramFormBody({
           />
           <TextInput
             type="time"
+            step={startTime.length > 5 ? 0.001 : 60}
             label={t('events.programs.fields.startTime')}
             required
             value={startTime}
@@ -305,13 +336,14 @@ function ProgramFormBody({
           />
           <TextInput
             type="time"
+            step={endTime.length > 5 ? 0.001 : 60}
             label={t('events.programs.fields.endTime')}
             required
             value={endTime}
             error={fieldErrors.endTime ? t(fieldErrors.endTime) : undefined}
             onChange={(e) => setEndTime(e.currentTarget.value)}
           />
-        </Group>
+        </SimpleGrid>
 
         {isSpecial && (
           <>
@@ -320,7 +352,7 @@ function ProgramFormBody({
               {t('events.programs.specialIndependentCapacityNote')}
             </Alert>
 
-            <Group grow align="flex-start">
+            <SimpleGrid cols={{ base: 1, xs: 3 }}>
               <NumberInput
                 label={t('events.programs.fields.capacityLimit')}
                 required
@@ -360,11 +392,13 @@ function ProgramFormBody({
                   if (typeof value === 'number') setHoldMinutes(value);
                 }}
               />
-            </Group>
+            </SimpleGrid>
 
-            <Group grow align="flex-start">
+            <SimpleGrid cols={{ base: 1, xs: 2 }}>
               <TextInput
                 type="date"
+                min={MIN_PROGRAM_DATE}
+                max={MAX_PROGRAM_DATE}
                 label={t('events.programs.fields.registrationDeadline')}
                 required
                 value={registrationDeadlineDate}
@@ -377,6 +411,7 @@ function ProgramFormBody({
               />
               <TextInput
                 type="time"
+                step={registrationDeadlineTime.length > 5 ? 0.001 : 60}
                 label={t('events.programs.fields.registrationDeadlineTime')}
                 required
                 value={registrationDeadlineTime}
@@ -387,11 +422,13 @@ function ProgramFormBody({
                 }
                 onChange={(e) => setRegistrationDeadlineTime(e.currentTarget.value)}
               />
-            </Group>
+            </SimpleGrid>
 
-            <Group grow align="flex-start">
+            <SimpleGrid cols={{ base: 1, xs: 2 }}>
               <TextInput
                 type="date"
+                min={MIN_PROGRAM_DATE}
+                max={MAX_PROGRAM_DATE}
                 label={t('events.programs.fields.cancellationDeadline')}
                 required
                 value={cancellationDeadlineDate}
@@ -404,6 +441,7 @@ function ProgramFormBody({
               />
               <TextInput
                 type="time"
+                step={cancellationDeadlineTime.length > 5 ? 0.001 : 60}
                 label={t('events.programs.fields.cancellationDeadlineTime')}
                 required
                 value={cancellationDeadlineTime}
@@ -414,7 +452,7 @@ function ProgramFormBody({
                 }
                 onChange={(e) => setCancellationDeadlineTime(e.currentTarget.value)}
               />
-            </Group>
+            </SimpleGrid>
           </>
         )}
 
@@ -422,7 +460,7 @@ function ProgramFormBody({
           <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
             {t('foundations.cancel')}
           </Button>
-          <Button type="submit" size="sm" loading={pending} disabled={awaitingArea}>
+          <Button type="submit" size="sm" loading={pending} disabled={disabled}>
             {t('auth.save')}
           </Button>
         </Group>
@@ -433,27 +471,31 @@ function ProgramFormBody({
 
 function ProgramEditFormLoader({
   programId,
+  onMissing,
   onClose,
   onSaved,
   onPendingChange,
 }: {
   programId: number;
+  onMissing: () => void;
   onClose: () => void;
   onSaved?: (program: Program) => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const detail = useProgramDetail(programId);
+  const detail = useProgramDetail(programId, onMissing);
   const [initialSettled, setInitialSettled] = useState(false);
+  const [formVersion, setFormVersion] = useState(0);
+  const ready = detail.isSuccess && detail.fetchStatus === 'idle';
 
-  if (!initialSettled && !detail.isFetching && detail.data && !detail.error) {
+  if (!initialSettled && ready && canEditOrDeleteDraft(detail.data)) {
     setInitialSettled(true);
   }
 
-  if (!initialSettled && (detail.isPending || detail.isFetching)) {
+  if (!initialSettled && !detail.error && !ready) {
     return (
       <Text role="status" size="sm" c="dimmed" py="md">
-        {t('auth.loading')}
+        {t(detail.isPaused ? 'events.programs.paused' : 'auth.loading')}
       </Text>
     );
   }
@@ -483,8 +525,19 @@ function ProgramEditFormLoader({
     );
   }
 
+  if (!initialSettled && !canEditOrDeleteDraft(detail.data)) {
+    return (
+      <ProgramWriteError
+        block="errors.PROGRAM_CHANGE_REQUIRES_COORDINATION"
+        error={null}
+        programId={programId}
+      />
+    );
+  }
+
   return (
     <Stack gap="md">
+      {detail.isPaused && <Text role="status">{t('events.programs.paused')}</Text>}
       {detail.error && (
         <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
           <Group justify="space-between" align="center" gap="sm" wrap="wrap">
@@ -505,7 +558,12 @@ function ProgramEditFormLoader({
         </Alert>
       )}
       <ProgramFormBody
-        key={`edit-${detail.data.id}`}
+        key={`edit-${detail.data.id}-${formVersion}`}
+        canSubmit={ready}
+        onReload={async () => {
+          const result = await detail.refetch();
+          if (result.isSuccess && result.fetchStatus === 'idle') setFormVersion(value => value + 1);
+        }}
         program={detail.data}
         onClose={onClose}
         onSaved={onSaved}
@@ -518,7 +576,7 @@ function ProgramEditFormLoader({
 /**
  * Modal form for creating a special draft program or editing an unused draft program (SK02).
  */
-export function ProgramFormModal({ opened, program, onClose, onSaved }: ProgramFormModalProps) {
+export function ProgramFormModal({ opened, program, onClose, onSaved, onMissing }: ProgramFormModalProps) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
 
@@ -540,6 +598,7 @@ export function ProgramFormModal({ opened, program, onClose, onSaved }: ProgramF
           <ProgramEditFormLoader
             key={`loader-${program.id}`}
             programId={program.id}
+            onMissing={onMissing}
             onClose={onClose}
             onSaved={onSaved}
             onPendingChange={setSaving}

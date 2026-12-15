@@ -6,9 +6,14 @@ export const programSorts = ['startsAt.asc', 'startsAt.desc', 'name.asc', 'name.
 export const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 
 export const DEFAULT_HOLD_MINUTES = 30;
-export const MAX_RECURRENCE_DAYS = 90;
+export const MAX_RECURRENCE_DAYS = 366;
+export const MAX_SELECTED_DATES = 100;
+export const MIN_PROGRAM_DATE = '1970-01-01';
+export const MAX_PROGRAM_DATE = '2038-01-19';
+const minInstant = Date.parse('1970-01-01T00:00:01Z');
+const maxInstant = Date.parse('2038-01-19T03:14:07Z');
 export const VIETNAM_OFFSET = '+07:00';
-export const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 export type ProgramKind = (typeof programKinds)[number];
 export type ProgramStatus = (typeof programStatuses)[number];
@@ -38,6 +43,51 @@ export const calendarDateSchema = z
   .string()
   .refine(isValidCalendarDate, 'events.programs.errors.dateRequired');
 
+const programDateSchema = calendarDateSchema.refine(
+  date => date >= MIN_PROGRAM_DATE && date <= MAX_PROGRAM_DATE,
+  'events.programs.errors.timestampRange',
+);
+
+// Existing program instants can include seconds and milliseconds. Batch rules use HH:mm only.
+const programTimeSchema = z.string().regex(
+  /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?$/,
+  'events.programs.errors.timeRequired',
+);
+
+function validateInstant(date: string, time: string, field: string, ctx: z.RefinementCtx) {
+  const ms = Date.parse(toVietnamIso(date, time));
+  if (ms < minInstant || ms > maxInstant) {
+    ctx.addIssue({ code: 'custom', path: [field], message: 'events.programs.errors.timestampRange' });
+  }
+  return ms;
+}
+
+function validateProgramTimes(
+  values: { eventDate: string; startTime: string; endTime: string },
+  ctx: z.RefinementCtx,
+) {
+  const start = validateInstant(values.eventDate, values.startTime, 'startTime', ctx);
+  const end = validateInstant(values.eventDate, values.endTime, 'endTime', ctx);
+  if (start >= end) {
+    ctx.addIssue({ code: 'custom', path: ['endTime'], message: 'events.programs.errors.endBeforeStart' });
+  }
+  return start;
+}
+
+export function programDateFilters(fromDate: string, toDate: string) {
+  if ((fromDate && !programDateSchema.safeParse(fromDate).success) ||
+      (toDate && !programDateSchema.safeParse(toDate).success) ||
+      (fromDate && toDate && fromDate > toDate)) return null;
+
+  // At the storage boundaries the omitted bound includes the entire representable local day.
+  return {
+    from: fromDate && fromDate !== MIN_PROGRAM_DATE ? toVietnamIso(fromDate, '00:00') : null,
+    to: toDate && toDate !== MAX_PROGRAM_DATE
+      ? new Date(Date.parse(toVietnamIso(toDate, '00:00')) + 86_400_000).toISOString()
+      : null,
+  };
+}
+
 export const specialEventSchema = z.object({
   capacityLimit: z.number().int().min(1),
   surchargePerPerson: z.number().int().min(0),
@@ -66,6 +116,7 @@ export const programSchema = z.object({
   updatedAt: z.string(),
   specialEvent: specialEventSchema.nullable(),
   bookingAllowed: z.boolean(),
+  publicationState: z.enum(['PUBLISHED', 'UPDATING', 'CANCELLED']).nullish(),
 });
 
 export type Program = z.infer<typeof programSchema>;
@@ -109,6 +160,7 @@ export type ProgramListQuery = {
   page: number;
   pageSize: number;
   search: string;
+  areaId: number | null;
   kind: ProgramKind | null;
   status: ProgramStatus | null;
   from: string | null;
@@ -148,17 +200,14 @@ const baseProgramFields = {
     .string()
     .trim()
     .refine(isValidCoverUrl, 'events.programs.errors.coverImageUrlInvalid'),
-  eventDate: calendarDateSchema,
-  startTime: z.string().regex(localTimePattern, 'events.programs.errors.timeRequired'),
-  endTime: z.string().regex(localTimePattern, 'events.programs.errors.timeRequired'),
+  eventDate: programDateSchema,
+  startTime: programTimeSchema,
+  endTime: programTimeSchema,
 };
 
-export const recurringProgramEditSchema = z
-  .object(baseProgramFields)
-  .refine((v) => v.startTime < v.endTime, {
-    path: ['endTime'],
-    message: 'events.programs.errors.endBeforeStart',
-  });
+export const recurringProgramEditSchema = z.object(baseProgramFields).superRefine((values, ctx) => {
+  validateProgramTimes(values, ctx);
+});
 
 export type RecurringProgramEditValues = z.infer<typeof recurringProgramEditSchema>;
 
@@ -175,14 +224,10 @@ export const specialProgramFormSchema = z
       .int('events.programs.errors.surchargeInvalid')
       .min(0, 'events.programs.errors.surchargeInvalid')
       .max(4_294_967_295, 'events.programs.errors.surchargeInvalid'),
-    registrationDeadlineDate: calendarDateSchema,
-    registrationDeadlineTime: z
-      .string()
-      .regex(localTimePattern, 'events.programs.errors.deadlineRequired'),
-    cancellationDeadlineDate: calendarDateSchema,
-    cancellationDeadlineTime: z
-      .string()
-      .regex(localTimePattern, 'events.programs.errors.deadlineRequired'),
+    registrationDeadlineDate: programDateSchema,
+    registrationDeadlineTime: programTimeSchema,
+    cancellationDeadlineDate: programDateSchema,
+    cancellationDeadlineTime: programTimeSchema,
     holdMinutes: z
       .number()
       .int('events.programs.errors.holdMinutesInvalid')
@@ -190,36 +235,13 @@ export const specialProgramFormSchema = z
       .max(65_535, 'events.programs.errors.holdMinutesInvalid'),
   })
   .superRefine((values, ctx) => {
-    if (values.startTime >= values.endTime) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['endTime'],
-        message: 'events.programs.errors.endBeforeStart',
-      });
-    }
-    if (!isValidCalendarDate(values.eventDate)) return;
-    const startsAtMs = Date.parse(toVietnamIso(values.eventDate, values.startTime));
-    if (isValidCalendarDate(values.registrationDeadlineDate)) {
-      const regMs = Date.parse(
-        toVietnamIso(values.registrationDeadlineDate, values.registrationDeadlineTime),
-      );
-      if (!Number.isNaN(startsAtMs) && !Number.isNaN(regMs) && regMs > startsAtMs) {
+    const start = validateProgramTimes(values, ctx);
+    for (const prefix of ['registrationDeadline', 'cancellationDeadline'] as const) {
+      const field = `${prefix}Date` as const;
+      const deadline = validateInstant(values[field], values[`${prefix}Time`], field, ctx);
+      if (deadline > start) {
         ctx.addIssue({
-          code: 'custom',
-          path: ['registrationDeadlineDate'],
-          message: 'events.programs.errors.deadlineAfterStart',
-        });
-      }
-    }
-    if (isValidCalendarDate(values.cancellationDeadlineDate)) {
-      const cancelMs = Date.parse(
-        toVietnamIso(values.cancellationDeadlineDate, values.cancellationDeadlineTime),
-      );
-      if (!Number.isNaN(startsAtMs) && !Number.isNaN(cancelMs) && cancelMs > startsAtMs) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['cancellationDeadlineDate'],
-          message: 'events.programs.errors.deadlineAfterStart',
+          code: 'custom', path: [field], message: 'events.programs.errors.deadlineAfterStart',
         });
       }
     }
@@ -233,11 +255,12 @@ export const recurringBatchFormSchema = z
     name: baseProgramFields.name,
     description: baseProgramFields.description,
     coverImageUrl: baseProgramFields.coverImageUrl,
-    fromDate: calendarDateSchema,
-    toDate: calendarDateSchema,
-    weekdays: z.array(z.enum(weekdays)).min(1, 'events.programs.errors.weekdaysRequired'),
-    startTime: baseProgramFields.startTime,
-    endTime: baseProgramFields.endTime,
+    fromDate: programDateSchema,
+    toDate: programDateSchema,
+    weekdays: z.array(z.enum(weekdays)).min(1, 'events.programs.errors.weekdaysRequired')
+      .refine(days => new Set(days).size === days.length, 'events.programs.errors.weekdaysRequired'),
+    startTime: z.string().regex(localTimePattern, 'events.programs.errors.timeRequired'),
+    endTime: z.string().regex(localTimePattern, 'events.programs.errors.timeRequired'),
   })
   .superRefine((values, ctx) => {
     if (values.startTime >= values.endTime) {
@@ -258,6 +281,8 @@ export const recurringBatchFormSchema = z
       });
       return;
     }
+    validateInstant(values.fromDate, values.startTime, 'fromDate', ctx);
+    validateInstant(values.toDate, values.endTime, 'toDate', ctx);
     const days = (Date.parse(values.toDate) - Date.parse(values.fromDate)) / 86_400_000;
     if (days >= MAX_RECURRENCE_DAYS) {
       ctx.addIssue({
@@ -279,27 +304,19 @@ export function formatVnd(amount: number): string {
 }
 
 export function toVietnamIso(date: string, time: string): string {
-  return `${date}T${time}:00${VIETNAM_OFFSET}`;
+  return `${date}T${time}${time.length === 5 ? ':00' : ''}${VIETNAM_OFFSET}`;
+}
+
+// The API uses fixed UTC+07:00 even for dates before Vietnam's 1975 time change.
+function programDateAndTime(iso: string) {
+  const local = new Date(Date.parse(iso) + VIETNAM_OFFSET_MS).toISOString();
+  const time = local.slice(11, -1).replace(/(?::00)?\.000$/, '');
+  return { date: local.slice(0, 10), time };
 }
 
 export function toVietnamDateAndTime(iso: string): { date: string; time: string } {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: VIETNAM_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-  const parts = Object.fromEntries(
-    formatter.formatToParts(new Date(iso)).map((part) => [part.type, part.value]),
-  );
-  const hour = parts.hour === '24' ? '00' : parts.hour;
-  return {
-    date: `${parts.year}-${parts.month}-${parts.day}`,
-    time: `${hour}:${parts.minute}`,
-  };
+  const { date, time } = programDateAndTime(iso);
+  return { date, time: time.slice(0, 5) };
 }
 
 export function formatVietnamDateTime(iso: string): string {
@@ -352,6 +369,11 @@ export type EditableProgramSnapshot = {
     holdMinutes: number;
   };
 };
+
+export type CreateProgramInput = ReturnType<typeof toCreateSpecialProgramPayload>;
+export type UpdateProgramInput = Partial<EditableProgramSnapshot> & { revision: number };
+export type RecurringBatchInput = ReturnType<typeof toRecurringBatchInput>;
+export type CreateBatchInput = { input: RecurringBatchInput; selectedDates: string[] };
 
 export function toCreateSpecialProgramPayload(values: SpecialProgramFormValues) {
   return {
@@ -407,13 +429,13 @@ export function toEditableSnapshotFromRecurring(
 }
 
 export function programToSpecialFormValues(program: Program): SpecialProgramFormValues {
-  const start = toVietnamDateAndTime(program.startsAt);
-  const end = toVietnamDateAndTime(program.endsAt);
+  const start = programDateAndTime(program.startsAt);
+  const end = programDateAndTime(program.endsAt);
   const reg = program.specialEvent
-    ? toVietnamDateAndTime(program.specialEvent.registrationDeadline)
+    ? programDateAndTime(program.specialEvent.registrationDeadline)
     : start;
   const cancel = program.specialEvent
-    ? toVietnamDateAndTime(program.specialEvent.cancellationDeadline)
+    ? programDateAndTime(program.specialEvent.cancellationDeadline)
     : start;
   return {
     areaId: program.areaId,
@@ -434,8 +456,8 @@ export function programToSpecialFormValues(program: Program): SpecialProgramForm
 }
 
 export function programToRecurringFormValues(program: Program): RecurringProgramEditValues {
-  const start = toVietnamDateAndTime(program.startsAt);
-  const end = toVietnamDateAndTime(program.endsAt);
+  const start = programDateAndTime(program.startsAt);
+  const end = programDateAndTime(program.endsAt);
   return {
     areaId: program.areaId,
     name: program.name,
@@ -455,7 +477,7 @@ export function buildProgramPatchPayload(
   baseline: EditableProgramSnapshot,
   next: EditableProgramSnapshot,
   revision: number,
-): (Partial<EditableProgramSnapshot> & { revision: number }) | null {
+): UpdateProgramInput | null {
   const patch: Partial<EditableProgramSnapshot> = {};
 
   if (next.areaId !== baseline.areaId) patch.areaId = next.areaId;
@@ -466,15 +488,21 @@ export function buildProgramPatchPayload(
   if (Date.parse(next.endsAt) !== Date.parse(baseline.endsAt)) patch.endsAt = next.endsAt;
 
   if (next.specialEvent && baseline.specialEvent) {
-    const changed =
-      next.specialEvent.capacityLimit !== baseline.specialEvent.capacityLimit ||
-      next.specialEvent.surchargePerPerson !== baseline.specialEvent.surchargePerPerson ||
-      Date.parse(next.specialEvent.registrationDeadline) !==
-        Date.parse(baseline.specialEvent.registrationDeadline) ||
-      Date.parse(next.specialEvent.cancellationDeadline) !==
-        Date.parse(baseline.specialEvent.cancellationDeadline) ||
-      next.specialEvent.holdMinutes !== baseline.specialEvent.holdMinutes;
-    if (changed) patch.specialEvent = next.specialEvent;
+    const before = baseline.specialEvent;
+    const after = next.specialEvent;
+    const registrationChanged = Date.parse(after.registrationDeadline) !== Date.parse(before.registrationDeadline);
+    const cancellationChanged = Date.parse(after.cancellationDeadline) !== Date.parse(before.cancellationDeadline);
+    if (registrationChanged || cancellationChanged ||
+        after.capacityLimit !== before.capacityLimit ||
+        after.surchargePerPerson !== before.surchargePerPerson ||
+        after.holdMinutes !== before.holdMinutes) {
+      // The server replaces the entire configuration. Reuse untouched instants verbatim.
+      patch.specialEvent = {
+        ...after,
+        registrationDeadline: registrationChanged ? after.registrationDeadline : before.registrationDeadline,
+        cancellationDeadline: cancellationChanged ? after.cancellationDeadline : before.cancellationDeadline,
+      };
+    }
   }
 
   if (Object.keys(patch).length === 0) return null;

@@ -21,7 +21,7 @@ import { CafeImage } from '@/shared/ui/cafe-image';
 import { artistErrorKey } from '../api/artists.api';
 import { programErrorKey } from '../api/programs.api';
 import { useArtistDetail } from '../hooks/use-artists';
-import { useProgramDetail } from '../hooks/use-programs';
+import { useProgramAreas, useProgramDetail } from '../hooks/use-programs';
 import { formatArtistCode } from '../schemas/artist.schema';
 import {
   canEditOrDeleteDraft,
@@ -176,17 +176,20 @@ export function ProgramDetailModal({
   programId,
   onClose,
   onEdit,
+  onMissing,
 }: {
   programId: number | null;
   onClose: () => void;
   onEdit: (program: Program) => void;
+  onMissing: () => void;
 }) {
   const { t } = useTranslation();
-  const detail = useProgramDetail(programId);
+  const detail = useProgramDetail(programId, onMissing);
+  const directory = useProgramAreas();
   const [nestedModalOpen, setNestedModalOpen] = useState(false);
   const program = detail.data;
   const displayState = program ? getProgramDisplayState(program) : null;
-  const editable = program ? canEditOrDeleteDraft(program) : false;
+  const editable = detail.isSuccess && detail.fetchStatus === 'idle' && canEditOrDeleteDraft(detail.data);
 
   return (
     <Modal
@@ -201,7 +204,9 @@ export function ProgramDetailModal({
       title={t('events.programs.detailTitle')}
       closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}
     >
-      {detail.isPending && <Text role="status">{t('auth.loading')}</Text>}
+      {(detail.isPaused || detail.isPending) && (
+        <Text role="status">{t(detail.isPaused ? 'events.programs.paused' : 'auth.loading')}</Text>
+      )}
 
       {detail.error && (
         <Stack gap="md">
@@ -276,7 +281,7 @@ export function ProgramDetailModal({
                 {t('events.programs.fields.areaId')}
               </Text>
               <Text component="dd" m={0}>
-                {t('events.programs.areaLabel', { id: program.areaId })}
+                {directory.name(program.areaId) ?? t('events.programs.areaLabel', { id: program.areaId })}
               </Text>
             </Box>
 
@@ -340,9 +345,7 @@ export function ProgramDetailModal({
                     {t('events.programs.fields.bookingStatus')}
                   </Text>
                   <Text component="dd" m={0}>
-                    {program.bookingAllowed
-                      ? t('events.programs.bookingEligible')
-                      : t('events.programs.bookingNotEligible')}
+                    {t(program.bookingAllowed ? 'events.programs.bookingEligible' : 'events.programs.bookingNotEligible')}
                   </Text>
                 </Box>
               </>
@@ -360,7 +363,7 @@ export function ProgramDetailModal({
             {program.coverImageUrl && (
               <Box style={{ gridColumn: '1 / -1' }}>
                 <Text component="dt" size="sm" c="dimmed">
-                  {t('events.programs.fields.coverImageUrl')}
+                  {t('events.programs.fields.coverImage')}
                 </Text>
                 <Text component="dd" m={0}>
                   <Box maw={440}>
@@ -373,6 +376,11 @@ export function ProgramDetailModal({
             )}
           </Box>
 
+          {program.publicationState === 'UPDATING' && (
+            <Alert color="warning">
+              {t(program.kind === 'SPECIAL' ? 'events.programs.updating' : 'events.programs.scheduleUpdating')}
+            </Alert>
+          )}
           {program.kind === 'RECURRING' && (
             <Alert color="info" icon={<CafeIcon name="info" />}>
               {t('events.programs.recurringFreeNote')}
@@ -394,7 +402,7 @@ export function ProgramDetailModal({
               size="sm"
               onClick={onClose}
             >
-              {t('events.workspace.invitationsTab')}
+              {t('events.workspace.openInvitations')}
             </Button>
             {editable && (
               <Button

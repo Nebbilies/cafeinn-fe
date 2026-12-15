@@ -12,6 +12,7 @@ import {
   Modal,
   Paper,
   ScrollArea,
+  SimpleGrid,
   Stack,
   Text,
   TextInput,
@@ -20,9 +21,14 @@ import {
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { ImagePicker, type ImageChange } from '@/shared/ui/image-picker';
-import { programCoverPayload, programErrorKey } from '../api/programs.api';
-import { useCreateRecurringBatch, usePreviewRecurringBatch, useProgramArea } from '../hooks/use-programs';
+import { isUncertainProgramWrite, programCoverPayload, programErrorKey } from '../api/programs.api';
+import { ApiError } from '@/shared/api/api-error';
+import { ProgramAreaSelect } from './program-area-select';
+import { useCreateRecurringBatch, usePreviewRecurringBatch, useProgramAreas } from '../hooks/use-programs';
 import {
+  MAX_PROGRAM_DATE,
+  MAX_SELECTED_DATES,
+  MIN_PROGRAM_DATE,
   formatProgramCode,
   formatVietnamTime,
   recurringBatchFormSchema,
@@ -33,7 +39,6 @@ import {
   type RecurringPreview,
   type Weekday,
 } from '../schemas/program.schema';
-import { ProgramAreaField } from './program-area-field';
 
 type RecurringBatchModalProps = {
   opened: boolean;
@@ -58,9 +63,8 @@ function RecurringBatchBody({
   const mountedRef = useRef(true);
   const previewRequestIdRef = useRef(0);
 
-  const areaSelection = useProgramArea();
-  const areaId = areaSelection.areaId ?? 0;
-  const awaitingArea = areaSelection.areas.length === 0;
+  const directory = useProgramAreas();
+  const [areaId, setAreaId] = useState<number | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [coverImage, setCoverImage] = useState<ImageChange>();
@@ -83,7 +87,9 @@ function RecurringBatchBody({
 
   const pending = previewMutation.isPending || createMutation.isPending;
   const serverError = createMutation.error ?? previewMutation.error;
-  const previewMatchesArea = previewInput?.areaId === areaId;
+  const uncertain = isUncertainProgramWrite(createMutation.error);
+  const canPreview = !uncertain && areaId !== null && directory.available(areaId);
+  const canCreate = canPreview && selectedDates.length > 0 && selectedDates.length <= MAX_SELECTED_DATES;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -99,6 +105,8 @@ function RecurringBatchBody({
 
   const invalidatePreview = () => {
     previewRequestIdRef.current += 1;
+    if (!previewMutation.isIdle) previewMutation.reset();
+    if (!uncertain && createMutation.isError) createMutation.reset();
     if (preview) {
       setPreview(null);
       setPreviewInput(null);
@@ -108,7 +116,7 @@ function RecurringBatchBody({
 
   const handlePreview = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending || awaitingArea) return;
+    if (pending || !canPreview) return;
 
     const parsed = recurringBatchFormSchema.safeParse({
       areaId,
@@ -133,6 +141,7 @@ function RecurringBatchBody({
 
     setFieldErrors({});
     createMutation.reset();
+    invalidatePreview();
     const requestId = ++previewRequestIdRef.current;
     const input = toRecurringBatchInput(parsed.data);
     try {
@@ -140,28 +149,32 @@ function RecurringBatchBody({
       if (!mountedRef.current || previewRequestIdRef.current !== requestId) return;
       setPreview(result);
       setPreviewInput(input);
-      setSelectedDates(
-        result.occurrences
-          .filter((item) => item.conflictProgramIds.length === 0)
-          .map((item) => item.date),
-      );
+      const available = result.occurrences
+        .filter(item => item.conflictProgramIds.length === 0)
+        .map(item => item.date);
+      setSelectedDates(available.length <= MAX_SELECTED_DATES ? available : []);
     } catch {
       // Error rendered inline.
     }
   };
 
   const handleCreate = async () => {
-    if (pending || !previewInput || !previewMatchesArea || selectedDates.length === 0) return;
+    if (pending || !previewInput || !canCreate) return;
     try {
-      const result = await createMutation.mutateAsync(programCoverPayload({
-        input: previewInput,
-        selectedDates,
-      }, coverImage));
+      const result = await createMutation.mutateAsync(
+        programCoverPayload({ input: previewInput, selectedDates }, coverImage),
+      );
       if (!mountedRef.current) return;
       onCreated?.(result);
       onClose();
-    } catch {
-      // Error rendered inline.
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (isUncertainProgramWrite(error) || (error instanceof ApiError &&
+          ['PREVIEW_STALE', 'AREA_NOT_FOUND', 'AREA_UNAVAILABLE'].includes(error.code))) {
+        setPreview(null);
+        setPreviewInput(null);
+        setSelectedDates([]);
+      }
     }
   };
 
@@ -180,7 +193,8 @@ function RecurringBatchBody({
 
         {serverError && (
           <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
-            {t(programErrorKey(serverError), { defaultValue: t('auth.errors.generic') })}
+            {uncertain ? t('events.programs.uncertainWrite')
+              : t(programErrorKey(serverError), { defaultValue: t('auth.errors.generic') })}
           </Alert>
         )}
 
@@ -214,19 +228,32 @@ function RecurringBatchBody({
           }}
         />
 
-        <ProgramAreaField
-          selection={areaSelection}
+        <ProgramAreaSelect
+          directory={directory}
+          value={areaId}
           disabled={creating}
           error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
-          onChange={invalidatePreview}
+          onChange={value => {
+            setAreaId(value);
+            invalidatePreview();
+          }}
         />
-        <ImagePicker change={coverImage} ratio="16 / 9" disabled={pending}
+        <ImagePicker
+          change={coverImage}
+          ratio="16 / 9"
+          disabled={pending}
           saving={creating && coverImage instanceof File}
-          onChange={(next) => { setCoverImage(next); invalidatePreview(); }} />
+          onChange={(value) => {
+            setCoverImage(value);
+            if (createMutation.isError && !uncertain) createMutation.reset();
+          }}
+        />
 
-        <Group grow align="flex-start">
+        <SimpleGrid cols={{ base: 1, xs: 2 }}>
           <TextInput
             type="date"
+            min={MIN_PROGRAM_DATE}
+            max={MAX_PROGRAM_DATE}
             label={t('events.programs.fields.fromDate')}
             required
             disabled={creating}
@@ -239,6 +266,8 @@ function RecurringBatchBody({
           />
           <TextInput
             type="date"
+            min={MIN_PROGRAM_DATE}
+            max={MAX_PROGRAM_DATE}
             label={t('events.programs.fields.toDate')}
             required
             disabled={creating}
@@ -249,9 +278,9 @@ function RecurringBatchBody({
               invalidatePreview();
             }}
           />
-        </Group>
+        </SimpleGrid>
 
-        <Group grow align="flex-start">
+        <SimpleGrid cols={{ base: 1, xs: 2 }}>
           <TextInput
             type="time"
             label={t('events.programs.fields.startTime')}
@@ -276,7 +305,7 @@ function RecurringBatchBody({
               invalidatePreview();
             }}
           />
-        </Group>
+        </SimpleGrid>
 
         <Stack gap={6}>
           <Text size="sm" fw={500}>
@@ -311,23 +340,33 @@ function RecurringBatchBody({
             variant="light"
             size="sm"
             loading={previewMutation.isPending}
-            disabled={creating || awaitingArea}
+            disabled={creating || !canPreview}
           >
             {t('events.programs.previewAction')}
           </Button>
         </Group>
 
-        {preview && previewMatchesArea && (
+        {preview && (
           <>
             <Divider />
             <Group justify="space-between" align="center" wrap="wrap">
-              <Text size="sm" fw={500}>
-                {t('events.programs.previewSummary', {
-                  candidates: preview.candidateCount,
-                  valid: preview.validCount,
-                })}
-              </Text>
-              {validDates.length > 0 && (
+              <Stack gap={6} role="status">
+                <Text size="sm" c="dimmed">
+                  {t('events.programs.previewDays', { count: preview.candidateCount })}
+                </Text>
+                <Group gap="xs" wrap="wrap">
+                  <Badge color={preview.validCount > 0 ? 'success' : 'gray'} variant="light" tt="none">
+                    {t('events.programs.previewAvailable', { count: preview.validCount })}
+                  </Badge>
+                  <Badge color={preview.candidateCount > preview.validCount ? 'error' : 'gray'} variant="light" tt="none">
+                    {t('events.programs.previewConflicts', { count: preview.candidateCount - preview.validCount })}
+                  </Badge>
+                  <Text size="sm" fw={600}>
+                    {t('events.programs.previewSelected', { count: selectedDates.length })}
+                  </Text>
+                </Group>
+              </Stack>
+              {validDates.length > 0 && validDates.length <= MAX_SELECTED_DATES && (
                 <Button
                   variant="subtle"
                   size="xs"
@@ -339,6 +378,9 @@ function RecurringBatchBody({
               )}
             </Group>
 
+            {validDates.length > MAX_SELECTED_DATES && (
+              <Alert color="info">{t('events.programs.selectLimit', { max: MAX_SELECTED_DATES })}</Alert>
+            )}
             {preview.occurrences.length === 0 ? (
               <Text size="sm" c="dimmed">
                 {t('events.programs.noValidOccurrences')}
@@ -351,11 +393,20 @@ function RecurringBatchBody({
                     const checked = selectedDates.includes(item.date);
                     return (
                       <Paper key={item.date} withBorder p="xs" radius="sm">
-                        <Group justify="space-between" wrap="nowrap" gap="sm">
+                        <Group justify="space-between" gap="xs">
                           <Checkbox
                             checked={checked}
-                            disabled={hasConflict || creating}
-                            label={`${item.date} · ${formatVietnamTime(item.startsAt)}–${formatVietnamTime(item.endsAt)}`}
+                            disabled={hasConflict || creating || (!checked && selectedDates.length >= MAX_SELECTED_DATES)}
+                            label={
+                              <Stack component="span" gap={2}>
+                                <Text component="span" size="sm" fw={500}>
+                                  <time dateTime={item.date}>{item.date.split('-').reverse().join('/')}</time>
+                                </Text>
+                                <Text component="span" size="xs" c="dimmed">
+                                  {formatVietnamTime(item.startsAt)}–{formatVietnamTime(item.endsAt)}
+                                </Text>
+                              </Stack>
+                            }
                             onChange={(event) => {
                               const isChecked = event.currentTarget.checked;
                               setSelectedDates((current) =>
@@ -390,11 +441,11 @@ function RecurringBatchBody({
           <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
             {t('foundations.cancel')}
           </Button>
-          {preview && previewMatchesArea && (
+          {preview && (
             <Button
               size="sm"
               loading={createMutation.isPending}
-              disabled={selectedDates.length === 0}
+              disabled={pending || !canCreate}
               onClick={handleCreate}
             >
               {t('events.programs.createBatchAction', { count: selectedDates.length })}

@@ -6,6 +6,10 @@ import {
   programSchema,
   recurringBatchCreatedSchema,
   recurringPreviewSchema,
+  type CreateBatchInput,
+  type CreateProgramInput,
+  type RecurringBatchInput,
+  type UpdateProgramInput,
   type Program,
   type ProgramListQuery,
   type ProgramPage,
@@ -14,6 +18,8 @@ import {
 } from '../schemas/program.schema';
 
 const programDomainErrorCodes = new Set([
+  'INVALID_INPUT',
+  'ORIGIN_REJECTED',
   'PROGRAM_NOT_FOUND',
   'AREA_NOT_FOUND',
   'AREA_UNAVAILABLE',
@@ -31,12 +37,16 @@ export function programErrorKey(error: unknown): string {
   return imageErrorKey(error) ?? errorKey(error);
 }
 
-export function programCoverPayload(fields: unknown, image: File | null | undefined) {
+export function programCoverPayload<Fields>(fields: Fields, image: File | null | undefined): Fields | FormData {
   if (!image) return fields;
   const form = new FormData();
   form.set('fields', JSON.stringify(fields));
   form.set('image', image);
   return form;
+}
+
+export function isUncertainProgramWrite(error: unknown) {
+  return !!error && (!(error instanceof ApiError) || (error.status >= 500 && !imageErrorKey(error)));
 }
 
 export async function listPrograms(
@@ -49,6 +59,7 @@ export async function listPrograms(
     sort: query.sort,
   });
   if (query.search) params.set('search', query.search);
+  if (query.areaId != null) params.set('areaId', String(query.areaId));
   if (query.kind) params.set('kind', query.kind);
   if (query.status) params.set('status', query.status);
   if (query.from) params.set('from', query.from);
@@ -62,11 +73,11 @@ export async function getProgram(id: number, signal: AbortSignal): Promise<Progr
   return programSchema.parse(await staffRequest('/programs/' + id, 'GET', undefined, signal));
 }
 
-export async function createProgram(body: unknown): Promise<Program> {
+export async function createProgram(body: CreateProgramInput | FormData): Promise<Program> {
   return programSchema.parse(await staffRequest('/programs', 'POST', body));
 }
 
-export async function updateProgram(id: number, body: unknown): Promise<Program> {
+export async function updateProgram(id: number, body: UpdateProgramInput | FormData): Promise<Program> {
   return programSchema.parse(await staffRequest('/programs/' + id, 'PATCH', body));
 }
 
@@ -74,12 +85,12 @@ export async function deleteProgram(id: number, revision: number): Promise<void>
   await staffRequest('/programs/' + id, 'DELETE', { revision });
 }
 
-export async function previewRecurringBatch(body: unknown): Promise<RecurringPreview> {
+export async function previewRecurringBatch(body: RecurringBatchInput): Promise<RecurringPreview> {
   return recurringPreviewSchema.parse(
     await staffRequest('/recurring-batches/preview', 'POST', body),
   );
 }
 
-export async function createRecurringBatch(body: unknown): Promise<RecurringBatchCreated> {
+export async function createRecurringBatch(body: CreateBatchInput | FormData): Promise<RecurringBatchCreated> {
   return recurringBatchCreatedSchema.parse(await staffRequest('/recurring-batches', 'POST', body));
 }
