@@ -1,8 +1,8 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { sessionQuery } from '../../auth/api/auth.api.ts';
-import { listAreaOptions } from '../../tables/api/tables.api.ts';
-import { ApiError } from '../../../shared/api/api-error.ts';
-import { handleAccessError } from '../../../shared/api/query-access.ts';
+import { sessionQuery } from '@/features/auth/api/auth.api';
+import { listAreaOptions } from '@/features/tables/api/tables.api';
+import { ApiError } from '@/shared/api/api-error';
+import { handleAccessError } from '@/shared/api/query-access';
 import { getProgram, listPrograms } from './programs.api.ts';
 import type { Program, ProgramListQuery } from '../schemas/program.schema.ts';
 

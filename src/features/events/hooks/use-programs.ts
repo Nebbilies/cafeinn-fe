@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { ApiError } from '@/shared/api/api-error';
 import {
@@ -28,7 +28,7 @@ export function useProgramAccess() {
   const scope = programScope(session.data);
   const { data: denied } = useQuery({
     queryKey: programKeys.access(scope),
-    enabled: false,
+    queryFn: skipToken,
     initialData: false,
   });
   return { scope, allowed: !!scope && !denied };
@@ -101,7 +101,7 @@ export function useCreateProgram() {
 }
 
 export function useUpdateProgram() {
-  return useProgramWrite(({ id, body }: { id: number; body: UpdateProgramInput }) => updateProgram(id, body));
+  return useProgramWrite(({ id, body }: { id: number; body: UpdateProgramInput | FormData }) => updateProgram(id, body));
 }
 
 export function useDeleteProgram() {

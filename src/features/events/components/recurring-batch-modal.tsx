@@ -20,7 +20,8 @@ import {
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
-import { isUncertainProgramWrite, programErrorKey } from '../api/programs.api';
+import { ImagePicker, type ImageChange } from '@/shared/ui/image-picker';
+import { isUncertainProgramWrite, programCoverPayload, programErrorKey } from '../api/programs.api';
 import { ApiError } from '@/shared/api/api-error';
 import { ProgramAreaSelect } from './program-area-select';
 import { useCreateRecurringBatch, usePreviewRecurringBatch, useProgramAreas } from '../hooks/use-programs';
@@ -66,7 +67,7 @@ function RecurringBatchBody({
   const [areaId, setAreaId] = useState<number | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [coverImageUrl, setCoverImageUrl] = useState('');
+  const [coverImage, setCoverImage] = useState<ImageChange>();
   const [fromDate, setFromDate] = useState(
     () => toVietnamDateAndTime(new Date().toISOString()).date,
   );
@@ -121,7 +122,7 @@ function RecurringBatchBody({
       areaId,
       name,
       description,
-      coverImageUrl,
+      coverImageUrl: '',
       fromDate,
       toDate,
       weekdays: selectedWeekdays,
@@ -160,10 +161,9 @@ function RecurringBatchBody({
   const handleCreate = async () => {
     if (pending || !previewInput || !canCreate) return;
     try {
-      const result = await createMutation.mutateAsync({
-        input: previewInput,
-        selectedDates,
-      });
+      const result = await createMutation.mutateAsync(
+        programCoverPayload({ input: previewInput, selectedDates }, coverImage),
+      );
       if (!mountedRef.current) return;
       onCreated?.(result);
       onClose();
@@ -228,30 +228,26 @@ function RecurringBatchBody({
           }}
         />
 
-        <SimpleGrid cols={{ base: 1, xs: 2 }}>
-          <ProgramAreaSelect
-            directory={directory}
-            value={areaId}
-            disabled={creating}
-            error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
-            onChange={value => {
-              setAreaId(value);
-              invalidatePreview();
-            }}
-          />
-
-          <TextInput
-            label={t('events.programs.fields.coverImageUrl')}
-            placeholder={t('events.programs.placeholders.coverImageUrl')}
-            disabled={creating}
-            value={coverImageUrl}
-            error={fieldErrors.coverImageUrl ? t(fieldErrors.coverImageUrl) : undefined}
-            onChange={(e) => {
-              setCoverImageUrl(e.currentTarget.value);
-              invalidatePreview();
-            }}
-          />
-        </SimpleGrid>
+        <ProgramAreaSelect
+          directory={directory}
+          value={areaId}
+          disabled={creating}
+          error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
+          onChange={value => {
+            setAreaId(value);
+            invalidatePreview();
+          }}
+        />
+        <ImagePicker
+          change={coverImage}
+          ratio="16 / 9"
+          disabled={pending}
+          saving={creating && coverImage instanceof File}
+          onChange={(value) => {
+            setCoverImage(value);
+            if (createMutation.isError && !uncertain) createMutation.reset();
+          }}
+        />
 
         <SimpleGrid cols={{ base: 1, xs: 2 }}>
           <TextInput
@@ -354,14 +350,22 @@ function RecurringBatchBody({
           <>
             <Divider />
             <Group justify="space-between" align="center" wrap="wrap">
-              <Text size="sm" fw={500} role="status">
-                {t('events.programs.previewSummary', {
-                  candidates: preview.candidateCount,
-                  valid: preview.validCount,
-                  conflicts: preview.candidateCount - preview.validCount,
-                  selected: selectedDates.length,
-                })}
-              </Text>
+              <Stack gap={6} role="status">
+                <Text size="sm" c="dimmed">
+                  {t('events.programs.previewDays', { count: preview.candidateCount })}
+                </Text>
+                <Group gap="xs" wrap="wrap">
+                  <Badge color={preview.validCount > 0 ? 'success' : 'gray'} variant="light" tt="none">
+                    {t('events.programs.previewAvailable', { count: preview.validCount })}
+                  </Badge>
+                  <Badge color={preview.candidateCount > preview.validCount ? 'error' : 'gray'} variant="light" tt="none">
+                    {t('events.programs.previewConflicts', { count: preview.candidateCount - preview.validCount })}
+                  </Badge>
+                  <Text size="sm" fw={600}>
+                    {t('events.programs.previewSelected', { count: selectedDates.length })}
+                  </Text>
+                </Group>
+              </Stack>
               {validDates.length > 0 && validDates.length <= MAX_SELECTED_DATES && (
                 <Button
                   variant="subtle"
@@ -389,11 +393,20 @@ function RecurringBatchBody({
                     const checked = selectedDates.includes(item.date);
                     return (
                       <Paper key={item.date} withBorder p="xs" radius="sm">
-                        <Group justify="space-between" wrap="nowrap" gap="sm">
+                        <Group justify="space-between" gap="xs">
                           <Checkbox
                             checked={checked}
                             disabled={hasConflict || creating || (!checked && selectedDates.length >= MAX_SELECTED_DATES)}
-                            label={`${item.date} · ${formatVietnamTime(item.startsAt)}–${formatVietnamTime(item.endsAt)}`}
+                            label={
+                              <Stack component="span" gap={2}>
+                                <Text component="span" size="sm" fw={500}>
+                                  <time dateTime={item.date}>{item.date.split('-').reverse().join('/')}</time>
+                                </Text>
+                                <Text component="span" size="xs" c="dimmed">
+                                  {formatVietnamTime(item.startsAt)}–{formatVietnamTime(item.endsAt)}
+                                </Text>
+                              </Stack>
+                            }
                             onChange={(event) => {
                               const isChecked = event.currentTarget.checked;
                               setSelectedDates((current) =>

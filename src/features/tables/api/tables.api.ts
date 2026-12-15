@@ -77,7 +77,7 @@ export async function listAreaOptions(
   signal: AbortSignal,
   filters: Pick<DirectoryQuery, 'kind' | 'status'> = {},
 ) {
-  const query = { ...filters, page: 1, pageSize: 50, sort: 'name.asc' } as const;
+  const query = { page: 1, pageSize: 50, sort: 'name.asc', ...filters } as const;
   const first = await listDirectory('areas', query, signal);
   const rest = await Promise.all(Array.from({ length: Math.max(0, first.pagination.totalPages - 1) }, (_, index) =>
     listDirectory('areas', { ...query, page: index + 2 }, signal)));

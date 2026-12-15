@@ -99,9 +99,10 @@ export function CancelProgramModal({
             </Alert>
           )}
 
-          <Text size="sm" fw={600}>
-            {formatProgramCode(program.id)} · {program.name}
-          </Text>
+          <Stack gap={2}>
+            <Text size="sm" fw={600}>{program.name}</Text>
+            <Text size="xs" c="dimmed">{formatProgramCode(program.id)}</Text>
+          </Stack>
 
           <Alert color="warning" icon={<CafeIcon name="info" />}>
             {t('events.schedules.cancelProgramNotice')}

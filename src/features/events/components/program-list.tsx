@@ -94,9 +94,12 @@ function ProgramDeleteModal({
           </Alert>
         )}
         <Stack gap="xs">
-          <Text size="sm" fw={600}>
-            {program ? `${formatProgramCode(program.id)} · ${program.name}` : null}
-          </Text>
+          {program && (
+            <Stack gap={2}>
+              <Text size="sm" fw={600}>{program.name}</Text>
+              <Text size="xs" c="dimmed">{formatProgramCode(program.id)}</Text>
+            </Stack>
+          )}
           <Text size="sm" c="dimmed">
             {t('events.programs.deleteNotice')}
           </Text>
@@ -454,7 +457,7 @@ export function ProgramList() {
                           <Badge variant="dot" color={displayStateColor(displayState)}>
                             {t(`events.programs.displayState.${displayState}`)}
                           </Badge>
-                          {program.status === 'PUBLISHED' && program.scheduleDisruptedAt && (
+                          {program.publicationState === 'UPDATING' && (
                             <Text size="xs">{t('events.programs.scheduleUpdating')}</Text>
                           )}
                         </Table.Td>

@@ -3,7 +3,7 @@ import classes from './cafe-icon.module.css';
 
 export const cafeIconNames = [
   'calendar', 'chevron-down', 'chevron-left', 'chevron-right', 'chevrons-left', 'chevrons-right', 'clock',
-  'eye', 'info', 'menu-book', 'minus', 'pencil', 'phone', 'plus', 'room', 'search', 'trash',
+  'eye', 'info', 'menu-book', 'minus', 'pencil', 'phone', 'plus', 'room', 'search', 'trash', 'upload',
 ] as const;
 
 export type CafeIconName = (typeof cafeIconNames)[number];

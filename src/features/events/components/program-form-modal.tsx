@@ -17,7 +17,8 @@ import {
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
-import { programErrorKey } from '../api/programs.api';
+import { ImagePicker, type ImageChange } from '@/shared/ui/image-picker';
+import { programCoverPayload, programErrorKey } from '../api/programs.api';
 import { ProgramAreaSelect } from './program-area-select';
 import { ProgramWriteError, programWriteBlock } from './program-write-error';
 import { useCreateProgram, useProgramAreas, useProgramDetail, useUpdateProgram } from '../hooks/use-programs';
@@ -87,9 +88,9 @@ function ProgramFormBody({
   const [description, setDescription] = useState(
     initialSpecial?.description ?? initialRecurring?.description ?? '',
   );
-  const [coverImageUrl, setCoverImageUrl] = useState(
-    initialSpecial?.coverImageUrl ?? initialRecurring?.coverImageUrl ?? '',
-  );
+  const currentCoverUrl = program?.coverImageUrl ?? null;
+  const [coverImage, setCoverImage] = useState<ImageChange>();
+  const coverImageUrl = coverImage === undefined ? currentCoverUrl ?? '' : '';
   const [eventDate, setEventDate] = useState(
     initialSpecial?.eventDate ?? initialRecurring?.eventDate ?? today,
   );
@@ -185,18 +186,23 @@ function ProgramFormBody({
         if (program && baseline && editRevision !== null) {
           const nextSnapshot = toEditableSnapshotFromSpecial(parsed.data);
           const patch = buildProgramPatchPayload(baseline, nextSnapshot, editRevision);
-          if (!patch) {
+          if (!patch && !coverImage) {
             onClose();
             return;
           }
-          const saved = await updateMutation.mutateAsync({ id: program.id, body: patch });
+          const saved = await updateMutation.mutateAsync({
+            id: program.id,
+            body: programCoverPayload(patch ?? { revision: editRevision }, coverImage),
+          });
           if (!mountedRef.current) return;
           onSaved?.(saved);
           onClose();
           return;
         }
 
-        const saved = await createMutation.mutateAsync(toCreateSpecialProgramPayload(parsed.data));
+        const saved = await createMutation.mutateAsync(
+          programCoverPayload(toCreateSpecialProgramPayload(parsed.data), coverImage),
+        );
         if (!mountedRef.current) return;
         onSaved?.(saved);
         onClose();
@@ -230,11 +236,14 @@ function ProgramFormBody({
     try {
       const nextSnapshot = toEditableSnapshotFromRecurring(parsed.data);
       const patch = buildProgramPatchPayload(baseline, nextSnapshot, editRevision);
-      if (!patch) {
+      if (!patch && !coverImage) {
         onClose();
         return;
       }
-      const saved = await updateMutation.mutateAsync({ id: program.id, body: patch });
+      const saved = await updateMutation.mutateAsync({
+        id: program.id,
+        body: programCoverPayload(patch ?? { revision: editRevision }, coverImage),
+      });
       if (!mountedRef.current) return;
       onSaved?.(saved);
       onClose();
@@ -289,23 +298,21 @@ function ProgramFormBody({
           onChange={(e) => setDescription(e.currentTarget.value)}
         />
 
-        <SimpleGrid cols={{ base: 1, xs: 2 }}>
-          <ProgramAreaSelect
-            directory={directory}
-            value={areaId}
-            disabled={pending}
-            error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
-            onChange={setAreaId}
-          />
-
-          <TextInput
-            label={t('events.programs.fields.coverImageUrl')}
-            placeholder={t('events.programs.placeholders.coverImageUrl')}
-            value={coverImageUrl}
-            error={fieldErrors.coverImageUrl ? t(fieldErrors.coverImageUrl) : undefined}
-            onChange={(e) => setCoverImageUrl(e.currentTarget.value)}
-          />
-        </SimpleGrid>
+        <ProgramAreaSelect
+          directory={directory}
+          value={areaId}
+          disabled={pending}
+          error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
+          onChange={setAreaId}
+        />
+        <ImagePicker
+          current={currentCoverUrl}
+          change={coverImage}
+          disabled={pending}
+          saving={pending && coverImage instanceof File}
+          ratio="16 / 9"
+          onChange={setCoverImage}
+        />
 
         <SimpleGrid cols={{ base: 1, xs: 3 }}>
           <TextInput
@@ -405,8 +412,7 @@ function ProgramFormBody({
               <TextInput
                 type="time"
                 step={registrationDeadlineTime.length > 5 ? 0.001 : 60}
-                label={t('events.programs.fields.startTime')}
-                aria-label={t('events.programs.fields.registrationDeadline')}
+                label={t('events.programs.fields.registrationDeadlineTime')}
                 required
                 value={registrationDeadlineTime}
                 error={
@@ -436,8 +442,7 @@ function ProgramFormBody({
               <TextInput
                 type="time"
                 step={cancellationDeadlineTime.length > 5 ? 0.001 : 60}
-                label={t('events.programs.fields.startTime')}
-                aria-label={t('events.programs.fields.cancellationDeadline')}
+                label={t('events.programs.fields.cancellationDeadlineTime')}
                 required
                 value={cancellationDeadlineTime}
                 error={

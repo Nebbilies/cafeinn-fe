@@ -116,7 +116,7 @@ export const programSchema = z.object({
   updatedAt: z.string(),
   specialEvent: specialEventSchema.nullable(),
   bookingAllowed: z.boolean(),
-  scheduleDisruptedAt: z.iso.datetime().nullable().optional(),
+  publicationState: z.enum(['PUBLISHED', 'UPDATING', 'CANCELLED']).nullish(),
 });
 
 export type Program = z.infer<typeof programSchema>;

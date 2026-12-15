@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
-  Alert,
   Anchor,
+  Alert,
   Badge,
   Box,
   Button,
@@ -17,6 +17,7 @@ import {
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
+import { CafeImage } from '@/shared/ui/cafe-image';
 import { artistErrorKey } from '../api/artists.api';
 import { programErrorKey } from '../api/programs.api';
 import { useArtistDetail } from '../hooks/use-artists';
@@ -344,10 +345,7 @@ export function ProgramDetailModal({
                     {t('events.programs.fields.bookingStatus')}
                   </Text>
                   <Text component="dd" m={0}>
-                    {program.scheduleDisruptedAt && program.status === 'PUBLISHED'
-                      ? t('events.programs.updating')
-                      : program.bookingAllowed ? t('events.programs.bookingEligible')
-                      : t('events.programs.bookingNotEligible')}
+                    {t(program.bookingAllowed ? 'events.programs.bookingEligible' : 'events.programs.bookingNotEligible')}
                   </Text>
                 </Box>
               </>
@@ -365,19 +363,23 @@ export function ProgramDetailModal({
             {program.coverImageUrl && (
               <Box style={{ gridColumn: '1 / -1' }}>
                 <Text component="dt" size="sm" c="dimmed">
-                  {t('events.programs.fields.coverImageUrl')}
+                  {t('events.programs.fields.coverImage')}
                 </Text>
                 <Text component="dd" m={0}>
-                  <Anchor href={program.coverImageUrl} target="_blank" rel="noreferrer">
-                    {program.coverImageUrl}
-                  </Anchor>
+                  <Box maw={440}>
+                    <Anchor href={program.coverImageUrl} target="_blank" rel="noreferrer">
+                      <CafeImage src={program.coverImageUrl} alt={program.name} ratio="16 / 9" />
+                    </Anchor>
+                  </Box>
                 </Text>
               </Box>
             )}
           </Box>
 
-          {program.kind === 'RECURRING' && program.status === 'PUBLISHED' && program.scheduleDisruptedAt && (
-            <Alert color="warning">{t('events.programs.scheduleUpdating')}</Alert>
+          {program.publicationState === 'UPDATING' && (
+            <Alert color="warning">
+              {t(program.kind === 'SPECIAL' ? 'events.programs.updating' : 'events.programs.scheduleUpdating')}
+            </Alert>
           )}
           {program.kind === 'RECURRING' && (
             <Alert color="info" icon={<CafeIcon name="info" />}>

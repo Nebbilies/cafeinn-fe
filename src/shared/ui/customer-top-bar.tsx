@@ -9,9 +9,8 @@ import classes from './customer-top-bar.module.css';
 
 type NavItem = { key: 'menu' | 'events' | 'rooms' | 'contact'; icon: CafeIconName; href: string | null };
 
-// Only room booking exists for guests so far; the other destinations are placeholders.
 const start: NavItem[] = [
-  { key: 'menu', icon: 'menu-book', href: null },
+  { key: 'menu', icon: 'menu-book', href: '/menu' },
   { key: 'events', icon: 'calendar', href: null },
 ];
 const end: NavItem[] = [

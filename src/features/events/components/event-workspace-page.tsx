@@ -40,11 +40,8 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
   return (
     <>
       <PortalPageHeader
-        title={
-          program
-            ? `${formatProgramCode(program.id)} · ${program.name}`
-            : t('portal.sections.events')
-        }
+        title={program?.name ?? t('portal.sections.events')}
+        context={program ? formatProgramCode(program.id) : undefined}
       />
 
       <Stack p="lg" gap="md">
@@ -120,8 +117,10 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
                     </Badge>
                   </Group>
                   <Text size="sm" c="dimmed" mt={4}>
-                    {formatVietnamDateTime(program.startsAt)} – {formatVietnamTime(program.endsAt)}{' '}
-                    · {directory.name(program.areaId) ?? t('events.programs.areaLabel', { id: program.areaId })}
+                    {formatVietnamDateTime(program.startsAt)} – {formatVietnamTime(program.endsAt)}
+                  </Text>
+                  <Text size="sm" c="dimmed">
+                    {directory.name(program.areaId) ?? t('events.programs.areaLabel', { id: program.areaId })}
                   </Text>
                 </Box>
 
@@ -155,7 +154,7 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
               </Group>
             </Paper>
 
-            {program.scheduleDisruptedAt && program.status === 'PUBLISHED' && (
+            {program.publicationState === 'UPDATING' && (
               <Alert color="warning">
                 {t(program.kind === 'SPECIAL' ? 'events.programs.updating' : 'events.programs.scheduleUpdating')}
               </Alert>
