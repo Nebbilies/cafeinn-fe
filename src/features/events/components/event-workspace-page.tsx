@@ -24,7 +24,7 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
   const { t } = useTranslation();
   const directory = useProgramAreas();
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [visited, setVisited] = useState({ schedules: !showOverview, invitations: !showOverview });
+  const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
   const [workspaceFeedback, setWorkspaceFeedback] = useState<string | null>(null);
 
   const programId = /^\d+$/.test(rawId) && Number(rawId) > 0 && Number(rawId) <= 2_147_483_647
@@ -159,25 +159,24 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
               </Alert>
             )}
             <Tabs
-              defaultValue={showOverview ? 'overview' : 'schedules'}
+              defaultValue={showOverview ? 'overview' : 'invitations'}
+              keepMounted={false}
               onChange={(tab) => {
-                if (tab === 'schedules' || tab === 'invitations') {
-                  setVisited(current => ({ ...current, [tab]: true }));
-                }
+                if (tab === 'schedules') setScheduleMounted(true);
               }}
             >
               <Tabs.List>
-                <Tabs.Tab value="schedules">{t('events.workspace.schedulesTab')}</Tabs.Tab>
                 <Tabs.Tab value="invitations">{t('events.workspace.invitationsTab')}</Tabs.Tab>
+                <Tabs.Tab value="schedules">{t('events.workspace.schedulesTab')}</Tabs.Tab>
                 <Tabs.Tab value="overview">{t('events.workspace.overviewTab')}</Tabs.Tab>
               </Tabs.List>
 
-              <Tabs.Panel value="schedules" pt="md">
-                {visited.schedules && <ScheduleTimeline program={program} />}
+              <Tabs.Panel value="schedules" pt="md" keepMounted>
+                {scheduleMounted && <ScheduleTimeline program={program} />}
               </Tabs.Panel>
 
               <Tabs.Panel value="invitations" pt="md">
-                {visited.invitations && <InvitationList program={program} />}
+                <InvitationList program={program} />
               </Tabs.Panel>
 
               <Tabs.Panel value="overview" pt="md">

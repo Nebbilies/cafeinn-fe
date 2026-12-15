@@ -27,29 +27,30 @@ type ListPaginationProps<Size extends number> = {
   pageSizes: readonly Size[];
   /** Accessible name of the navigation landmark. */
   label: string;
+  compact?: boolean;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: Size) => void;
 };
 
 /** Data-browser footer: result summary, page size menu and first/previous/next/last controls. */
-export function ListPagination<Size extends number>({ summary, pageSize, pageSizes, label, onPageChange, onPageSizeChange }: ListPaginationProps<Size>) {
+export function ListPagination<Size extends number>({ summary, pageSize, pageSizes, label, compact = false, onPageChange, onPageSizeChange }: ListPaginationProps<Size>) {
   const { t } = useTranslation();
   const { page, pageCount, start, end, total } = summary;
   const pageButton = (icon: CafeIconName, buttonLabel: string, target: number, disabled: boolean) => (
-    <ActionIcon variant="default" size={36} aria-label={buttonLabel} disabled={disabled} onClick={() => onPageChange(target)}>
+    <ActionIcon variant="default" size={compact ? 32 : 36} aria-label={buttonLabel} disabled={disabled} onClick={() => onPageChange(target)}>
       <CafeIcon name={icon} />
     </ActionIcon>
   );
 
   return (
-    <nav className={classes.pagination} aria-label={label}>
+    <nav className={compact ? `${classes.pagination} ${classes.compact}` : classes.pagination} aria-label={label}>
       <Text size="sm" c="dimmed" className={classes.summary} aria-live="polite">
         {total ? t('shared.pagination.summary', { start, end, total }) : t('shared.pagination.empty')}
       </Text>
       <Menu position="top-end" withinPortal>
         <Menu.Target>
-          <Button variant="default" size="sm" rightSection={<CafeIcon name="chevron-down" />} aria-label={`${t('shared.pagination.pageSizeLabel')}: ${t('shared.pagination.pageSize', { count: pageSize })}`}>
-            {t('shared.pagination.pageSize', { count: pageSize })}
+          <Button variant="default" size={compact ? 'xs' : 'sm'} rightSection={<CafeIcon name="chevron-down" />} aria-label={`${t('shared.pagination.pageSizeLabel')}: ${t('shared.pagination.pageSize', { count: pageSize })}`}>
+            {t(compact ? 'shared.pagination.compactPageSize' : 'shared.pagination.pageSize', { count: pageSize })}
           </Button>
         </Menu.Target>
         <Menu.Dropdown>

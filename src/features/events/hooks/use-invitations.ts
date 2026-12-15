@@ -1,51 +1,105 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { sessionQuery } from '@/features/auth/api/auth.api';
+import { ApiError } from '@/shared/api/api-error';
+import { handleAccessError } from '@/shared/api/query-access';
 import { artistKeys } from '../api/artists.queries';
 import {
   createProgramInvitation,
-  resendInvitation,
-  supersedeInvitation,
+  retryInvitationEmail,
+  withdrawInvitation,
 } from '../api/invitations.api';
-import { invitationKeys, programInvitationsQueryOptions } from '../api/invitations.queries';
+import {
+  invitationDetailQueryOptions,
+  invitationKeys,
+  invitationScope,
+  isCurrentInvitationSession,
+  programInvitationsQueryOptions,
+} from '../api/invitations.queries';
+import type { ArtistInvitation, CreateInvitationInput, InvitationListQuery } from '../schemas/invitation.schema';
 
-export function useProgramInvitations(programId: number | null, enabled = true) {
+function useInvitationAccess() {
+  const client = useQueryClient();
+  const session = useQuery({ ...sessionQuery, enabled: false });
+  const scope = invitationScope(session.data);
+  const { data: denied } = useQuery({
+    queryKey: invitationKeys.access(scope),
+    enabled: false,
+    initialData: false,
+  });
+  return { client, scope, denied: denied || !scope };
+}
+
+export function useProgramInvitations(programId: number, query: InvitationListQuery, enabled = true) {
+  const { client, scope, denied } = useInvitationAccess();
+  const list = useQuery({
+    ...programInvitationsQueryOptions(client, scope, programId, query),
+    enabled: enabled && !denied,
+  });
+  return { ...list, denied };
+}
+
+export function useInvitationDetail(programId: number, id: number) {
+  const { client, scope, denied } = useInvitationAccess();
   return useQuery({
-    ...programInvitationsQueryOptions(programId ?? 0),
-    enabled: enabled && programId !== null,
+    ...invitationDetailQueryOptions(client, scope, programId, id),
+    enabled: !denied,
+  });
+}
+
+function useInvitationWrite<T>(
+  programId: number,
+  request: (variables: T) => Promise<ArtistInvitation>,
+) {
+  const { client, scope } = useInvitationAccess();
+  const accessKey = invitationKeys.access(scope);
+
+  function requireAccess() {
+    if (!isCurrentInvitationSession(client, scope) || client.getQueryData(accessKey)) {
+      throw new Error('Invitation access changed');
+    }
+  }
+
+  return useMutation({
+    retry: false,
+    mutationFn: async (variables: T) => {
+      requireAccess();
+      const result = await request(variables);
+      requireAccess();
+      return result;
+    },
+    onSuccess: async () => {
+      requireAccess();
+      await Promise.all([
+        client.invalidateQueries({ queryKey: invitationKeys.byProgram(scope, programId) }),
+        client.invalidateQueries({ queryKey: artistKeys.all }),
+      ]);
+      requireAccess();
+    },
+    onError: (error) => {
+      if (!isCurrentInvitationSession(client, scope) || !(error instanceof ApiError)) return;
+      if (error.code === 'ORIGIN_REJECTED') return;
+      handleAccessError(client, invitationKeys.data(scope), accessKey, error);
+      if (error.status === 401) client.setQueryData(sessionQuery.queryKey, null);
+    },
   });
 }
 
 export function useCreateInvitation(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (body: unknown) => createProgramInvitation(programId, body),
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: invitationKeys.byProgram(programId) }),
-        client.invalidateQueries({ queryKey: artistKeys.all }),
-      ]);
-    },
-  });
+  return useInvitationWrite(programId, (body: CreateInvitationInput) =>
+    createProgramInvitation(programId, body),
+  );
 }
 
-export function useResendInvitation(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => resendInvitation(id),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: invitationKeys.byProgram(programId) });
-    },
-  });
-}
+type InvitationAction =
+  | { kind: 'retry'; id: number; confirmUncertainAttempt?: number }
+  | { kind: 'withdraw'; id: number; reason: string };
 
-export function useSupersedeInvitation(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
-      supersedeInvitation(id, reason),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: invitationKeys.byProgram(programId) });
-    },
-  });
+export function useInvitationAction(programId: number) {
+  return useInvitationWrite(programId, (action: InvitationAction) =>
+    action.kind === 'retry'
+      ? retryInvitationEmail(programId, action.id, action.confirmUncertainAttempt)
+      : withdrawInvitation(programId, action.id, action.reason),
+  );
 }

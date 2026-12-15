@@ -36,11 +36,18 @@ export function PortalShell({ children }: { children: ReactNode }) {
     if (session.data !== undefined && !session.data?.permissions.includes('users.manage'))
       client.removeQueries({ queryKey: ['private', 'employees'] });
     if (session.data !== undefined) {
-      client.removeQueries({
-        queryKey: ['private', 'programs'],
-        predicate: ({ queryKey }) => !session.data?.permissions.includes('events.manage')
-          || queryKey[2] !== session.data.id || queryKey[3] !== session.data.sessionGeneration,
-      });
+      for (const feature of ['programs', 'invitations']) {
+        client.removeQueries({
+          queryKey: ['private', feature],
+          predicate: ({ queryKey }) => !session.data?.permissions.includes('events.manage')
+            || queryKey[2] !== session.data.id || queryKey[3] !== session.data.sessionGeneration,
+        });
+      }
+      if (!session.data?.permissions.includes('events.manage')) {
+        for (const feature of ['artists', 'schedules']) {
+          client.removeQueries({ queryKey: ['private', feature] });
+        }
+      }
       client.removeQueries({
         queryKey: orderKeys.tableOrdersAll,
         predicate: ({ queryKey }) => !session.data || !canAccessSection(session.data, 'sales')
@@ -72,8 +79,10 @@ export function PortalShell({ children }: { children: ReactNode }) {
     onSuccess: async () => {
       await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
       client.setQueryData(sessionQuery.queryKey, null);
+      for (const feature of ['invitations', 'artists', 'programs', 'schedules']) {
+        client.removeQueries({ queryKey: ['private', feature] });
+      }
       client.removeQueries({ queryKey: ['private', 'employees'] });
-      client.removeQueries({ queryKey: ['private', 'programs'] });
       client.removeQueries({ queryKey: ['private', 'reports'] });
       client.removeQueries({ queryKey: ['private', 'audit-log'] });
       client.removeQueries({ queryKey: ['private', 'menu'] });

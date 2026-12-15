@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Group, Modal, Select, Stack, Text } from '@mantine/core';
+import { Alert, Button, Group, Modal, Pagination, Select, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
@@ -52,15 +52,19 @@ function AssignmentModalBody({
   const { t } = useTranslation();
   const client = useQueryClient();
   const attachMutation = useAttachSlotAssignment(programId);
-  const invitationsQuery = useProgramInvitations(programId);
   const mountedRef = useRef(true);
 
   const [artistId, setArtistId] = useState<number | null>(null);
   const [invitationId, setInvitationId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const invitationsQuery = useProgramInvitations(programId, {
+    page,
+    pageSize: 10,
+    artistId: artistId ?? undefined,
+    startsAfter: slot.startsAt,
+    endsBefore: slot.endsAt,
+  }, artistId !== null);
   const [artistError, setArtistError] = useState<string | undefined>(undefined);
-  const [prevInvitationsUpdatedAt, setPrevInvitationsUpdatedAt] = useState(
-    invitationsQuery.dataUpdatedAt,
-  );
 
   const pending = attachMutation.isPending;
   const denied =
@@ -88,29 +92,25 @@ function AssignmentModalBody({
     onPendingChange?.(pending);
   }, [pending, onPendingChange]);
 
-  const artistActiveInvitations = (invitationsQuery.data ?? []).filter(
-    (inv) => artistId !== null && inv.artistId === artistId && inv.status !== 'SUPERSEDED',
-  );
-  const matchingInvitations = artistActiveInvitations.filter((inv) =>
-    doesInvitationMatchSlotTime(inv, slot),
-  );
-  const hasOtherTimeInvitations =
-    artistActiveInvitations.length > 0 && matchingInvitations.length === 0;
-
-  if (invitationsQuery.dataUpdatedAt !== prevInvitationsUpdatedAt) {
-    setPrevInvitationsUpdatedAt(invitationsQuery.dataUpdatedAt);
-    if (
-      invitationsQuery.isSuccess &&
-      invitationId !== null &&
-      !matchingInvitations.some((inv) => String(inv.id) === invitationId)
-    ) {
-      setInvitationId(null);
-    }
+  const pages = invitationsQuery.data?.pagination.totalPages;
+  if (pages !== undefined && page > Math.max(1, pages)) {
+    setPage(Math.max(1, pages));
+    setInvitationId(null);
   }
+
+  // The server's time filters include shorter performances inside the slot.
+  const matchingInvitations = (invitationsQuery.data?.items ?? []).filter(
+    inv => inv.artistId === artistId && inv.status !== 'SUPERSEDED' && doesInvitationMatchSlotTime(inv, slot),
+  );
+  if (invitationId && (invitationsQuery.denied || !matchingInvitations.some(inv => String(inv.id) === invitationId))) {
+    setInvitationId(null);
+  }
+  const blocked = invitationsQuery.denied || (invitationId !== null &&
+    (invitationsQuery.isFetching || invitationsQuery.isError));
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || blocked) return;
     if (!canSubmit) {
       onClose();
       return;
@@ -173,22 +173,23 @@ function AssignmentModalBody({
           error={artistError ? t(artistError) : undefined}
           onChange={(artist) => {
             setArtistId(artist?.id ?? null);
+            setPage(1);
             setInvitationId(null);
           }}
           onModalOpenChange={onNestedModalOpenChange}
         />
 
-        {invitationsQuery.isPending && (
+        {artistId !== null && invitationsQuery.isPending && !invitationsQuery.denied && (
           <Text role="status" size="xs" c="dimmed">
             {t('auth.loading')}
           </Text>
         )}
 
-        {invitationsQuery.error && (
+        {artistId !== null && (invitationsQuery.denied || invitationsQuery.error) && (
           <Alert color="error" role="alert" icon={<CafeIcon name="info" />}>
             <Group justify="space-between" align="center" gap="sm" wrap="wrap">
               <Text size="sm">
-                {t(invitationErrorKey(invitationsQuery.error), {
+                {t(invitationsQuery.denied ? 'auth.errors.FORBIDDEN' : invitationErrorKey(invitationsQuery.error), {
                   defaultValue: t('auth.errors.generic'),
                 })}
               </Text>
@@ -206,7 +207,7 @@ function AssignmentModalBody({
           </Alert>
         )}
 
-        {artistId !== null && matchingInvitations.length > 0 && (
+        {artistId !== null && !invitationsQuery.denied && matchingInvitations.length > 0 && (
           <Select
             label={t('events.schedules.fields.invitationLink')}
             placeholder={t('events.schedules.placeholders.invitationLink')}
@@ -222,17 +223,31 @@ function AssignmentModalBody({
           />
         )}
 
-        {artistId !== null && hasOtherTimeInvitations && (
+        {artistId !== null && invitationsQuery.isSuccess && !invitationsQuery.denied && matchingInvitations.length === 0 && (
           <Text size="xs" c="dimmed">
-            {t('events.schedules.noMatchingTimeInvitation')}
+            {t(pages && pages > 1 ? 'events.invitations.noMatchOnPage' : 'events.schedules.noMatchingTimeInvitation')}
           </Text>
+        )}
+
+        {artistId !== null && !invitationsQuery.denied && pages !== undefined && pages > 1 && (
+          <Pagination
+            aria-label={t('events.invitations.candidatePagination')}
+            size="sm"
+            disabled={pending}
+            total={pages}
+            value={page}
+            onChange={value => {
+              setPage(value);
+              setInvitationId(null);
+            }}
+          />
         )}
 
         <Group justify="flex-end" gap="sm" mt="xs">
           <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
             {t('foundations.cancel')}
           </Button>
-          <Button type="submit" size="sm" loading={pending} disabled={!canSubmit}>
+          <Button type="submit" size="sm" loading={pending} disabled={!canSubmit || blocked}>
             {t('events.schedules.actions.assignArtist')}
           </Button>
         </Group>
@@ -275,7 +290,7 @@ export function AssignmentModal({
     >
       {opened && versionId !== null && slot !== null && (
         <AssignmentModalBody
-          key={`assign-${slot.id}`}
+          key={`assign-${programId}-${versionId}-${slot.id}-${slot.startsAt}-${slot.endsAt}`}
           programId={programId}
           versionId={versionId}
           slot={slot}
