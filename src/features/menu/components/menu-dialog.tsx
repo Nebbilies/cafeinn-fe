@@ -5,7 +5,9 @@ import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { getMenuRecord, listStatusHistory, type MenuMode, type MenuMutation, type MenuRecord } from '../api/menu.api';
+import { CafeImage } from '@/shared/ui/cafe-image';
+import { ImagePicker, type ImageChange } from '@/shared/ui/image-picker';
+import { getMenuRecord, listStatusHistory, MenuImageSaveError, type MenuItem, type MenuMode, type MenuMutation, type MenuRecord } from '../api/menu.api';
 
 export type MenuDialogState =
   | { kind: 'create' }
@@ -20,7 +22,7 @@ type DialogProps = {
   error?: string;
   onNameEdit?: () => void;
   onClose: () => void;
-  onSubmit: (input: MenuMutation) => void;
+  onSubmit: (input: MenuMutation) => Promise<unknown>;
 };
 
 function RecordDetails({ mode, keys, id }: { mode: MenuMode; keys: readonly unknown[]; id: number }) {
@@ -51,6 +53,7 @@ function RecordDetails({ mode, keys, id }: { mode: MenuMode; keys: readonly unkn
       ) : (
         <>
           <Text>{entry.category.name} / {money(entry.unitPrice)} / {t('menu.status.' + entry.status)}</Text>
+          {entry.imageUrl && <CafeImage src={entry.imageUrl} alt={entry.name} ratio="16 / 9" />}
           <Text component="h3" fw={600} mb={0}>{t('menu.history')}</Text>
           {history.isPending && <Text role="status">{t('auth.loading')}</Text>}
           {history.isError && <Alert color="error">{t('auth.errors.generic')}</Alert>}
@@ -83,7 +86,9 @@ function RecordDetails({ mode, keys, id }: { mode: MenuMode; keys: readonly unkn
 
 export function MenuDialog({ mode, keys, dialog, categories, pending, error, onNameEdit, onClose, onSubmit }: DialogProps) {
   const { t } = useTranslation();
-  const entry = dialog.kind === 'create' ? undefined : dialog.record;
+  const [saved, setSaved] = useState<MenuItem>();
+  const [image, setImage] = useState<ImageChange>();
+  const entry = saved ?? (dialog.kind === 'create' ? undefined : dialog.record);
   const item = entry && 'status' in entry ? entry : undefined;
   const [name, setName] = useState(entry?.name ?? '');
   const [description, setDescription] = useState(entry?.description ?? '');
@@ -96,13 +101,17 @@ export function MenuDialog({ mode, keys, dialog, categories, pending, error, onN
     ...(mode === 'items' && Number(categoryId) !== item?.categoryId && { categoryId: Number(categoryId) }),
     ...(mode === 'items' && price !== item?.unitPrice && { unitPrice: Number(price) }),
   };
-  const formValid = name.trim().length > 0 && itemFieldsValid && Object.keys(fields).length > 0;
+  const formValid = name.trim().length > 0 && itemFieldsValid && (Object.keys(fields).length > 0 || image !== undefined);
   const subject = t(mode === 'items' ? 'menu.item' : 'menu.categorySubject');
 
-  function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!formValid) return;
-    onSubmit({ kind: 'save', mode, id: entry?.id, body: fields });
+    try {
+      await onSubmit({ kind: 'save', mode, id: entry?.id, body: fields, image });
+    } catch (error) {
+      if (error instanceof MenuImageSaveError) setSaved(error.saved);
+    }
   }
 
   return (
@@ -122,7 +131,7 @@ export function MenuDialog({ mode, keys, dialog, categories, pending, error, onN
             <Text>{t('menu.confirmDelete', { name: entry.name })}</Text>
             <Group justify="flex-end">
               <Button variant="default" disabled={pending} onClick={onClose}>{t('menu.close')}</Button>
-              <Button color="error" loading={pending} onClick={() => onSubmit({ kind: 'delete', mode, id: entry.id })}>{t('menu.delete')}</Button>
+              <Button color="error" loading={pending} onClick={() => { void onSubmit({ kind: 'delete', mode, id: entry.id }).catch(() => {}); }}>{t('menu.delete')}</Button>
             </Group>
           </>
         )}
@@ -145,12 +154,14 @@ export function MenuDialog({ mode, keys, dialog, categories, pending, error, onN
                 <>
                   <Select searchable label={t('menu.category')} data={categories} value={categoryId} onChange={setCategoryId} allowDeselect={false} required />
                   <NumberInput label={t('menu.columns.price')} value={price} onChange={setPrice} min={0} max={4_294_967_295} allowNegative={false} allowDecimal={false} clampBehavior="none" hideControls required />
+                  <ImagePicker current={item?.imageUrl} change={image} onChange={setImage} disabled={pending}
+                    saving={pending && image instanceof File} />
                 </>
               )}
               <Textarea label={t('menu.description')} value={description} onChange={(event) => setDescription(event.currentTarget.value)} maxLength={255} autosize minRows={2} />
               <Group justify="flex-end">
                 <Button variant="default" disabled={pending} onClick={onClose}>{t('menu.close')}</Button>
-                <Button type="submit" disabled={!formValid} loading={pending}>{t('menu.save')}</Button>
+                <Button type="submit" disabled={!formValid} loading={pending}>{t(saved && error ? 'images.retry' : 'menu.save')}</Button>
               </Group>
             </Stack>
           </form>

@@ -1,6 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { sessionQuery } from '@/features/auth/api/auth.api';
+import { getDirectoryRecord, listAreaOptions, type AreaRecord } from '@/features/tables/api/tables.api';
 import {
   createProgram,
   createRecurringBatch,
@@ -14,6 +17,35 @@ import {
   programsListQueryOptions,
 } from '../api/programs.queries';
 import type { ProgramListQuery } from '../schemas/program.schema';
+
+const acousticAreaFilters = { kind: 'ACOUSTIC', status: 'ACTIVE' } as const;
+const noAreas: AreaRecord[] = [];
+
+export function useProgramArea(initialId: number | null = null) {
+  const { data: session } = useQuery(sessionQuery);
+  const scope = ['private', 'program-areas', session?.id, session?.sessionGeneration] as const;
+  const [selectedId, setAreaId] = useState(initialId);
+  const list = useQuery({
+    queryKey: [...scope, 'options', acousticAreaFilters],
+    queryFn: ({ signal }) => listAreaOptions(signal, acousticAreaFilters),
+    enabled: Boolean(session),
+    retry: false,
+  });
+  const areas = list.data ?? noAreas;
+  const selectedIsActive = areas.some(({ id }) => id === selectedId);
+  const usingSavedArea = selectedId !== null && selectedId === initialId;
+  const savedArea = useQuery({
+    queryKey: [...scope, 'detail', initialId],
+    queryFn: ({ signal }) => getDirectoryRecord('areas', initialId ?? 0, signal),
+    enabled: Boolean(session) && !list.isPending && usingSavedArea && !selectedIsActive,
+    retry: false,
+  });
+
+  const defaultId = selectedId === null && areas.length === 1 ? areas[0].id : null;
+  const areaId = selectedIsActive || usingSavedArea ? selectedId : defaultId;
+
+  return { areaId, setAreaId, areas, list, savedArea: usingSavedArea ? savedArea.data : undefined };
+}
 
 export function usePrograms(query: ProgramListQuery, enabled = true) {
   return useQuery({

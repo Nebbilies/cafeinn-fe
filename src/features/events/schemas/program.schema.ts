@@ -5,7 +5,6 @@ export const programStatuses = ['DRAFT', 'PUBLISHED', 'CANCELLED'] as const;
 export const programSorts = ['startsAt.asc', 'startsAt.desc', 'name.asc', 'name.desc'] as const;
 export const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 
-export const DEFAULT_ACOUSTIC_AREA_ID = 2;
 export const DEFAULT_HOLD_MINUTES = 30;
 export const MAX_RECURRENCE_DAYS = 90;
 export const VIETNAM_OFFSET = '+07:00';

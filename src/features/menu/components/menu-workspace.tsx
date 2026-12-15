@@ -9,12 +9,14 @@ import { errorKey, sessionQuery } from '@/features/auth/api/auth.api';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { PortalIcon } from '@/features/portal/components/portal-icon';
 import { ApiError } from '@/shared/api/api-error';
+import { imageErrorKey } from '@/shared/api/image-errors';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { ListPagination } from '@/shared/ui/list-pagination';
 import tableStyles from '@/shared/ui/data-table.module.css';
-import { listCategoryOptions, listMenu, menuStatuses, mutateMenu, type MenuMode, type MenuSort, type MenuStatus } from '../api/menu.api';
+import { listCategoryOptions, listMenu, MenuImageSaveError, menuStatuses, mutateMenu, type MenuMode, type MenuSort, type MenuStatus } from '../api/menu.api';
+import { publicMenuKey } from '../api/public-menu.api';
 import { MenuDialog, type MenuDialogState } from './menu-dialog';
 import classes from './menu.module.css';
 
@@ -66,11 +68,15 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
   const mutation = useMutation({
     mutationFn: mutateMenu,
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: keys });
+      await Promise.all([client.invalidateQueries({ queryKey: keys }), client.invalidateQueries({ queryKey: publicMenuKey })]);
       setDialog(undefined);
       setFeedback({ id: Date.now(), text: t('menu.saved') });
     },
     onError: async (failure) => {
+      if (failure instanceof MenuImageSaveError) {
+        await Promise.all([client.invalidateQueries({ queryKey: keys }), client.invalidateQueries({ queryKey: publicMenuKey })]);
+        failure = failure.cause instanceof Error ? failure.cause : failure;
+      }
       if (!(failure instanceof ApiError)) return;
       if (failure.status === 401 || failure.status === 403) {
         await client.invalidateQueries({ queryKey: sessionQuery.queryKey });
@@ -105,9 +111,10 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
     mutation.reset();
     setDialog(next);
   };
-  const mutationError = mutation.error instanceof ApiError && localErrors.has(mutation.error.code)
-    ? t('menu.errors.' + mutation.error.code)
-    : mutation.error ? t(errorKey(mutation.error), { defaultValue: t('auth.errors.generic') }) : undefined;
+  const underlyingError = mutation.error instanceof MenuImageSaveError ? mutation.error.cause : mutation.error;
+  const mutationError = underlyingError instanceof ApiError && localErrors.has(underlyingError.code)
+    ? t('menu.errors.' + underlyingError.code)
+    : mutation.error ? t(imageErrorKey(underlyingError) ?? errorKey(underlyingError), { defaultValue: t('auth.errors.generic') }) : undefined;
   const resetDuplicateName = mutation.error instanceof ApiError && mutation.error.code === 'DUPLICATE_IDENTIFIER'
     ? mutation.reset : undefined;
   const statusChoices = menuStatuses.map((value) => ({ value, label: t('menu.status.' + value) }));
@@ -233,7 +240,7 @@ function MenuDirectory({ mode, staffId, manage }: { mode: MenuMode; staffId: num
             pageSize={query.pageSize} pageSizes={pageSizes} onPageChange={changePage} onPageSizeChange={(pageSize) => setQuery({ ...query, page: 1, pageSize })} />
         </Paper>
       </div>
-      {dialog && <MenuDialog mode={mode} keys={keys} dialog={dialog} categories={categoryChoices} pending={mutation.isPending} error={mutationError} onNameEdit={resetDuplicateName} onClose={() => setDialog(undefined)} onSubmit={(input) => mutation.mutate(input)} />}
+      {dialog && <MenuDialog mode={mode} keys={keys} dialog={dialog} categories={categoryChoices} pending={mutation.isPending} error={mutationError} onNameEdit={resetDuplicateName} onClose={() => setDialog(undefined)} onSubmit={mutation.mutateAsync} />}
       <FeedbackToast message={feedback} onClose={clearFeedback} />
     </>
   );

@@ -10,7 +10,6 @@ import {
   Divider,
   Group,
   Modal,
-  NumberInput,
   Paper,
   ScrollArea,
   Stack,
@@ -20,10 +19,10 @@ import {
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
-import { programErrorKey } from '../api/programs.api';
-import { useCreateRecurringBatch, usePreviewRecurringBatch } from '../hooks/use-programs';
+import { ImagePicker, type ImageChange } from '@/shared/ui/image-picker';
+import { programCoverPayload, programErrorKey } from '../api/programs.api';
+import { useCreateRecurringBatch, usePreviewRecurringBatch, useProgramArea } from '../hooks/use-programs';
 import {
-  DEFAULT_ACOUSTIC_AREA_ID,
   formatProgramCode,
   formatVietnamTime,
   recurringBatchFormSchema,
@@ -34,6 +33,7 @@ import {
   type RecurringPreview,
   type Weekday,
 } from '../schemas/program.schema';
+import { ProgramAreaField } from './program-area-field';
 
 type RecurringBatchModalProps = {
   opened: boolean;
@@ -58,10 +58,12 @@ function RecurringBatchBody({
   const mountedRef = useRef(true);
   const previewRequestIdRef = useRef(0);
 
-  const [areaId, setAreaId] = useState<number>(DEFAULT_ACOUSTIC_AREA_ID);
+  const areaSelection = useProgramArea();
+  const areaId = areaSelection.areaId ?? 0;
+  const awaitingArea = areaSelection.areas.length === 0;
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [coverImageUrl, setCoverImageUrl] = useState('');
+  const [coverImage, setCoverImage] = useState<ImageChange>();
   const [fromDate, setFromDate] = useState(
     () => toVietnamDateAndTime(new Date().toISOString()).date,
   );
@@ -81,6 +83,7 @@ function RecurringBatchBody({
 
   const pending = previewMutation.isPending || createMutation.isPending;
   const serverError = createMutation.error ?? previewMutation.error;
+  const previewMatchesArea = previewInput?.areaId === areaId;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -105,13 +108,13 @@ function RecurringBatchBody({
 
   const handlePreview = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || awaitingArea) return;
 
     const parsed = recurringBatchFormSchema.safeParse({
       areaId,
       name,
       description,
-      coverImageUrl,
+      coverImageUrl: '',
       fromDate,
       toDate,
       weekdays: selectedWeekdays,
@@ -148,12 +151,12 @@ function RecurringBatchBody({
   };
 
   const handleCreate = async () => {
-    if (pending || !previewInput || selectedDates.length === 0) return;
+    if (pending || !previewInput || !previewMatchesArea || selectedDates.length === 0) return;
     try {
-      const result = await createMutation.mutateAsync({
+      const result = await createMutation.mutateAsync(programCoverPayload({
         input: previewInput,
         selectedDates,
-      });
+      }, coverImage));
       if (!mountedRef.current) return;
       onCreated?.(result);
       onClose();
@@ -211,35 +214,15 @@ function RecurringBatchBody({
           }}
         />
 
-        <Group grow align="flex-start">
-          <NumberInput
-            label={t('events.programs.fields.areaId')}
-            required
-            disabled={creating}
-            min={1}
-            allowDecimal={false}
-            value={areaId}
-            error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
-            onChange={(value) => {
-              if (typeof value === 'number') {
-                setAreaId(value);
-                invalidatePreview();
-              }
-            }}
-          />
-
-          <TextInput
-            label={t('events.programs.fields.coverImageUrl')}
-            placeholder={t('events.programs.placeholders.coverImageUrl')}
-            disabled={creating}
-            value={coverImageUrl}
-            error={fieldErrors.coverImageUrl ? t(fieldErrors.coverImageUrl) : undefined}
-            onChange={(e) => {
-              setCoverImageUrl(e.currentTarget.value);
-              invalidatePreview();
-            }}
-          />
-        </Group>
+        <ProgramAreaField
+          selection={areaSelection}
+          disabled={creating}
+          error={fieldErrors.areaId ? t(fieldErrors.areaId) : undefined}
+          onChange={invalidatePreview}
+        />
+        <ImagePicker change={coverImage} ratio="16 / 9" disabled={pending}
+          saving={creating && coverImage instanceof File}
+          onChange={(next) => { setCoverImage(next); invalidatePreview(); }} />
 
         <Group grow align="flex-start">
           <TextInput
@@ -328,13 +311,13 @@ function RecurringBatchBody({
             variant="light"
             size="sm"
             loading={previewMutation.isPending}
-            disabled={creating}
+            disabled={creating || awaitingArea}
           >
             {t('events.programs.previewAction')}
           </Button>
         </Group>
 
-        {preview && (
+        {preview && previewMatchesArea && (
           <>
             <Divider />
             <Group justify="space-between" align="center" wrap="wrap">
@@ -407,7 +390,7 @@ function RecurringBatchBody({
           <Button variant="default" size="sm" onClick={onClose} disabled={pending}>
             {t('foundations.cancel')}
           </Button>
-          {preview && (
+          {preview && previewMatchesArea && (
             <Button
               size="sm"
               loading={createMutation.isPending}
