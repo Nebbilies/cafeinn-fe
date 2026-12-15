@@ -199,18 +199,23 @@ test('recurringBatchFormSchema validates range, weekdays, and builds batch paylo
     });
   }
 
-  const tooLong = recurringBatchFormSchema.safeParse({
+  const previewThrough = (toDate: string) => recurringBatchFormSchema.safeParse({
     areaId: 2,
     name: 'Acoustic',
     description: 'Mô tả',
     coverImageUrl: '',
     fromDate: '2026-01-01',
-    toDate: '2026-06-01',
+    toDate,
     weekdays: ['FRI'],
     startTime: '19:30',
     endTime: '21:30',
   });
-  assert.equal(tooLong.success, false);
+
+  assert.equal(previewThrough('2026-06-01').success, true);
+  assert.equal(previewThrough('2027-01-01').success, true, '366 inclusive days are allowed');
+  const tooLong = previewThrough('2027-01-02');
+  assert.equal(tooLong.success, false, '367 inclusive days exceed the preview limit');
+  assert.equal(tooLong.error?.issues[0]?.message, 'events.programs.errors.dateRangeTooLong');
 });
 
 test('canEditOrDeleteDraft and programPageSchema match backend contract', () => {
