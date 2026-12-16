@@ -42,6 +42,9 @@
     "cashTitle": "Đối soát tiền mặt",
     "counted": "Tiền mặt thực đếm (VND)",
     "enterCount": "Nhập số tiền mặt thực đếm.",
+    "confirmTotals": "Xác nhận tiền mặt kỳ vọng mới trước khi đóng ca.",
+    "totalsChanged": "Tiền mặt kỳ vọng đã đổi từ {{from}} thành {{to}} trong lúc đếm. Kiểm đếm lại nếu cần, rồi xác nhận số mới.",
+    "useNewTotals": "Dùng số mới",
     "confirm": "Xác nhận đóng ca"
   },
   "difference": {

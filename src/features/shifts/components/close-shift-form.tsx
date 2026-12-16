@@ -1,15 +1,16 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { Button, Checkbox, Group, Loader, Paper, Stack, Text } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { shiftErrorKey } from '../api/shifts.queries';
 import { useClosingPreview } from '../hooks/use-closing-preview';
 import { useCloseShift } from '../hooks/use-shift-mutations';
 import type { ClosedShift, ClosingPreview } from '../schemas/shift.schema';
-import { amountInvalid, amountOf, backlogConfirmed, cashDifference, closeState, signedMoney, type AmountField } from '../shift-view';
+import { amountInvalid, amountOf, backlogConfirmed, cashDifference, closeState, expectedCashChange, signedMoney, type AmountField } from '../shift-view';
 import { AmountInput } from './amount-input';
 import { BacklogList } from './backlog-list';
 import { CashRow, CashRows } from './cash-rows';
@@ -27,7 +28,8 @@ type CloseShiftFormProps = {
 export function CloseShiftForm(props: CloseShiftFormProps) {
   const { t } = useTranslation('shifts');
   const preview = useClosingPreview(props.shiftId);
-  if (preview.data) return <CloseForm {...props} preview={preview.data} />;
+  // The form confirms the expected cash it starts with, so it never starts from an older cached one.
+  if (preview.data && preview.isFetchedAfterMount) return <CloseForm {...props} preview={preview.data} />;
   if (preview.isError) {
     return (
       <Stack p="xl" gap="sm" align="flex-start" role="alert">
@@ -47,6 +49,8 @@ function CloseForm({ shiftId, preview, onClosed, onMessage }: CloseShiftFormProp
   const [count, setCount] = useState<AmountField>({ text: '', invalidPaste: false });
   const [confirmedKeys, setConfirmedKeys] = useState<string[]>([]);
   const [explanation, setExplanation] = useState('');
+  // S10: the form follows the server while the drawer is counted, but closes only with the amount the user confirmed.
+  const [confirmedExpected, setConfirmedExpected] = useState(preview.cash.expected);
   const [explaining, setExplaining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The pending state renders a tick after mutate(), so a fast double click would close twice.
@@ -59,7 +63,12 @@ function CloseForm({ shiftId, preview, onClosed, onMessage }: CloseShiftFormProp
   const counted = amountOf(count);
   const difference = cashDifference(cash.expected, counted);
   const running = closeShift.isPending || closeShift.isSuccess;
-  const state = closeState({ counted, invalid: amountInvalid(count), backlogKeys, confirmedKeys, running });
+  // While a request runs, the server decides about the amount that was sent.
+  const cashChange = running ? null : expectedCashChange(confirmedExpected, cash.expected);
+  const state = closeState({ counted, invalid: amountInvalid(count), cashChange, backlogKeys, confirmedKeys, running });
+
+  // The explanation was written for another difference: back to the form, which shows both amounts.
+  if (cashChange && explaining) setExplaining(false);
 
   const changed = () => { setError(null); requestId.current = null; };
 
@@ -69,7 +78,7 @@ function CloseForm({ shiftId, preview, onClosed, onMessage }: CloseShiftFormProp
     requestId.current ??= crypto.randomUUID();
     setError(null);
     closeShift.mutateAsync({
-      shiftId, countedCash: counted, explanation: difference === 0 ? null : explanation.trim(), expectedCash: cash.expected, backlogKeys, requestId: requestId.current,
+      shiftId, countedCash: counted, explanation: difference === 0 ? null : explanation.trim(), expectedCash: confirmedExpected, backlogKeys, requestId: requestId.current,
     })
       .then(onClosed)
       .catch((caught: unknown) => {
@@ -111,11 +120,19 @@ function CloseForm({ shiftId, preview, onClosed, onMessage }: CloseShiftFormProp
       <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('close.cashTitle')}>
         <h2 className={classes.panelTitle}>{t('close.cashTitle')}</h2>
         <CashRows cash={cash} />
+        {cashChange && (
+          <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
+            <Stack gap={6} align="flex-start">
+              <Text size="sm">{t('close.totalsChanged', { from: formatMoney(cashChange.from), to: formatMoney(cashChange.to) })}</Text>
+              <Button size="xs" variant="default" onClick={() => { setConfirmedExpected(cashChange.to); changed(); }}>{t('close.useNewTotals')}</Button>
+            </Stack>
+          </Alert>
+        )}
         <AmountInput label={t('close.counted')} value={count} disabled={running} onChange={(value) => { setCount(value); changed(); }} />
         <dl className={classes.rows} aria-live="polite">
           <CashRow label={t('cash.difference')} strong>{difference === null ? '—' : signedMoney(difference, formatMoney)}</CashRow>
         </dl>
-        {error && !explaining && <Text className={classes.error} role="alert">{error}</Text>}
+        {error && !explaining && !cashChange && <Text className={classes.error} role="alert">{error}</Text>}
         {state.reasonKey && <Text id={reasonId} className={classes.meta}>{t(state.reasonKey)}</Text>}
         <Button fullWidth disabled={state.disabled && !running} loading={running} aria-describedby={state.reasonKey ? reasonId : undefined} onClick={submit}>
           {t('close.confirm')}

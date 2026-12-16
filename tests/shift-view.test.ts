@@ -37,7 +37,7 @@ test('S9 the difference is counted − expected and shows its sign', () => {
 });
 
 test('S8 closing needs an amount and the whole current list confirmed', () => {
-  const base = { counted: 0, invalid: false, backlogKeys: ['ORDER:1'], confirmedKeys: ['ORDER:1'], running: false };
+  const base = { counted: 0, invalid: false, cashChange: null, backlogKeys: ['ORDER:1'], confirmedKeys: ['ORDER:1'], running: false };
   assert.deepEqual(view.closeState(base), { disabled: false, reasonKey: null });
   assert.deepEqual(view.closeState({ ...base, counted: null }), { disabled: true, reasonKey: 'close.enterCount' });
   assert.deepEqual(view.closeState({ ...base, counted: null, invalid: true }), { disabled: true, reasonKey: 'amount.invalid' });
@@ -47,6 +47,15 @@ test('S8 closing needs an amount and the whole current list confirmed', () => {
   assert.equal(view.closeState({ ...base, confirmedKeys: ['ORDER:1', 'ORDER:2'] }).disabled, false);
   assert.equal(view.closeState({ ...base, backlogKeys: [], confirmedKeys: [] }).disabled, false);
   assert.deepEqual(view.closeState({ ...base, running: true }), { disabled: true, reasonKey: null });
+});
+
+test('S10 expected cash that moved since it was confirmed stops closing until the new amount is confirmed', () => {
+  assert.equal(view.expectedCashChange(995_000, 995_000), null);
+  assert.deepEqual(view.expectedCashChange(995_000, 1_124_000), { from: 995_000, to: 1_124_000 });
+  const ready = { counted: 1_124_000, invalid: false, backlogKeys: [], confirmedKeys: [], running: false };
+  // Also when the count happens to match the new amount: the surplus the user saw may not disappear unseen.
+  assert.deepEqual(view.closeState({ ...ready, cashChange: view.expectedCashChange(995_000, 1_124_000) }), { disabled: true, reasonKey: 'close.confirmTotals' });
+  assert.deepEqual(view.closeState({ ...ready, cashChange: view.expectedCashChange(1_124_000, 1_124_000) }), { disabled: false, reasonKey: null });
 });
 
 test('S9 an explanation has 1–255 characters after trimming', () => {

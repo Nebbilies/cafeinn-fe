@@ -42,6 +42,9 @@
     "cashTitle": "Cash reconciliation",
     "counted": "Counted cash (VND)",
     "enterCount": "Enter the counted cash.",
+    "confirmTotals": "Confirm the new expected cash before closing.",
+    "totalsChanged": "Expected cash changed from {{from}} to {{to}} while you were counting. Count again if needed, then confirm the new amount.",
+    "useNewTotals": "Use new amount",
     "confirm": "Confirm and close"
   },
   "difference": {

@@ -40,17 +40,24 @@ export function signedMoney(value: number, format: (amount: number) => string): 
   return `${value < 0 ? '−' : '+'}${format(Math.abs(value))}`;
 }
 
+export type CashChange = { from: number; to: number };
+
+/** S10: expected cash that moved since the form loaded or was last confirmed; null while it is the same. */
+export const expectedCashChange = (confirmed: number, expected: number): CashChange | null => (confirmed === expected ? null : { from: confirmed, to: expected });
+
 export const backlogConfirmed = (backlogKeys: readonly string[], confirmedKeys: readonly string[]) => backlogKeys.every((key) => confirmedKeys.includes(key));
 
 /**
  * "Xác nhận đóng ca". The confirmation holds for the entries that were listed then: a new entry
- * needs a new confirmation (S8), an entry that was finished meanwhile does not.
+ * needs a new confirmation (S8), an entry that was finished meanwhile does not. New expected cash
+ * has to be confirmed too, whether the server or the form's own refetch brought it (S10).
  */
-export function closeState({ counted, invalid, backlogKeys, confirmedKeys, running }: {
-  counted: number | null; invalid: boolean; backlogKeys: readonly string[]; confirmedKeys: readonly string[]; running: boolean;
+export function closeState({ counted, invalid, cashChange, backlogKeys, confirmedKeys, running }: {
+  counted: number | null; invalid: boolean; cashChange: CashChange | null; backlogKeys: readonly string[]; confirmedKeys: readonly string[]; running: boolean;
 }): { disabled: boolean; reasonKey: string | null } {
   if (invalid) return { disabled: true, reasonKey: 'amount.invalid' };
   if (counted === null) return { disabled: true, reasonKey: 'close.enterCount' };
+  if (cashChange) return { disabled: true, reasonKey: 'close.confirmTotals' };
   if (!backlogConfirmed(backlogKeys, confirmedKeys)) return { disabled: true, reasonKey: 'close.confirmFirst' };
   return { disabled: running, reasonKey: null };
 }

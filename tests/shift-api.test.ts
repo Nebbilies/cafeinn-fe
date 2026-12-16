@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MutationObserver, QueryClient, type MutationOptions } from '@tanstack/react-query';
+import { environmentManager, MutationObserver, QueryClient, QueryObserver, type MutationOptions } from '@tanstack/react-query';
 
 process.env.TZ = 'America/Los_Angeles';
 
@@ -8,6 +8,8 @@ const { resetFixtureBackend } = await import('../src/features/room-bookings/api/
 const { sessionQuery } = await import('../src/features/auth/api/auth.api.ts');
 const api = await import('../src/features/shifts/api/shifts.api.ts');
 const queries = await import('../src/features/shifts/api/shifts.queries.ts');
+const { closeState, expectedCashChange } = await import('../src/features/shifts/shift-view.ts');
+const { getPaymentSummary, payCash } = await import('../src/features/payments/api/payments.api.ts');
 const { ShiftError } = await import('../src/features/shifts/api/shift-error.ts');
 const { closingPreviewSchema } = await import('../src/features/shifts/schemas/shift.schema.ts');
 const { fixtureShiftStorageKey, readFixtureCloseFailure } = await import('../src/features/shifts/fixture.ts');
@@ -105,6 +107,44 @@ test('a refused close puts the server\'s new values in the form\'s preview', asy
   const input = await closeInput('close');
   await assert.rejects(run(client, queries.closeShiftMutation(client), { shiftId: 2, ...input, expectedCash: 1 }), { code: 'SHIFT_TOTALS_CHANGED' });
   assert.deepEqual(client.getQueryData(queries.shiftKeys.closingPreview(2)), await api.getClosingPreview());
+});
+
+test('S10 the form\'s own 15 s refetch shows new totals but does not confirm them', async (t) => {
+  resetFixtureBackend(now, account);
+  const client = signedIn();
+  environmentManager.setIsServer(() => false); // an observer refetches on a timer only in a browser
+  t.after(() => environmentManager.setIsServer(() => true));
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const elapse = async (ms: number) => { t.mock.timers.tick(ms); await new Promise(setImmediate); };
+  const request = async <T>(pending: Promise<T>) => { await elapse(300); return pending; };
+  const form = new QueryObserver(client, queries.closingPreviewQueryOptions(2));
+  const unsubscribe = form.subscribe(() => {});
+  t.after(unsubscribe);
+  await elapse(300);
+  const loaded = form.getCurrentResult().data!;
+  const confirmed = loaded.cash.expected;
+
+  // Someone else collects cash while the drawer is counted; nothing is submitted here.
+  const { amounts } = await request(getPaymentSummary(4));
+  await request(payCash(4, { expectedAmount: amounts.due, cashReceived: amounts.due, requestId: 'other-person' }));
+  assert.equal(form.getCurrentResult().data!.cash.expected, confirmed);
+  await elapse(15_000);
+  await elapse(300);
+  const { cash, backlog } = form.getCurrentResult().data!;
+  assert.equal(cash.expected, confirmed + amounts.due);
+
+  const backlogKeys = backlog.map((entry) => entry.key);
+  const counted = { counted: confirmed, invalid: false, backlogKeys, confirmedKeys: backlogKeys, running: false };
+  const cashChange = expectedCashChange(confirmed, cash.expected);
+  assert.deepEqual(cashChange, { from: confirmed, to: confirmed + amounts.due });
+  assert.deepEqual(closeState({ ...counted, cashChange }), { disabled: true, reasonKey: 'close.confirmTotals' });
+  // The confirmed amount is what is sent, so the server refuses as well.
+  const input = { countedCash: confirmed, explanation: null, backlogKeys };
+  const refused = assert.rejects(api.closeShift(2, { ...input, expectedCash: confirmed, requestId: 'old' }), { code: 'SHIFT_TOTALS_CHANGED' });
+  await elapse(300);
+  await refused;
+  const closed = await request(api.closeShift(2, { ...input, explanation: 'Thiếu khoản vừa thu', expectedCash: cash.expected, requestId: 'new' }));
+  assert.equal(closed.difference, -amounts.due);
 });
 
 test('someone else opened first: every shift entry is refreshed', async () => {
