@@ -39,11 +39,23 @@ export function useScheduleWrite(id: number) {
   const mutationKey = scheduleKeys.byProgram(scope, id);
   const busy = useIsMutating({ mutationKey, exact: true }) > 0;
 
-  async function refresh() {
+  async function refresh(backgroundPublic = false) {
     if (!hasProgramAccess(client, scope)) return;
+    if (backgroundPublic) {
+      void client.invalidateQueries({ queryKey: mutationKey, predicate: query =>
+        !['list', 'detail'].includes(String(query.queryKey[mutationKey.length])) });
+      void client.invalidateQueries({ queryKey: invitationKeys.byProgram(scope, id) });
+      void client.invalidateQueries({ queryKey: artistKeys.all });
+    }
     await Promise.all([
-      programKeys.programs(scope), mutationKey, invitationKeys.byProgram(scope, id), artistKeys.all,
-    ].map(queryKey => client.invalidateQueries({ queryKey })));
+      client.invalidateQueries({ queryKey: programKeys.programs(scope) }),
+      client.invalidateQueries({ queryKey: mutationKey, predicate: query =>
+        !backgroundPublic || ['list', 'detail'].includes(String(query.queryKey[mutationKey.length])) }),
+      ...(!backgroundPublic ? [
+        client.invalidateQueries({ queryKey: invitationKeys.byProgram(scope, id) }),
+        client.invalidateQueries({ queryKey: artistKeys.all }),
+      ] : []),
+    ]);
   }
 
   const write = useMutation({
@@ -54,7 +66,7 @@ export function useScheduleWrite(id: number) {
       if (!current || current.id !== id || current.revision !== revision) throw new ApiError(409, 'STALE_PROGRAM');
       return changeSchedule(id, input);
     }),
-    onSuccess: async ({ detail }) => {
+    onSuccess: async ({ detail }, input) => {
       if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
       if (detail) {
         const queryKey = scheduleKeys.detail(scope, id, detail.id);
@@ -62,7 +74,7 @@ export function useScheduleWrite(id: number) {
         if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
         client.setQueryData(queryKey, detail);
       }
-      await refresh();
+      await refresh(input.action === 'save');
       if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
     },
     onError: async error => {
