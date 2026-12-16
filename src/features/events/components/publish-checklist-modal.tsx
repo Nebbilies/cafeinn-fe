@@ -28,13 +28,14 @@ export function PublishChecklistModal({ program, target, ready, pending, error, 
 
   return (
     <Modal opened centered size="lg" title={t('events.schedules.review')}
-      onClose={() => { if (!pending) onClose(); }} closeButtonProps={{ disabled: pending }}>
+      onClose={() => { if (!pending) onClose(); }} closeButtonProps={{ disabled: pending, 'aria-label': t('auth.closeDialog') }}>
       <Stack>
         <Group justify="space-between">
           <Text fw={600}>{formatProgramCode(program.id)} · {target.snapshot?.program.name ?? program.name} · v{target.version}</Text>
           <Button variant="subtle" size="xs" loading={review.isFetching} disabled={pending}
             onClick={() => void review.refetch()}>{t('events.invitations.actions.refresh')}</Button>
         </Group>
+        {review.isPending && review.fetchStatus === 'fetching' && <Text role="status">{t('auth.loading')}</Text>}
         {review.error && <Alert role="alert" color="error">
           {t(scheduleErrorKey(review.error), { defaultValue: t('auth.errors.generic') })}
         </Alert>}
