@@ -55,14 +55,22 @@ function defaultDateToday(): string {
   return toVietnamDateAndTime(new Date().toISOString()).date;
 }
 
-function ProgramFormBody({
+type SnapshotEdit = {
+  image: ImageChange;
+  musicCutoff: string | null;
+  onApply: (snapshot: EditableProgramSnapshot, cutoff: string | null, image: ImageChange) => void;
+};
+
+export function ProgramFormBody({
   program,
   onClose,
   onSaved,
   onPendingChange,
   canSubmit = true,
   onReload,
+  schedule,
 }: {
+  schedule?: SnapshotEdit;
   program?: Program | null;
   canSubmit?: boolean;
   onReload?: () => void;
@@ -89,7 +97,8 @@ function ProgramFormBody({
     initialSpecial?.description ?? initialRecurring?.description ?? '',
   );
   const currentCoverUrl = program?.coverImageUrl ?? null;
-  const [coverImage, setCoverImage] = useState<ImageChange>();
+  const [coverImage, setCoverImage] = useState<ImageChange>(schedule?.image);
+  const [cutoff, setCutoff] = useState(schedule?.musicCutoff ?? '');
   const coverImageUrl = coverImage === undefined ? currentCoverUrl ?? '' : '';
   const [eventDate, setEventDate] = useState(
     initialSpecial?.eventDate ?? initialRecurring?.eventDate ?? today,
@@ -135,7 +144,7 @@ function ProgramFormBody({
 
   const pending = createMutation.isPending || updateMutation.isPending;
   const serverError = isEdit ? updateMutation.error : createMutation.error;
-  const block = programWriteBlock(serverError, program, editRevision);
+  const block = schedule ? null : programWriteBlock(serverError, program, editRevision);
   const disabled = !canSubmit || !!block || areaId === null || !directory.available(areaId);
 
   useEffect(() => {
@@ -149,6 +158,19 @@ function ProgramFormBody({
   useEffect(() => {
     onPendingChange?.(pending);
   }, [pending, onPendingChange]);
+
+  function applySchedule(next: EditableProgramSnapshot) {
+    if (!schedule || !baseline || editRevision === null) return;
+    const patch = buildProgramPatchPayload(baseline, next, editRevision);
+    // Keep untouched timestamps exactly as received, including fractional seconds.
+    schedule.onApply({
+      ...next,
+      coverImageUrl: coverImage ? baseline.coverImageUrl : next.coverImageUrl,
+      startsAt: patch?.startsAt ?? baseline.startsAt, endsAt: patch?.endsAt ?? baseline.endsAt,
+      specialEvent: patch?.specialEvent ?? baseline.specialEvent,
+    }, cutoff || null, coverImage);
+    onClose();
+  }
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -182,6 +204,7 @@ function ProgramFormBody({
       }
 
       setFieldErrors({});
+      if (schedule) return applySchedule(toEditableSnapshotFromSpecial(parsed.data));
       try {
         if (program && baseline && editRevision !== null) {
           const nextSnapshot = toEditableSnapshotFromSpecial(parsed.data);
@@ -232,6 +255,7 @@ function ProgramFormBody({
     }
 
     setFieldErrors({});
+    if (schedule) return applySchedule(toEditableSnapshotFromRecurring(parsed.data));
     if (!program || !baseline || editRevision === null) return;
     try {
       const nextSnapshot = toEditableSnapshotFromRecurring(parsed.data);
@@ -344,6 +368,11 @@ function ProgramFormBody({
             onChange={(e) => setEndTime(e.currentTarget.value)}
           />
         </SimpleGrid>
+
+        {schedule && (
+          <TextInput type="time" label={t('events.schedules.cutoff')} description={t('events.schedules.cutoffNote')}
+            value={cutoff} onChange={event => setCutoff(event.currentTarget.value)} />
+        )}
 
         {isSpecial && (
           <>
@@ -461,7 +490,7 @@ function ProgramFormBody({
             {t('foundations.cancel')}
           </Button>
           <Button type="submit" size="sm" loading={pending} disabled={disabled}>
-            {t('auth.save')}
+            {t(schedule ? 'events.schedules.apply' : 'auth.save')}
           </Button>
         </Group>
       </Stack>

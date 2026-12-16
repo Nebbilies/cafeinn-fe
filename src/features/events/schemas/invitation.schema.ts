@@ -3,7 +3,8 @@ import { artistKinds } from './artist.schema.ts';
 import {
   calendarDateSchema,
   isValidCalendarDate,
-  toVietnamDateAndTime,
+  programDateAndTime,
+  programTimeSchema,
   toVietnamIso,
   type Program,
 } from './program.schema.ts';
@@ -32,7 +33,6 @@ export type InvitationStatus = (typeof invitationStatuses)[number];
 export type EmailDeliveryStatus = (typeof emailDeliveryStatuses)[number];
 export type PublicInvitationOutcome = (typeof publicInvitationOutcomes)[number];
 
-const localTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const INVITATION_TOKEN_PATTERN = /^[0-9a-f]{64}$/i;
 
 export const invitationArtistSummarySchema = z.object({
@@ -138,8 +138,8 @@ export const inviteComposeFormSchema = z
       .positive('events.invitations.errors.artistRequired')
       .max(2_147_483_647, 'events.invitations.errors.artistRequired'),
     eventDate: calendarDateSchema,
-    startTime: z.string().regex(localTimePattern, 'events.programs.errors.timeRequired'),
-    endTime: z.string().regex(localTimePattern, 'events.programs.errors.timeRequired'),
+    startTime: programTimeSchema,
+    endTime: programTimeSchema,
     content: z
       .string()
       .trim()
@@ -151,9 +151,7 @@ export const inviteComposeFormSchema = z
       .min(0, 'events.invitations.errors.feeInvalid')
       .max(4_294_967_295, 'events.invitations.errors.feeInvalid'),
     responseDeadlineDate: calendarDateSchema,
-    responseDeadlineTime: z
-      .string()
-      .regex(localTimePattern, 'events.programs.errors.deadlineRequired'),
+    responseDeadlineTime: programTimeSchema,
   })
   .superRefine((values, ctx) => {
     for (const [field, time] of [
@@ -166,7 +164,8 @@ export const inviteComposeFormSchema = z
         ctx.addIssue({ code: 'custom', path: [field], message: 'events.invitations.errors.dateRange' });
       }
     }
-    if (values.startTime >= values.endTime) {
+    if (Date.parse(toVietnamIso(values.eventDate, values.startTime)) >=
+        Date.parse(toVietnamIso(values.eventDate, values.endTime))) {
       ctx.addIssue({
         code: 'custom',
         path: ['endTime'],
@@ -229,8 +228,9 @@ export function canRetryInvitation(invitation: ArtistInvitation, program: Progra
     (status === 'PENDING' || status === 'FAILED' || (status === 'UNKNOWN' && attempts > 0));
 }
 
-export function toCreateInvitationPayload(values: InviteComposeFormValues) {
+export function toCreateInvitationPayload(values: InviteComposeFormValues, scheduleVersionId?: number) {
   return {
+    ...(scheduleVersionId && { scheduleVersionId }),
     artistId: values.artistId,
     startsAt: toVietnamIso(values.eventDate, values.startTime),
     endsAt: toVietnamIso(values.eventDate, values.endTime),
@@ -243,8 +243,8 @@ export function toCreateInvitationPayload(values: InviteComposeFormValues) {
 export type CreateInvitationInput = ReturnType<typeof toCreateInvitationPayload>;
 
 export function defaultInviteFormValues(program: Pick<Program, 'startsAt' | 'endsAt'>) {
-  const start = toVietnamDateAndTime(program.startsAt);
-  const end = toVietnamDateAndTime(program.endsAt);
+  const start = programDateAndTime(program.startsAt);
+  const end = programDateAndTime(program.endsAt);
   return {
     eventDate: start.date,
     startTime: start.time,
