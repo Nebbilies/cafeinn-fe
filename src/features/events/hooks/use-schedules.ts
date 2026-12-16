@@ -20,7 +20,10 @@ export function useSchedulePages(id: number, page: number, selected: number | nu
   const detail = useQuery({
     ...scheduleQueries.detail(scope, id, versionId ?? 0), enabled: allowed && !!versionId, gcTime: 0,
   });
-  return { first, newest, page: page === 1 ? first : history, detail, versionId };
+  const latestDetail = useQuery({
+    ...scheduleQueries.detail(scope, id, newest?.id ?? 0), enabled: allowed && !!newest?.id, gcTime: 0,
+  });
+  return { first, newest, page: page === 1 ? first : history, detail, latestDetail, versionId };
 }
 
 export function useScheduleReview(id: number, versionId: number, revision: number) {

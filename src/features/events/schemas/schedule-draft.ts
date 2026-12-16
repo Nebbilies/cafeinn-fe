@@ -22,6 +22,19 @@ export function draftSlots(detail: ScheduleVersion): DraftSlot[] {
   return detail.slots.map(slot => ({ ...slot, rowKey: String(slot.id) }));
 }
 
+// Explicit replacement keeps the staff's entire retained intent. Slot IDs only
+// belong to their original version and must still exist in the fresh copy.
+export function replaceFromRecovery(draft: ScheduleDraft, current: ScheduleVersion): ScheduleDraft {
+  const ids = new Set(current.slots.map(slot => slot.id));
+  return {
+    ...draft, base: current,
+    slots: draft.slots.map(slot => {
+      if (current.id === draft.base.id && slot.id !== undefined && ids.has(slot.id)) return slot;
+      return { ...slot, id: undefined };
+    }),
+  };
+}
+
 export function programForSnapshot(program: Program, snapshot: ScheduleSnapshot | null): Program {
   if (!snapshot) return program;
   const fields = snapshot.program;

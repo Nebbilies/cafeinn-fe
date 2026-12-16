@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { replaceFromRecovery, type ScheduleDraft } from '../src/features/events/schemas/schedule-draft.ts';
+import type { ScheduleVersion } from '../src/features/events/schemas/schedule.schema.ts';
 import {
   cancelProgramFormSchema,
   canPublishChecklist,
@@ -20,6 +22,23 @@ const sampleProgram = {
   startsAt: '2027-07-10T11:30:00.000Z', // 18:30 +07:00
   endsAt: '2027-07-10T15:00:00.000Z', // 22:00 +07:00
 };
+
+test('recovery retains edits and cover while using only slot IDs from the current version', () => {
+  const image = new File(['cover'], 'cover.png', { type: 'image/png' });
+  const draft = {
+    base: { id: 1 }, image, snapshot: { program: { name: 'Retained' } },
+    slots: [{ id: 10, rowKey: '10' }, { id: 11, rowKey: '11' }, { rowKey: 'new' }],
+  } as unknown as ScheduleDraft;
+  const current = { id: 1, programRevision: 8, slots: [{ id: 10 }, { id: 12 }] } as ScheduleVersion;
+  const replacement = replaceFromRecovery(draft, current);
+  assert.equal(replacement.base, current);
+  assert.equal(replacement.image, image);
+  assert.equal(replacement.snapshot, draft.snapshot);
+  assert.deepEqual(replacement.slots.map(slot => slot.id), [10, undefined, undefined]);
+  const otherVersion = replaceFromRecovery(draft, { ...current, id: 2 });
+  assert.deepEqual(otherVersion.slots.map(slot => slot.id), [undefined, undefined, undefined]);
+  assert.deepEqual(draft.slots.map(slot => slot.id), [10, 11, undefined]);
+});
 
 test('isVersionEditable and isLatestDraft enforce QD17 latest-draft and cancelled-program guards', () => {
   const versions = [

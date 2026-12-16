@@ -17,7 +17,7 @@ import {
   getProgramDisplayState,
 } from '../schemas/program.schema';
 import { canSendInvitation } from '../schemas/invitation.schema';
-import type { ScheduleDraft } from '../schemas/schedule-draft';
+import { useDraftRecovery } from '../hooks/use-draft-recovery';
 import { ProgramLifecycleModal, type LifecycleTarget } from './cancel-program-modal';
 import { InvitationList } from './invitation-list';
 import { displayStateColor } from './program-detail-modal';
@@ -28,14 +28,17 @@ type WorkspaceProps = { rawId: string; showOverview: boolean };
 export function EventWorkspacePage({ rawId, showOverview }: WorkspaceProps) {
   const { scope, allowed } = useProgramAccess();
   if (!allowed || !scope) return null;
-  return <Workspace key={`${scope.accountId}:${scope.generation}:${rawId}`} rawId={rawId} showOverview={showOverview} />;
+  return <Workspace key={`${scope.accountId}:${scope.generation}:${rawId}`} rawId={rawId} showOverview={showOverview}
+    owner={scope.accountId} generation={scope.generation} />;
 }
 
-function Workspace({ rawId, showOverview }: WorkspaceProps) {
+function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & { owner: number; generation: string }) {
   const { t } = useTranslation();
   const directory = useProgramAreas();
   const [target, setTarget] = useState<LifecycleTarget | null>(null);
-  const [draft, setDraft] = useState<ScheduleDraft | null>(null);
+  const { draft, setDraft, recovery, loading, saved, error: storageError } = useDraftRecovery(owner, generation,
+    /^\d+$/.test(rawId) ? String(Number(rawId)) : rawId);
+  const [restored, setRestored] = useState(false);
   const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
   const [workspaceFeedback, setWorkspaceFeedback] = useState<{ revision: number; text: string } | null>(null);
 
@@ -48,7 +51,7 @@ function Workspace({ rawId, showOverview }: WorkspaceProps) {
   const program = missing || detail.data?.id !== programId ? undefined : detail.data;
   const ready = detail.isSuccess && detail.fetchStatus === 'idle';
   const active = !!program && canSendInvitation(program);
-  const canChange = ready && active && !draft;
+  const canChange = ready && active && !draft && !recovery && !loading && !storageError;
   const displayState = program ? getProgramDisplayState(program) : null;
 
   return (
@@ -59,6 +62,24 @@ function Workspace({ rawId, showOverview }: WorkspaceProps) {
       />
 
       <Stack p="lg" gap="md">
+        {loading && <Text role="status">{t('auth.loading')}</Text>}
+        {draft && !saved && !storageError && <Text role="status">{t('events.schedules.recoverySaving')}</Text>}
+        {storageError && <Alert color="error" role="alert">
+          <Group justify="space-between">
+            <Text>{t('events.schedules.recoveryStorageError')}</Text>
+            {draft && <Button variant="default" onClick={() => setDraft(draft)}>{t('retry')}</Button>}
+          </Group>
+        </Alert>}
+        {recovery && <Alert color="warning">
+          <Group justify="space-between">
+            <Text>{t('events.schedules.recoveryFound')}</Text>
+            <Button onClick={() => {
+              setRestored(true);
+              setDraft(recovery);
+              setScheduleMounted(true);
+            }}>{t('events.schedules.recoveryRestore')}</Button>
+          </Group>
+        </Alert>}
         <Group justify="space-between" wrap="wrap" gap="sm">
           <Button
             component={Link}
@@ -194,8 +215,8 @@ function Workspace({ rawId, showOverview }: WorkspaceProps) {
               </Tabs.List>
 
               <Tabs.Panel value="schedules" pt="md" keepMounted>
-                {scheduleMounted && <ScheduleTimeline program={program} ready={ready} active={active}
-                  draft={draft} setDraft={setDraft} />}
+                {scheduleMounted && !loading && !recovery && <ScheduleTimeline program={program} ready={ready && !storageError} active={active}
+                  draft={draft} setDraft={setDraft} recoveryReady={saved && !storageError} restored={restored} />}
               </Tabs.Panel>
 
               <Tabs.Panel value="invitations" pt="md">

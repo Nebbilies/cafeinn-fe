@@ -9,7 +9,7 @@ import { scheduleErrorKey, type ScheduleAction } from '../api/schedules.api';
 import { usePublicSchedule, useSchedulePages, useScheduleWrite } from '../hooks/use-schedules';
 import { useProgramDetail } from '../hooks/use-programs';
 import { formatVietnamDateTime, type Program } from '../schemas/program.schema';
-import { draftIssue, type ScheduleDraft } from '../schemas/schedule-draft';
+import { draftIssue, replaceFromRecovery, type ScheduleDraft } from '../schemas/schedule-draft';
 import { createVersionReasonSchema, type ScheduleVersion } from '../schemas/schedule.schema';
 import { PublishChecklistModal } from './publish-checklist-modal';
 import { ScheduleEditor } from './schedule-editor';
@@ -18,7 +18,7 @@ import { ScheduleNotices } from './schedule-notices';
 type Dialog =
   | { kind: 'create'; revision: number; base?: ScheduleVersion }
   | { kind: 'review'; target: ScheduleVersion }
-  | { kind: 'discard' | 'compare' };
+  | { kind: 'discard' | 'compare' | 'replace' };
 
 function PublicVersion({ program }: { program: Program }) {
   const { t } = useTranslation();
@@ -42,12 +42,14 @@ function isSettled(query: { isSuccess: boolean; fetchStatus: string }) {
   return query.isSuccess && query.fetchStatus === 'idle';
 }
 
-export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
+export function ScheduleTimeline({ program, active, ready, draft, setDraft, recoveryReady, restored }: {
   program: Program;
   active: boolean;
   ready: boolean;
   draft: ScheduleDraft | null;
   setDraft: (draft: ScheduleDraft | null) => void;
+  recoveryReady: boolean;
+  restored: boolean;
 }) {
   const { t } = useTranslation();
   const [historyPage, setHistoryPage] = useState(1);
@@ -55,9 +57,9 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [reason, setReason] = useState('');
   const [feedback, setFeedback] = useState<{ revision: number; text: string } | null>(null);
-  const [uncertain, setUncertain] = useState(false);
-  const [detailVerified, setDetailVerified] = useState(true);
-  const { newest, page, first, detail, versionId } = useSchedulePages(program.id, historyPage, selected);
+  const [uncertain, setUncertain] = useState(restored);
+  const [detailVerified, setDetailVerified] = useState(!restored);
+  const { newest, page, first, detail, latestDetail, versionId } = useSchedulePages(program.id, historyPage, selected);
   const programRead = useProgramDetail(program.id);
   const selectedVersion = useRef(versionId);
   useEffect(() => { selectedVersion.current = versionId; }, [versionId]);
@@ -66,9 +68,10 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
   if (total !== undefined && historyPage > Math.max(1, total)) setHistoryPage(Math.max(1, total));
   if (!selected && newest) setSelected(newest.id);
 
-  const server = detail.data;
+  const comparison = draft && newest?.id !== versionId ? latestDetail : detail;
+  const server = comparison.data;
   const version = draft?.base ?? (detailVerified ? server : undefined);
-  const stale = !!version && (version.programRevision !== program.revision ||
+  const stale = !!version && (version.id !== versionId || (!!draft && newest?.id !== version.id) || version.programRevision !== program.revision ||
     server?.programRevision !== version.programRevision);
   const conflict = stale || (write.error instanceof ApiError && write.error.code === 'STALE_PROGRAM');
   const current = active && ready && isSettled(first) && !write.busy && !uncertain && !conflict;
@@ -77,13 +80,20 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
   const editable = loaded && latestDraft;
   const empty = first.data?.pagination.totalItems === 0;
   const branch = version?.status === 'FINALIZED' || version?.status === 'PUBLISHED';
-  const canCreate = current && !draft && (empty || (loaded && branch && !!newest && newest.status !== 'DRAFT'));
+  const recoveryBranch = !!draft && !!server && server.id === newest?.id &&
+    (server.status === 'FINALIZED' || server.status === 'PUBLISHED');
+  const canCreate = (current && !draft && (empty || (loaded && branch && !!newest && newest.status !== 'DRAFT'))) ||
+    (ready && active && !uncertain && !write.busy && detailVerified && isSettled(first) &&
+      isSettled(comparison) && recoveryBranch && server.programRevision === program.revision && recoveryReady);
   const issue = draft && draftIssue(draft);
   const readError = first.error ?? page.error ?? detail.error;
   const problem = write.error ?? readError;
   const message = uncertain ? t('events.schedules.uncertainWrite') : problem ? t(scheduleErrorKey(problem),
     { defaultValue: t('auth.errors.generic') }) : null;
   const parsed = createVersionReasonSchema.safeParse({ reason });
+  const canReplace = !!draft && !!server && ready && active && !uncertain && !write.busy &&
+    detailVerified && isSettled(first) && isSettled(comparison) && server.id === newest?.id &&
+    server.status === 'DRAFT' && server.programRevision === program.revision;
 
   function close() {
     if (!write.isPending) setDialog(null);
@@ -109,7 +119,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
       onSuccess: result => {
         setDetailVerified(true);
         setUncertain(false);
-        setDraft(null);
+        if (input.action !== 'create' || !draft) setDraft(null);
         setDialog(null);
         setReason('');
         if (result.detail) setSelected(result.detail.id);
@@ -126,20 +136,22 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
 
   function openCreate() {
     setReason('');
-    setDialog({ kind: 'create', revision: program.revision, base: empty ? undefined : version });
+    setDialog({ kind: 'create', revision: program.revision, base: empty ? undefined : draft ? server : version });
   }
 
   async function refresh(discarding = false) {
     const requestedVersion = versionId;
     await write.refresh();
-    const [programResult, listResult, detailResult] = await Promise.all([
-      programRead.refetch(), first.refetch(), detail.refetch(),
+    const [programResult, listResult, detailResult, comparisonResult] = await Promise.all([
+      programRead.refetch(), first.refetch(), detail.refetch(), comparison.refetch(),
     ]);
     const sameSelection = requestedVersion === selectedVersion.current;
     if (detailResult.error instanceof ApiError && detailResult.error.status === 404 &&
       (!draft || discarding) && sameSelection) setSelected(null);
-    if (detailResult.isSuccess && sameSelection) setDetailVerified(true);
-    if (programResult.isSuccess && listResult.isSuccess && detailResult.isSuccess && sameSelection) setUncertain(false);
+    const latestRead = comparisonResult.isSuccess && listResult.isSuccess &&
+      comparisonResult.data.id === listResult.data.items[0]?.id;
+    if (latestRead && sameSelection) setDetailVerified(true);
+    if (programResult.isSuccess && latestRead && sameSelection) setUncertain(false);
     write.reset();
   }
 
@@ -157,7 +169,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
                 disabled={write.busy} loading={page.isFetching || detail.isFetching}>
                 {t('events.invitations.actions.refresh')}
               </Button>
-              {active && (empty || (branch && newest?.status !== 'DRAFT')) && (
+              {active && (empty || (branch && newest?.status !== 'DRAFT') || recoveryBranch) && (
                 <Button size="sm" disabled={!canCreate} onClick={openCreate}>
                   {t('events.schedules.actions.newVersion')}
                 </Button>
@@ -222,7 +234,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
                     {issue && <Text size="sm">{t('events.schedules.errors.' + issue)}</Text>}
                   </Stack>
                   <Group gap="xs">
-                    {server && detailVerified && (conflict || uncertain) && (
+                    {server && detailVerified && isSettled(comparison) && (conflict || uncertain) && (
                       <Button size="sm" variant="default" onClick={() => setDialog({ kind: 'compare' })}>
                         {t('events.schedules.compare')}
                       </Button>
@@ -230,7 +242,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
                     <Button size="sm" variant="default" onClick={() => setDialog({ kind: 'discard' })} disabled={write.busy}>
                       {t('events.schedules.discard')}
                     </Button>
-                    <Button size="sm" disabled={!editable || !!issue} loading={write.isPending}
+                    <Button size="sm" disabled={!editable || !!issue || !recoveryReady} loading={write.isPending}
                       onClick={() => commit({ action: 'save', draft })}>{t('events.schedules.save')}</Button>
                   </Group>
                 </Group>
@@ -276,8 +288,27 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
         <Modal opened centered size="xl" title={t('events.schedules.compare')} onClose={close}
           closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
           <ScheduleEditor program={program} detail={server} draft={null} editable={false} onChange={setDraft} />
+          {canReplace && <Button mt="md" onClick={() => setDialog({ kind: 'replace' })}>
+            {t('events.schedules.recoveryReplace')}
+          </Button>}
         </Modal>
       )}
+      {dialog?.kind === 'replace' && draft && server && <Modal opened centered
+        title={t('events.schedules.recoveryReplace')} onClose={close}
+        closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
+        <Stack>
+          <Text>{t('events.schedules.recoveryReplaceWarning')}</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={close}>{t('foundations.cancel')}</Button>
+            <Button disabled={!canReplace} onClick={() => {
+              setDraft(replaceFromRecovery(draft, server));
+              setSelected(server.id);
+              write.reset();
+              setDialog(null);
+            }}>{t('events.schedules.recoveryReplace')}</Button>
+          </Group>
+        </Stack>
+      </Modal>}
       {dialog?.kind === 'discard' && (
         <Modal opened centered title={t('events.schedules.discardPrompt')} onClose={close}
           closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
