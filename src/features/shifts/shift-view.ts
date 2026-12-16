@@ -1,4 +1,4 @@
-import { formatCashInput, parseCashInput, parsePastedCashInput, paymentPath } from '../payments/index.ts';
+import { formatCashInput, parseCashInput, pasteCashInput, paymentPath } from '../payments/index.ts';
 import type { BacklogEntry, BacklogKind } from './schemas/shift.schema.ts';
 
 // Pure view model for BH01, BH11 and BH12. The client calculates only the opening-cash preview and
@@ -17,8 +17,7 @@ export function typedAmount(raw: string, locale: string): AmountField {
 
 /** A pasted amount replaces the selection, as in BH05. */
 export function pastedAmount(current: string, pasted: string, start: number, end: number, locale: string): AmountField {
-  const insert = parsePastedCashInput(pasted);
-  const value = insert === null ? null : parseCashInput(current.slice(0, start) + insert + current.slice(end));
+  const value = pasteCashInput(current, pasted, start, end);
   return value === null ? { text: current, invalidPaste: true } : { text: formatCashInput(value, locale), invalidPaste: false };
 }
 

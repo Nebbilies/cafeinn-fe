@@ -23,6 +23,14 @@ test('amount fields accept grouped whole amounts only; a pasted fraction is inva
   assert.equal(view.amountOf(view.pastedAmount('999', '200.000 ₫', 0, 3, 'vi')), 200_000);
 });
 
+test('a paste joins the digits as they were copied, with their leading zeros', () => {
+  for (const [pasted, expected] of [['000', 1_000], ['007', 1_007], ['0.500', 10_500], ['500', 1_500]] as const) {
+    assert.equal(view.amountOf(view.pastedAmount('1', pasted, 1, 1, 'vi')), expected, pasted);
+  }
+  assert.equal(view.pastedAmount('1.234', '00', 1, 5, 'vi').text, '100');
+  assert.deepEqual(view.pastedAmount('1', '0.5', 1, 1, 'vi'), { text: '1', invalidPaste: true });
+});
+
 test('S3 opening cash preview is handover + top-up, and missing without a valid top-up', () => {
   assert.deepEqual([view.openingCash(675_000, 0), view.openingCash(675_000, 100_000), view.openingCash(675_000, null)], [675_000, 775_000, null]);
   assert.deepEqual(view.quickTopUps, [0, 100_000, 500_000]);

@@ -92,6 +92,15 @@ export function parsePastedCashInput(text: string): number | null {
   return parseCashInput(amount);
 }
 
+/**
+ * The amount after a paste over the selection, shared by every cash field; null when the pasted text is
+ * not an amount. The digits are joined as they were copied: "000" after "1" is 1000, not 10.
+ */
+export function pasteCashInput(text: string, pasted: string, start: number, end: number): number | null {
+  if (parsePastedCashInput(pasted) === null) return null;
+  return parseCashInput(text.slice(0, start) + pasted.replace(/\D/g, '') + text.slice(end));
+}
+
 /** The amount with thousands separators while typing ("200.000" in Vietnamese). */
 export function formatCashInput(value: number | null, locale: string): string {
   if (value === null) return '';
