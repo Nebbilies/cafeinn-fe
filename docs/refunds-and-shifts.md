@@ -573,7 +573,7 @@ Decisions D17–D32 are the owner's answers of 2026-12-16.
 | G15 | Queue and readiness do not know units held by a refund | Exclude them (F19), or confirm another rule |
 | G16 | A transfer refund may complete after its shift closed | Reports use the completion time and the refund's shift; confirm that combination |
 | G17 | No storage for a waiver of an unpaid charge | Needed for UC-046 4a |
-| G18 | Checkout without a shift | Confirm S13 and return `SHIFT_NOT_OPEN` from checkout and transfer |
+| G18 | Checkout without a shift | Confirm S13 and return `SHIFT_NOT_OPEN` from checkout and transfer. Also decide whether a refused checkout keeps the departure time of the first attempt (PR #23 review). |
 | G19 | Live preparation queue | With `NEXT_PUBLIC_LIVE_PREPARATION=true` the queue and the prepare action use the live API, which does not know cancellations (X5) or refund holds (F19) made in the fixture. It needs both before the flag can be used together with BL-062 |
 | G20 | Drawer limit | Check F21 in the same transaction as the refund |
 
@@ -894,6 +894,7 @@ Changes after the CodeRabbit review of PR #23, approved by the owner on 2026-12-
 | The same defect in the cash field of BH05, which the review did not name | BH05 uses the same `pasteCashInput` | `fix(payments): keep leading zeros when pasting the cash received in BH05 (BL-060)` |
 | CodeRabbit (minor): the demo event "Đóng ca rồi chuyển" on an order with an old QR closes a shift that has nothing to do with that QR | Not changed: the control exists only in fixture mode and does what its label says; it already ended the open shift without checking the QR before this pull request, and [Impact](#impact-on-existing-features) sends it through the shared shift state | — |
 | CodeRabbit (minor): opening succeeds when the backlog grew after BH01 read it | Not changed: S4 refuses only a concurrent opening or another previous shift. Nothing is lost, because BH11 shows the live backlog; refusing on every new entry could keep a shift from opening during service | — |
+| Refused checkout loses the departure time (architecture finding, second review) | Not changed; recorded under Risks and limits and G18 | this commit |
 
 Commands on the code of the last fix: `npm run lint` and `npm run typecheck` pass; `npm test`: 453 tests, 453 pass (448 before the follow-up); `npm run build` passes and lists `/portal/shifts` and `/portal/sales/payment`.
 
@@ -933,3 +934,4 @@ Not checked:
 - **Live preparation.** With `NEXT_PUBLIC_LIVE_PREPARATION=true`, BH04 reads real backend orders while POS, cancellation and refunds stay in the fixture. Cancelled units (X5) and held units (F19) are then not reflected in BH04, and BH04 cannot be used to check them. The default `false` shows them correctly.
 - **Missing designs.** All cancellation dialogs and half of the refund and shift states have no Figma frame, so review may change them. They follow existing portal patterns (owner, 2026-12-16).
 - **Missing rule texts.** QD54–QD60, BM25 and BM26 could contain limits not covered here, such as a refund deadline or an approval threshold.
+- **Checkout refused without a shift.** When S13 refuses a checkout or transfer because a new order is needed and no shift is open, nothing is stored, including the departure time. The retry after opening a shift is billed up to the retry, so a guest who already left can be charged for one more billing increment if the delay crosses it. Open the shift before serving; the backend decides whether to keep the first departure time (G18).
