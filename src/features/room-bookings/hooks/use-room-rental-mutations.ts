@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { shiftKeys } from '@/features/shifts';
 import { ApiError } from '@/shared/api/api-error';
 import { apiErrorCode, rentalDataErrorCodes, roomBookingKeys } from '../api/room-bookings.queries';
 import { roomRentalKeys } from '../api/room-rentals.queries';
@@ -18,13 +19,15 @@ function refreshAfterRental(client: QueryClient, ...rentals: RoomRental[]) {
   void client.invalidateQueries({ queryKey: roomBookingKeys.availability });
   void client.invalidateQueries({ queryKey: roomBookingKeys.schedule });
   void client.invalidateQueries({ queryKey: roomBookingKeys.bookings });
+  void client.invalidateQueries({ queryKey: shiftKeys.all }); // the backlog (BL-063 S7)
   // Other rentals (an order shared through a transfer) may show changed totals.
   void client.invalidateQueries({ queryKey: roomRentalKeys.all, predicate: (query) => !rentals.some((rental) => query.queryKey[3] === rental.id && query.queryKey[2] === 'detail') });
 }
 
-/** The data changed underneath (R20): refresh the rental and the schedule before the next try. */
+/** The data changed underneath (R20): refresh the rental and the schedule, or the shift, before the next try. */
 function refreshAfterDataError(client: QueryClient, error: unknown, rentalId?: number) {
   const code = apiErrorCode(error);
+  if (code === 'SHIFT_NOT_OPEN') void client.invalidateQueries({ queryKey: shiftKeys.all });
   if (!code || !rentalDataErrorCodes.has(code)) return;
   if (rentalId !== undefined) void client.invalidateQueries({ queryKey: roomRentalKeys.detail(rentalId) });
   void client.invalidateQueries({ queryKey: roomBookingKeys.schedule });

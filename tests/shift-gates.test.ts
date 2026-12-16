@@ -6,7 +6,7 @@ process.env.TZ = 'America/Los_Angeles';
 // One shift state behind every gate (docs/refunds-and-shifts.md S1, S13), on the store factories
 // and on the composed fixture backend.
 
-const { setupPayments, dump, rejects, at } = await import('./support/payment-fixture.ts');
+const { setupPayments, dump, rejects, rentalSeed, at } = await import('./support/payment-fixture.ts');
 const { resetFixtureBackend, simulateRequest } = await import('../src/features/room-bookings/api/fixture-backend.ts');
 const { fixtureShiftStorageKey } = await import('../src/features/shifts/fixture.ts');
 
@@ -45,6 +45,40 @@ test('S13 preparation and receipts work without an open shift', () => {
   env.pos.shift.close({ countedCash: 115_000, explanation: null });
   assert.equal(env.preparation.prepareItems(order.id, { operationId: 'prepare', all: true }).order.pendingUnits, 0);
   assert.equal(env.receipts.issueReceipt(payment.id, { channel: 'VIEW', requestId: env.id() }).receipt.shift.id, 1);
+});
+
+test('S13 a checkout or transfer that must create an order is refused without a shift, and changes nothing', () => {
+  const env = setupPayments('10:00', { shiftOpen: false, seed: { rentals: [rentalSeed()] } });
+  const before = dump(env);
+  rejects(() => env.rentals.checkOut(1), 'SHIFT_NOT_OPEN');
+  rejects(() => env.rentals.moveRental(1, { roomId: 4 }), 'SHIFT_NOT_OPEN');
+  assert.equal(dump(env), before);
+  assert.ok(env.rentals.checkoutPreview(1).total > 0); // looking at the charge still works
+  env.pos.shift.open({ topUp: 0 });
+  const { order } = env.rentals.checkOut(1);
+  assert.equal(env.orders.getOrder(order!.id).shiftId, 1); // the order belongs to the shift that created it
+});
+
+test('S13 a checkout or transfer onto the rental\'s open order works without a shift', () => {
+  for (const action of ['checkOut', 'move'] as const) {
+    const env = setupPayments('10:00', { seed: { rentals: [rentalSeed()] } });
+    const { order } = env.orders.placeOrder({ context: { serviceType: 'STUDY_ROOM', rentalId: 1 }, lines: [env.line('Trà đào')], requestId: env.id() });
+    env.pos.shift.close({ countedCash: 0, explanation: null });
+    const result = action === 'checkOut' ? env.rentals.checkOut(1) : env.rentals.moveRental(1, { roomId: 4 }).to;
+    assert.equal(result.order?.id, order.id, action);
+    // A repeated checkout stays idempotent (R15), also without a shift.
+    if (action === 'checkOut') assert.equal(env.rentals.checkOut(1).id, 1);
+  }
+});
+
+test('S13 a locked order cannot take the room charge, so its checkout needs a shift', () => {
+  const env = setupPayments('10:00', { seed: { rentals: [rentalSeed()] } });
+  const { order } = env.orders.placeOrder({ context: { serviceType: 'STUDY_ROOM', rentalId: 1 }, lines: [env.line('Trà đào')], requestId: env.id() });
+  env.payments.requestQr(order.id, { expectedAmount: env.due(order.id), requestId: env.id() });
+  env.pos.shift.close({ countedCash: 0, explanation: null });
+  const before = dump(env);
+  rejects(() => env.rentals.checkOut(1), 'SHIFT_NOT_OPEN');
+  assert.equal(dump(env), before);
 });
 
 test('S1 only one shift can be open: the state refuses a second one and a close without one', () => {

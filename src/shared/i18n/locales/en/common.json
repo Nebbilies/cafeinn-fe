@@ -896,7 +896,8 @@
       "INVALID_EXTENSION": "Cannot extend: the new end must be after now, in 30-minute steps and within opening hours.",
       "MOVE_TARGET_UNAVAILABLE": "The new room can no longer take the guests. Choose another room.",
       "ROOM_NOT_READY_TO_CONFIRM": "The room cannot be confirmed ready yet.",
-      "CHECKOUT_FAILED": "The checkout could not be recorded. Try again."
+      "CHECKOUT_FAILED": "The checkout could not be recorded. Try again.",
+      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to create the order for the room charge."
     },
     "staff": {
       "scheduleTitle": "Study room schedule",

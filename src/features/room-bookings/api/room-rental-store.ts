@@ -234,12 +234,22 @@ export function createRoomRentalStore(state: FixtureState) {
         if (previous.rentalIds[0] === rental.id) previous.serviceRentalId ??= rental.id;
         previous.rentalIds = previous.rentalIds.filter((id) => id !== rental.id);
       }
-      order = { id: state.takeOrderId(), rentalIds: [], status: 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: 0 };
+      order = {
+        id: state.takeOrderId(), rentalIds: [], status: 'OPEN', itemsAmount: 0, pendingItems: 0, paidAmount: 0, shiftId: state.shift.currentId(),
+      };
       orders.push(order);
       rental.orderId = order.id;
     }
     if (!order.rentalIds.includes(rental.id)) order.rentalIds.push(rental.id);
     return order;
+  }
+
+  /**
+   * BL-063 S13: a new order belongs to the shift that creates it. A charge that joins the rental's
+   * open order needs no shift, so a guest can always leave with an existing order.
+   */
+  function assertShiftForNewOrder(rental: FixtureRental) {
+    if (!reusable(orders.find((item) => item.id === rental.orderId)) && !state.shift.isOpen()) throw new RoomBookingError(409, 'SHIFT_NOT_OPEN');
   }
 
   type StartFields = Pick<FixtureRental, 'roomId' | 'bookingId' | 'contactName' | 'phone' | 'guestCount' | 'expectedCheckoutAt'>
@@ -325,6 +335,7 @@ export function createRoomRentalStore(state: FixtureState) {
       if (reason) throw new RoomBookingError(409, 'MOVE_TARGET_UNAVAILABLE', { reason });
       const at = new Date(now).toISOString();
       const billing = bill(rental, 'MOVED', now);
+      assertShiftForNewOrder(rental);
       // Writes start here.
       const order = attachToOrder(rental);
       const next = startRental({
@@ -358,6 +369,7 @@ export function createRoomRentalStore(state: FixtureState) {
       if (rentalStatus(rental) !== 'IN_USE') return toDto(rental);
       const now = time();
       const billing = bill(rental, 'CHECKED_OUT', now);
+      assertShiftForNewOrder(rental);
       attachToOrder(rental);
       Object.assign(rental, { checkedOutAt: new Date(now).toISOString(), endReason: 'CHECKED_OUT', billing });
       return toDto(rental);
