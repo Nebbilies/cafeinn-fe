@@ -1,6 +1,6 @@
 # Cancellation, refunds and cashier shifts (BL-062, BL-063)
 
-Status: **specification approved by the owner on 2026-12-16; the [implementation plan](#implementation-plan) was approved the same day with three adjustments (the fixture reads the session by itself, two pull requests, and a verification commit for BL-063).** The owner accepted the proposed answers to all sixteen questions with additions; they are now rules and decisions D17–D32. As in BL-055–061, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
+Status: **BL-063 (shifts) is implemented and verified on the fixture adapter; see [Verification (BL-063)](#verification-bl-063) and [Deviations (BL-063)](#deviations-bl-063). BL-062 (cancellation and refunds) is planned and not implemented. Specification approved by the owner on 2026-12-16; the [implementation plan](#implementation-plan) was approved the same day with three adjustments (the fixture reads the session by itself, two pull requests, and a verification commit for BL-063).** The owner accepted the proposed answers to all sixteen questions with additions; they are now rules and decisions D17–D32. As in BL-055–061, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
 Rule prefixes: **X** cancellation, **F** refund, **S** shift. Identifiers of other specifications are written with their backlog item, for example "BL-060 P6" or "BL-058 R9".
 
@@ -438,6 +438,7 @@ type BacklogEntry = {
   kind: 'ORDER' | 'RENTAL' | 'PAYMENT' | 'REFUND';
   code: string;
   location: string | null;
+  order: { id: number; code: string } | null; // the linked order
   paid: number;
   due: number;
   pendingUnits: number;
@@ -821,6 +822,54 @@ Development server, an automated browser at 1280×800, the clock set to 10:10 Vi
 Conflicts that need a second person at the same moment (another person opens the shift, totals change while counting, the kitchen prepares a unit while the cancel dialog is open, two approvers) cannot be staged with a state that lives in one tab. Unit tests cover them, like the collections without an order.
 
 `npm run build` runs after the last commit and must list the three routes.
+
+### Verification (BL-063)
+
+Commits 1–7 of the plan, checked on 2026-12-16. BL-062 (commits 8–15) has not started.
+
+| Command | Result |
+| --- | --- |
+| `npm run lint`, `npm run typecheck` | Pass after each commit |
+| `npm test` | 448 of 448 pass (397 before the first code commit) |
+| `npm run build` | Pass; lists `/portal/shifts` |
+
+Browser checks ran on the development server after commit 7, in an automated Edge at 1280×800 with the environment described in [Browser checks](#browser-checks).
+
+| # | Result | What was seen |
+| --- | --- | --- |
+| 1 | Pass | Empty state, handover 0 ₫, opening cash 500.000 ₫; the shift names the signed-in account. The guest who is in a room stays in the backlog |
+| 2 | Pass | Handover 785.000 ₫ (the counted cash), top-up 100.000 ₫, opening cash 885.000 ₫; a double click opened only Ca 03 |
+| 3 | Pass | Expected 785.000 ₫ = 500.000 ₫ + 285.000 ₫; closing needs the confirmation; BH12 has no explanation row |
+| 4 | Pass | −5.000 ₫; an empty explanation is refused; "Kiểm đếm lại" keeps all values; the next handover is 780.000 ₫ |
+| 5 | Pass | The pending QR is listed and not in the drawer; the late transfer becomes `NO_OPEN_SHIFT`; the recheck settles it in Ca 03 without changing expected cash |
+| 6 | Pass | "Chưa lưu được. Ca vẫn đang mở."; the inputs stay and the retry closes the shift |
+| 18, shift part | Pass | The "Mở ca" links of the POS cart, table board, BH05, BH05Reconcile and checkout dialog were followed; the one in the transfer dialog was only seen. Unsent POS lines ask first. Checkout onto an open order works; checkout and transfer that need a new order are refused |
+| 19, shift part | Pass | Without `sales.manage` the shift page is not reachable; "Đăng xuất" in BH12 signs out. After signing out from the shift page, BH12, the POS, the table board and BH05, no shift entry is left in the query cache |
+| 20, shift screens | Pass | Vietnamese and English, light and dark, for BH01, BH11, BH11Difference and BH12: no overflow, no untranslated key, no console error; focus returns to the button that opened BH01. BH11 also fits a width of 390 px |
+| 21 | Pass | An item added to the order of B01; cash with change; receipt printed (one print dialog, only the receipt on paper) and emailed (a failed address is kept); a QR payment on B04; the customer display follows cash, QR, paid and idle without shift data; partial and full preparation; B01 released only after its items were prepared; a room checked out, paid and confirmed ready. Expected cash rose by the cash payment only, and the finished room left the backlog. No console error |
+
+Not checked:
+
+- Conflicts with a second person (another opening, changed totals, a changed backlog, a shift closed elsewhere) in a browser. Unit tests cover them.
+- A lost network response in a browser; the fixture sends no request. Unit tests cover the repeated `requestId`.
+- Refund execution without a shift (rest of check 18), refunds in expected cash, and refund requests in the backlog: they come with BL-062.
+- Printing on paper and real email. The print view was checked with print emulation.
+- Check 21 in English or in the dark theme.
+- Accessibility with a screen reader or an audit tool.
+
+### Deviations (BL-063)
+
+| Change from the plan | Reason |
+| --- | --- |
+| `BacklogEntry` has `order: { id, code } \| null` | [Backlog entries](#backlog-entries) asks for the linked order and a link, and the proposed DTO had no field for either |
+| The answer of opening or closing is written to the current and latest closed shift; the previews are only marked stale | The page changes at once, and the preview that no longer applies is not requested again |
+| Backlog entries without a screen yet (a collection without an order, a refund request) is shown without a link | Their screen is `/portal/sales/refunds`, part of BL-062 |
+| The rental group is titled "Phòng đang sử dụng hoặc chờ dọn" instead of "Phòng đang sử dụng" | S7 also lists rooms that were checked out and not confirmed ready |
+| BH05Reconcile also has the "Mở ca" link when a recheck is refused | S14 covers every closed-shift message; the plan named only the alert behind this dialog |
+| Rental changes also refresh the shift entries; the mapping is in `use-room-rental-mutations.ts`, not in `room-rentals.queries.ts` | Rentals are part of the backlog; the existing stale-data handling is in that hook |
+| Additional files `components/amount-input.tsx` and `cash-rows.tsx`; `payments/index.ts` also exports the amount parsing of BH05 | Shared by BH01, BH11 and BH12; pasted fractions are refused as in BH05 |
+| Sign-out moved from `portal-shell.tsx` to `portal/hooks/use-sign-out.ts` | BH12 uses the same sign-out |
+| `tests/room-booking-i18n.test.ts` and `tests/room-rental-api.test.ts` also check `SHIFT_NOT_OPEN` | New error code of checkout and transfer |
 
 ### Risks and limits (implementation)
 
