@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Group, Loader, Paper, SegmentedControl, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { PortalPageHeader } from '@/features/portal';
+import { OpenShiftLink } from '@/features/shifts';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
@@ -171,7 +172,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
         </div>
         {summary.shift === null && (
           <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
-            <Text size="sm">{t('collect.shiftClosed')}</Text>
+            <Text size="sm">{t('collect.shiftClosed')} <OpenShiftLink /></Text>
           </Alert>
         )}
         {summary.paymentState !== 'NEEDS_RECONCILIATION' && (
