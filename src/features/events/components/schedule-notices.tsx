@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Accordion, Alert, Badge, Button, Group, Modal, Pagination, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { scheduleErrorKey } from '../api/schedules.api';
@@ -27,6 +27,10 @@ export function ScheduleNotices({ programId }: { programId: number }) {
     current.event !== confirmation.event || current.versionId !== confirmation.versionId || notices.isError)) setConfirmation(null);
 
   const retried = notices.data?.items.find(row => row.id === retry.variables?.id);
+  const resetRetry = retry.reset;
+  useEffect(() => {
+    if (retried?.status === 'SENT' && retry.error) resetRetry();
+  }, [retried?.status, retry.error, resetRetry]);
   const error = notices.error ?? (retried?.status === 'SENT' ? null : retry.error);
   return (
     <Accordion variant="contained">
