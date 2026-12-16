@@ -2,6 +2,7 @@
 
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { roomRentalKeys } from '@/features/room-bookings';
+import { shiftKeys } from '@/features/shifts';
 import { orderErrorCode, orderKeys, retryOnceOnNetworkError } from '../api/orders.queries';
 import { prepareItems } from '../api/preparation.api';
 import { preparationKeys } from '../api/preparation.queries';
@@ -31,6 +32,7 @@ export function usePrepareItems() {
       void client.invalidateQueries({ queryKey: orderKeys.openAll });
       void client.invalidateQueries({ queryKey: orderKeys.tableOrdersAll });
       void client.invalidateQueries({ queryKey: roomRentalKeys.all }); // BH10 ITEMS_PENDING
+      void client.invalidateQueries({ queryKey: shiftKeys.all }); // the backlog (BL-063 S7)
     },
     onError: (error, { orderId }) => {
       if (!staleCodes.has(orderErrorCode(error) ?? '')) return;

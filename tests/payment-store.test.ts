@@ -11,7 +11,7 @@ test('P1 no open shift: cash and QR are refused and nothing changes, while the s
   // An order placed before the shift closed.
   env.openShift(1);
   const placed = env.tableOrder();
-  env.pos.shift.current = null;
+  env.pos.shift.close({ countedCash: 0, explanation: null });
   const before = dump(env);
   const summary = paymentSummarySchema.parse(env.payments.getPaymentSummary(placed.id));
   assert.deepEqual([summary.shift, summary.allowedActions, summary.blockers], [null, [], ['SHIFT_NOT_OPEN']]);

@@ -62,7 +62,7 @@ export const posRentalSchema = z.object({
 export const serviceContextsSchema = z.object({ tables: z.array(posTableSchema), rentals: z.array(posRentalSchema) });
 
 export const currentShiftSchema = z.object({
-  shift: z.object({ id, openedAt: isoInstant, employeeName: z.string() }).nullable(),
+  shift: z.object({ id, code: z.string(), openedAt: isoInstant, employeeName: z.string(), openingCash: z.number().int().nonnegative() }).nullable(),
 });
 
 /** A sent line. The counts satisfy the ERD CHECK `prepared + cancelled <= quantity`. */

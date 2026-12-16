@@ -1,4 +1,5 @@
 import type { FixtureOrder, FixtureRental, FixtureState } from '../../room-bookings/fixture.ts';
+import { createShiftFixtureState, type ShiftFixtureState } from '../../shifts/fixture.ts';
 import {
   fixtureAreas, fixtureMenuCategories, fixtureMenuItems, fixtureTables, posFixturePolicy,
   type FixtureArea, type FixtureOrderLine, type FixtureSurcharge, type FixtureTable, type PosFixturePolicy,
@@ -6,6 +7,8 @@ import {
 import type { MenuItem, NewOrderLine } from '../schemas/order.schema.ts';
 
 export type PosFixtureOptions = {
+  /** The counter's shifts; without it, this state creates its own, with shift 1 open unless `shiftOpen` is false. */
+  shift?: ShiftFixtureState;
   shiftOpen?: boolean;
   policy?: PosFixturePolicy;
   menuItems?: MenuItem[];
@@ -19,11 +22,10 @@ export type PosAuditEntry = {
   payload: unknown;
 };
 
-type FixtureShift = { id: number; openedAt: string; employeeName: string };
-
 /**
  * Mutable in-memory POS data (menu, tables, lines, surcharges, shift) next to the room fixture's
- * rentals and orders, so that the POS, the preparation queue and BH10 read the same orders.
+ * rentals and orders, so that the POS, the preparation queue and BH10 read the same orders. Creating
+ * it connects the room state to the shift state, so a checkout reads the same open shift (BL-063 S13).
  */
 export function createPosFixtureState(room: FixtureState, options: PosFixtureOptions = {}) {
   const policy = options.policy ?? posFixturePolicy;
@@ -35,9 +37,10 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
   const audit: PosAuditEntry[] = [];
   /** Stored responses of processed `requestId` / `operationId` values, replayed as they were (G5, G7). */
   const processed = new Map<string, unknown>();
-  const shift: { current: FixtureShift | null } = {
-    current: options.shiftOpen === false ? null : { id: 1, openedAt: room.nowIso(), employeeName: 'Lê Thu Trang' },
-  };
+  const shift = options.shift ?? createShiftFixtureState(room);
+  if (!options.shift && options.shiftOpen !== false) shift.open({ topUp: 0 });
+  room.shift.isOpen = () => shift.current !== null;
+  room.shift.currentId = () => shift.current?.id ?? null;
   let nextLineId = 1;
   let nextSurchargeId = 1;
 

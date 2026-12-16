@@ -10,7 +10,15 @@ export type FixtureStateOptions = {
   rooms: FixtureRoom[];
   seed: { bookings: FixtureBooking[]; rentals: FixtureRental[]; orders?: FixtureOrder[] };
   policy?: RoomBookingPolicy;
+  /** Who acts now; the fixture backend reads it from the signed-in session. */
+  account?: () => FixtureAccount;
 };
+
+/** The staff member a write records as its actor. */
+export type FixtureAccount = { id: number; name: string };
+
+/** The actor when no one is signed in, which happens only in tests. */
+export const demoAccount: FixtureAccount = { id: 1, name: 'Lê Thu Trang' };
 
 /** Why a room cannot take a new rental right now (R4), apart from held bookings. */
 export type RoomBlocker = 'ROOM_UNAVAILABLE' | 'ROOM_OCCUPIED' | 'ROOM_NOT_READY';
@@ -34,6 +42,12 @@ export type FixturePaymentResolvers = {
   lockOf: (orderId: number) => FixturePaymentLock;
 };
 
+/**
+ * The open cashier shift as the rental store needs it (BL-063 S13). The default, always open, lets the
+ * room stores work alone; the POS fixture state connects the real shift state.
+ */
+export type FixtureShiftResolvers = { isOpen: () => boolean; currentId: () => number | null };
+
 export const statusPaymentState = (order: FixtureOrder): FixturePaymentState => (order.status === 'OPEN' ? 'UNPAID' : order.status);
 
 const nextIdAfter = (items: { id: number }[]) => Math.max(0, ...items.map((item) => item.id)) + 1;
@@ -47,7 +61,7 @@ export function rentalStatus(rental: FixtureRental): RoomRentalStatus {
  * Mutable in-memory data shared by the fixture booking and rental stores, so that both see the
  * same rooms, bookings, rentals and orders within one browser tab.
  */
-export function createFixtureState({ now, rooms, seed, policy = roomBookingFixturePolicy }: FixtureStateOptions) {
+export function createFixtureState({ now, rooms, seed, policy = roomBookingFixturePolicy, account = () => demoAccount }: FixtureStateOptions) {
   const bookings: FixtureBooking[] = seed.bookings.map((booking) => ({ ...booking }));
   const rentals: FixtureRental[] = seed.rentals.map((rental) => ({ ...rental }));
   const orders: FixtureOrder[] = (seed.orders ?? []).map((order) => ({ ...order, rentalIds: [...order.rentalIds] }));
@@ -96,11 +110,14 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
   }
 
   const payment: FixturePaymentResolvers = { stateOf: statusPaymentState, lockOf: () => null };
+  const shift: FixtureShiftResolvers = { isOpen: () => true, currentId: () => null };
 
   return {
     now,
+    account,
     rooms,
     payment,
+    shift,
     policy,
     bookings,
     rentals,

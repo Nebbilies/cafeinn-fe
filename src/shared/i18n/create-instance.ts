@@ -12,14 +12,16 @@ import viExpenses from './locales/vi/expenses.json';
 import enExpenses from './locales/en/expenses.json';
 import viProfit from './locales/vi/profit.json';
 import enProfit from './locales/en/profit.json';
+import viShifts from './locales/vi/shifts.json';
+import enShifts from './locales/en/shifts.json';
 import { defaultLocale, locales, type Locale } from './config';
 
 export function createI18n(locale: Locale) {
   const instance = createInstance();
   void instance.use(initReactI18next).init({
     resources: {
-      vi: { common: vi, reports: viReports, payments: viPayments, tables: viTables, expenses: viExpenses, profit: viProfit },
-      en: { common: en, reports: enReports, payments: enPayments, tables: enTables, expenses: enExpenses, profit: enProfit },
+      vi: { common: vi, reports: viReports, payments: viPayments, tables: viTables, expenses: viExpenses, profit: viProfit, shifts: viShifts },
+      en: { common: en, reports: enReports, payments: enPayments, tables: enTables, expenses: enExpenses, profit: enProfit, shifts: enShifts },
     },
     lng: locale,
     fallbackLng: defaultLocale,

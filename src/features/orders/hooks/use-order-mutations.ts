@@ -2,6 +2,7 @@
 
 import { useMutation, useMutationState, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { roomRentalKeys } from '@/features/room-bookings';
+import { shiftKeys } from '@/features/shifts';
 import { addOrderItems, changeOrderItem, placeOrder } from '../api/orders.api';
 import { orderCacheEntries, orderErrorCode, orderKeys, retryOnceOnNetworkError, staleDataOf } from '../api/orders.queries';
 import { preparationKeys } from '../api/preparation.queries';
@@ -20,6 +21,7 @@ function refreshAfterOrder(client: QueryClient, order: Order, context?: OrderCon
   void client.invalidateQueries({ queryKey: orderKeys.tableOrdersAll });
   void client.invalidateQueries({ queryKey: preparationKeys.all });
   void client.invalidateQueries({ queryKey: roomRentalKeys.all });
+  void client.invalidateQueries({ queryKey: shiftKeys.all }); // the backlog (BL-063 S7)
 }
 
 /** The error says some data changed underneath: refetch it before the next try. */

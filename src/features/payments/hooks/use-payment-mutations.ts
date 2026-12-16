@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { orderKeys, preparationKeys } from '@/features/orders';
 import { roomRentalKeys } from '@/features/room-bookings';
+import { shiftKeys } from '@/features/shifts';
 import { PaymentError } from '../api/payment-error';
 import { cancelPayment, payCash, recheckPayment, requestQr, simulateBankEvent } from '../api/payments.api';
 import { paymentErrorCode, paymentKeys, paymentStaleData, sessionScopedMutation } from '../api/payments.queries';
@@ -22,6 +23,7 @@ export function refreshAfterPayment(client: QueryClient, result: { payment?: Pay
   void client.invalidateQueries({ queryKey: preparationKeys.all });
   void client.invalidateQueries({ queryKey: roomRentalKeys.all });
   void client.invalidateQueries({ queryKey: paymentKeys.receipt(orderId) });
+  void client.invalidateQueries({ queryKey: shiftKeys.all }); // the drawer and the backlog (BL-063 S5, S7)
 }
 
 /** The error says some data changed underneath: show the server's summary or refetch it. */
@@ -89,7 +91,7 @@ export function useSimulateBankEvent() {
     onSettled: () => {
       void client.invalidateQueries({ queryKey: paymentKeys.all });
       void client.invalidateQueries({ queryKey: orderKeys.all });
-      void client.invalidateQueries({ queryKey: orderKeys.shift });
+      void client.invalidateQueries({ queryKey: shiftKeys.all });
       void client.invalidateQueries({ queryKey: roomRentalKeys.all });
     },
   });

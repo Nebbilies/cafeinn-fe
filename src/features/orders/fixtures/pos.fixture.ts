@@ -19,9 +19,6 @@ export const posFixturePolicy = {
 
 export type PosFixturePolicy = typeof posFixturePolicy;
 
-/** Session storage key of the "no open shift" demo flag (D20). */
-export const fixtureShiftStorageKey = "cafeinn.fixture.shift";
-
 export type FixtureArea = {
   id: number;
   name: string;
@@ -206,17 +203,6 @@ export function fixtureTables(): FixtureTable[] {
       occupancy: "VACANT",
     };
   });
-}
-
-/** Reads the D20 demo flag; any storage failure means the shift is open. */
-export function readFixtureShiftOpen(
-  getStorage: () => Pick<Storage, "getItem"> | undefined,
-): boolean {
-  try {
-    return getStorage()?.getItem(fixtureShiftStorageKey) !== "closed";
-  } catch {
-    return true;
-  }
 }
 
 /**

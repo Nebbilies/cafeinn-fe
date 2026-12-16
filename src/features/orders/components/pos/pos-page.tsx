@@ -1,19 +1,20 @@
 'use client';
 
-import { useRef, useState, type Dispatch } from 'react';
+import { useRef, useState, type Dispatch, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { paymentPath } from '@/features/payments';
 import { PortalPageHeader } from '@/features/portal';
+import { shiftsRoute } from '@/features/shifts';
 import { useCurrentShift } from '../../hooks/use-current-shift';
 import { useOpenOrder } from '../../hooks/use-open-order';
 import { useOrder } from '../../hooks/use-order';
 import { useChangeOrderItem, usePendingOrderItemIds } from '../../hooks/use-order-mutations';
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import {
-  confirmState, draftContextConflict, draftUnits, orderContextOf,
+  confirmState, draftContextConflict, draftUnits, isPlainLeftClick, orderContextOf,
   paymentStateKey, posContextSearch, posExit, sameContext, type Draft, type DraftAction, type DraftLine, type PosContext, type PosExitTarget,
 } from '../../pos-view';
 import type { MenuItem, Order, OrderItem } from '../../schemas/order.schema';
@@ -120,6 +121,12 @@ export function PosPage({
     if (step === 'go') router.push(href);
     else if (step === 'ask') setLeaving(href);
   };
+  /** "Mở ca" (BL-063 S14) is another page too: the same question, and no leaving while lines are being sent. */
+  const openShift = (event: MouseEvent) => {
+    if (!isPlainLeftClick(event) || (draft.lines.length === 0 && !confirmingDraft)) return;
+    event.preventDefault();
+    if (!confirmingDraft) setLeaving(shiftsRoute);
+  };
   const discardAndLeave = () => {
     if (leaving === null) return;
     dispatch({ type: 'clear' });
@@ -194,6 +201,7 @@ export function PosPage({
             rejectedItemId={rejectedItemId}
             pendingItemIds={pendingItemIds}
             shiftClosed={shift.data?.shift === null}
+            onOpenShift={openShift}
             confirm={confirm}
             confirmLabel={t(context.serviceType === 'TAKEAWAY' ? 'orders.pos.confirm.takeaway' : 'orders.pos.confirm.order')}
             confirming={confirmingDraft}

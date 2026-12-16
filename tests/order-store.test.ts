@@ -126,7 +126,7 @@ test('R7 add-on after payment: the paid order is untouched; confirming through t
 test('R2 without an open shift, place, add and change are rejected and nothing is written', () => {
   const open = setup();
   const placed = open.orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 1 }, lines: [open.line('Cà phê sữa', 2)], requestId: open.id() });
-  open.pos.shift.current = null;
+  open.pos.shift.close({ countedCash: 0, explanation: null });
   const before = dump(open);
   rejects(() => open.orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 2 }, lines: [open.line('Cà phê sữa')], requestId: open.id() }), 'SHIFT_NOT_OPEN');
   rejects(() => open.orders.addOrderItems(placed.order.id, { lines: [open.line('Trà đào')], requestId: open.id() }), 'SHIFT_NOT_OPEN');

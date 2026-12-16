@@ -1,8 +1,9 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Alert, Anchor, Button, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
 import type { Order, OrderItem } from '../../schemas/order.schema';
@@ -21,6 +22,8 @@ type OrderPanelProps = {
   rejectedItemId: number | null;
   pendingItemIds: ReadonlySet<number>;
   shiftClosed: boolean;
+  /** "Mở ca" in the closed-shift message; the page may hold the click to ask about unsent lines. */
+  onOpenShift: (event: MouseEvent) => void;
   confirm: ConfirmState;
   confirmLabel: string;
   /** A confirmation is sending the draft: the draft lines are locked. */
@@ -63,7 +66,7 @@ export function OrderPanel(props: OrderPanelProps) {
 
       {props.shiftClosed && (
         <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
-          <Text size="sm">{t('orders.pos.shift.closedBanner')}</Text>
+          <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink onClick={props.onOpenShift} /></Text>
         </Alert>
       )}
 

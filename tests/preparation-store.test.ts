@@ -171,9 +171,9 @@ test('room orders show the current room after a transfer; D11 the queue works wi
     endReason: null, billing: null, movedFromRentalId: null, movedToRentalId: null, orderId: null, readyConfirmedAt: null,
   };
   env.room.rentals.push(rental);
-  env.pos.shift.current = { id: 1, openedAt: at('07:00'), employeeName: 'Lê Thu Trang' };
+  env.pos.shift.open({ topUp: 0 });
   const order = env.orders.placeOrder({ context: { serviceType: 'STUDY_ROOM', rentalId: 1 }, lines: [env.line('Trà đào')], requestId: env.id() }).order;
-  env.pos.shift.current = null;
+  env.pos.shift.close({ countedCash: 0, explanation: null });
   assert.equal(env.pending().items[0].location, 'P02 · Phòng Lá');
   env.room.rentals.push({ ...rental, id: 2, roomId: 5, movedFromRentalId: 1, orderId: order.id });
   rental.movedToRentalId = 2 as never;

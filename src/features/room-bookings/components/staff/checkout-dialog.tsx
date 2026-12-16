@@ -2,8 +2,9 @@
 
 import { Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { OpenShiftLink } from '@/features/shifts';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { roomBookingErrorKey } from '../../api/room-bookings.queries';
+import { apiErrorCode, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useCheckoutPreview } from '../../hooks/use-room-rental';
 import { useCheckOutRoomRental } from '../../hooks/use-room-rental-mutations';
 import { checkoutPreviewChargeView, formatInstantTime } from '../../rental-view';
@@ -68,7 +69,10 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
         [t('roomBookings.rental.checkout.total'), <Text key="total" span fw={600} size="sm">{formatMoney(total)}</Text>],
       ]} />
       <Text size="sm" c="dimmed">{t('roomBookings.rental.checkout.previewNote')}</Text>
-      <FeedbackLine message={checkOut.error ? t(roomBookingErrorKey(checkOut.error)) : null} />
+      <FeedbackLine
+        message={checkOut.error ? t(roomBookingErrorKey(checkOut.error)) : null}
+        action={apiErrorCode(checkOut.error) === 'SHIFT_NOT_OPEN' && <OpenShiftLink />}
+      />
       <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => checkOut.mutate(rental.id, { onSuccess: onDone })}>
         {t('roomBookings.rental.checkout.confirm')}
       </Button>

@@ -4,6 +4,7 @@
   "retry": "Thử lại",
   "close": "Đóng",
   "back": "Quay lại",
+  "handoverUnavailable": "Giao dịch bàn giao này đã được xử lý hoặc không thuộc đơn hiện tại.",
   "invalidLink": "Liên kết thanh toán không hợp lệ.",
   "backToPos": "Về nhập đơn",
   "title": {
