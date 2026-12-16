@@ -36,7 +36,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
   const { t } = useTranslation();
   const directory = useProgramAreas();
   const [target, setTarget] = useState<LifecycleTarget | null>(null);
-  const { draft, setDraft, recovery, loading, saved, error: storageError } = useDraftRecovery(owner, generation,
+  const { draft, setDraft, recoveries, restore, retry, loading, saved, error: storageError } = useDraftRecovery(owner, generation,
     /^\d+$/.test(rawId) ? String(Number(rawId)) : rawId);
   const [restored, setRestored] = useState(false);
   const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
@@ -51,7 +51,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
   const program = missing || detail.data?.id !== programId ? undefined : detail.data;
   const ready = detail.isSuccess && detail.fetchStatus === 'idle';
   const active = !!program && canSendInvitation(program);
-  const canChange = ready && active && !draft && !recovery && !loading && !storageError;
+  const canChange = ready && active && !draft;
   const displayState = program ? getProgramDisplayState(program) : null;
 
   return (
@@ -67,17 +67,17 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
         {storageError && <Alert color="error" role="alert">
           <Group justify="space-between">
             <Text>{t('events.schedules.recoveryStorageError')}</Text>
-            {draft && <Button variant="default" onClick={() => setDraft(draft)}>{t('retry')}</Button>}
+            <Button variant="default" onClick={retry} disabled={loading}>{t('retry')}</Button>
           </Group>
         </Alert>}
-        {recovery && <Alert color="warning">
+        {recoveries.length > 0 && <Alert color="warning">
           <Group justify="space-between">
             <Text>{t('events.schedules.recoveryFound')}</Text>
-            <Button onClick={() => {
+            {recoveries.map(record => <Button key={record.key} onClick={() => {
               setRestored(true);
-              setDraft(recovery);
+              restore(record);
               setScheduleMounted(true);
-            }}>{t('events.schedules.recoveryRestore')}</Button>
+            }}>{t('events.schedules.recoveryRestore')} · v{record.draft.base.version}</Button>)}
           </Group>
         </Alert>}
         <Group justify="space-between" wrap="wrap" gap="sm">
@@ -215,7 +215,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
               </Tabs.List>
 
               <Tabs.Panel value="schedules" pt="md" keepMounted>
-                {scheduleMounted && !loading && !recovery && <ScheduleTimeline program={program} ready={ready && !storageError} active={active}
+                {scheduleMounted && !loading && recoveries.length === 0 && <ScheduleTimeline program={program} ready={ready && !storageError} active={active}
                   draft={draft} setDraft={setDraft} recoveryReady={saved && !storageError} restored={restored} />}
               </Tabs.Panel>
 

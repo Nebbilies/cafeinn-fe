@@ -59,7 +59,8 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
   const [feedback, setFeedback] = useState<{ revision: number; text: string } | null>(null);
   const [uncertain, setUncertain] = useState(restored);
   const [detailVerified, setDetailVerified] = useState(!restored);
-  const { newest, page, first, detail, latestDetail, versionId } = useSchedulePages(program.id, historyPage, selected);
+  const [readAfter, setReadAfter] = useState(() => restored ? Date.now() : 0);
+  const { newest, page, first, detail, latestDetail, versionId, readVersion } = useSchedulePages(program.id, historyPage, selected);
   const programRead = useProgramDetail(program.id);
   const selectedVersion = useRef(versionId);
   useEffect(() => { selectedVersion.current = versionId; }, [versionId]);
@@ -70,12 +71,13 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
 
   const comparison = draft && newest?.id !== versionId ? latestDetail : detail;
   const server = comparison.data;
-  const version = draft?.base ?? (detailVerified ? server : undefined);
+  const selectedRead = detail.dataUpdatedAt >= readAfter;
+  const version = draft?.base ?? (selectedRead ? detail.data : undefined);
   const stale = !!version && (version.id !== versionId || (!!draft && newest?.id !== version.id) || version.programRevision !== program.revision ||
     server?.programRevision !== version.programRevision);
   const conflict = stale || (write.error instanceof ApiError && write.error.code === 'STALE_PROGRAM');
   const current = active && ready && isSettled(first) && !write.busy && !uncertain && !conflict;
-  const loaded = current && detailVerified && isSettled(detail) && !!version && version.id === versionId;
+  const loaded = current && selectedRead && isSettled(detail) && !!version && version.id === versionId;
   const latestDraft = !!version && newest?.id === version.id && newest.status === 'DRAFT' && version.status === 'DRAFT';
   const editable = loaded && latestDraft;
   const empty = first.data?.pagination.totalItems === 0;
@@ -110,6 +112,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
     setFeedback(null);
     write.mutate(input, {
       onError: error => {
+        setReadAfter(Date.now());
         setDetailVerified(false);
         if (isUncertainProgramWrite(error)) setUncertain(true);
         if (!(error instanceof ApiError) || ![404, 409].includes(error.status)) return;
@@ -117,6 +120,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
         if (error.code === 'SCHEDULE_VERSION_NOT_FOUND' && !draft) setSelected(null);
       },
       onSuccess: result => {
+        setReadAfter(0);
         setDetailVerified(true);
         setUncertain(false);
         if (input.action !== 'create' || !draft) setDraft(null);
@@ -142,15 +146,29 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
   async function refresh(discarding = false) {
     const requestedVersion = versionId;
     await write.refresh();
-    const [programResult, listResult, detailResult, comparisonResult] = await Promise.all([
-      programRead.refetch(), first.refetch(), detail.refetch(), comparison.refetch(),
+    const [programResult, listResult] = await Promise.all([
+      programRead.refetch(), first.refetch(),
+    ]);
+    if (programResult.isSuccess && listResult.isSuccess && listResult.data.pagination.totalItems === 0) {
+      if (requestedVersion === selectedVersion.current) {
+        if (!draft || discarding) setSelected(null);
+        setUncertain(false);
+      }
+      write.reset();
+      return;
+    }
+    const latestId = listResult.data?.items[0]?.id;
+    const selectedReadPromise = requestedVersion ? detail.refetch() : Promise.resolve(null);
+    const [detailResult, latestResult] = await Promise.all([
+      selectedReadPromise,
+      latestId ? readVersion(latestId).catch(() => null) : Promise.resolve(null),
     ]);
     const sameSelection = requestedVersion === selectedVersion.current;
-    if (detailResult.error instanceof ApiError && detailResult.error.status === 404 &&
+    if (detailResult?.error instanceof ApiError && detailResult.error.status === 404 &&
       (!draft || discarding) && sameSelection) setSelected(null);
-    const latestRead = comparisonResult.isSuccess && listResult.isSuccess &&
-      comparisonResult.data.id === listResult.data.items[0]?.id;
-    if (latestRead && sameSelection) setDetailVerified(true);
+    if (detailResult?.isSuccess && detailResult.data.id === requestedVersion && sameSelection) setReadAfter(0);
+    const latestRead = !!latestResult && listResult.isSuccess && latestResult.id === latestId;
+    setDetailVerified(latestRead);
     if (programResult.isSuccess && latestRead && sameSelection) setUncertain(false);
     write.reset();
   }

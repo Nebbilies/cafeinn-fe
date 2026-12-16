@@ -13,6 +13,7 @@ import { useProgramAccess } from './use-programs';
 
 export function useSchedulePages(id: number, page: number, selected: number | null) {
   const { scope, allowed } = useProgramAccess();
+  const client = useQueryClient();
   const first = useQuery({ ...scheduleQueries.page(scope, id, 1), enabled: allowed });
   const history = useQuery({ ...scheduleQueries.page(scope, id, page), enabled: allowed && page !== 1 });
   const newest = first.data?.items[0];
@@ -23,7 +24,8 @@ export function useSchedulePages(id: number, page: number, selected: number | nu
   const latestDetail = useQuery({
     ...scheduleQueries.detail(scope, id, newest?.id ?? 0), enabled: allowed && !!newest?.id, gcTime: 0,
   });
-  return { first, newest, page: page === 1 ? first : history, detail, latestDetail, versionId };
+  const readVersion = (versionId: number) => client.fetchQuery(scheduleQueries.detail(scope, id, versionId));
+  return { first, newest, page: page === 1 ? first : history, detail, latestDetail, versionId, readVersion };
 }
 
 export function useScheduleReview(id: number, versionId: number, revision: number) {
@@ -67,7 +69,8 @@ export function useScheduleWrite(id: number) {
       const revision = input.action === 'save' ? input.draft.base.programRevision : input.programRevision;
       const current = client.getQueryData<Program>(programKeys.detail(scope, id));
       if (!current || current.id !== id || current.revision !== revision) throw new ApiError(409, 'STALE_PROGRAM');
-      return changeSchedule(id, input);
+      if (!scope) throw new Error('Session changed');
+      return changeSchedule(id, input, scope.accountId);
     }),
     onSuccess: async ({ detail }, input) => {
       if (!hasProgramAccess(client, scope)) throw new Error('Session changed');

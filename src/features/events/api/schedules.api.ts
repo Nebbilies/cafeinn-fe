@@ -83,11 +83,11 @@ export type ScheduleAction =
 
 export type ScheduleResult = { detail?: ScheduleVersion; revision: number; queued?: number };
 
-export async function changeSchedule(id: number, input: ScheduleAction): Promise<ScheduleResult> {
+export async function changeSchedule(id: number, input: ScheduleAction, ownerAccountId: number): Promise<ScheduleResult> {
   if (input.action === 'save') {
     const { draft } = input;
     const path = version(id, draft.base.id) + '/draft';
-    const body = programCoverPayload(draftPayload(draft), draft.image);
+    const body = programCoverPayload({ ...draftPayload(draft), ownerAccountId }, draft.image);
     const detail = scheduleVersionSchema.parse(await staffRequest(path, 'PUT', body));
     verify(detail.id === draft.base.id && detail.status === 'DRAFT' && detail.programRevision > draft.base.programRevision);
     return { detail, revision: detail.programRevision };

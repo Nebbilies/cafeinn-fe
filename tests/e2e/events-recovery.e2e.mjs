@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { setTimeout as pause } from 'node:timers/promises';
+import ts from 'typescript';
+import { chromium } from 'playwright-core';
+
+// Runs the real workspace and IndexedDB against an isolated HTTP contract fixture.
+// No backend or database is contacted.
+const labels = JSON.parse(await readFile('src/shared/i18n/locales/en/common.json', 'utf8'));
+const text = labels.events.schedules;
+const source = await readFile('src/features/events/api/draft-recovery.store.ts', 'utf8');
+const storeScript = 'window.recoveryStore = {}; (() => { const exports = window.recoveryStore;\n' +
+  ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText + '\n})();';
+const portProbe = createServer().listen(0, '127.0.0.1');
+await once(portProbe, 'listening');
+const port = portProbe.address().port;
+await new Promise(resolve => portProbe.close(resolve));
+const origin = `http://127.0.0.1:${port}`;
+const app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', String(port)], {
+  env: { ...process.env, NEXT_PUBLIC_API_BASE_URL: '/api/v1', NEXT_TELEMETRY_DISABLED: '1' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+});
+let log = '';
+app.stdout.on('data', data => { log += data; });
+app.stderr.on('data', data => { log += data; });
+let browser;
+async function until(check, label, timeout = 60_000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) { if (await check()) return; await pause(100); }
+  throw new Error('Timed out: ' + label);
+}
+const date = '2027-12-20T12:00:00.000Z';
+const program = { id: 1, areaId: 1, name: 'Current program', description: 'Program details', coverImageUrl: null,
+  revision: 1, kind: 'RECURRING', startsAt: date, endsAt: '2027-12-20T13:00:00.000Z', status: 'PUBLISHED',
+  recurringBatchId: null, publishedScheduleVersionId: null, createdAt: date, updatedAt: date, specialEvent: null,
+  bookingAllowed: false, publicationState: 'UPDATING' };
+function version(id, status = 'FINALIZED') {
+  return { id, version: id, reason: null, status, programRevision: 1, slots: [], finalized: null, published: null,
+    createdAt: date, updatedAt: date, snapshot: { musicCutoff: null, program: {
+      name: id === 1 ? 'Historical copy' : 'Current copy', description: 'Details', kind: 'RECURRING',
+      areaId: 1, startsAt: date, endsAt: program.endsAt, coverImageUrl: null,
+    } } };
+}
+function page(items) { return { items, pagination: { page: 1, pageSize: 10, totalItems: items.length, totalPages: items.length ? 1 : 0 } }; }
+try {
+  await until(() => log.includes('Ready in') || log.includes('ready in'), 'Next.js startup');
+  const executablePath = process.env.EVENTS_BROWSER_PATH ?? [
+    'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  ].find(path => existsSync(path));
+  browser = await chromium.launch({ headless: true, ...(executablePath && { executablePath }) });
+  const context = await browser.newContext();
+  await context.addCookies([{ name: 'cafeinn-locale', value: 'en', url: origin }]);
+  let versions = [version(2, 'DRAFT'), version(1)];
+  let cookieAccount = 1;
+  let submittedOwner;
+  let acceptCreate = false;
+  await context.route('**/api/v1/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    let status = 200;
+    let body = page([]);
+    if (path.endsWith('/auth/session')) body = { id: cookieAccount, fullName: 'Event staff', roles: ['EVENT_STAFF'], permissions: ['events.manage'] };
+    else if (request.method() === 'PUT') {
+      const multipart = request.headers()['content-type'].startsWith('multipart/form-data');
+      const fields = multipart ? JSON.parse((await new Response(request.postDataBuffer(), {
+        headers: { 'content-type': request.headers()['content-type'] },
+      }).formData()).get('fields')) : request.postDataJSON();
+      submittedOwner = fields.ownerAccountId;
+      status = 409; body = { error: { code: 'DRAFT_OWNER_CHANGED' } };
+    } else if (request.method() === 'POST' && acceptCreate) {
+      program.revision += 1;
+      body = { ...version(3, 'DRAFT'), programRevision: program.revision };
+      versions = [body];
+    } else if (request.method() === 'POST') { status = 503; body = { error: { code: 'UNAVAILABLE' } }; }
+    else if (path === '/api/v1/programs/1') body = program;
+    else if (path.endsWith('/schedule-versions')) body = page(versions);
+    else if (/\/schedule-versions\/\d+$/.test(path)) body = versions.find(row => row.id === Number(path.split('/').at(-1)));
+    else if (path.includes('/public/')) { status = 404; body = { error: { code: 'PUBLIC_PROGRAM_NOT_FOUND' } }; }
+    else if (path.includes('areas')) { status = 404; body = { error: { code: 'NOT_FOUND' } }; }
+    await route.fulfill({ status, json: body });
+  });
+  const workspace = await context.newPage();
+  await workspace.addInitScript(() => {
+    window.blockStorage = true;
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (...args) => {
+      if (window.blockStorage) throw new Error('Injected storage failure');
+      return open(...args);
+    };
+  });
+  await workspace.goto(origin + '/portal/events/1');
+  await workspace.getByText(text.recoveryStorageError).waitFor();
+  assert.equal(await workspace.getByRole('button', { name: text.actions.cancelProgram, exact: true }).isEnabled(), true);
+  await workspace.addScriptTag({ content: storeScript });
+  const draft = { base: version(2, 'DRAFT'), snapshot: version(2).snapshot, slots: [] };
+  await workspace.evaluate(async draft => {
+    window.blockStorage = false;
+    await window.recoveryStore.writeRecovery('1:1:source', { owner: 1, generation: 'old', programId: 1, stamp: 'source',
+      draft: { ...draft, image: new File(['cover bytes'], 'cover.png', { type: 'image/png' }) } });
+  }, draft);
+  await workspace.getByRole('button', { name: labels.retry, exact: true }).click();
+  await workspace.evaluate(() => { window.blockStorage = true; });
+  await workspace.getByRole('button', { name: new RegExp(text.recoveryRestore) }).click();
+  await workspace.getByText(text.recoveryStorageError).waitFor();
+  await workspace.evaluate(() => { window.blockStorage = false; });
+  await workspace.getByRole('alert').filter({ hasText: text.recoveryStorageError }).getByRole('button', { name: labels.retry, exact: true }).click();
+  await until(async () => await workspace.evaluate(async () => {
+    const rows = await window.recoveryStore.readRecoveries('1:1');
+    return rows.length === 1 && rows[0].key !== '1:1:source';
+  }), 'restore persisted');
+  const rows = await workspace.evaluate(async () => {
+    const rows = await window.recoveryStore.readRecoveries('1:1');
+    return Promise.all(rows.map(async row => ({ key: row.key, image: await row.value.draft.image.text() })));
+  });
+  assert.equal(rows[0].image, 'cover bytes');
+  assert.notEqual(rows[0].key, '1:1:source');
+  await workspace.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+  await workspace.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).first().click();
+  await until(async () => workspace.getByRole('button', { name: text.save, exact: true }).isEnabled(), 'restored draft reconciled');
+  cookieAccount = 2; // Shared cookie changes; this tab still has account 1 cached.
+  await workspace.getByRole('button', { name: text.save, exact: true }).click();
+  await workspace.getByText(text.errors.DRAFT_OWNER_CHANGED).waitFor();
+  assert.equal(submittedOwner, 1);
+  cookieAccount = 1;
+  await workspace.evaluate(async draft => {
+    await window.recoveryStore.writeRecovery('1:1:other-workspace', { owner: 1, generation: 'other', programId: 1, stamp: 'other', draft });
+    window.blockStorage = true;
+  }, draft);
+  await workspace.getByRole('button', { name: text.discard, exact: true }).click();
+  await workspace.getByRole('dialog').getByRole('button', { name: text.discard, exact: true }).click();
+  await workspace.getByText(text.recoveryStorageError).waitFor();
+  await workspace.evaluate(() => { window.blockStorage = false; });
+  await workspace.getByRole('alert').filter({ hasText: text.recoveryStorageError }).getByRole('button', { name: labels.retry, exact: true }).click();
+  await until(async () => !(await workspace.getByText(text.recoveryStorageError).count()), 'clear retry');
+  assert.deepEqual(await workspace.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).map(row => row.key)), ['1:1:other-workspace']);
+  console.log('PASS read/write/clear retries, cover recovery, cookie-account binding and workspace isolation');
+
+  await workspace.evaluate(() => window.recoveryStore.removeRecovery('1:1:other-workspace', 'other'));
+  await workspace.close();
+  versions = [version(2), version(1)];
+  const history = await context.newPage();
+  await history.goto(origin + '/portal/events/1');
+  await history.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+  async function failCreate() {
+    await history.getByRole('button', { name: text.actions.newVersion, exact: true }).click();
+    const reason = history.getByRole('dialog').getByLabel(text.fields.reason);
+    if (await reason.count()) await reason.fill('Create the next schedule');
+    await history.getByRole('dialog').getByRole('button', { name: text.createDraft, exact: true }).click();
+    await history.getByRole('dialog').getByText(text.uncertainWrite).waitFor();
+    await history.getByRole('button', { name: labels.auth.closeDialog, exact: true }).click();
+  }
+  await failCreate();
+  await history.getByRole('button', { name: /^v1 ·/ }).click();
+  await history.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).first().click();
+  await history.getByText('Historical copy', { exact: true }).waitFor();
+  versions = [];
+  await history.reload();
+  await history.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+  await failCreate();
+  await history.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).first().click();
+  await until(async () => history.getByRole('button', { name: text.actions.newVersion, exact: true }).isEnabled(), 'empty history reconciled');
+  console.log('PASS historical detail verification and empty-history recovery after an uncertain write');
+  await history.addScriptTag({ content: storeScript });
+  await history.evaluate(draft => window.recoveryStore.writeRecovery('1:1:newer-workspace', {
+    owner: 1, generation: 'newer', programId: 1, stamp: 'newer', draft,
+  }), draft);
+  acceptCreate = true;
+  await history.getByRole('button', { name: text.actions.newVersion, exact: true }).click();
+  await history.getByRole('dialog').getByRole('button', { name: text.createDraft, exact: true }).click();
+  await until(async () => (await history.getByRole('dialog').count()) === 0, 'successful action in an empty older workspace');
+  assert.deepEqual(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).map(row => row.key)), ['1:1:newer-workspace']);
+  await history.evaluate(async () => {
+    await window.recoveryStore.writeRecovery('1:1:newer-workspace', { stamp: 'replaced' });
+    await window.recoveryStore.removeRecovery('1:1:newer-workspace', 'newer');
+  });
+  assert.equal(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1'))[0].value.stamp), 'replaced');
+  await history.evaluate(() => { window.releaseRecovery = window.recoveryStore.holdRecovery('1:1:newer-workspace'); });
+  await until(async () => history.evaluate(async () => (await navigator.locks.query()).held.some(lock => lock.name === 'cafeinn-draft:1:1:newer-workspace')), 'active recovery lease');
+  await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'replaced'));
+  assert.equal(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).length), 1);
+  await history.evaluate(() => { window.releaseRecovery(); });
+  await until(async () => history.evaluate(async () => !(await navigator.locks.query()).held.some(lock => lock.name === 'cafeinn-draft:1:1:newer-workspace')), 'recovery lease released');
+  await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'replaced'));
+  assert.equal(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).length), 0);
+  console.log('PASS older workspace cleanup and conditional source deletion preserve newer recovery records');
+} catch (error) {
+  console.error(log.slice(-3000));
+  throw error;
+} finally {
+  await browser?.close();
+  app.kill();
+}

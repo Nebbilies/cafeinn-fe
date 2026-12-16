@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { scheduleSlotSchema, scheduleVersionSchema, snapshotSchema } from '../schemas/schedule.schema';
 import type { ScheduleDraft } from '../schemas/schedule-draft';
+import { holdRecovery, readRecoveries, removeInactiveRecovery, removeRecovery, writeRecovery } from '../api/draft-recovery.store';
 
 const storedDraft = z.object({
   owner: z.number().int(), generation: z.string(), programId: z.number().int(),
+  stamp: z.string().optional(),
   draft: z.object({
     base: scheduleVersionSchema, snapshot: snapshotSchema.nullable(),
     slots: z.array(scheduleSlotSchema.omit({ id: true }).extend({ id: z.number().int().positive().optional(), rowKey: z.string() })),
@@ -14,67 +16,74 @@ const storedDraft = z.object({
   }),
 });
 
-function database(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('cafeinn-event-drafts', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('drafts');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('Draft storage blocked'));
-  });
-}
-
-async function access(key: string, value?: unknown, remove = false): Promise<unknown> {
-  const db = await database();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction('drafts', value !== undefined || remove ? 'readwrite' : 'readonly');
-      const store = tx.objectStore('drafts');
-      const request = remove ? store.delete(key) : value !== undefined ? store.put(value, key) : store.get(key);
-      tx.oncomplete = () => resolve(request.result);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally { db.close(); }
-}
+type Recovery = { key: string; stamp?: string; draft: ScheduleDraft };
+type Operation = { kind: 'read' } | { kind: 'write'; draft: ScheduleDraft } | { kind: 'clear' };
 
 export function useDraftRecovery(owner: number, generation: string, programId: string) {
-  const key = `${owner}:${programId}`;
+  const prefix = `${owner}:${programId}`;
+  const [key] = useState(() => `${prefix}:${crypto.randomUUID()}`);
   const [draft, setDraftState] = useState<ScheduleDraft | null>(null);
-  const [recovery, setRecovery] = useState<ScheduleDraft | null>(null);
+  const [recoveries, setRecoveries] = useState<Recovery[]>([]);
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const sequence = useRef(0);
+  const lastStamp = useRef<string | undefined>(undefined);
+  const source = useRef<Recovery | null>(null);
+  const operation = useRef<Operation>({ kind: 'read' });
+  const read = useCallback(async () => (await readRecoveries(prefix)).map(({ key, value }) => {
+    const parsed = storedDraft.parse(value);
+    if (parsed.owner !== owner || String(parsed.programId) !== programId) throw new Error('Invalid draft owner');
+    return { key, stamp: parsed.stamp, draft: parsed.draft };
+  }), [owner, prefix, programId]);
+
+  const run = useCallback((next: Operation) => {
+    operation.current = next;
+    const current = ++sequence.current;
+    setSaved(false);
+    if (next.kind === 'read') setLoading(true);
+    queue.current = queue.current.catch(() => undefined).then(async () => {
+      if (next.kind === 'read') {
+        const recovered = await read();
+        if (sequence.current === current) setRecoveries(recovered);
+      } else if (next.kind === 'write') {
+        const stamp = crypto.randomUUID();
+        await writeRecovery(key, { owner, generation, programId: Number(programId), stamp, draft: next.draft });
+        lastStamp.current = stamp;
+        if (source.current) {
+          await removeInactiveRecovery(source.current.key, source.current.stamp);
+          source.current = null;
+        }
+      } else if (lastStamp.current) {
+        await removeRecovery(key, lastStamp.current);
+        lastStamp.current = undefined;
+      }
+    });
+    void queue.current.then(() => {
+      if (sequence.current === current) { setSaved(true); setError(false); setLoading(false); }
+    }, () => { if (sequence.current === current) { setError(true); setLoading(false); } });
+  }, [generation, key, owner, programId, read]);
+
+  useEffect(() => holdRecovery(key), [key]);
 
   useEffect(() => {
     let alive = true;
-    access(key).then(value => {
-      if (!alive) return;
-      if (value !== undefined) {
-        const parsed = storedDraft.safeParse(value);
-        if (!parsed.success || parsed.data.owner !== owner || String(parsed.data.programId) !== programId) {
-          setError(true);
-        } else setRecovery(parsed.data.draft);
-      }
-      setLoading(false);
-    }).catch(() => { if (alive) { setError(true); setLoading(false); } });
+    queue.current = read().then(rows => {
+      if (alive) { setRecoveries(rows); setLoading(false); }
+    }, () => { if (alive) { setError(true); setLoading(false); } });
     return () => { alive = false; };
-  }, [key, owner, programId]);
+  }, [read]);
 
-  const setDraft = useCallback((next: ScheduleDraft | null) => {
+  const setDraft = (next: ScheduleDraft | null) => {
     setDraftState(next);
-    setRecovery(null);
-    setSaved(false);
-    const current = ++sequence.current;
-    queue.current = queue.current.catch(() => undefined).then(() => next
-      ? access(key, { owner, generation, programId: Number(programId), draft: next })
-      : access(key, undefined, true));
-    void queue.current.then(() => {
-      if (sequence.current === current) { setSaved(true); setError(false); }
-    }, () => { if (sequence.current === current) setError(true); });
-  }, [generation, key, owner, programId]);
-
-  return { draft, setDraft, recovery, loading, saved, error };
+    run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
+  };
+  const restore = (record: Recovery) => {
+    source.current = record;
+    setRecoveries([]);
+    setDraft(record.draft);
+  };
+  const retry = () => run(operation.current);
+  return { draft, setDraft, recoveries, restore, retry, loading, saved, error };
 }
