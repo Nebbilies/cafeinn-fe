@@ -1,4 +1,5 @@
 import { bookingCode, orderCode, rentalStatus, type FixtureOrder } from '../../room-bookings/fixture.ts';
+import { currentShiftDto } from '../../shifts/fixture.ts';
 import type { FixtureOrderLine, FixtureTable } from '../fixtures/pos.fixture.ts';
 import type {
   CurrentShift, NewOrderLine, Order, OrderContext, OrderItem, PlaceOrderResult, PosMenu, PosTable, ServiceContexts,
@@ -216,7 +217,7 @@ export function createOrderStore(pos: PosFixtureState) {
 
   return {
     getCurrentShift(): CurrentShift {
-      return { shift: pos.shift.current ? { ...pos.shift.current } : null };
+      return { shift: currentShiftDto(pos.shift) };
     },
 
     getMenu(): PosMenu {

@@ -7,7 +7,7 @@ import { ApiError } from '@/shared/api/api-error';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { paymentErrorKey } from '../api/payments.queries';
 import { usePayCash } from '../hooks/use-payment-mutations';
-import { changePreview, collectState, formatCashInput, parseCashInput, parsePastedCashInput, quickCashAmounts } from '../payment-view';
+import { changePreview, collectState, formatCashInput, parseCashInput, pasteCashInput, quickCashAmounts } from '../payment-view';
 import type { PaymentResult, PaymentSummary } from '../schemas/payment.schema';
 import classes from './payments.module.css';
 
@@ -61,11 +61,8 @@ export function CashPaymentForm({ summary, onDone }: { summary: PaymentSummary; 
         value={text}
         onPaste={(event) => {
           event.preventDefault();
-          const pasted = parsePastedCashInput(event.clipboardData.getData('text/plain'));
           const { value, selectionStart, selectionEnd } = event.currentTarget;
-          const amount = pasted === null ? null : parseCashInput(
-            value.slice(0, selectionStart ?? 0) + pasted + value.slice(selectionEnd ?? value.length),
-          );
+          const amount = pasteCashInput(value, event.clipboardData.getData('text/plain'), selectionStart ?? 0, selectionEnd ?? value.length);
           if (amount !== null) { setAmount(amount); return; }
           setInvalidPaste(true);
           setError(null);

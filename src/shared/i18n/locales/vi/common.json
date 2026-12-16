@@ -1046,7 +1046,8 @@
       "INVALID_EXTENSION": "Không thể gia hạn: giờ kết thúc phải sau hiện tại, theo bước 30 phút và trong giờ mở cửa.",
       "MOVE_TARGET_UNAVAILABLE": "Phòng mới không còn nhận được khách. Chọn phòng khác.",
       "ROOM_NOT_READY_TO_CONFIRM": "Chưa thể xác nhận phòng sẵn sàng.",
-      "CHECKOUT_FAILED": "Không ghi được việc trả phòng. Thử lại."
+      "CHECKOUT_FAILED": "Không ghi được việc trả phòng. Thử lại.",
+      "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Cần mở ca để tạo đơn cho tiền phòng."
     },
     "staff": {
       "scheduleTitle": "Lịch phòng học",

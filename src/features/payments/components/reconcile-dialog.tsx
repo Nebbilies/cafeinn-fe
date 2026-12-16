@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Badge, Button, Group, Loader, Modal, SegmentedControl, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { OpenShiftLink } from '@/features/shifts';
 import { ApiError } from '@/shared/api/api-error';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { paymentErrorKey } from '../api/payments.queries';
@@ -44,7 +45,7 @@ export function ReconcileDialog({ paymentId, onClose, onSelect, onSettled }: Rec
             value={String(detail.payment.id)}
             onChange={(value) => onSelect(Number(value))}
             data={detail.summary.unresolvedPayments.map((item) => ({
-              value: String(item.id), label: `${item.code} · ${t(paymentMethodKey(item.method))}`,
+              value: String(item.id), label: item.code,
             }))}
           />
         )}
@@ -65,6 +66,7 @@ function ReconcileBody({ detail, onClose, onSettled }: { detail: NonNullable<Ret
   const formatMoney = useFormatMoney();
   const recheck = useRecheckPayment();
   const [error, setError] = useState<string | null>(null);
+  const [shiftClosed, setShiftClosed] = useState(false);
   const sending = useRef(false);
   const requestId = useRef<string | null>(null);
   const { payment, summary } = detail;
@@ -92,6 +94,7 @@ function ReconcileBody({ detail, onClose, onSettled }: { detail: NonNullable<Ret
       .then((result) => { requestId.current = null; onSettled(result); })
       .catch((caught: unknown) => {
         if (caught instanceof ApiError) requestId.current = null;
+        setShiftClosed(caught instanceof ApiError && caught.code === 'SHIFT_NOT_OPEN');
         setError(t(paymentErrorKey(caught)));
       })
       .finally(() => { sending.current = false; });
@@ -108,7 +111,7 @@ function ReconcileBody({ detail, onClose, onSettled }: { detail: NonNullable<Ret
         {rows.map(([label, value]) => <div key={label} className={classes.fact}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
       <Text size="sm" c="dimmed">{t('reconcile.received')}</Text>
-      {error && <Text className={classes.error} role="alert">{error}</Text>}
+      {error && <Text className={classes.error} role="alert">{error}{shiftClosed && <> <OpenShiftLink /></>}</Text>}
       {inReconciliation && !view.recheck && <Text size="sm">{t('reconcile.managerNeeded')}</Text>}
       <Group justify="flex-end" gap="sm">
         <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('reconcile.backToOrder')}</Button>

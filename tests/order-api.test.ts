@@ -14,7 +14,7 @@ import {
 import { getPreparationOrder, getPreparationQueue, prepareItems } from '../src/features/orders/api/preparation.api.ts';
 import { preparationKeys, preparationQueueQueryOptions } from '../src/features/orders/api/preparation.queries.ts';
 import { OrderError } from '../src/features/orders/api/order-error.ts';
-import { fixtureShiftStorageKey, readFixtureShiftOpen } from '../src/features/orders/fixtures/pos.fixture.ts';
+import { fixtureShiftStorageKey, readFixtureShiftMode } from '../src/features/shifts/fixture.ts';
 import { ApiError } from '../src/shared/api/api-error.ts';
 
 const today = '2026-12-05';
@@ -128,15 +128,17 @@ test('error codes map to translation keys and to the data they make stale', () =
   assert.deepEqual(staleDataOf(null), []);
 });
 
-test('D20 the shift flag: "closed" closes it; a missing value or a storage error leaves it open', () => {
+test('D20 the shift flag: "closed" and "none" start without a shift; a missing value or a storage error leaves it open', () => {
   const storage = (value: string | null) => () => ({ getItem: (key: string) => (key === fixtureShiftStorageKey ? value : null) });
   assert.equal(fixtureShiftStorageKey, 'cafeinn.fixture.shift');
-  assert.equal(readFixtureShiftOpen(storage('closed')), false);
-  assert.equal(readFixtureShiftOpen(storage(null)), true);
-  assert.equal(readFixtureShiftOpen(storage('open')), true);
-  assert.equal(readFixtureShiftOpen(() => undefined), true);
-  assert.equal(readFixtureShiftOpen(() => { throw new DOMException('blocked', 'SecurityError'); }), true);
-  assert.equal(readFixtureShiftOpen(() => ({ getItem: () => { throw new Error('quota'); } })), true);
+  assert.equal(readFixtureShiftMode(storage('closed')), 'closed');
+  assert.equal(readFixtureShiftMode(storage('none')), 'none');
+  assert.equal(readFixtureShiftMode(storage(null)), 'open');
+  assert.equal(readFixtureShiftMode(storage('open')), 'open');
+  assert.equal(readFixtureShiftMode(storage('fail-close')), 'open'); // S11: the shift is open, its next close fails
+  assert.equal(readFixtureShiftMode(() => undefined), 'open');
+  assert.equal(readFixtureShiftMode(() => { throw new DOMException('blocked', 'SecurityError'); }), 'open');
+  assert.equal(readFixtureShiftMode(() => ({ getItem: () => { throw new Error('quota'); } })), 'open');
 });
 
 test('an order write fills the detail and, for a table or room, the open-order entry the cart reads', () => {

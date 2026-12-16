@@ -66,9 +66,9 @@ export function DialogRoomTitle({ room }: { room: { code: string; name: string }
   return <Text component="h2" fz="lg" fw={600} m={0}>{room.code} · {room.name}</Text>;
 }
 
-/** D9 message line of the sub-dialogs: empty by default, API errors only. */
-export function FeedbackLine({ message }: { message: string | null }) {
-  return <Text size="sm" c="var(--cafe-status-error)" role="alert" mih="1.25rem">{message}</Text>;
+/** D9 message line of the sub-dialogs: empty by default, API errors only, with the link that resolves one. */
+export function FeedbackLine({ message, action }: { message: string | null; action?: ReactNode }) {
+  return <Text size="sm" c="var(--cafe-status-error)" role="alert" mih="1.25rem">{message}{action && <> {action}</>}</Text>;
 }
 
 export function DetailRows({ rows }: { rows: [label: string, value: ReactNode][] }) {

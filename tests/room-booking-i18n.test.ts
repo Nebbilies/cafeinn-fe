@@ -47,7 +47,7 @@ test('every key the rental view model and error mapping return exists in both la
     ...moveTargetReasonSchema.options.map(moveReasonKey),
     ...['IN_USE', 'COMPLETED', 'CHECKED_OUT_UNPAID', 'CHECKED_OUT_PAID', 'MOVED'].map((status) => `roomBookings.rental.status.${status}`),
     'roomBookings.status.CHECKED_OUT',
-    ...[...rentalDataErrorCodes, 'RENTAL_NOT_FOUND', 'INVALID_EXTENSION', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED'].map(apiErrorKey),
+    ...[...rentalDataErrorCodes, 'RENTAL_NOT_FOUND', 'INVALID_EXTENSION', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED', 'SHIFT_NOT_OPEN'].map(apiErrorKey),
   ];
   for (const key of keys) {
     assert.ok(has(vi, key), `vi is missing ${key}`);

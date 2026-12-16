@@ -1,6 +1,6 @@
 # POS ordering and preparation queue (BL-058, BL-059)
 
-Status: **implemented on the fixture adapter (2026-12-07); review follow-up of PR #13 applied (2026-12-09, see [Review follow-up](#review-follow-up-pr-13)).** The specification was approved by the owner on 2026-12-07 with the answers to Q1–Q11, and the [implementation plan](#implementation-plan) was approved the same day with four adjustments (a separate room-rentals commit, the R8a lock while a line change is in flight, the commit pattern sentence, and Playwright kept out of the repository). See [Verification](#verification) and [Deviations](#deviations). POS and BH04 use local fixture data by default. Set `NEXT_PUBLIC_LIVE_PREPARATION=true` and configure `NEXT_PUBLIC_API_BASE_URL` to connect BH04 to the live preparation API for integration testing. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
+Status: **implemented on the fixture adapter (2026-12-07); review follow-up of PR #13 applied (2026-12-09, see [Review follow-up](#review-follow-up-pr-13)).** The specification was approved by the owner on 2026-12-07 with the answers to Q1–Q11, and the [implementation plan](#implementation-plan) was approved the same day with four adjustments (a separate room-rentals commit, the R8a lock while a line change is in flight, the commit pattern sentence, and no browser-test dependency). See [Verification](#verification) and [Deviations](#deviations). POS and BH04 use local fixture data by default. Set `NEXT_PUBLIC_LIVE_PREPARATION=true` and configure `NEXT_PUBLIC_API_BASE_URL` to connect BH04 to the live preparation API for integration testing. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
 ## Scope
 
@@ -17,7 +17,7 @@ In scope:
 2. **Find or create the open order.** A table or rental has at most one unpaid order. Confirming adds lines to it, or creates one if none exists. Takeaway always creates a new order.
 3. **Price snapshot per line** at confirmation. Adding items later keeps old lines at their old prices and snapshots new lines at the current price. Out-of-stock and discontinued items cannot be ordered.
 4. **Add-on after payment** creates a new order for the same context (UC-038 A05–A06).
-4a. **Reduce or remove the unprepared part** of a sent line while the order is unpaid (UC-038, R8a). An increase is always a new line.
+4a. **Reduce or remove the unprepared part** of a sent line while the order is unpaid (UC-038, R8a). An increase is always a new line. *BL-062 replaces this with a cancellation that needs a reason; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md), rule X7.*
 5. **Order display** of item amount, event surcharges, room charge, total and paid state (read-only; BL-060 collects).
 6. **Shift gate.** Confirming requires the permission, an open cashier shift, and the required context. When something is missing, the UI shows why and does not confirm (UC-037 A07–A08). A "no open shift" state can be shown with the fixture.
 7. **Preparation queue** at `/portal/preparation`. Orders that still have lines to prepare are listed with location, counts and wait time. Each line shows ordered / prepared / cancelled / remaining. Staff complete a line, part of a line, or "all remaining" of the selected order. Repeated operations do not change the counts (R15). An order leaves the queue when nothing remains to prepare.
@@ -27,7 +27,7 @@ In scope:
 Out of scope:
 
 - Payment, receipts, the customer-facing screen and reconciliation (BL-060, BL-061). "Thanh toán" and "Xem thanh toán" stay disabled with "Sắp ra mắt". *Since BL-060 they are enabled; see [Payment, receipts and customer display](payment-and-receipts.md).*
-- Changes to lines already prepared or already paid: adjustment, item cancellation and refunds (BL-062, UC-045–047). The cancelled count is displayed read-only and is never written by BL-058 (D13).
+- Changes to lines already prepared or already paid: adjustment, item cancellation and refunds (BL-062, UC-045–047). The cancelled count is displayed read-only and is never written by BL-058 (D13). *BL-062 writes it; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md).*
 - Event surcharge creation and event check-in from the POS ("Check-in · 2 khách", "Thêm phụ thu", "Sửa phụ thu"; BH03CheckIn). Surcharges already assigned to an order are displayed.
 - Menu, area and table management (BL-044, BL-045), the table board with "Kết thúc phục vụ" (BH02, UC-011; D15), and opening and closing shifts (BL-063, BH01, BH11).
 - Configuration screens (BL-040, paused), authentication (BL-042, paused) and the real backend.
@@ -75,7 +75,7 @@ The UC-039 actor is "Nhân viên bán hàng thực hiện pha chế": the prepar
 
 ## Design references
 
-Figma file: https://www.figma.com/design/uFGpsRjt8VmGoUInMn4XNA, page "Cafe · Prototype · Bán hàng & Phòng học", and the page "Cafe · Components · Bán hàng & Phòng học". The Figma MCP refused the file (view-only seat). Node texts, component properties and the structure were read from a local `.fig` export, so screenshots were not checked.
+Figma file: https://www.figma.com/design/uFGpsRjt8VmGoUInMn4XNA, page "Cafe · Prototype · Bán hàng & Phòng học", and the page "Cafe · Components · Bán hàng & Phòng học". Texts were read from an export of the file; screenshots were not checked.
 
 | Screen | Node | Content read | Planned component |
 | --- | --- | --- | --- |
@@ -146,7 +146,7 @@ There is no "waiting for delivery" or "delivered" state. A partly prepared line 
 | R6 | **New lines only.** An add-on always creates new lines, even for an item already on the order, so each line keeps its own price, note and send time ("Đợt gọi"). Prepared and cancelled counts of existing lines never change (UC-038 A12, note "Không đặt lại trạng thái món đã làm"). | UC-038 A11–A13; ERD `CHI_TIET_DON.ngay_tao`; Figma "Đợt gọi" |
 | R7 | **Add-on after payment.** If the context's latest order is `PAID`, an add-on does not touch it. Confirming through the context creates a new order (R3 finds no open order). Adding to a specific paid order (`POST /orders/:id/items`) is rejected with `ORDER_ALREADY_PAID`, and the UI offers "Gọi thêm bằng đơn mới" for the same context. | UC-038 A05–A06; backlog BL-058; ERD CL-25 |
 | R8 | **No direct change to prepared or paid parts.** A change that would affect prepared units, cancelled units, or a paid order is rejected with `ORDER_CHANGE_NOT_ALLOWED` and points to the adjustment, cancellation and refund flow (BL-062). | UC-038 A07–A08 |
-| R8a | **Reduce or remove the unprepared part of a sent line.** On an `OPEN` order, staff set a sent line's `quantity` to a lower value `q` with `q ≥ preparedQuantity + cancelledQuantity`. `cancelledQuantity` is not changed; cancellation counts belong to BL-062. If `q = 0` and the line has no prepared and no cancelled units, the line is deleted. The server rejects with `ORDER_CHANGE_NOT_ALLOWED` when `q < preparedQuantity + cancelledQuantity`, when `q` is not lower than the current quantity, or when the order is not `OPEN`. The gate of R2 applies (permission and open shift). The change is one `ORDER_ITEMS_CHANGED` audit entry with before and after. The line note cannot be changed. The request carries a `requestId`, and a repeated request returns the stored result. An order whose lines were all removed stays `OPEN` (CL-24). | Owner decision on Q3 (2026-12-07); UC-038 A07, A11–A13; `ORDER_ITEMS_CHANGED { thay_doi: [{ ma_chi_tiet, truoc, sau }] }` |
+| R8a | **Reduce or remove the unprepared part of a sent line.** *Changed by BL-062 (owner, 2026-12-16): once BL-062 is implemented, a sent line decreases only through a cancellation with a reason, which raises `cancelledQuantity`; a line cancelled to zero stays as "Đã hủy" and is never deleted; no open shift is needed. See [Cancellation, refunds and cashier shifts](refunds-and-shifts.md), rules X1–X7. The text below describes BL-058 as delivered.* On an `OPEN` order, staff set a sent line's `quantity` to a lower value `q` with `q ≥ preparedQuantity + cancelledQuantity`. `cancelledQuantity` is not changed; cancellation counts belong to BL-062. If `q = 0` and the line has no prepared and no cancelled units, the line is deleted. The server rejects with `ORDER_CHANGE_NOT_ALLOWED` when `q < preparedQuantity + cancelledQuantity`, when `q` is not lower than the current quantity, or when the order is not `OPEN`. The gate of R2 applies (permission and open shift). The change is one `ORDER_ITEMS_CHANGED` audit entry with before and after. The line note cannot be changed. The request carries a `requestId`, and a repeated request returns the stored result. An order whose lines were all removed stays `OPEN` (CL-24). | Owner decision on Q3 (2026-12-07); UC-038 A07, A11–A13; `ORDER_ITEMS_CHANGED { thay_doi: [{ ma_chi_tiet, truoc, sau }] }` |
 | R9 | **Totals come from the server.** `itemsAmount = Σ (quantity − cancelledQuantity) × unitPrice`; `surchargeAmount = Σ` event surcharges assigned to the order; `roomCharge = Σ` amounts of rentals whose charge is on this order; `total = itemsAmount + surchargeAmount + roomCharge`; `due = total − paidAmount`. The UI shows these values and never sums money itself. The draft lines' estimate before confirmation is the only client-side amount, labeled as an estimate. | UC-041 A04 (three sources); ERD note 5; backend seed formula; data-fetching guideline |
 | R10 | **Order with no lines is valid.** An order may carry only a surcharge or a room charge (for example, one created by BL-057 at checkout). The POS shows it with zero items. | CL-24; UC-037 note |
 | R11 | **Confirming is not payment.** Table and room orders may be paid later; takeaway is paid at the counter right away (UC-037 A18–A19), which BL-060 implements. Until then, every order shows its payment state read-only. | UC-037 A18–A19 and sequence note |
@@ -198,7 +198,7 @@ The POS rows describe proposed backend endpoints for the fixture adapter. POS fi
 | `GET /orders/open?tableId \| rentalId` | — | `Order \| null` | Cart for a context before the first confirmation | BL-058 |
 | `POST /orders` | `{ context, lines, requestId }` | `{ order: Order, created: boolean }` | Find or create the open order and add lines (R3) | BL-058 |
 | `POST /orders/:id/items` | `{ lines, requestId }` | `Order` | Add-on to a known order; `ORDER_ALREADY_PAID` when paid (R7) | BL-058 |
-| `PATCH /orders/:id/items/:itemId` | `{ quantity, requestId }` (new absolute quantity, lower than the current one; 0 deletes) | `Order` | Reduce or remove the unprepared part of a sent line (R8a) | BL-058 |
+| `PATCH /orders/:id/items/:itemId` | `{ quantity, requestId }` (new absolute quantity, lower than the current one; 0 deletes) | `Order` | Reduce or remove the unprepared part of a sent line (R8a). *To be removed by BL-062 in favor of the cancellation endpoints.* | BL-058 |
 | `GET /preparation-queue?tab&search&serviceType&page&pageSize` | — | `{ items: PreparationOrderSummary[], pagination: { page, pageSize, totalItems, totalPages }, counts: { pending, prepared }, serverTime }` | `tab=pending` selects "Chưa làm" (default when omitted). `tab=prepared` selects "Đã làm". These are the only accepted values. | BL-059 |
 | `GET /preparation-queue/:orderId` | — | `LivePreparationOrder` | BH04 detail | BL-059 |
 | `POST /preparation-queue/:orderId/prepare` | `{ operationId, lines: [{ orderItemId, quantity }] } \| { operationId, all: true }` | `200 { order: LivePreparationOrder, alreadyProcessed: false }` or `409 {"error":{"code":"PREPARATION_ALREADY_PROCESSED","message":"PREPARATION_ALREADY_PROCESSED"}}` for an identical committed retry | R13–R15 | BL-059 |
@@ -287,7 +287,7 @@ Source "owner" means the owner decisions of 2026-12-07.
 | D10 | Labels | Only the UC-039 states "Chưa làm", "Đã làm", "Đã hủy". UC-041's "Chờ làm / Đang làm" is read as "preparation unchanged by payment". Leftover Figma labels "Chờ giao" and "Cần pha" are not used. | Owner (Q2); UC-039 note |
 | D11 | Preparation without shift | The queue works without an open shift; UC-039 checks only permission, scope and duplicates. | UC-039 A04 |
 | D12 | Operation id | The client creates one `operationId` (prepare) or `requestId` (order writes) per user action and reuses it for retries of that action. | R8a, R15 |
-| D13 | Cancelled count untouched | BL-058 never writes `cancelledQuantity`; reducing a sent line lowers `quantity` only. | Owner (Q3) |
+| D13 | Cancelled count untouched | BL-058 never writes `cancelledQuantity`; reducing a sent line lowers `quantity` only. *BL-062 changes this; see R8a.* | Owner (Q3) |
 | D14 | Room charge after a paid order | Checkout and transfer record the room charge on the rental's **open** order, creating a new one when the linked order is paid or cancelled. | Owner (Q1) |
 | D15 | Sales entry | `/portal/sales` opens BH03 with BH03Context. Its table picker shows each table's open order. BH02 (table board, "Kết thúc phục vụ") comes with BL-045. | Owner (Q4) |
 | D16 | Wait threshold | The fixture uses 15 minutes. The live API reads `NGUONG_CHO_MON_PHUT` and defaults to 15 minutes when the setting is absent. | Owner (Q5) |
@@ -303,7 +303,7 @@ Source "owner" means the owner decisions of 2026-12-07.
 | # | Topic | Temporary frontend value | Needed from the backend |
 | --- | --- | --- | --- |
 | G1 | Current shift (BL-063) | `GET /cashier-shifts/current`; fixture shift open | Endpoint, `SHIFT_NOT_OPEN` on order writes, and whether a shift belongs to the counter or to one employee. |
-| G2 | POS menu (BL-044) | `GET /pos/menu` with `MenuItem` fields from Prisma | Endpoint shape, whether discontinued items are returned, and a source for "Hay gọi" if wanted. |
+| G2 | POS menu (BL-044) | `GET /pos/menu` with `MenuItem` fields from the backend schema | Endpoint shape, whether discontinued items are returned, and a source for "Hay gọi" if wanted. |
 | G3 | Tables and contexts (BL-045, BL-057) | `GET /pos/service-contexts` | Tables with area, status, occupancy and open order; in-use rentals with their open order. |
 | G4 | Order endpoints | As proposed above | Confirm paths, the `Order` DTO with the three-source `amounts`, `allowedActions`, and the order code format (BL-057 G12). |
 | G5 | Find-or-create concurrency | Single-threaded fixture | Lock per table or rental in the confirmation transaction (A09); a `requestId` idempotency key so a retried confirmation does not add lines twice. |
@@ -382,7 +382,7 @@ One feature, `src/features/orders` (D22). POS and preparation share the order DT
 | `src/shared/i18n/locales/{vi,en}/common.json` | New `orders` namespace; no `roomBookings` key changes | i18n |
 | `docs/study-room-check-in-out.md` | D8 and R8 point to this document (button enabled, room charge on the open order) | Doc consistency |
 
-No dependency is added. Nothing imports, links to, or runs anything from the backend repository; DTO names were taken from the backend data model by reading it, not by code.
+No dependency is added. DTO names follow the backend schema.
 
 ### Query keys, hooks and invalidation
 
@@ -450,7 +450,7 @@ Store tests use an injected clock and `TZ=America/Los_Angeles`, like the BL-057 
 
 ### Browser checks
 
-Dev server, headless Edge driven by a temporary Playwright install outside the repository (not added to `package.json` or `package-lock.json`), 1280×800, with the clock installed as in BL-057 and `GET /auth/session` answered by `page.route`:
+Dev server, automated browser (no dependency added), 1280×800, with the clock installed as in BL-057 and `GET /auth/session` answered by `page.route`:
 
 1. Table: B01 → add items with options → confirm → B01 again reuses DH… (no second order); − and remove on an unprepared sent line; an out-of-stock item cannot be added.
 2. Study room: BH10 on P02 → "Gọi món cho phòng" → room order → "Quay lại lượt thuê" → BH10 shows "Tiền món".
@@ -478,9 +478,9 @@ Historical results for the original fixture implementation:
 - `npm run typecheck`: passes.
 - `npm test`: 200 tests, 200 pass (baseline 145). The new files are `tests/order-store.test.ts`, `tests/preparation-store.test.ts`, `tests/pos-view.test.ts`, `tests/preparation-view.test.ts`, `tests/order-schema.test.ts`, `tests/order-api.test.ts`, `tests/orders-i18n.test.ts` and `tests/room-rental-order-link.test.ts`. The only existing test that changed is `tests/rental-view.test.ts` (see [Unit tests](#unit-tests-node---test-teststestts)).
 - `npm run build`: passes; `/portal/sales` and `/portal/preparation` are listed.
-- Each commit was also checked out in a temporary worktree: lint and typecheck pass on every commit, and `npm test` passes 145, 151 (after the room-rentals commit), then 200 (after the test commit).
+- Each commit was also checked on its own: lint and typecheck pass on every commit, and `npm test` passes 145, 151 (after the room-rentals commit), then 200 (after the test commit).
 
-Browser checks: dev server, headless Edge driven by a temporary Playwright install outside the repository (not added to `package.json` or `package-lock.json`), 1280×800. The clock is installed at 10:10 Asia/Ho_Chi_Minh with timers running, and `GET /auth/session` is answered by `page.route` with `sales.manage` (plus `rooms.manage` for `/portal/study-rooms`). No application code was changed for the checks.
+Browser checks: dev server, automated browser (no dependency added), 1280×800. The clock is installed at 10:10 Asia/Ho_Chi_Minh with timers running, and `GET /auth/session` is answered by `page.route` with `sales.manage` (plus `rooms.manage` for `/portal/study-rooms`). No application code was changed for the checks.
 
 | # | Scenario | Result |
 | --- | --- | --- |

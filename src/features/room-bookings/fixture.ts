@@ -3,7 +3,7 @@
 // fixture state"). It holds state types and helpers only, never the fixture backend itself.
 export type { FixtureOrder, FixtureRental } from './fixtures/room-bookings.fixture.ts';
 export {
-  bookingCode, orderCode, rentalStatus, statusPaymentState, type FixturePaymentLock, type FixturePaymentResolvers, type FixturePaymentState,
-  type FixtureState,
+  bookingCode, orderCode, rentalStatus, statusPaymentState, type FixtureAccount, type FixturePaymentLock, type FixturePaymentResolvers,
+  type FixturePaymentState, type FixtureState,
 } from './api/room-fixture-state.ts';
 export { vietnamDate, toInstant } from './room-schedule.ts';

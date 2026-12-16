@@ -2,9 +2,10 @@ import { orderCode } from '../../room-bookings/fixture.ts';
 import type {
   PaymentBlocker, PaymentDetail, PaymentResult, PaymentSummary, QrInstruction, QrResult,
 } from '../schemas/payment.schema.ts';
+import { shiftCode } from '../../shifts/fixture.ts';
 import { fixtureQrImage } from '../fixtures/payment.fixture.ts';
 import { PaymentError } from './payment-error.ts';
-import { paymentCode, shiftCode, type FixturePayment, type PaymentFixtureState } from './payment-fixture-state.ts';
+import { paymentCode, type FixturePayment, type PaymentFixtureState } from './payment-fixture-state.ts';
 
 /** Reasons a recheck can settle (P15, D22); every other reconciliation needs BL-062. */
 const recheckable = new Set(['ORDER_UPDATE_FAILED', 'NO_OPEN_SHIFT']);

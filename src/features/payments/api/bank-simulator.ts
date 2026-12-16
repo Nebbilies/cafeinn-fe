@@ -1,3 +1,4 @@
+import { closeShiftAsExpected } from '../../shifts/fixture.ts';
 import type { BankDemoEvent, ReconciliationReason } from '../schemas/payment.schema.ts';
 import { PaymentError } from './payment-error.ts';
 import type { FixturePayment, PaymentFixtureState } from './payment-fixture-state.ts';
@@ -83,8 +84,7 @@ export function createBankSimulator(state: PaymentFixtureState) {
     /** Fixture-only demo menu (D9): each event goes through `receiveTransfer` like a real webhook. */
     simulateBankEvent(orderId: number, event: BankDemoEvent): TransferOutcome | null {
       if (event === 'REOPEN_SHIFT') {
-        pos.shift.current ??= { id: state.lastShiftId() + 1, openedAt: state.room.nowIso(), employeeName: 'Lê Thu Trang' };
-        state.currentShiftId();
+        if (!pos.shift.current) pos.shift.open({ topUp: 0 });
         return null;
       }
       const request = latestRequest(orderId);
@@ -107,7 +107,7 @@ export function createBankSimulator(state: PaymentFixtureState) {
           return outcome;
         }
         case 'NO_OPEN_SHIFT':
-          pos.shift.current = null;
+          closeShiftAsExpected(state);
           return deliver(request.amount);
       }
     },

@@ -1,5 +1,6 @@
 import { createOrderStore, type PosFixtureState } from '../../orders/fixture.ts';
 import { statusPaymentState, type FixtureOrder, type FixturePaymentLock, type FixturePaymentState } from '../../room-bookings/fixture.ts';
+import { shiftCode } from '../../shifts/fixture.ts';
 import { paymentFixturePolicy, type PaymentFixturePolicy } from '../fixtures/payment.fixture.ts';
 import { PaymentError } from './payment-error.ts';
 import type { Payment, PaymentMethod, PaymentStatus, Receipt, ReceiptChannel, ReconciliationReason } from '../schemas/payment.schema.ts';
@@ -53,8 +54,6 @@ export type PaymentFixtureOptions = {
 
 export const paymentCode = (id: number) => `GD${String(id).padStart(3, '0')}`;
 export const receiptCode = (id: number) => `BL${String(id).padStart(3, '0')}`;
-/** The fixture shift has no code; "Ca 01" is formatted from its id. */
-export const shiftCode = (id: number) => `Ca ${String(id).padStart(2, '0')}`;
 
 /**
  * Mutable in-memory collections, allocations and receipts next to the POS fixture state. Creating it
@@ -73,7 +72,6 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
   const bankTransactions = new Map<string, number>();
   /** Demo switches: the next settlement fails after the money was recorded (P7). */
   const failures = { nextSettlement: false };
-  let lastShiftId = pos.shift.current?.id ?? 1;
   let nextPaymentId = 1;
   let nextAllocationId = 1;
   let nextReceiptId = 1;
@@ -99,18 +97,16 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
   room.payment.stateOf = stateOf;
   room.payment.lockOf = lockOf;
 
-  /** The open shift's id, remembered so that a collection made while none is open keeps the last one. */
-  function currentShiftId(): number | null {
-    if (pos.shift.current) lastShiftId = pos.shift.current.id;
-    return pos.shift.current?.id ?? null;
-  }
+  const currentShiftId = () => pos.shift.current?.id ?? null;
+  /** The last shift opened, for money that arrives while none is open. */
+  const lastShiftId = () => pos.shift.latest?.id ?? 1;
 
   function record(action: PaymentAuditEntry['action'], paymentId: number, payload: unknown = null) {
     audit.push({ action, paymentId, at: room.nowIso(), payload });
   }
 
   function addPayment(fields: Omit<FixturePayment, 'id' | 'createdAt' | 'shiftId'> & { shiftId?: number }): FixturePayment {
-    const payment: FixturePayment = { ...fields, id: nextPaymentId++, createdAt: room.nowIso(), shiftId: fields.shiftId ?? currentShiftId() ?? lastShiftId };
+    const payment: FixturePayment = { ...fields, id: nextPaymentId++, createdAt: room.nowIso(), shiftId: fields.shiftId ?? currentShiftId() ?? lastShiftId() };
     payments.push(payment);
     return payment;
   }
@@ -137,20 +133,23 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
 
   /**
    * A repeated request id returns a copy of the first response; the same id sent for another
-   * order or collection is rejected instead of replaying that result (BL-058 G5, G7).
+   * order or collection is rejected instead of replaying that result (BL-058 G5, G7). Each feature
+   * has its own prefix and error class.
    */
-  function replay<T>(kind: string, target: number, requestId: string | undefined, run: () => T): T {
-    if (typeof requestId !== 'string' || requestId === '') throw new PaymentError(400, 'VALIDATION_ERROR');
-    const key = `payment:${kind}:${requestId}`;
-    if (pos.processed.has(key)) {
-      const stored = pos.processed.get(key) as { target: number; result: T };
-      if (stored.target !== target) throw new PaymentError(409, 'VALIDATION_ERROR');
-      return structuredClone(stored.result);
+  const replayFor = (prefix: string, fail: (status: number, code: string) => Error) => (
+    function replay<T>(kind: string, target: number, requestId: string | undefined, run: () => T): T {
+      if (typeof requestId !== 'string' || requestId === '') throw fail(400, 'VALIDATION_ERROR');
+      const key = `${prefix}:${kind}:${requestId}`;
+      if (pos.processed.has(key)) {
+        const stored = pos.processed.get(key) as { target: number; result: T };
+        if (stored.target !== target) throw fail(409, 'VALIDATION_ERROR');
+        return structuredClone(stored.result);
+      }
+      const result = run();
+      pos.processed.set(key, { target, result: structuredClone(result) });
+      return result;
     }
-    const result = run();
-    pos.processed.set(key, { target, result: structuredClone(result) });
-    return result;
-  }
+  );
 
   function toDto(payment: FixturePayment): Payment {
     return {
@@ -177,11 +176,12 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
     stateOf,
     lockOf,
     currentShiftId,
-    lastShiftId: () => lastShiftId,
+    lastShiftId,
     addPayment,
     settle,
     record,
-    replay,
+    replay: replayFor('payment', (status, code) => new PaymentError(status, code)),
+    replayFor,
     toDto,
     findPayment: (id: number) => payments.find((payment) => payment.id === id),
     takeReceiptId: () => nextReceiptId++,

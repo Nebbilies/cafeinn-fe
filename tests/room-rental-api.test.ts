@@ -79,7 +79,7 @@ test('the rental detail refreshes every 30 seconds only while the rental is in u
 });
 
 test('new rental error codes map to translation keys and carry their details', () => {
-  for (const code of ['CHECK_IN_NOT_ALLOWED', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_FOUND', 'RENTAL_NOT_IN_USE', 'INVALID_EXTENSION', 'MOVE_TARGET_UNAVAILABLE', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED']) {
+  for (const code of ['CHECK_IN_NOT_ALLOWED', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_FOUND', 'RENTAL_NOT_IN_USE', 'INVALID_EXTENSION', 'MOVE_TARGET_UNAVAILABLE', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED', 'SHIFT_NOT_OPEN']) {
     assert.equal(apiErrorKey(code), `roomBookings.apiErrors.${code}`);
   }
   assert.equal(roomBookingErrorKey(new ApiError(409, 'EXTENSION_CONFLICT')), 'roomBookings.apiErrors.generic');

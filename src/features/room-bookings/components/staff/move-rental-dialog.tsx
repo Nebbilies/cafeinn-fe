@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { Button, Group, Loader, Modal, Select, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { OpenShiftLink } from '@/features/shifts';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { roomBookingErrorKey } from '../../api/room-bookings.queries';
+import { apiErrorCode, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useMoveOptions } from '../../hooks/use-room-rental';
 import { useMoveRoomRental } from '../../hooks/use-room-rental-mutations';
 import { moveReasonKey } from '../../rental-view';
@@ -69,7 +70,10 @@ function MoveForm({ rental, onDone }: { rental: RoomRental; onDone: (result: Mov
         disabled={!anyAvailable || move.isPending} data-autofocus
       />
       {!anyAvailable && <Text size="sm" c="dimmed">{t('roomBookings.rental.move.noTargets')}</Text>}
-      <FeedbackLine message={move.error ? t(roomBookingErrorKey(move.error)) : null} />
+      <FeedbackLine
+        message={move.error ? t(roomBookingErrorKey(move.error)) : null}
+        action={apiErrorCode(move.error) === 'SHIFT_NOT_OPEN' && <OpenShiftLink />}
+      />
       <Button size="md" fullWidth loading={move.isPending} disabled={roomId === null}
         onClick={() => roomId && move.mutate({ id: rental.id, roomId: Number(roomId) }, { onSuccess: onDone })}>
         {t('roomBookings.rental.move.confirm')}
