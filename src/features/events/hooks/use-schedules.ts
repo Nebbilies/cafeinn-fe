@@ -4,7 +4,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/
 import { ApiError } from '@/shared/api/api-error';
 import { artistKeys } from '../api/artists.queries';
 import { invitationKeys } from '../api/invitations.queries';
-import { hasProgramAccess, programKeys, programRequest } from '../api/programs.queries';
+import { hasProgramAccess, programKeys, programRequest, verifyProgramSession } from '../api/programs.queries';
 import { changeSchedule, retryNotice, type ScheduleAction } from '../api/schedules.api';
 import { scheduleKeys, scheduleQueries } from '../api/schedules.queries';
 import type { Program } from '../schemas/program.schema';
@@ -65,7 +65,8 @@ export function useScheduleWrite(id: number) {
 
   const write = useMutation({
     mutationKey, retry: false, networkMode: 'always',
-    mutationFn: (input: ScheduleAction) => programRequest(client, scope, () => {
+    mutationFn: (input: ScheduleAction) => programRequest(client, scope, async () => {
+      await verifyProgramSession(client, scope);
       const revision = input.action === 'save' ? input.draft.base.programRevision : input.programRevision;
       const current = client.getQueryData<Program>(programKeys.detail(scope, id));
       if (!current || current.id !== id || current.revision !== revision) throw new ApiError(409, 'STALE_PROGRAM');
@@ -106,7 +107,10 @@ export function useScheduleNotices(id: number, page: number) {
   const mutationKey = scheduleKeys.notices(scope, id);
   const retry = useMutation({
     mutationKey, retry: false, networkMode: 'always',
-    mutationFn: (row: ScheduleNotification) => programRequest(client, scope, () => retryNotice(id, row)),
+    mutationFn: (row: ScheduleNotification) => programRequest(client, scope, async () => {
+      await verifyProgramSession(client, scope);
+      return retryNotice(id, row);
+    }),
     onSettled: async () => {
       if (hasProgramAccess(client, scope)) {
         await client.invalidateQueries({ queryKey: scheduleKeys.notices(scope, id) });
