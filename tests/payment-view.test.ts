@@ -257,3 +257,12 @@ test('P11 (PR #15 B3) watch: every sequence of 1–5 distinct A/B events (B pend
   }
   assert.ok(runs > 5_000, `${runs} orders`);
 });
+
+test('a paste into the cash field joins the copied digits with the text around the selection', () => {
+  assert.equal(view.pasteCashInput('3', '00.000', 1, 1), 300_000);
+  assert.equal(view.pasteCashInput('', '0050000', 0, 0), 50_000);
+  assert.equal(view.pasteCashInput('210.000', '300,000 ₫', 0, 7), 300_000);
+  assert.equal(view.pasteCashInput('250.000', '3', 0, 1), 350_000);
+  for (const pasted of ['0.5', '250,000.00', 'abc', '']) assert.equal(view.pasteCashInput('3', pasted, 1, 1), null, pasted);
+  assert.equal(view.pasteCashInput('1', '0'.repeat(12), 1, 1), null);
+});
