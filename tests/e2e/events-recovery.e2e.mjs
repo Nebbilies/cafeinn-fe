@@ -93,7 +93,9 @@ try {
   });
   await workspace.goto(origin + '/portal/events/1');
   await workspace.getByText(text.recoveryStorageError).waitFor();
-  assert.equal(await workspace.getByRole('button', { name: text.actions.cancelProgram, exact: true }).isEnabled(), true);
+  await workspace.getByRole('button', { name: labels.events.workspace.programActions, exact: true }).click();
+  assert.equal(await workspace.getByRole('menuitem', { name: text.actions.cancelProgram, exact: true }).isEnabled(), true);
+  await workspace.keyboard.press('Escape');
   await workspace.addScriptTag({ content: storeScript });
   const draft = { base: version(2, 'DRAFT'), snapshot: version(2).snapshot, slots: [] };
   await workspace.evaluate(async draft => {
@@ -103,7 +105,7 @@ try {
   }, draft);
   await workspace.getByRole('button', { name: labels.retry, exact: true }).click();
   await workspace.evaluate(() => { window.blockStorage = true; });
-  await workspace.getByRole('button', { name: new RegExp(text.recoveryRestore) }).click();
+  await workspace.getByRole('button', { name: text.recoveryRestore.replace('{{version}}', '2'), exact: true }).click();
   await workspace.getByText(text.recoveryStorageError).waitFor();
   await workspace.evaluate(() => { window.blockStorage = false; });
   await workspace.getByRole('alert').filter({ hasText: text.recoveryStorageError }).getByRole('button', { name: labels.retry, exact: true }).click();
@@ -153,8 +155,9 @@ try {
     await history.getByRole('button', { name: labels.auth.closeDialog, exact: true }).click();
   }
   await failCreate();
-  await history.getByRole('button', { name: /^v1 ·/ }).click();
+  await history.getByRole('combobox', { name: text.currentVersion, exact: true }).selectOption('1');
   await history.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).first().click();
+  await history.getByRole('button', { name: text.versionInformation, exact: true }).click();
   await history.getByText('Historical copy', { exact: true }).waitFor();
   versions = [];
   await history.reload();

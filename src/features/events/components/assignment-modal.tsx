@@ -55,7 +55,8 @@ export function AssignmentModal({ programId, slot, disabled, onClose, onApply }:
     <Modal opened centered size="lg" onClose={() => { if (!nested) onClose(); }}
       closeOnEscape={!nested} closeOnClickOutside={!nested} title={t('events.schedules.assignTitle')}>
       <Stack>
-        <Text fw={500}>{slot.stage} · {formatVietnamDateTime(slot.startsAt)} – {formatVietnamTime(slot.endsAt)}</Text>
+        <Text fw={500}>{slot.stage}</Text>
+        <Text size="sm" c="dimmed">{formatVietnamDateTime(slot.startsAt)} – {formatVietnamTime(slot.endsAt)}</Text>
         <Text size="sm" c="dimmed">{t('events.schedules.assignNote')}</Text>
         <ArtistContactPicker value={artist?.id ?? null} disabled={disabled} onModalOpenChange={setNested}
           error={duplicate ? t('events.schedules.errors.ARTIST_TIME_CONFLICT') : undefined}
@@ -68,7 +69,7 @@ export function AssignmentModal({ programId, slot, disabled, onClose, onApply }:
             </Alert>}
             <Select required label={t('events.schedules.fields.invitationLink')}
               data={matches.map(row => ({ value: String(row.id),
-                label: formatInvitationCode(row.id) + ' · ' + t('events.invitations.status.' + row.status) }))}
+                label: formatInvitationCode(row.id) + ' (' + t('events.invitations.status.' + row.status) + ')' }))}
               value={selected ? invitation : null} onChange={setInvitation} disabled={!ready || !matches.length} />
             {list.isSuccess && !matches.length && <Text size="sm">{t('events.schedules.noMatchingTimeInvitation')}</Text>}
             {!!total && total > 1 && <Pagination total={total} value={page}

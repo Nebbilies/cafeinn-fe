@@ -4,7 +4,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/
 import { ApiError } from '@/shared/api/api-error';
 import { artistKeys } from '../api/artists.queries';
 import { invitationKeys } from '../api/invitations.queries';
-import { hasProgramAccess, programKeys, programRequest } from '../api/programs.queries';
+import { hasProgramAccess, programDetailQueryOptions, programKeys, programRequest } from '../api/programs.queries';
 import { changeSchedule, retryNotice, type ScheduleAction } from '../api/schedules.api';
 import { scheduleKeys, scheduleQueries } from '../api/schedules.queries';
 import type { Program } from '../schemas/program.schema';
@@ -13,19 +13,21 @@ import { useProgramAccess } from './use-programs';
 
 export function useSchedulePages(id: number, page: number, selected: number | null) {
   const { scope, allowed } = useProgramAccess();
-  const client = useQueryClient();
   const first = useQuery({ ...scheduleQueries.page(scope, id, 1), enabled: allowed });
   const history = useQuery({ ...scheduleQueries.page(scope, id, page), enabled: allowed && page !== 1 });
   const newest = first.data?.items[0];
   const versionId = selected ?? newest?.id;
-  const detail = useQuery({
+  const detail = useScheduleVersion(id, versionId);
+  const latestDetail = useScheduleVersion(id, newest?.id);
+  return { first, newest, page: page === 1 ? first : history, detail, latestDetail, versionId };
+}
+
+export function useScheduleVersion(id: number, versionId: number | null | undefined) {
+  const { scope, allowed } = useProgramAccess();
+  return useQuery({
     ...scheduleQueries.detail(scope, id, versionId ?? 0), enabled: allowed && !!versionId, gcTime: 0,
   });
-  const latestDetail = useQuery({
-    ...scheduleQueries.detail(scope, id, newest?.id ?? 0), enabled: allowed && !!newest?.id, gcTime: 0,
-  });
-  const readVersion = (versionId: number) => client.fetchQuery(scheduleQueries.detail(scope, id, versionId));
-  return { first, newest, page: page === 1 ? first : history, detail, latestDetail, versionId, readVersion };
+
 }
 
 export function useScheduleReview(id: number, versionId: number, revision: number) {
@@ -44,23 +46,38 @@ export function useScheduleWrite(id: number) {
   const mutationKey = scheduleKeys.byProgram(scope, id);
   const busy = useIsMutating({ mutationKey, exact: true }) > 0;
 
-  async function refresh(backgroundPublic = false) {
+  function refresh() {
     if (!hasProgramAccess(client, scope)) return;
-    if (backgroundPublic) {
-      void client.invalidateQueries({ queryKey: mutationKey, predicate: query =>
-        !['list', 'detail'].includes(String(query.queryKey[mutationKey.length])) });
-      void client.invalidateQueries({ queryKey: invitationKeys.byProgram(scope, id) });
-      void client.invalidateQueries({ queryKey: artistKeys.all });
-    }
-    await Promise.all([
-      client.invalidateQueries({ queryKey: programKeys.programs(scope) }),
-      client.invalidateQueries({ queryKey: mutationKey, predicate: query =>
-        !backgroundPublic || ['list', 'detail'].includes(String(query.queryKey[mutationKey.length])) }),
-      ...(!backgroundPublic ? [
-        client.invalidateQueries({ queryKey: invitationKeys.byProgram(scope, id) }),
-        client.invalidateQueries({ queryKey: artistKeys.all }),
-      ] : []),
+    const keys = [programKeys.programs(scope), mutationKey, invitationKeys.byProgram(scope, id), artistKeys.all];
+    for (const queryKey of keys) void client.invalidateQueries({ queryKey });
+  }
+
+  async function readCurrent(versionId?: number) {
+    const program = programDetailQueryOptions(scope, id);
+    const first = scheduleQueries.page(scope, id, 1);
+    await Promise.all([program, first].map(({ queryKey }) => client.cancelQueries({ queryKey, exact: true })));
+    const [current, history] = await Promise.all([
+      client.fetchQuery({ ...program, networkMode: 'always' }),
+      client.fetchQuery({ ...first, networkMode: 'always' }),
     ]);
+    const latestId = history.items[0]?.id;
+    if (!latestId) return { latest: null, selected: null };
+
+    async function readVersion(targetId: number) {
+      const options = scheduleQueries.detail(scope, id, targetId);
+      await client.cancelQueries({ queryKey: options.queryKey, exact: true });
+      return client.fetchQuery({ ...options, networkMode: 'always' });
+    }
+
+    const [latest, selected] = await Promise.all([
+      readVersion(latestId),
+      versionId && versionId !== latestId ? readVersion(versionId).catch(error => {
+        if (error instanceof ApiError && error.code === 'SCHEDULE_VERSION_NOT_FOUND') return null;
+        throw error;
+      }) : undefined,
+    ]);
+    if (latest.programRevision !== current.revision) throw new ApiError(409, 'STALE_PROGRAM');
+    return { latest, selected: selected === undefined ? latest : selected };
   }
 
   const write = useMutation({
@@ -72,7 +89,7 @@ export function useScheduleWrite(id: number) {
       if (!scope) throw new Error('Session changed');
       return changeSchedule(id, input, scope.accountId);
     }),
-    onSuccess: async ({ detail }, input) => {
+    onSuccess: async ({ detail }) => {
       if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
       if (detail) {
         const queryKey = scheduleKeys.detail(scope, id, detail.id);
@@ -80,19 +97,19 @@ export function useScheduleWrite(id: number) {
         if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
         client.setQueryData(queryKey, detail);
       }
-      await refresh(input.action === 'save');
+      refresh();
       if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
     },
-    onError: async error => {
+    onError: error => {
       if (error instanceof ApiError && error.status < 500 && ![404, 409, 422].includes(error.status)) return;
-      await refresh();
+      refresh();
     },
   });
   // A second click can arrive before React renders the pending state.
   const mutate: typeof write.mutate = (input, options) => {
     if (!client.isMutating({ mutationKey, exact: true })) write.mutate(input, options);
   };
-  return { ...write, mutate, busy, refresh };
+  return { ...write, mutate, busy, readCurrent };
 }
 
 export function useScheduleNotices(id: number, page: number) {

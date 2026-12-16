@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { replaceFromRecovery, type ScheduleDraft } from '../src/features/events/schemas/schedule-draft.ts';
+import { draftIssue, replaceFromRecovery, startDraft, type DraftSlot, type ScheduleDraft } from '../src/features/events/schemas/schedule-draft.ts';
 import type { ScheduleVersion } from '../src/features/events/schemas/schedule.schema.ts';
 import {
   cancelProgramFormSchema,
@@ -14,6 +14,7 @@ import {
   publishChecklistSchema,
   scheduleSlotFormSchema,
   scheduleVersionListSchema,
+  scheduleVersionSchema,
   toSlotPayload,
   validateSlotAgainstProgram,
 } from '../src/features/events/schemas/schedule.schema.ts';
@@ -222,4 +223,26 @@ test('reason schemas and scheduleVersionListSchema match BL-049 contract', () =>
 
   assert.equal(scheduleVersionListSchema.parse([sampleVersion]).length, 1);
   assert.equal(scheduleVersionListSchema.parse({ items: [sampleVersion] }).length, 1);
+});
+
+test('draft validation identifies both overlapping slots on the same stage', () => {
+  const draft = startDraft(scheduleVersionSchema.parse({
+    id: 1, version: 1, programRevision: 1, reason: null, status: 'DRAFT',
+    createdAt: sampleProgram.startsAt, updatedAt: sampleProgram.startsAt,
+    snapshot: { program: { ...sampleProgram, name: 'Acoustic', description: 'Music', areaId: 1, kind: 'RECURRING' }, musicCutoff: null },
+    slots: [], finalized: null, published: null,
+  }));
+  const first: DraftSlot = {
+    ...sampleProgram, kind: 'BREAK', stage: 'Main Stage', content: 'First', assignments: [],
+    rowKey: 'first', endsAt: '2027-07-10T13:00:00.000Z',
+  };
+  const second: DraftSlot = {
+    ...first, stage: ' main stage ', content: 'Second', rowKey: 'second',
+    startsAt: '2027-07-10T12:45:00.000Z', endsAt: '2027-07-10T14:00:00.000Z',
+  };
+
+  assert.deepEqual(draftIssue({ ...draft, slots: [second, first] }), {
+    code: 'STAGE_TIME_CONFLICT', conflictingSlots: [first, second],
+  });
+  assert.equal(draftIssue({ ...draft, slots: [first, { ...second, startsAt: first.endsAt }] }), null);
 });

@@ -27,7 +27,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState(false);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const queue = useRef(Promise.resolve());
   const sequence = useRef(0);
   const lastStamp = useRef<string | undefined>(undefined);
   const source = useRef<Recovery | null>(null);
@@ -63,6 +63,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
     void queue.current.then(() => {
       if (sequence.current === current) { setSaved(true); setError(false); setLoading(false); }
     }, () => { if (sequence.current === current) { setError(true); setLoading(false); } });
+    return queue.current;
   }, [generation, key, owner, programId, read]);
 
   useEffect(() => holdRecovery(key), [key]);
@@ -77,7 +78,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
 
   const setDraft = (next: ScheduleDraft | null) => {
     setDraftState(next);
-    run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
+    return run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
   };
   const restore = (record: Recovery) => {
     source.current = record;
