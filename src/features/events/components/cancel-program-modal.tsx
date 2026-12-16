@@ -31,7 +31,7 @@ export function ProgramLifecycleModal({ target, ready, program, onClose, onDone 
 
   return (
     <Modal opened centered size="lg" onClose={() => { if (!write.isPending) onClose(); }}
-      closeButtonProps={{ disabled: write.isPending }}
+      closeButtonProps={{ 'aria-label': t('auth.closeDialog'), disabled: write.isPending }}
       title={t('events.schedules.lifecycle.' + target.action)}>
       <form onSubmit={event => {
         event.preventDefault();
@@ -41,8 +41,9 @@ export function ProgramLifecycleModal({ target, ready, program, onClose, onDone 
         });
       }}>
         <Stack>
-          <Text fw={600}>{formatProgramCode(program.id)} · {program.name}</Text>
-          {target.action === 'release' && <Text>{target.artistName} · #{target.invitationId}</Text>}
+          <Text fw={600}>{program.name}</Text>
+          <Text size="xs" c="dimmed">{formatProgramCode(program.id)}</Text>
+          {target.action === 'release' && <Text>{target.artistName}</Text>}
           <Alert color="warning">{t('events.schedules.lifecycle.' + target.action + 'Notice')}</Alert>
           {write.error && <Alert color="error" role="alert">
             {t(uncertain ? 'events.schedules.uncertainWrite' : scheduleErrorKey(write.error),

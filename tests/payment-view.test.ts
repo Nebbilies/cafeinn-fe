@@ -78,6 +78,8 @@ test('entry and return: ?order is required, from chooses Back, otherwise the ord
   assert.deepEqual(view.parsePaymentEntry(params('order=3')), { orderId: 3, receipt: false, from: null });
   assert.deepEqual(view.parsePaymentEntry(params('order=3&from=rental&receipt=1')), { orderId: 3, receipt: true, from: 'rental' });
   assert.deepEqual(view.parsePaymentEntry(params('order=3&from=elsewhere')), { orderId: 3, receipt: false, from: null });
+  assert.deepEqual(view.parsePaymentEntry(params('order=3&paymentId=5')), { orderId: 3, receipt: false, from: null, paymentId: 5 });
+  assert.deepEqual(view.parsePaymentEntry(params('order=3&paymentId=invalid')), { orderId: 3, receipt: false, from: null, paymentId: null });
   assert.equal(view.parsePaymentEntry(params('order=abc')), null);
   assert.equal(view.parsePaymentEntry(params('')), null);
   assert.equal(view.paymentPath(3), '/portal/sales/payment?order=3');
@@ -155,6 +157,22 @@ test('B3 (PR #15): BH05Reconcile opens on the active collection in reconciliatio
   assert.equal(view.reconcileTarget({ activePayment: { id: 3, code: 'GD003', status: 'NEEDS_RECONCILIATION' }, unresolvedPayments: [unresolved(3, 'ORDER_UPDATE_FAILED'), unresolved(5, 'LATE_PAYMENT')] }), 3);
   assert.equal(view.reconcileTarget({ activePayment: { id: 6, code: 'GD006', status: 'PENDING' }, unresolvedPayments: [unresolved(5, 'LATE_PAYMENT')] }), 5);
   assert.equal(view.reconcileTarget(undefined), null);
+});
+
+test('handover opens the selected transaction of the order, with no fallback for a stale link', () => {
+  const summary = {
+    activePayment: { id: 4, code: 'GD004', status: 'NEEDS_RECONCILIATION' as const },
+    unresolvedPayments: [
+      { id: 4, code: 'GD004', method: 'BANK_TRANSFER' as const, amount: 129_000, reconciliationReason: 'ORDER_UPDATE_FAILED' as const },
+      { id: 5, code: 'GD005', method: 'BANK_TRANSFER' as const, amount: 129_000, reconciliationReason: 'LATE_PAYMENT' as const },
+    ],
+  };
+  assert.equal(view.reconcileTarget(summary), 4);
+  assert.equal(view.handoverPaymentState(5, summary), 'reconcile');
+  assert.equal(view.handoverPaymentState(5, { ...summary, unresolvedPayments: summary.unresolvedPayments.slice(0, 1) }), 'unavailable');
+  assert.equal(view.handoverPaymentState(99, summary), 'unavailable');
+  assert.equal(view.handoverPaymentState(null, summary), 'unavailable');
+  assert.equal(view.handoverPaymentState(6, { ...summary, activePayment: { id: 6, code: 'GD006', status: 'PENDING' } }), 'pending');
 });
 
 // P11 (PR #15 B3): what BH05 watches and when it shows a result, driven by events in order. A summary
@@ -256,4 +274,13 @@ test('P11 (PR #15 B3) watch: every sequence of 1–5 distinct A/B events (B pend
     }
   }
   assert.ok(runs > 5_000, `${runs} orders`);
+});
+
+test('a paste into the cash field joins the copied digits with the text around the selection', () => {
+  assert.equal(view.pasteCashInput('3', '00.000', 1, 1), 300_000);
+  assert.equal(view.pasteCashInput('', '0050000', 0, 0), 50_000);
+  assert.equal(view.pasteCashInput('210.000', '300,000 ₫', 0, 7), 300_000);
+  assert.equal(view.pasteCashInput('250.000', '3', 0, 1), 350_000);
+  for (const pasted of ['0.5', '250,000.00', 'abc', '']) assert.equal(view.pasteCashInput('3', pasted, 1, 1), null, pasted);
+  assert.equal(view.pasteCashInput('1', '0'.repeat(12), 1, 1), null);
 });

@@ -64,33 +64,38 @@ export function allowsArtists(slot: Pick<ScheduleSlot, 'kind'>) {
 }
 
 // Draft gaps, empty schedules and unconfirmed responses are BM14 concerns.
-export function draftIssue({ snapshot, slots, base }: ScheduleDraft): string | null {
-  if (!snapshot) return 'SCHEDULE_SNAPSHOT_MISSING';
+export type ScheduleDraftIssue = { code: string; conflictingSlots?: [DraftSlot, DraftSlot] };
+
+export function draftIssue({ snapshot, slots, base }: ScheduleDraft): ScheduleDraftIssue | null {
+  if (!snapshot) return { code: 'SCHEDULE_SNAPSHOT_MISSING' };
   const program = snapshot.program;
-  if (!program.description.trim()) return 'PROGRAM_DESCRIPTION_REQUIRED';
-  if (slots.length > 100 || slots.reduce((sum, slot) => sum + slot.assignments.length, 0) > 100) return 'LIMIT';
+  if (!program.description.trim()) return { code: 'PROGRAM_DESCRIPTION_REQUIRED' };
+  if (slots.length > 100 || slots.reduce((sum, slot) => sum + slot.assignments.length, 0) > 100) return { code: 'LIMIT' };
   const ids = new Set(base.slots.map(slot => slot.id));
   const cutoff = snapshot.musicCutoff
     ? Date.parse(toVietnamIso(programDateAndTime(program.startsAt).date, snapshot.musicCutoff))
     : null;
-  const stages = new Map<string, number>();
+  const stages = new Map<string, DraftSlot>();
   const artists = new Map<number, number>();
   for (const slot of [...slots].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))) {
-    if (slot.id !== undefined && !ids.delete(slot.id)) return 'INVALID_SCHEDULE_SLOT';
+    if (slot.id !== undefined && !ids.delete(slot.id)) return { code: 'INVALID_SCHEDULE_SLOT' };
     const start = Date.parse(slot.startsAt);
     const end = Date.parse(slot.endsAt);
     if (!(start < end && start >= Date.parse(program.startsAt) && end <= Date.parse(program.endsAt))) {
-      return 'SLOT_OUTSIDE_PROGRAM';
+      return { code: 'SLOT_OUTSIDE_PROGRAM' };
     }
-    if (cutoff !== null && allowsArtists(slot) && end > cutoff) return 'MUSIC_CUTOFF_EXCEEDED';
+    if (cutoff !== null && allowsArtists(slot) && end > cutoff) return { code: 'MUSIC_CUTOFF_EXCEEDED' };
     const stage = slot.stage.trim().toLowerCase();
-    if ((stages.get(stage) ?? 0) > start) return 'STAGE_TIME_CONFLICT';
-    stages.set(stage, end);
-    if (slot.assignments.length > 20) return 'LIMIT';
-    if (!allowsArtists(slot) && slot.assignments.length) return 'ASSIGNMENT_SLOT_KIND';
+    const previous = stages.get(stage);
+    if (previous && Date.parse(previous.endsAt) > start) {
+      return { code: 'STAGE_TIME_CONFLICT', conflictingSlots: [previous, slot] };
+    }
+    stages.set(stage, slot);
+    if (slot.assignments.length > 20) return { code: 'LIMIT' };
+    if (!allowsArtists(slot) && slot.assignments.length) return { code: 'ASSIGNMENT_SLOT_KIND' };
     for (const row of slot.assignments) {
-      if (!row.invitationId) return 'INVITATION_MISMATCH';
-      if ((artists.get(row.artistId) ?? 0) > start) return 'ARTIST_TIME_CONFLICT';
+      if (!row.invitationId) return { code: 'INVITATION_MISMATCH' };
+      if ((artists.get(row.artistId) ?? 0) > start) return { code: 'ARTIST_TIME_CONFLICT' };
       artists.set(row.artistId, end);
     }
   }
@@ -99,7 +104,7 @@ export function draftIssue({ snapshot, slots, base }: ScheduleDraft): string | n
 
 export function draftPayload(draft: ScheduleDraft) {
   const issue = draftIssue(draft);
-  if (issue) throw new Error(issue);
+  if (issue) throw new Error(issue.code);
   const snapshot = snapshotSchema.parse(draft.snapshot);
   if (draft.image) delete snapshot.program.coverImageUrl;
   return {

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import classes from './portal.module.css';
 
-export function PortalPageHeader({ title, context, actions }: { title: string; context?: string; actions?: ReactNode }) {
+export function PortalPageHeader({ title, context, actions }: { title: string; context?: ReactNode; actions?: ReactNode }) {
   return (
     <header className={classes.pageHeader}>
       <div className={classes.pageIdentity}>

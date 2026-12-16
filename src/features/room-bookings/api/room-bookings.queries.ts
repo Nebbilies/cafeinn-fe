@@ -61,6 +61,8 @@ const knownErrorCodes = new Set([
   // BL-057 rentals
   'CHECK_IN_NOT_ALLOWED', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_FOUND', 'RENTAL_NOT_IN_USE', 'INVALID_EXTENSION',
   'MOVE_TARGET_UNAVAILABLE', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED',
+  // BL-063: checkout or transfer needs a new order
+  'SHIFT_NOT_OPEN',
 ]);
 
 /** Rental errors that mean the data changed underneath: refresh the rental and the schedule. */

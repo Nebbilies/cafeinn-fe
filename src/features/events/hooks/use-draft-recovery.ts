@@ -17,7 +17,11 @@ const storedDraft = z.object({
 });
 
 type Recovery = { key: string; stamp?: string; draft: ScheduleDraft };
-type Operation = { kind: 'read' } | { kind: 'write'; draft: ScheduleDraft } | { kind: 'clear' };
+type Operation =
+  | { kind: 'read' }
+  | { kind: 'write'; draft: ScheduleDraft }
+  | { kind: 'clear' }
+  | { kind: 'discard'; onDone: (sourceRetained: boolean) => void };
 
 export function useDraftRecovery(owner: number, generation: string, programId: string) {
   const prefix = `${owner}:${programId}`;
@@ -27,7 +31,9 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState(false);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const [discardPending, setDiscardPending] = useState(false);
+  const mounted = useRef(false);
+  const queue = useRef(Promise.resolve());
   const sequence = useRef(0);
   const lastStamp = useRef<string | undefined>(undefined);
   const source = useRef<Recovery | null>(null);
@@ -42,8 +48,10 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
     operation.current = next;
     const current = ++sequence.current;
     setSaved(false);
-    if (next.kind !== 'write') setLoading(true);
-    queue.current = queue.current.catch(() => undefined).then(async () => {
+    setError(false);
+    let sourceRetained = false;
+    if (next.kind === 'read') setLoading(true);
+    const task = queue.current.catch(() => undefined).then(async () => {
       if (next.kind === 'read') {
         const recovered = await read();
         if (sequence.current === current) setRecoveries(recovered);
@@ -51,34 +59,47 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
         const stamp = crypto.randomUUID();
         await writeRecovery(key, { owner, generation, programId: Number(programId), stamp, draft: next.draft });
         lastStamp.current = stamp;
-        if (source.current) {
-          if (await removeInactiveRecovery(source.current.key, source.current.stamp)) source.current = null;
-        }
+        const record = source.current;
+        if (record && await removeInactiveRecovery(record.key, record.stamp)) source.current = null;
       } else {
+        const record = source.current;
+        if (next.kind === 'discard' && record) {
+          sourceRetained = !(await removeInactiveRecovery(record.key, record.stamp));
+        }
         if (lastStamp.current) {
           await removeRecovery(key, lastStamp.current);
           lastStamp.current = undefined;
         }
-        if (source.current) {
-          if (!await removeInactiveRecovery(source.current.key, source.current.stamp)) {
-            throw new Error('Recovery source is still active or cannot be locked');
-          }
-          source.current = null;
-        }
+        source.current = null;
       }
     });
-    return queue.current.then(() => {
-      if (sequence.current !== current) return false;
-      if (next.kind === 'clear') setDraftState(null);
-      setSaved(true); setError(false); setLoading(false);
-      return true;
+    queue.current = task;
+    void task.then(() => {
+      if (!mounted.current || sequence.current !== current) return;
+      setSaved(true);
+      setLoading(false);
+      if (next.kind === 'discard') {
+        operation.current = { kind: 'clear' };
+        setDraftState(null);
+        setDiscardPending(false);
+        next.onDone(sourceRetained);
+      }
     }, () => {
-      if (sequence.current === current) { setError(true); setLoading(false); }
-      return false;
+      if (mounted.current && sequence.current === current) {
+        setError(true);
+        setLoading(false);
+      }
     });
   }, [generation, key, owner, programId, read]);
 
-  useEffect(() => holdRecovery(key), [key]);
+  useEffect(() => {
+    mounted.current = true;
+    const release = holdRecovery(key);
+    return () => {
+      mounted.current = false;
+      release();
+    };
+  }, [key]);
 
   useEffect(() => {
     let alive = true;
@@ -89,14 +110,20 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   }, [read]);
 
   const setDraft = (next: ScheduleDraft | null) => {
-    if (next) setDraftState(next);
-    return run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
+    if (operation.current.kind === 'discard') return;
+    setDraftState(next);
+    run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
   };
   const restore = (record: Recovery) => {
     source.current = record;
     setRecoveries([]);
     setDraft(record.draft);
   };
+  const discard = (onDone: (sourceRetained: boolean) => void) => {
+    if (operation.current.kind === 'discard') return;
+    setDiscardPending(true);
+    run({ kind: 'discard', onDone });
+  };
   const retry = () => run(operation.current);
-  return { draft, setDraft, recoveries, restore, retry, loading, saved, error };
+  return { draft, setDraft, recoveries, restore, retry, discard, discardPending, loading, saved, error };
 }

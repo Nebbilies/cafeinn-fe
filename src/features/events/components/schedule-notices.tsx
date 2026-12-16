@@ -12,7 +12,7 @@ const colors = {
   PENDING: 'neutral', SENDING: 'info', FAILED: 'error', SENT: 'success', UNCERTAIN: 'warning', SUPERSEDED: 'neutral',
 };
 
-export function ScheduleNotices({ programId }: { programId: number }) {
+export function ScheduleNotices({ programId, versionNumbers }: { programId: number; versionNumbers: ReadonlyMap<number, number> }) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [confirmation, setConfirmation] = useState<ScheduleNotification | null>(null);
@@ -36,7 +36,10 @@ export function ScheduleNotices({ programId }: { programId: number }) {
     <Accordion variant="contained">
       <Accordion.Item value="notifications">
         <Accordion.Control>
-          {t('events.schedules.delivery')} · {notices.data?.pagination.totalItems ?? '…'}
+          <Group gap="xs">
+            <Text size="sm" fw={600}>{t('events.schedules.delivery')}</Text>
+            {notices.data && <Badge variant="light" color="neutral">{notices.data.pagination.totalItems}</Badge>}
+          </Group>
         </Accordion.Control>
         <Accordion.Panel>
           <Stack>
@@ -55,11 +58,17 @@ export function ScheduleNotices({ programId }: { programId: number }) {
                 <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   <Text size="sm" fw={500}>
                     {t('events.schedules.event.' + row.event, { defaultValue: row.event })}
-                    {row.versionId && ' · #' + row.versionId}
                   </Text>
                   <Text size="sm">{row.recipient}</Text>
-                  <Text size="xs" c="dimmed">{t('events.schedules.attempts', { count: row.attempts })}
-                    {' · '}{formatVietnamDateTime(row.lastAttemptAt ?? row.createdAt)}</Text>
+                  {row.versionId && <Text size="xs" c="dimmed">
+                    {versionNumbers.has(row.versionId)
+                      ? t('events.schedules.noticeVersion', { version: versionNumbers.get(row.versionId) })
+                      : t('events.schedules.noticeVersionCode', { id: row.versionId })}
+                  </Text>}
+                  <Group gap="xs">
+                    <Text size="xs" c="dimmed">{t('events.schedules.attemptCount', { count: row.attempts })}</Text>
+                    <Text size="xs" c="dimmed">{formatVietnamDateTime(row.lastAttemptAt ?? row.createdAt)}</Text>
+                  </Group>
                 </div>
                 <Group gap="xs">
                   <Badge tt="none" color={colors[row.status]}>{t('events.schedules.deliveryState.' + row.status)}</Badge>

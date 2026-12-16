@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Paper, Select, Table, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { PortalPageHeader } from '@/features/portal';
+import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { ListPagination } from '@/shared/ui/list-pagination';
@@ -71,7 +72,12 @@ export function TableBoard() {
           </Group>
           <Group justify="space-between">
             <Text size="xs" c="dimmed">{t('sales.demo')}</Text>
-            {shiftClosed && <Text size="sm" c="dimmed" role="status">{t('sales.closeShift')}</Text>}
+            {shiftClosed && (
+              <Group gap="xs" role="status">
+                <Text size="sm" c="dimmed">{t('sales.closeShift')}</Text>
+                <OpenShiftLink />
+              </Group>
+            )}
           </Group>
           <Table.ScrollContainer minWidth={800} type="native" className={tableStyles.scroll}>
             <Table stickyHeader className={`${tableStyles.list} ${classes.table}`} aria-label={t('sales.title')} aria-busy={contexts.isFetching}>
