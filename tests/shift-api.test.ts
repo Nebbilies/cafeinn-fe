@@ -5,6 +5,7 @@ import { environmentManager, MutationObserver, QueryClient, QueryObserver, type 
 process.env.TZ = 'America/Los_Angeles';
 
 const { resetFixtureBackend } = await import('../src/features/room-bookings/api/fixture-backend.ts');
+const { getQueryClient } = await import('../src/shared/providers/query-client.ts');
 const { sessionQuery } = await import('../src/features/auth/api/auth.api.ts');
 const api = await import('../src/features/shifts/api/shifts.api.ts');
 const queries = await import('../src/features/shifts/api/shifts.queries.ts');
@@ -182,6 +183,26 @@ test('an answer that arrives after logout writes nothing to the cache', async ()
   client.setQueryData(sessionQuery.queryKey, null);
   await assert.rejects(pending, { code: 'SHIFT_TOTALS_CHANGED' });
   assert.equal(client.getQueryData(queries.shiftKeys.closingPreview(2)), undefined);
+});
+
+test('S1 the shift names the account that sent the request, also when the session changes before it is processed', async (t) => {
+  // The fixture reads the browser's one query client, which exists only with a window.
+  const browser = globalThis as { window?: unknown };
+  browser.window = { sessionStorage: { getItem: () => null, removeItem: () => {} } };
+  t.after(() => { getQueryClient().clear(); delete browser.window; });
+  const signIn = (id: number, fullName: string) => getQueryClient().setQueryData<object>(sessionQuery.queryKey, { id, fullName, roles: [], permissions: ['sales.manage'] });
+
+  for (const change of [() => getQueryClient().setQueryData(sessionQuery.queryKey, null), () => signIn(8, 'Lý An')]) {
+    resetFixtureBackend(now);
+    signIn(7, 'Trần Hà');
+    await api.closeShift(2, await closeInput('close'));
+    const pending = api.openShift({ previousShiftId: 2, topUp: 0, requestId: 'open' });
+    change();
+    assert.equal((await pending).shift?.employeeName, 'Trần Hà');
+  }
+  // The account belongs to that request only.
+  await api.closeShift(3, await closeInput('close-3'));
+  assert.equal((await api.openShift({ previousShiftId: 3, topUp: 0, requestId: 'open-4' })).shift?.employeeName, 'Lý An');
 });
 
 test('S11 demo flag "fail-close" is read once and then cleared; storage errors leave it off', () => {

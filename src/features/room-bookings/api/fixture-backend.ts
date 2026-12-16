@@ -28,12 +28,16 @@ function sessionAccount(): FixtureAccount {
   return session ? { id: session.id, name: session.fullName } : demoAccount;
 }
 
+/** The account that sent the request being processed; a request carries the cookie it was sent with. */
+let requestAccount: FixtureAccount | null = null;
+const actor = () => requestAccount ?? sessionAccount();
+
 /** A counter that never had a shift has no order and no rental that was checked out on one. */
 function withoutOrders({ bookings, rentals }: ReturnType<typeof createFixtureSeed>): ReturnType<typeof createFixtureSeed> {
   return { bookings, rentals: rentals.filter((rental) => rental.orderId === null), orders: [] };
 }
 
-function createFixtureBackend(now: () => Date = () => new Date(), account: () => FixtureAccount = sessionAccount) {
+function createFixtureBackend(now: () => Date = () => new Date(), account: () => FixtureAccount = actor) {
   const shiftMode = readFixtureShiftMode(sessionStorageOf);
   const seed = createFixtureSeed(now());
   const state = createFixtureState({ now, account, rooms: fixtureRooms(), seed: shiftMode === 'none' ? withoutOrders(seed) : seed });
@@ -77,12 +81,17 @@ function abortError() {
 export function simulateRequest<T>(operation: (backend: FixtureBackend) => T, signal?: AbortSignal, delay = latencyMs): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(abortError());
+    // Read now: the user may sign out, or another one sign in, before the delay ends.
+    const sender = sessionAccount();
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
+      requestAccount = sender;
       try {
         resolve(operation(fixtureBackend()));
       } catch (error) {
         reject(error);
+      } finally {
+        requestAccount = null;
       }
     }, delay);
     function onAbort() {
