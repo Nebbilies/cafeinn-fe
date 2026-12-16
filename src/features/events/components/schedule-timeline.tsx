@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Group, Modal, Pagination, Paper, Stack, Text, Textarea } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { isUncertainProgramWrite } from '../api/programs.api';
 import { scheduleErrorKey, type ScheduleAction } from '../api/schedules.api';
 import { usePublicSchedule, useSchedulePages, useScheduleWrite } from '../hooks/use-schedules';
+import { useProgramDetail } from '../hooks/use-programs';
 import { formatVietnamDateTime, type Program } from '../schemas/program.schema';
 import { draftIssue, type ScheduleDraft } from '../schemas/schedule-draft';
 import { createVersionReasonSchema, type ScheduleVersion } from '../schemas/schedule.schema';
@@ -54,20 +55,24 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [reason, setReason] = useState('');
   const [feedback, setFeedback] = useState<{ revision: number; text: string } | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [detailVerified, setDetailVerified] = useState(true);
   const { newest, page, first, detail, versionId } = useSchedulePages(program.id, historyPage, selected);
+  const programRead = useProgramDetail(program.id);
+  const selectedVersion = useRef(versionId);
+  useEffect(() => { selectedVersion.current = versionId; }, [versionId]);
   const write = useScheduleWrite(program.id);
   const total = page.data?.pagination.totalPages;
   if (total !== undefined && historyPage > Math.max(1, total)) setHistoryPage(Math.max(1, total));
   if (!selected && newest) setSelected(newest.id);
 
   const server = detail.data;
-  const version = draft?.base ?? server;
-  const uncertain = isUncertainProgramWrite(write.error);
+  const version = draft?.base ?? (detailVerified ? server : undefined);
   const stale = !!version && (version.programRevision !== program.revision ||
     server?.programRevision !== version.programRevision);
   const conflict = stale || (write.error instanceof ApiError && write.error.code === 'STALE_PROGRAM');
   const current = active && ready && isSettled(first) && !write.busy && !uncertain && !conflict;
-  const loaded = current && isSettled(detail) && !!version && version.id === versionId;
+  const loaded = current && detailVerified && isSettled(detail) && !!version && version.id === versionId;
   const latestDraft = !!version && newest?.id === version.id && newest.status === 'DRAFT' && version.status === 'DRAFT';
   const editable = loaded && latestDraft;
   const empty = first.data?.pagination.totalItems === 0;
@@ -76,7 +81,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
   const issue = draft && draftIssue(draft);
   const readError = first.error ?? page.error ?? detail.error;
   const problem = write.error ?? readError;
-  const message = problem ? t(uncertain ? 'events.schedules.uncertainWrite' : scheduleErrorKey(problem),
+  const message = uncertain ? t('events.schedules.uncertainWrite') : problem ? t(scheduleErrorKey(problem),
     { defaultValue: t('auth.errors.generic') }) : null;
   const parsed = createVersionReasonSchema.safeParse({ reason });
 
@@ -95,11 +100,15 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
     setFeedback(null);
     write.mutate(input, {
       onError: error => {
+        setDetailVerified(false);
+        if (isUncertainProgramWrite(error)) setUncertain(true);
         if (!(error instanceof ApiError) || ![404, 409].includes(error.status)) return;
         setDialog(null);
         if (error.code === 'SCHEDULE_VERSION_NOT_FOUND' && !draft) setSelected(null);
       },
       onSuccess: result => {
+        setDetailVerified(true);
+        setUncertain(false);
         setDraft(null);
         setDialog(null);
         setReason('');
@@ -120,9 +129,17 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
     setDialog({ kind: 'create', revision: program.revision, base: empty ? undefined : version });
   }
 
-  async function refresh() {
+  async function refresh(discarding = false) {
+    const requestedVersion = versionId;
     await write.refresh();
-    if (detail.error instanceof ApiError && detail.error.status === 404 && !draft) setSelected(null);
+    const [programResult, listResult, detailResult] = await Promise.all([
+      programRead.refetch(), first.refetch(), detail.refetch(),
+    ]);
+    const sameSelection = requestedVersion === selectedVersion.current;
+    if (detailResult.error instanceof ApiError && detailResult.error.status === 404 &&
+      (!draft || discarding) && sameSelection) setSelected(null);
+    if (detailResult.isSuccess && sameSelection) setDetailVerified(true);
+    if (programResult.isSuccess && listResult.isSuccess && detailResult.isSuccess && sameSelection) setUncertain(false);
     write.reset();
   }
 
@@ -205,7 +222,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
                     {issue && <Text size="sm">{t('events.schedules.errors.' + issue)}</Text>}
                   </Stack>
                   <Group gap="xs">
-                    {server && (conflict || uncertain) && (
+                    {server && detailVerified && (conflict || uncertain) && (
                       <Button size="sm" variant="default" onClick={() => setDialog({ kind: 'compare' })}>
                         {t('events.schedules.compare')}
                       </Button>
@@ -234,7 +251,8 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
           programRevision: dialog.target.programRevision, versionId: dialog.target.id,
         })} />}
       {dialog?.kind === 'create' && (
-        <Modal opened centered title={t('events.schedules.createVersionTitle')} onClose={close}>
+        <Modal opened centered title={t('events.schedules.createVersionTitle')} onClose={close}
+          closeButtonProps={{ disabled: write.isPending, 'aria-label': t('auth.closeDialog') }}>
           <Stack>
             <Text fw={600}>{program.name}</Text>
             {dialog.base ? <>
@@ -255,18 +273,20 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft }: {
         </Modal>
       )}
       {dialog?.kind === 'compare' && server && (
-        <Modal opened centered size="xl" title={t('events.schedules.compare')} onClose={close}>
+        <Modal opened centered size="xl" title={t('events.schedules.compare')} onClose={close}
+          closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
           <ScheduleEditor program={program} detail={server} draft={null} editable={false} onChange={setDraft} />
         </Modal>
       )}
       {dialog?.kind === 'discard' && (
-        <Modal opened centered title={t('events.schedules.discardPrompt')} onClose={close}>
+        <Modal opened centered title={t('events.schedules.discardPrompt')} onClose={close}
+          closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
           <Group justify="flex-end">
             <Button variant="default" onClick={close}>{t('foundations.cancel')}</Button>
             <Button color="error" onClick={() => {
               setDraft(null);
               setDialog(null);
-              void refresh();
+              void refresh(true);
             }}>{t('events.schedules.discard')}</Button>
           </Group>
         </Modal>
