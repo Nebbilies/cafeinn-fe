@@ -216,7 +216,8 @@ export function createOrderStore(pos: PosFixtureState) {
 
   return {
     getCurrentShift(): CurrentShift {
-      return { shift: pos.shift.current ? { ...pos.shift.current } : null };
+      const shift = pos.shift.current;
+      return { shift: shift && { id: shift.id, openedAt: shift.openedAt, employeeName: shift.employeeName } };
     },
 
     getMenu(): PosMenu {

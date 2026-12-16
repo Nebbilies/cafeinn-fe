@@ -29,9 +29,9 @@ export const rentalSeed = (overrides: Partial<FixtureRental> = {}): FixtureRenta
   movedFromRentalId: null, movedToRentalId: null, orderId: null, readyConfirmedAt: null, ...overrides,
 });
 
-export function setupPayments(time = '10:00', { seed = {}, shiftOpen = true, failFlag = false }: { seed?: Partial<Seed>; shiftOpen?: boolean; failFlag?: boolean } = {}) {
+export function setupPayments(time = '10:00', { seed = {}, shiftOpen = true, failFlag = false, account }: { seed?: Partial<Seed>; shiftOpen?: boolean; failFlag?: boolean; account?: () => { id: number; name: string } } = {}) {
   const clock = { value: new Date(at(time)) };
-  const room = createFixtureState({ now: () => clock.value, rooms: fixtureRooms(), seed: { bookings: [], rentals: [], orders: [], ...seed } });
+  const room = createFixtureState({ now: () => clock.value, rooms: fixtureRooms(), seed: { bookings: [], rentals: [], orders: [], ...seed }, account });
   const pos = createPosFixtureState(room, { shiftOpen });
   const flag = { value: failFlag };
   const state = createPaymentFixtureState(pos, { consumeFailFlag: () => { const value = flag.value; flag.value = false; return value; } });
@@ -53,7 +53,11 @@ export function setupPayments(time = '10:00', { seed = {}, shiftOpen = true, fai
     return orders.getOrder(order.id);
   };
   const due = (orderId: number) => payments.getPaymentSummary(orderId).amounts.due;
-  const openShift = (shiftId: number) => { pos.shift.current = { id: shiftId, openedAt: room.nowIso(), employeeName: 'Lê Thu Trang' }; };
+  /** Closes the open shift, if any, and opens the next one, which must get the id the test expects. */
+  const openShift = (shiftId: number) => {
+    if (pos.shift.current) pos.shift.close({ countedCash: 0, explanation: null });
+    assert.equal(pos.shift.open({ topUp: 0 }).id, shiftId);
+  };
   return { clock, room, pos, state, orders, rentals, preparation, payments, bank, receipts, set, itemId, line, id, tableOrder, due, flag, openShift };
 }
 

@@ -1,5 +1,6 @@
 import { createOrderStore, type PosFixtureState } from '../../orders/fixture.ts';
 import { statusPaymentState, type FixtureOrder, type FixturePaymentLock, type FixturePaymentState } from '../../room-bookings/fixture.ts';
+import { shiftCode } from '../../shifts/fixture.ts';
 import { paymentFixturePolicy, type PaymentFixturePolicy } from '../fixtures/payment.fixture.ts';
 import { PaymentError } from './payment-error.ts';
 import type { Payment, PaymentMethod, PaymentStatus, Receipt, ReceiptChannel, ReconciliationReason } from '../schemas/payment.schema.ts';
@@ -53,8 +54,6 @@ export type PaymentFixtureOptions = {
 
 export const paymentCode = (id: number) => `GD${String(id).padStart(3, '0')}`;
 export const receiptCode = (id: number) => `BL${String(id).padStart(3, '0')}`;
-/** The fixture shift has no code; "Ca 01" is formatted from its id. */
-export const shiftCode = (id: number) => `Ca ${String(id).padStart(2, '0')}`;
 
 /**
  * Mutable in-memory collections, allocations and receipts next to the POS fixture state. Creating it
@@ -73,7 +72,6 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
   const bankTransactions = new Map<string, number>();
   /** Demo switches: the next settlement fails after the money was recorded (P7). */
   const failures = { nextSettlement: false };
-  let lastShiftId = pos.shift.current?.id ?? 1;
   let nextPaymentId = 1;
   let nextAllocationId = 1;
   let nextReceiptId = 1;
@@ -99,18 +97,16 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
   room.payment.stateOf = stateOf;
   room.payment.lockOf = lockOf;
 
-  /** The open shift's id, remembered so that a collection made while none is open keeps the last one. */
-  function currentShiftId(): number | null {
-    if (pos.shift.current) lastShiftId = pos.shift.current.id;
-    return pos.shift.current?.id ?? null;
-  }
+  const currentShiftId = () => pos.shift.current?.id ?? null;
+  /** The last shift opened, for money that arrives while none is open. */
+  const lastShiftId = () => pos.shift.latest?.id ?? 1;
 
   function record(action: PaymentAuditEntry['action'], paymentId: number, payload: unknown = null) {
     audit.push({ action, paymentId, at: room.nowIso(), payload });
   }
 
   function addPayment(fields: Omit<FixturePayment, 'id' | 'createdAt' | 'shiftId'> & { shiftId?: number }): FixturePayment {
-    const payment: FixturePayment = { ...fields, id: nextPaymentId++, createdAt: room.nowIso(), shiftId: fields.shiftId ?? currentShiftId() ?? lastShiftId };
+    const payment: FixturePayment = { ...fields, id: nextPaymentId++, createdAt: room.nowIso(), shiftId: fields.shiftId ?? currentShiftId() ?? lastShiftId() };
     payments.push(payment);
     return payment;
   }
@@ -177,7 +173,7 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
     stateOf,
     lockOf,
     currentShiftId,
-    lastShiftId: () => lastShiftId,
+    lastShiftId,
     addPayment,
     settle,
     record,
