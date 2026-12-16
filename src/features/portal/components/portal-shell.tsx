@@ -90,6 +90,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: orderKeys.tableOrdersAll });
       // Collections, QR content and receipts are staff data (BL-060/061).
       client.removeQueries({ queryKey: ['private', 'payments'] });
+      client.removeQueries({ queryKey: ['private', 'cashier-shifts'] });
       client.removeQueries({ queryKey: ['private', 'expenses'] });
       client.removeQueries({ queryKey: ['private', 'profit-reports'] });
     },
