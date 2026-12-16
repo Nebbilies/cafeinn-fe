@@ -1,6 +1,6 @@
 # Cancellation, refunds and cashier shifts (BL-062, BL-063)
 
-Status: **BL-063 (shifts) is implemented and verified on the fixture adapter; see [Verification (BL-063)](#verification-bl-063) and [Deviations (BL-063)](#deviations-bl-063). BL-062 (cancellation and refunds) is planned and not implemented. Specification approved by the owner on 2026-12-16; the [implementation plan](#implementation-plan) was approved the same day with three adjustments (the fixture reads the session by itself, two pull requests, and a verification commit for BL-063).** The owner accepted the proposed answers to all sixteen questions with additions; they are now rules and decisions D17–D32. As in BL-055–061, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
+Status: **BL-063 (shifts) is implemented and verified on the fixture adapter; see [Verification (BL-063)](#verification-bl-063), [Deviations (BL-063)](#deviations-bl-063) and [Review follow-up (PR #23)](#review-follow-up-pr-23). BL-062 (cancellation and refunds) is planned and not implemented. Specification approved by the owner on 2026-12-16; the [implementation plan](#implementation-plan) was approved the same day with three adjustments (the fixture reads the session by itself, two pull requests, and a verification commit for BL-063).** The owner accepted the proposed answers to all sixteen questions with additions; they are now rules and decisions D17–D32. As in BL-055–061, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
 Rule prefixes: **X** cancellation, **F** refund, **S** shift. Identifiers of other specifications are written with their backlog item, for example "BL-060 P6" or "BL-058 R9".
 
@@ -261,7 +261,7 @@ PENDING_APPROVAL ── approve ──> APPROVED ── execute cash ───�
 | S7 | The server derives the backlog (see [Backlog entries](#backlog-entries)). | UC-049 step 3 |
 | S8 | Closing needs a counted amount (whole number ≥ 0) and a confirmation that the listed backlog was checked. If an unfinished item is missing from the confirmed list, the server refuses and returns the new list. | UC-049 steps 2–3, A12–A13 |
 | S9 | If the difference is not 0, an explanation of 1–255 characters is mandatory. | UC-049 step 2, US-049; `giai_trinh` |
-| S10 | If expected cash changed since the form was loaded, closing is refused and the new values are shown; the counted amount stays in the form. | Derived from UC-049 A14 (lock and recompute) |
+| S10 | If expected cash changed since the form was loaded, closing is refused until the user confirms the new amount, whether the form's own refetch or the server reports it. The old and the new amount are shown; the counted amount and the explanation stay in the form. | Derived from UC-049 A14 (lock and recompute) |
 | S11 | Closing is one transaction: it stores the counted cash, explanation, time and backlog. Any failure leaves the shift open with nothing stored, and staff can retry. No receiving shift is needed. | UC-049 step 4, 3a, 4a, A14 |
 | S12 | A closed shift is read-only. Collections and refunds keep their shift; later ones belong to the shift open when they are confirmed or executed. | UC-049 4b; BL-063; BL-060 P13 |
 | S13 | Without an open shift nothing can be collected, refunded (F9) or ordered. A checkout or room transfer is refused only when it must create a new order; the message has the "Mở ca" link. Preparation, cancellation, refund requests, approvals and receipts still work. | US-049; BL-058 R2; `DON_HANG` creating shift; C13 |
@@ -334,9 +334,10 @@ W3. The client sends one request at a time, reuses the `requestId` after a lost 
 1. The page shows the backlog by kind with counts, the cash rows and the counting form.
 2. The checkbox reads "Đã kiểm tra danh sách tồn để bàn giao ca sau". With an empty backlog it is replaced by "Không còn việc tồn".
 3. The difference updates while typing. "Xác nhận đóng ca" with a difference of 0 closes at once; otherwise BH11Difference asks for the explanation or a recount.
-4. On a failed save: "Chưa lưu được. Ca vẫn đang mở." with a retry; all inputs stay.
-5. On success the page shows BH12 with an added row "Hoàn tiền mặt" and, if present, "Trong đó cần đối soát".
-6. The "Đăng xuất" button in BH12 uses the existing sign-out.
+4. If expected cash changes meanwhile, BH11Difference closes and the form shows the old and the new amount. "Dùng số mới" confirms the new one; until then closing is disabled (S10).
+5. On a failed save: "Chưa lưu được. Ca vẫn đang mở." with a retry; all inputs stay.
+6. On success the page shows BH12 with an added row "Hoàn tiền mặt" and, if present, "Trong đó cần đối soát".
+7. The "Đăng xuất" button in BH12 uses the existing sign-out.
 
 ### Impact on existing features
 
@@ -453,7 +454,7 @@ type OpenShiftInput = { previousShiftId: number | null; topUp: number; requestId
 type CloseShiftInput = {
   countedCash: number;
   explanation: string | null;
-  expectedCash: number; // what the form showed (S10)
+  expectedCash: number; // what the user confirmed (S10)
   backlogKeys: string[]; // what the user confirmed (S8)
   requestId: string;
 };
@@ -881,6 +882,49 @@ Not checked:
 - **Fixture identity.** F6 uses the signed-in account from the query cache. It shows the rule and is not a security check.
 - **Order caches at logout.** Orders and room bookings are still not removed at logout, a known gap since BL-060. This plan removes only the new refund and shift entries.
 - **Stacked pull requests.** The second depends on the first. Review changes to the first must be carried into `feat/refunds` before it is merged.
+## Review follow-up (PR #23)
+
+Changes after the CodeRabbit review of PR #23, approved by the owner on 2026-12-16. Each point was reproduced first (a failing unit test, a browser check, or both). Every commit passes lint, typecheck and the unit tests.
+
+| Review point | Change | Commit |
+| --- | --- | --- |
+| CodeRabbit (minor): the form refetches its totals every 15 s and sent the refetched expected cash, so the server saw no change (S10). An explanation written for −5.000 ₫ was stored with a difference of −134.000 ₫, and a surplus of 129.000 ₫ became 0 ₫ and closed without one | The form keeps the expected cash it loaded with. When it moves, through a refetch or a refusal, BH11 shows the old and the new amount, closes BH11Difference and disables closing until "Dùng số mới"; the count, the explanation and the confirmed list stay. The form starts from a fresh preview, so the user's own sales since the last visit are not reported as a change | `fix(shifts): close only with the expected cash the user confirmed (BL-063)` |
+| CodeRabbit (minor, raised twice): the fixture read the session when the delayed request ran, so signing out right after "Xác nhận mở ca" recorded the demo employee (S1) | `simulateRequest` reads the account when the request is sent and keeps it for that request. API functions and hooks are unchanged | `fix(shifts): record the account that sent the opening request (BL-063)` |
+| CodeRabbit (minor): a pasted amount was turned into a number before it was joined with the text, so "000" after "1" gave 10 | `pasteCashInput` in `payment-view.ts` joins the digits as they were copied, after the same format check | `fix(shifts): keep leading zeros when pasting into the shift cash fields (BL-063)` |
+| The same defect in the cash field of BH05, which the review did not name | BH05 uses the same `pasteCashInput` | `fix(payments): keep leading zeros when pasting the cash received in BH05 (BL-060)` |
+| CodeRabbit (minor): the demo event "Đóng ca rồi chuyển" on an order with an old QR closes a shift that has nothing to do with that QR | Not changed: the control exists only in fixture mode and does what its label says; it already ended the open shift without checking the QR before this pull request, and [Impact](#impact-on-existing-features) sends it through the shared shift state | — |
+| CodeRabbit (minor): opening succeeds when the backlog grew after BH01 read it | Not changed: S4 refuses only a concurrent opening or another previous shift. Nothing is lost, because BH11 shows the live backlog; refusing on every new entry could keep a shift from opening during service | — |
+
+Commands on the code of the last fix: `npm run lint` and `npm run typecheck` pass; `npm test`: 453 tests, 453 pass (448 before the follow-up); `npm run build` passes and lists `/portal/shifts` and `/portal/sales/payment`.
+
+Browser checks with the setup of [Verification (BL-063)](#verification-bl-063), before on `0fea5c7` and after on the code of the last fix. "Someone else" is a cash collection of 129.000 ₫ made in the same fixture while the form is open:
+
+| # | Check | Before | After |
+| --- | --- | --- | --- |
+| 4 | −5.000 ₫ explained, then someone else collects cash and the form refetches | Closed with −134.000 ₫ and the old explanation | BH11Difference closes; "đã đổi từ 995.000 ₫ thành 1.124.000 ₫"; closing disabled; count and explanation kept; closed only after "Dùng số mới" and a recount |
+| 4 | Surplus of 129.000 ₫ in the form, then the same collection | Closed with 0 ₫, no explanation | Not closed until the new amount is confirmed |
+| 4 | The same collection, submitted before the refetch | Refused with a text without amounts | Refused; one notice with both amounts |
+| 4 | Unchanged totals: empty explanation, recount, close, next handover | Pass | Pass |
+| 4 | Leave BH11, collect cash, come back | Not run | No notice; expected cash 995.000 ₫ |
+| 2 | Open with a handover and a top-up, double click | Pass | Pass |
+| 2 | Open, close the dialog and sign out at once; another person signs in | "Ca 03 · Lê Thu Trang" (demo employee) | "Ca 03 · Trần Hà", who sent it |
+| BH05 | "3", then paste "00.000"; collect cash for B01 | 30 | 300.000; change 90.000 ₫ on the receipt |
+
+Checks 3, 5 and 6 of [Verification (BL-063)](#verification-bl-063) were run again on the code of the last fix, because they close a shift through the changed form. All pass, and none of them shows the new notice, since expected cash does not change:
+
+| # | Result | What was seen |
+| --- | --- | --- |
+| 3 | Pass | Closed with a difference of 0 ₫ after the confirmation; BH12 has no explanation row |
+| 5 | Pass | The pending QR is listed and not in the drawer; the late transfer becomes `NO_OPEN_SHIFT` and is settled in Ca 03 without changing expected cash |
+| 6 | Pass | "Chưa lưu được. Ca vẫn đang mở."; the count and the explanation stay and the retry closes the shift |
+
+The notice was also seen in English, in the dark theme and at a width of 390 px, without overflow. No console errors in any run.
+
+Not checked:
+
+- Checks 1 and 18–21 of [Verification (BL-063)](#verification-bl-063) were not run again after these fixes; they ran on `1884b95`.
+- BH05's paste handler has no unit test of its own (no DOM test environment). The shared function is tested, and the browser check covers the field.
+
 ## Risks and limits
 
 - **No proof of real concurrency.** The fixture processes requests in order. Holding amounts, one open shift and one refund per request must be proven by the backend.
