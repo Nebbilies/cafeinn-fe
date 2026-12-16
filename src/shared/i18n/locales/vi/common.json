@@ -701,6 +701,7 @@
       "discard": "Bỏ thay đổi",
       "discardPrompt": "Bỏ thay đổi và tải lại phiên bản đã lưu?",
       "compare": "Xem bản trên máy chủ",
+      "comparisonOutdated": "Bản trên máy chủ này đã cũ. Tải lại để so sánh với phiên bản chương trình mới nhất.",
       "unsaved": "Có thay đổi chưa lưu. Hãy lưu hoặc bỏ thay đổi trước khi chuyển phiên bản.",
       "recoveryFound": "Có bản nháp lịch lưu trên thiết bị cho tài khoản này. Khôi phục để xem lại thay đổi và kiểm tra phiên bản hiện tại trên máy chủ.",
       "recoveryRestore": "Khôi phục bản nháp",

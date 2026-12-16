@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Alert, Badge, Box, Button, Group, Paper, Stack, Tabs, Text } from '@mantine/core';
+import { useRouter } from 'next/navigation';
+import { Alert, Badge, Box, Button, Group, Modal, Paper, Stack, Tabs, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
@@ -34,11 +35,13 @@ export function EventWorkspacePage({ rawId, showOverview }: WorkspaceProps) {
 
 function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & { owner: number; generation: string }) {
   const { t } = useTranslation();
+  const router = useRouter();
   const directory = useProgramAreas();
   const [target, setTarget] = useState<LifecycleTarget | null>(null);
   const { draft, setDraft, recoveries, restore, retry, loading, saved, error: storageError } = useDraftRecovery(owner, generation,
     /^\d+$/.test(rawId) ? String(Number(rawId)) : rawId);
   const [restored, setRestored] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
   const [workspaceFeedback, setWorkspaceFeedback] = useState<{ revision: number; text: string } | null>(null);
 
@@ -52,6 +55,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
   const ready = detail.isSuccess && detail.fetchStatus === 'idle';
   const active = !!program && canSendInvitation(program);
   const canChange = ready && active && !draft;
+  const canCancel = ready && program?.status !== 'CANCELLED' && !draft;
   const displayState = program ? getProgramDisplayState(program) : null;
 
   return (
@@ -67,7 +71,9 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
         {storageError && <Alert color="error" role="alert">
           <Group justify="space-between">
             <Text>{t('events.schedules.recoveryStorageError')}</Text>
-            <Button variant="default" onClick={retry} disabled={loading}>{t('retry')}</Button>
+            <Button variant="default" onClick={async () => {
+              if (await retry()) setLeaving(false);
+            }} disabled={loading}>{t('retry')}</Button>
           </Group>
         </Alert>}
         {recoveries.length > 0 && <Alert color="warning">
@@ -84,6 +90,12 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
           <Button
             component={Link}
             href="/portal/events"
+            onNavigate={event => {
+              if (draft || leaving) {
+                event.preventDefault();
+                setLeaving(true);
+              }
+            }}
             variant="subtle"
             size="xs"
             leftSection={<CafeIcon name="chevron-left" size={14} />}
@@ -181,12 +193,12 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
                       {t('events.schedules.lifecycle.disrupt')}
                     </Button>
                   )}
-                  {ready && active && (
+                  {ready && program.status !== 'CANCELLED' && (
                     <Button
                       variant="light"
                       color="error"
                       size="xs"
-                      disabled={!canChange}
+                      disabled={!canCancel}
                       onClick={() => setTarget({ action: 'cancel', programRevision: program.revision })}
                     >
                       {t('events.schedules.actions.cancelProgram')}
@@ -215,8 +227,10 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
               </Tabs.List>
 
               <Tabs.Panel value="schedules" pt="md" keepMounted>
-                {scheduleMounted && !loading && recoveries.length === 0 && <ScheduleTimeline program={program} ready={ready && !storageError} active={active}
-                  draft={draft} setDraft={setDraft} recoveryReady={saved && !storageError} restored={restored} />}
+                {scheduleMounted && <ScheduleTimeline key={restored ? 'restored' : 'current'} program={program}
+                  ready={ready && !storageError && !loading && recoveries.length === 0} active={active}
+                  draft={draft} setDraft={setDraft}
+                  recoveryReady={saved && !storageError && !loading && recoveries.length === 0} restored={restored} />}
               </Tabs.Panel>
 
               <Tabs.Panel value="invitations" pt="md">
@@ -245,7 +259,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
 
             {target && <ProgramLifecycleModal
               target={target}
-              ready={canChange}
+              ready={target.action === 'cancel' ? canCancel : canChange}
               program={program}
               onClose={() => setTarget(null)}
               onDone={(queued, revision) => {
@@ -260,6 +274,22 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
           </>
         )}
       </Stack>
+      {leaving && <Modal opened centered title={t('events.schedules.discardPrompt')}
+        onClose={() => { if (!loading) setLeaving(false); }}
+        closeButtonProps={{ disabled: loading, 'aria-label': t('auth.closeDialog') }}>
+        <Stack>
+          {storageError && <Alert color="error" role="alert">{t('events.schedules.recoveryStorageError')}</Alert>}
+          <Group justify="flex-end">
+            <Button variant="default" disabled={loading} onClick={() => setLeaving(false)}>{t('foundations.cancel')}</Button>
+            <Button color="error" loading={loading} onClick={async () => {
+              if (await setDraft(null)) {
+                setLeaving(false);
+                router.push('/portal/events');
+              }
+            }}>{t(storageError ? 'retry' : 'events.schedules.discard')}</Button>
+          </Group>
+        </Stack>
+      </Modal>}
     </>
   );
 }

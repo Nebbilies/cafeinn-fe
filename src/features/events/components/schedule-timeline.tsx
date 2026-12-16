@@ -47,7 +47,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
   active: boolean;
   ready: boolean;
   draft: ScheduleDraft | null;
-  setDraft: (draft: ScheduleDraft | null) => void;
+  setDraft: (draft: ScheduleDraft | null) => Promise<boolean>;
   recoveryReady: boolean;
   restored: boolean;
 }) {
@@ -65,7 +65,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
   const selectedVersion = useRef(versionId);
   useEffect(() => { selectedVersion.current = versionId; }, [versionId]);
   const write = useScheduleWrite(program.id);
-  const total = page.data?.pagination.totalPages;
+  const total = page.data?.pagination.totalPages ?? first.data?.pagination.totalPages;
   if (total !== undefined && historyPage > Math.max(1, total)) setHistoryPage(Math.max(1, total));
   if (!selected && newest) setSelected(newest.id);
 
@@ -88,7 +88,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
     (ready && active && !uncertain && !write.busy && detailVerified && isSettled(first) &&
       isSettled(comparison) && recoveryBranch && server.programRevision === program.revision && recoveryReady);
   const issue = draft && draftIssue(draft);
-  const readError = first.error ?? page.error ?? detail.error;
+  const readError = (historyPage === 1 ? null : first.error) ?? detail.error;
   const problem = write.error ?? readError;
   const message = uncertain ? t('events.schedules.uncertainWrite') : problem ? t(scheduleErrorKey(problem),
     { defaultValue: t('auth.errors.generic') }) : null;
@@ -212,6 +212,13 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
       {feedback && program.revision <= feedback.revision && (
         <Alert color="success" role="status" withCloseButton onClose={() => setFeedback(null)}>{feedback.text}</Alert>
       )}
+      {page.error && <Alert color="error" role="alert">
+        <Group justify="space-between">
+          {t(scheduleErrorKey(page.error), { defaultValue: t('auth.errors.generic') })}
+          <Button variant="default" size="xs" loading={page.isFetching} disabled={write.busy}
+            onClick={() => void page.refetch()}>{t('retry')}</Button>
+        </Group>
+      </Alert>}
       {(message || (conflict && !write.isPending)) && <Alert color="error" role="alert">
         <Group justify="space-between">
           {message || t('events.programs.errors.STALE_PROGRAM')}
@@ -305,6 +312,13 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
       {dialog?.kind === 'compare' && server && (
         <Modal opened centered size="xl" title={t('events.schedules.compare')} onClose={close}
           closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
+          {server.programRevision < program.revision && <Alert color="warning" mb="md">
+            <Group justify="space-between">
+              <Text>{t('events.schedules.comparisonOutdated')}</Text>
+              <Button variant="default" disabled={write.busy} loading={comparison.isFetching}
+                onClick={() => void refresh()}>{t('events.invitations.actions.refresh')}</Button>
+            </Group>
+          </Alert>}
           <ScheduleEditor program={program} detail={server} draft={null} editable={false} onChange={setDraft} />
           {canReplace && <Button mt="md" onClick={() => setDialog({ kind: 'replace' })}>
             {t('events.schedules.recoveryReplace')}
@@ -332,10 +346,10 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
           closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
           <Group justify="flex-end">
             <Button variant="default" onClick={close}>{t('foundations.cancel')}</Button>
-            <Button color="error" onClick={() => {
-              setDraft(null);
+            <Button color="error" onClick={async () => {
+              const discarded = await setDraft(null);
               setDialog(null);
-              void refresh(true);
+              if (discarded) void refresh(true);
             }}>{t('events.schedules.discard')}</Button>
           </Group>
         </Modal>

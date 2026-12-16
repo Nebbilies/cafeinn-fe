@@ -42,7 +42,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
     operation.current = next;
     const current = ++sequence.current;
     setSaved(false);
-    if (next.kind === 'read') setLoading(true);
+    if (next.kind !== 'write') setLoading(true);
     queue.current = queue.current.catch(() => undefined).then(async () => {
       if (next.kind === 'read') {
         const recovered = await read();
@@ -52,17 +52,30 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
         await writeRecovery(key, { owner, generation, programId: Number(programId), stamp, draft: next.draft });
         lastStamp.current = stamp;
         if (source.current) {
-          await removeInactiveRecovery(source.current.key, source.current.stamp);
+          if (await removeInactiveRecovery(source.current.key, source.current.stamp)) source.current = null;
+        }
+      } else {
+        if (lastStamp.current) {
+          await removeRecovery(key, lastStamp.current);
+          lastStamp.current = undefined;
+        }
+        if (source.current) {
+          if (!await removeInactiveRecovery(source.current.key, source.current.stamp)) {
+            throw new Error('Recovery source is still active or cannot be locked');
+          }
           source.current = null;
         }
-      } else if (lastStamp.current) {
-        await removeRecovery(key, lastStamp.current);
-        lastStamp.current = undefined;
       }
     });
-    void queue.current.then(() => {
-      if (sequence.current === current) { setSaved(true); setError(false); setLoading(false); }
-    }, () => { if (sequence.current === current) { setError(true); setLoading(false); } });
+    return queue.current.then(() => {
+      if (sequence.current !== current) return false;
+      if (next.kind === 'clear') setDraftState(null);
+      setSaved(true); setError(false); setLoading(false);
+      return true;
+    }, () => {
+      if (sequence.current === current) { setError(true); setLoading(false); }
+      return false;
+    });
   }, [generation, key, owner, programId, read]);
 
   useEffect(() => holdRecovery(key), [key]);
@@ -76,8 +89,8 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   }, [read]);
 
   const setDraft = (next: ScheduleDraft | null) => {
-    setDraftState(next);
-    run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
+    if (next) setDraftState(next);
+    return run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
   };
   const restore = (record: Recovery) => {
     source.current = record;

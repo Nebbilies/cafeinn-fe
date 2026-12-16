@@ -63,8 +63,10 @@ export function holdRecovery(key: string) {
 
 export async function removeInactiveRecovery(key: string, stamp: string | undefined) {
   // Keep a second copy if this browser cannot establish that the source is idle.
-  if (!navigator.locks) return;
-  await navigator.locks.request('cafeinn-draft:' + key, { ifAvailable: true }, async lock => {
-    if (lock) await removeRecovery(key, stamp);
+  if (!navigator.locks) return false;
+  return navigator.locks.request('cafeinn-draft:' + key, { ifAvailable: true }, async lock => {
+    if (!lock) return false;
+    await removeRecovery(key, stamp);
+    return true;
   });
 }

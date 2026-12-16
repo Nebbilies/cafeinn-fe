@@ -703,6 +703,7 @@
       "discard": "Discard edits",
       "discardPrompt": "Discard your edits and reload the saved version?",
       "compare": "View server copy",
+      "comparisonOutdated": "This server copy is outdated. Refresh to compare with the latest program revision.",
       "unsaved": "Unsaved changes. Save or discard before switching versions.",
       "recoveryFound": "A saved local schedule draft is available for this account. Restore it to review your edits and check the current server version.",
       "recoveryRestore": "Restore saved draft",
