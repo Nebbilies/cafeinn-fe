@@ -1,7 +1,11 @@
+import type { CurrentShift } from '../../orders/schemas/order.schema.ts';
 import type { FixtureAccount } from '../../room-bookings/fixture.ts';
+import type { BacklogEntry, ShiftCash } from '../schemas/shift.schema.ts';
 
-/** What closing a shift stores (S11). */
-export type FixtureShiftClosing = { closedAt: string; countedCash: number; explanation: string | null };
+/** What closing a shift stores (S11): the count, and the drawer and backlog as they were then. */
+export type FixtureShiftClosing = {
+  closedAt: string; countedCash: number; explanation: string | null; cash: ShiftCash; backlog: BacklogEntry[];
+};
 
 /** CA_QUAY. Opening cash is derived (CL-23): what the previous shift counted plus the top-up. */
 export type FixtureShift = {
@@ -17,6 +21,19 @@ export type FixtureShift = {
 
 /** CA_QUAY has no code; "Ca 01" is formatted from its id. */
 export const shiftCode = (id: number) => `Ca ${String(id).padStart(2, '0')}`;
+
+const openingCashOf = (shift: FixtureShift) => shift.handoverCash + shift.topUp;
+
+const cashWithoutMovements = (opening: number): ShiftCash => ({
+  opening, cashCollected: 0, cashInReconciliation: 0, cashRefunded: 0, expected: opening, transferCollected: 0, transferRefunded: 0, collectionCount: 0,
+});
+
+/** GET /cashier-shifts/current. */
+export function currentShiftDto({ current }: Pick<ShiftFixtureState, 'current'>): CurrentShift['shift'] {
+  return current && {
+    id: current.id, code: shiftCode(current.id), openedAt: current.openedAt, employeeName: current.employeeName, openingCash: openingCashOf(current),
+  };
+}
 
 /**
  * Every cashier shift of the counter, open and closed (docs/refunds-and-shifts.md, "Shared fixture
@@ -35,7 +52,7 @@ export function createShiftFixtureState({ nowIso, account }: { nowIso: () => str
     get latestClosed() { return latestClosed(); },
     /** The last shift opened, whether or not it is still open. */
     get latest() { return shifts.at(-1) ?? null; },
-    openingCashOf: (shift: FixtureShift) => shift.handoverCash + shift.topUp,
+    openingCashOf,
 
     /** `at` and `by` are for seeded shifts; otherwise the signed-in account opens it now. */
     open({ topUp, at = nowIso(), by = account() }: { topUp: number; at?: string; by?: FixtureAccount }): FixtureShift {
@@ -49,10 +66,12 @@ export function createShiftFixtureState({ nowIso, account }: { nowIso: () => str
       return shift;
     },
 
-    close({ at = nowIso(), ...result }: Omit<FixtureShiftClosing, 'closedAt'> & { at?: string }): FixtureShift {
+    /** Without `cash` and `backlog`, the shift closes as one without movements and unfinished work. */
+    close({ at = nowIso(), cash, backlog = [], ...counted }: Pick<FixtureShiftClosing, 'countedCash' | 'explanation'>
+      & Partial<Pick<FixtureShiftClosing, 'cash' | 'backlog'>> & { at?: string }): FixtureShift {
       const shift = current();
       if (!shift) throw new Error('No shift is open.');
-      shift.closing = { ...result, closedAt: at };
+      shift.closing = { ...counted, closedAt: at, cash: cash ?? cashWithoutMovements(openingCashOf(shift)), backlog };
       return shift;
     },
   };

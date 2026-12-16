@@ -63,6 +63,8 @@ test('the bank demo events close and reopen the shared shift instead of replacin
   env.payments.requestQr(order.id, { expectedAmount: 115_000, requestId: env.id() });
   env.bank.simulateBankEvent(order.id, 'NO_OPEN_SHIFT');
   assert.deepEqual([env.pos.shift.current, env.pos.shift.latestClosed?.id], [null, 1]);
+  // The demo closes with what the drawer should hold, and keeps the open work like a real closing.
+  assert.deepEqual(env.pos.shift.latestClosed?.closing?.backlog.map((entry) => entry.kind), ['ORDER', 'PAYMENT']);
   env.bank.simulateBankEvent(order.id, 'REOPEN_SHIFT');
   env.bank.simulateBankEvent(order.id, 'REOPEN_SHIFT'); // already open: nothing happens
   assert.deepEqual([env.pos.shift.current?.id, env.pos.shift.current?.previousShiftId, env.pos.shift.shifts.length], [2, 1, 2]);
@@ -86,6 +88,9 @@ test('demo flag "closed": the seeded data exists and no shift is open', async ()
     assert.equal((await simulateRequest((backend) => backend.getCurrentShift())).shift, null);
     const contexts = await simulateRequest((backend) => backend.getServiceContexts());
     assert.ok(contexts.tables.some((table) => table.openOrder !== null));
+    const closed = (await simulateRequest((backend) => backend.getLatestClosedShift())).shift!;
+    assert.deepEqual([closed.id, closed.difference, closed.cash.opening], [2, 0, 500_000]);
+    assert.ok(closed.cash.cashCollected > 0 && closed.backlog.length > 0);
   });
 });
 
@@ -95,5 +100,6 @@ test('demo flag "none": no shift, order or collection exists, and bookings stay'
     const contexts = await simulateRequest((backend) => backend.getServiceContexts());
     assert.equal(contexts.tables.some((table) => table.hasOrderHistory || table.occupancy === 'OCCUPIED'), false);
     assert.equal(contexts.rentals.every((rental) => rental.openOrder === null), true);
+    assert.deepEqual(await simulateRequest((backend) => backend.getLatestClosedShift()), { shift: null });
   });
 });

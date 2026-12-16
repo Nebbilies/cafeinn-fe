@@ -1,3 +1,4 @@
+import { closeShiftAsExpected } from '../../shifts/fixture.ts';
 import type { BankDemoEvent, ReconciliationReason } from '../schemas/payment.schema.ts';
 import { PaymentError } from './payment-error.ts';
 import type { FixturePayment, PaymentFixtureState } from './payment-fixture-state.ts';
@@ -106,7 +107,7 @@ export function createBankSimulator(state: PaymentFixtureState) {
           return outcome;
         }
         case 'NO_OPEN_SHIFT':
-          if (pos.shift.current) pos.shift.close({ countedCash: pos.shift.openingCashOf(pos.shift.current), explanation: null });
+          closeShiftAsExpected(state);
           return deliver(request.amount);
       }
     },

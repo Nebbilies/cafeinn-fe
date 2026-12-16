@@ -16,6 +16,20 @@ export function readFixtureShiftMode(getStorage: () => Pick<Storage, 'getItem'> 
   }
 }
 
+const failClose = 'fail-close';
+
+/** Reads and clears the one-shot S11 demo flag: the next close fails and the shift stays open. */
+export function readFixtureCloseFailure(getStorage: () => Pick<Storage, 'getItem' | 'removeItem'> | undefined): boolean {
+  try {
+    const storage = getStorage();
+    if (storage?.getItem(fixtureShiftStorageKey) !== failClose) return false;
+    storage.removeItem(fixtureShiftStorageKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const hourMs = 3_600_000;
 
 /**

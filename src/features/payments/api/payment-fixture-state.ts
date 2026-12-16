@@ -133,20 +133,23 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
 
   /**
    * A repeated request id returns a copy of the first response; the same id sent for another
-   * order or collection is rejected instead of replaying that result (BL-058 G5, G7).
+   * order or collection is rejected instead of replaying that result (BL-058 G5, G7). Each feature
+   * has its own prefix and error class.
    */
-  function replay<T>(kind: string, target: number, requestId: string | undefined, run: () => T): T {
-    if (typeof requestId !== 'string' || requestId === '') throw new PaymentError(400, 'VALIDATION_ERROR');
-    const key = `payment:${kind}:${requestId}`;
-    if (pos.processed.has(key)) {
-      const stored = pos.processed.get(key) as { target: number; result: T };
-      if (stored.target !== target) throw new PaymentError(409, 'VALIDATION_ERROR');
-      return structuredClone(stored.result);
+  const replayFor = (prefix: string, fail: (status: number, code: string) => Error) => (
+    function replay<T>(kind: string, target: number, requestId: string | undefined, run: () => T): T {
+      if (typeof requestId !== 'string' || requestId === '') throw fail(400, 'VALIDATION_ERROR');
+      const key = `${prefix}:${kind}:${requestId}`;
+      if (pos.processed.has(key)) {
+        const stored = pos.processed.get(key) as { target: number; result: T };
+        if (stored.target !== target) throw fail(409, 'VALIDATION_ERROR');
+        return structuredClone(stored.result);
+      }
+      const result = run();
+      pos.processed.set(key, { target, result: structuredClone(result) });
+      return result;
     }
-    const result = run();
-    pos.processed.set(key, { target, result: structuredClone(result) });
-    return result;
-  }
+  );
 
   function toDto(payment: FixturePayment): Payment {
     return {
@@ -177,7 +180,8 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
     addPayment,
     settle,
     record,
-    replay,
+    replay: replayFor('payment', (status, code) => new PaymentError(status, code)),
+    replayFor,
     toDto,
     findPayment: (id: number) => payments.find((payment) => payment.id === id),
     takeReceiptId: () => nextReceiptId++,

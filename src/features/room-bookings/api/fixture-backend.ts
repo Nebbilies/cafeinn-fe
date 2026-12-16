@@ -4,7 +4,9 @@ import { createOrderStore, createPosFixtureState, createPreparationStore, seedPo
 import {
   createBankSimulator, createPaymentFixtureState, createPaymentStore, createReceiptStore, readFixturePaymentFlag, seedPayments,
 } from '../../payments/fixture.ts';
-import { createShiftFixtureState, readFixtureShiftMode, seedShifts } from '../../shifts/fixture.ts';
+import {
+  closeShiftAsExpected, createShiftFixtureState, createShiftStore, readFixtureCloseFailure, readFixtureShiftMode, seedShifts,
+} from '../../shifts/fixture.ts';
 import { createFixtureSeed, fixtureRooms } from '../fixtures/room-bookings.fixture.ts';
 import { createRoomBookingStore } from './room-booking-store.ts';
 import { createFixtureState, demoAccount, type FixtureAccount } from './room-fixture-state.ts';
@@ -42,11 +44,12 @@ function createFixtureBackend(now: () => Date = () => new Date(), account: () =>
   // BL-060 4a demo flag, read and cleared on each cash confirmation.
   const payments = createPaymentFixtureState(pos, { consumeFailFlag: () => readFixturePaymentFlag(sessionStorageOf) });
   if (shiftMode !== 'none') seedPayments(payments);
-  if (shiftMode === 'closed') shifts.close({ countedCash: shifts.openingCashOf(shifts.current!), explanation: null });
+  if (shiftMode === 'closed') closeShiftAsExpected(payments);
   const paymentStore = createPaymentStore(payments);
   return {
     ...createRoomBookingStore(state), ...createRoomRentalStore(state), ...createOrderStore(pos), ...createPreparationStore(pos),
     ...paymentStore, ...createReceiptStore(payments, paymentStore), ...createBankSimulator(payments),
+    ...createShiftStore(payments, { consumeFailFlag: () => readFixtureCloseFailure(sessionStorageOf) }),
   };
 }
 

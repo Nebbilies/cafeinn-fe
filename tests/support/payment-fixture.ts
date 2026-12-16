@@ -14,6 +14,7 @@ const { createPaymentFixtureState } = await import('../../src/features/payments/
 const { createPaymentStore } = await import('../../src/features/payments/api/payment-store.ts');
 const { createBankSimulator } = await import('../../src/features/payments/api/bank-simulator.ts');
 const { createReceiptStore } = await import('../../src/features/payments/api/receipt-store.ts');
+const { createShiftStore } = await import('../../src/features/shifts/api/shift-store.ts');
 const { ApiError } = await import('../../src/shared/api/api-error.ts');
 
 type Seed = Parameters<typeof createFixtureState>[0]['seed'];
@@ -41,6 +42,8 @@ export function setupPayments(time = '10:00', { seed = {}, shiftOpen = true, fai
   const payments = createPaymentStore(state);
   const bank = createBankSimulator(state);
   const receipts = createReceiptStore(state, payments);
+  const closeFails = { value: false };
+  const shifts = createShiftStore(state, { consumeFailFlag: () => { const value = closeFails.value; closeFails.value = false; return value; } });
   const set = (value: string) => { clock.value = new Date(at(value)); };
   const itemId = (name: string) => pos.menuItems.find((item) => item.name === name)!.id;
   const line = (name: string, quantity = 1, notes: string | null = null) => ({ menuItemId: itemId(name), quantity, notes });
@@ -58,14 +61,14 @@ export function setupPayments(time = '10:00', { seed = {}, shiftOpen = true, fai
     if (pos.shift.current) pos.shift.close({ countedCash: 0, explanation: null });
     assert.equal(pos.shift.open({ topUp: 0 }).id, shiftId);
   };
-  return { clock, room, pos, state, orders, rentals, preparation, payments, bank, receipts, set, itemId, line, id, tableOrder, due, flag, openShift };
+  return { clock, room, pos, state, orders, rentals, preparation, payments, bank, receipts, shifts, set, itemId, line, id, tableOrder, due, flag, closeFails, openShift };
 }
 
 export type PaymentEnv = ReturnType<typeof setupPayments>;
 
 /** Everything a rejected request must leave as it was. */
 export const dump = (env: PaymentEnv) => JSON.stringify([
-  env.room.orders, env.room.rentals, env.pos.lines, env.state.payments, env.state.allocations, env.state.receipts, env.pos.shift,
+  env.room.orders, env.room.rentals, env.pos.lines, env.state.payments, env.state.allocations, env.state.receipts, env.pos.shift.shifts,
 ]);
 
 export function rejects(action: () => unknown, code: string, details: Record<string, unknown> = {}) {
