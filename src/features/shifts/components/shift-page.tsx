@@ -9,6 +9,7 @@ import { PortalPageHeader } from '@/features/portal';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { useLatestClosedShift } from '../hooks/use-latest-closed-shift';
 import { formatShiftTime } from '../shift-view';
+import classes from './shifts.module.css';
 import { CloseShiftForm } from './close-shift-form';
 import { ClosedShiftSummary } from './closed-shift-summary';
 import { OpenShiftDialog } from './open-shift-dialog';
@@ -28,10 +29,10 @@ export function ShiftPage() {
   const content = () => {
     if (shift) {
       return (
-        <>
-          <PortalPageHeader title={t('close.title')} context={t('close.context', { code: shift.code, name: shift.employeeName, time: formatShiftTime(shift.openedAt) })} />
+        <div className={classes.closePage}>
+          <PortalPageHeader title={t('close.title')} context={<ShiftContext code={shift.code} name={shift.employeeName} at={shift.openedAt} />} />
           <CloseShiftForm key={shift.id} shiftId={shift.id} onClosed={(closed) => show(t('closed.done', { code: closed.code }))} onMessage={show} />
-        </>
+        </div>
       );
     }
     if (shift === null) return <NoOpenShift onOpenShift={() => setOpening(true)} />;
@@ -73,9 +74,20 @@ function NoOpenShift({ onOpenShift }: { onOpenShift: () => void }) {
   }
   return (
     <>
-      <PortalPageHeader title={t('closed.title')} context={t('closed.context', { code: shift.code, name: shift.employeeName, time: formatShiftTime(shift.closedAt) })} />
+      <PortalPageHeader title={t('closed.title')} context={<ShiftContext code={shift.code} name={shift.employeeName} at={shift.closedAt} closed />} />
       <ClosedShiftSummary shift={shift} onOpenShift={onOpenShift} />
     </>
+  );
+}
+
+function ShiftContext({ code, name, at, closed = false }: { code: string; name: string; at: string; closed?: boolean }) {
+  const { t } = useTranslation('shifts');
+  return (
+    <span className={classes.shiftContext}>
+      <strong>{code}</strong>
+      <span>{t('identity.openedBy', { name })}</span>
+      <span>{t(closed ? 'identity.closedAt' : 'identity.openedAt', { time: formatShiftTime(at) })}</span>
+    </span>
   );
 }
 

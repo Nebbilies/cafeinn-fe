@@ -32,6 +32,7 @@ test('Vietnamese and English define the same shift keys with the same placeholde
   assert.deepEqual([...vi.keys()].sort(), [...en.keys()].sort());
   for (const [key, text] of vi) {
     assert.deepEqual(placeholders(text), placeholders(en.get(key)!), `placeholders differ for ${key}`);
+    assert.ok(!text.includes('\u00b7') && !en.get(key)!.includes('\u00b7'), `middle dot in ${key}`);
     assert.ok(text.trim() && en.get(key)!.trim(), `${key} is empty`);
   }
 });

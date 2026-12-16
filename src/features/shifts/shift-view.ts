@@ -1,4 +1,4 @@
-import { formatCashInput, parseCashInput, pasteCashInput, paymentPath } from '../payments/index.ts';
+import { formatCashInput, parsePastedCashInput, pasteCashInput, paymentPath } from '../payments/index.ts';
 import type { BacklogEntry, BacklogKind } from './schemas/shift.schema.ts';
 
 // Pure view model for BH01, BH11 and BH12. The client calculates only the opening-cash preview and
@@ -9,19 +9,29 @@ export const shiftsRoute = '/portal/shifts';
 /** An amount being typed. A refused paste keeps the old text and is flagged, because stripping "1.5" would give 15. */
 export type AmountField = { text: string; invalidPaste: boolean };
 
-/** The typed text with thousands separators; anything that is not an amount stays as typed. */
-export function typedAmount(raw: string, locale: string): AmountField {
-  const value = parseCashInput(raw);
-  return { text: value === null ? raw : formatCashInput(value, locale), invalidPaste: false };
+export function typedAmount(text: string): AmountField {
+  return { text, invalidPaste: false };
 }
 
-/** A pasted amount replaces the selection, as in BH05. */
+export function formattedAmount(field: AmountField, locale: string): AmountField {
+  const amount = amountOf(field);
+  return amount === null ? field : typedAmount(formatCashInput(amount, locale));
+}
+
+/** Preserve digit positions when replacing part of a valid amount, including leading zeros from the clipboard. */
 export function pastedAmount(current: string, pasted: string, start: number, end: number, locale: string): AmountField {
-  const value = pasteCashInput(current, pasted, start, end);
-  return value === null ? { text: current, invalidPaste: true } : { text: formatCashInput(value, locale), invalidPaste: false };
+  const pastedValue = parsePastedCashInput(pasted);
+  const prefix = current.slice(0, start);
+  const suffix = current.slice(end);
+  if (pastedValue === null) return { text: current, invalidPaste: true };
+
+  const value = parsePastedCashInput(current) === null
+    ? parsePastedCashInput(prefix + pasted.trim() + suffix)
+    : pasteCashInput(current, pasted, start, end);
+  return value === null ? { text: current, invalidPaste: true } : typedAmount(formatCashInput(value, locale));
 }
 
-export const amountOf = (field: AmountField): number | null => (field.invalidPaste ? null : parseCashInput(field.text));
+export const amountOf = (field: AmountField): number | null => (field.invalidPaste ? null : parsePastedCashInput(field.text));
 export const amountInvalid = (field: AmountField) => field.invalidPaste || (field.text.trim() !== '' && amountOf(field) === null);
 
 /** BH01 quick amounts. */
@@ -82,7 +92,8 @@ export const backlogStateKey = (entry: Pick<BacklogEntry, 'kind' | 'state'>) => 
 /** The place next to the code; a walk-in rental has its room code as its code, which is not repeated. */
 export function entryLocation({ code, location }: Pick<BacklogEntry, 'code' | 'location'>): string | null {
   const prefix = `${code} · `;
-  return location?.startsWith(prefix) ? location.slice(prefix.length) : location;
+  if (location?.startsWith(prefix)) return location.slice(prefix.length);
+  return location?.replaceAll(' · ', ' ') ?? null;
 }
 
 /** The screen that resolves an entry; null while there is none (money without an order and refunds, BL-062). */
@@ -90,7 +101,7 @@ export function entryHref(entry: BacklogEntry): string | null {
   switch (entry.kind) {
     case 'ORDER': return entry.state === 'PAID' ? `/portal/preparation?order=${entry.targetId}` : paymentPath(entry.targetId);
     case 'RENTAL': return `/portal/study-room-bookings?rental=${entry.targetId}`;
-    case 'PAYMENT': return entry.order && paymentPath(entry.order.id);
+    case 'PAYMENT': return entry.order && `${paymentPath(entry.order.id)}&paymentId=${entry.targetId}`;
     case 'REFUND': return null;
   }
 }
@@ -98,8 +109,8 @@ export function entryHref(entry: BacklogEntry): string | null {
 const vietnamTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Ho_Chi_Minh' });
 const vietnamDay = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' });
 
-/** "22:00 · 15/12/2026": a shift may have been closed on another day. */
+/** Include the date for shifts opened or closed on another day. */
 export function formatShiftTime(iso: string): string {
   const date = new Date(iso);
-  return `${vietnamTime.format(date)} · ${vietnamDay.format(date)}`;
+  return `${vietnamTime.format(date)} (${vietnamDay.format(date)})`;
 }

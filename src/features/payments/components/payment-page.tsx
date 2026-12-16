@@ -19,7 +19,7 @@ import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
 import { usePaymentSummary } from '../hooks/use-payment-summary';
 import {
-  effectiveMethod, followSummary, noWatch, observePayment, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath,
+  effectiveMethod, followSummary, handoverPaymentState, noWatch, observePayment, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath,
   type PaymentEntry,
 } from '../payment-view';
 import type { Payment, PaymentDetail, PaymentMethod, PaymentSummary } from '../schemas/payment.schema';
@@ -48,8 +48,9 @@ export function PaymentPage() {
       </>
     );
   }
-  // A new order starts with a fresh screen (method, dialogs, watched request).
-  return <PaymentScreen key={entry.orderId} entry={entry} />;
+  // Navigation between handover links for the same order must also reset the initial selection.
+  const screenKey = `${entry.orderId}:${entry.paymentId === undefined ? 'order' : entry.paymentId}`;
+  return <PaymentScreen key={screenKey} entry={entry} />;
 }
 
 function PaymentScreen({ entry }: { entry: PaymentEntry }) {
@@ -103,10 +104,17 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   // Once, when the order first loads: BH05Reconcile for an order in reconciliation, or BH06 for
   // a `?receipt=1` reprint link of a paid order (D15).
   const [autoChecked, setAutoChecked] = useState(false);
-  if (!autoChecked && summary) {
+  const [handoverUnavailable, setHandoverUnavailable] = useState(false);
+  const handoverReady = query.isFetchedAfterMount && !query.isError;
+  if (!autoChecked && summary && (entry.paymentId === undefined || handoverReady)) {
     setAutoChecked(true);
-    if (summary.paymentState === 'NEEDS_RECONCILIATION' && reconcileTarget(summary) !== null) setReconcileId(reconcileTarget(summary));
-    else if (entry.receipt && summary.paymentState === 'PAID' && summary.lastPayment) {
+    if (entry.paymentId !== undefined) {
+      const target = handoverPaymentState(entry.paymentId, summary);
+      if (target === 'reconcile') setReconcileId(entry.paymentId);
+      if (target === 'unavailable') setHandoverUnavailable(true);
+    } else if (summary.paymentState === 'NEEDS_RECONCILIATION' && reconcileTarget(summary) !== null) {
+      setReconcileId(reconcileTarget(summary));
+    } else if (entry.receipt && summary.paymentState === 'PAID' && summary.lastPayment) {
       setReceipt({ orderId: summary.order.id, paymentId: summary.lastPayment.id, method: summary.lastPayment.method, leave: true });
     }
   }
@@ -141,6 +149,19 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
       <div className={classes.workspace}>
         <PaymentSources summary={summary} />
         <Stack gap="md">
+          {handoverUnavailable && (
+            <Alert variant="light" color="var(--cafe-status-warning)" icon={<CafeIcon name="info" size={18} />} role="status">
+              {t('handoverUnavailable')}
+            </Alert>
+          )}
+          {entry.paymentId !== undefined && !autoChecked && query.isError && (
+            <Alert variant="light" color="var(--cafe-status-warning)" role="alert">
+              <Stack gap="xs" align="flex-start">
+                <Text size="sm">{t(paymentErrorKey(query.error))}</Text>
+                <Button variant="default" size="xs" onClick={() => query.refetch()}>{t('retry')}</Button>
+              </Stack>
+            </Alert>
+          )}
           <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('collect.due')}>
             {collectPanel(summary)}
             {reconcileButton}

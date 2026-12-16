@@ -13,7 +13,7 @@ import type {
 /** Where BH05 was opened from; it only chooses the "Quay lại" target and adds no server state. */
 export const paymentOrigins = ['pos', 'rental', 'preparation', 'table-orders'] as const;
 export type PaymentOrigin = (typeof paymentOrigins)[number];
-export type PaymentEntry = { orderId: number; receipt: boolean; from: PaymentOrigin | null; boardFilters?: TableBoardFilters };
+export type PaymentEntry = { orderId: number; receipt: boolean; from: PaymentOrigin | null; boardFilters?: TableBoardFilters; paymentId?: number | null };
 
 export const paymentRoute = '/portal/sales/payment';
 
@@ -25,14 +25,16 @@ export function paymentPath(orderId: number, from?: PaymentOrigin, receipt = fal
   return withTableBoardFilters(`${paymentRoute}?${params.toString()}`, boardFilters);
 }
 
-/** `?order` is required; an unknown `from` is ignored, `receipt=1` opens BH06 directly. */
+/** The order is required; a handover link may select a collection with paymentId. */
 export function parsePaymentEntry(params: { get(name: string): string | null }): PaymentEntry | null {
   const orderId = parsePositiveId(params.get('order'));
   if (orderId === null) return null;
   const from = params.get('from');
   const boardFilters = tableBoardFilters(params);
+  const paymentId = params.get('paymentId');
   return {
     orderId, receipt: params.get('receipt') === '1', from: paymentOrigins.includes(from as PaymentOrigin) ? from as PaymentOrigin : null,
+    ...(paymentId === null ? {} : { paymentId: parsePositiveId(paymentId) }),
     ...(from === 'table-orders' || withTableBoardFilters(paymentRoute, boardFilters) !== paymentRoute ? { boardFilters } : {}),
   };
 }
@@ -158,6 +160,16 @@ export function effectiveMethod(selected: PaymentMethod, summary: Pick<PaymentSu
 /** BH06 title: "Biên lai", or "Biên lai chuyển khoản" for a transfer (Figma BH06, BH06QR). */
 export function receiptTitleKey(method: PaymentMethod | null) {
   return method === 'BANK_TRANSFER' ? 'receipt.titleTransfer' : 'receipt.title';
+}
+
+/** A handover link may select only a current transaction from this order's own summary. */
+export function handoverPaymentState(
+  paymentId: number | null,
+  summary: Pick<PaymentSummary, 'activePayment' | 'unresolvedPayments'>,
+): 'pending' | 'reconcile' | 'unavailable' {
+  if (summary.unresolvedPayments.some((payment) => payment.id === paymentId)) return 'reconcile';
+  if (summary.activePayment?.id === paymentId && summary.activePayment.status === 'PENDING') return 'pending';
+  return 'unavailable';
 }
 
 /** B3: the collection BH05Reconcile opens on: the active one in reconciliation, else the first unresolved one. */

@@ -13,7 +13,7 @@ import { shiftErrorKey } from '../api/shifts.queries';
 import { useOpeningPreview } from '../hooks/use-opening-preview';
 import { useOpenShift } from '../hooks/use-shift-mutations';
 import type { OpeningPreview } from '../schemas/shift.schema';
-import { amountInvalid, amountOf, formatShiftTime, openingCash, quickTopUps, typedAmount, type AmountField } from '../shift-view';
+import { amountInvalid, amountOf, formattedAmount, formatShiftTime, openingCash, quickTopUps, typedAmount, type AmountField } from '../shift-view';
 import { AmountInput } from './amount-input';
 import { BacklogList } from './backlog-list';
 import { CashRow } from './cash-rows';
@@ -102,33 +102,40 @@ function OpenShiftForm({ preview, onClose, onOpened, onAlreadyOpen }: BodyProps 
 
   return (
     <Stack gap="md">
-      <Text size="sm">
-        {preview.previous
-          ? t('open.previous', { code: preview.previous.code, name: preview.previous.employeeName, time: formatShiftTime(preview.previous.closedAt) })
-          : t('open.first')}
-      </Text>
+      {preview.previous ? (
+        <div className={classes.previousShift}>
+          <strong>{t('open.previous', { code: preview.previous.code })}</strong>
+          <span className={classes.shiftContext}>
+            <span>{t('identity.openedBy', { name: preview.previous.employeeName })}</span>
+            <span>{t('identity.closedAt', { time: formatShiftTime(preview.previous.closedAt) })}</span>
+          </span>
+        </div>
+      ) : <Text size="sm" c="dimmed">{t('open.first')}</Text>}
       <dl className={classes.rows}>
         <CashRow label={t('open.handover')}>{formatMoney(preview.handoverCash)}</CashRow>
       </dl>
       <AmountInput label={t('open.topUp')} value={topUp} disabled={running} onChange={change} />
       <fieldset className={classes.quickAmounts} aria-label={t('open.quickAmounts')}>
         {quickTopUps.map((value) => (
-          <Button key={value} size="xs" variant="default" disabled={running} onClick={() => change(typedAmount(String(value), i18n.language))}>
+          <Button key={value} size="xs" variant="default" disabled={running} onClick={() => change(formattedAmount(typedAmount(String(value)), i18n.language))}>
             {formatMoney(value)}
           </Button>
         ))}
       </fieldset>
-      <dl className={classes.rows} aria-live="polite">
+      <dl className={`${classes.rows} ${classes.cashFocus}`} aria-live="polite">
         <CashRow label={t('cash.opening')} strong>{total === null ? '—' : formatMoney(total)}</CashRow>
       </dl>
       <section className={classes.handover} aria-label={t('open.backlog')}>
         <h3 className={classes.sectionTitle}>{t('open.backlog')}</h3>
-        {/* Focusable, so that a long list scrolls with the keyboard. */}
-        <div className={classes.handoverList} role="group" aria-label={t('open.backlog')} tabIndex={0}><BacklogList entries={preview.backlog} /></div>
+        {preview.backlog.length > 0 ? (
+          <div className={classes.handoverList} role="group" aria-label={t('open.backlog')} tabIndex={0}>
+            <BacklogList entries={preview.backlog} collapsed />
+          </div>
+        ) : <BacklogList entries={preview.backlog} />}
       </section>
       {error && <Text className={classes.error} role="alert">{error}</Text>}
       {amount === null && !amountInvalid(topUp) && <Text className={classes.meta}>{t('open.enterTopUp')}</Text>}
-      <Group justify="flex-end" gap="sm">
+      <Group className={classes.dialogActions}>
         <Button variant="default" size="sm" disabled={running} onClick={onClose} data-autofocus>{t('closeDialog')}</Button>
         <Button size="sm" disabled={amount === null} loading={running} onClick={submit}>{t('open.confirm')}</Button>
       </Group>

@@ -45,7 +45,7 @@ export function ReconcileDialog({ paymentId, onClose, onSelect, onSettled }: Rec
             value={String(detail.payment.id)}
             onChange={(value) => onSelect(Number(value))}
             data={detail.summary.unresolvedPayments.map((item) => ({
-              value: String(item.id), label: `${item.code} · ${t(paymentMethodKey(item.method))}`,
+              value: String(item.id), label: item.code,
             }))}
           />
         )}

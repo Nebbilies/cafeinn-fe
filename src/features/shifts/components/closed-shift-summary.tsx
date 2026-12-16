@@ -17,27 +17,33 @@ export function ClosedShiftSummary({ shift, onOpenShift }: { shift: ClosedShift;
   const signOut = useSignOut();
   return (
     <div className={classes.workspace}>
+      <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('closed.result')}>
+        <h2 className={classes.panelTitle}>{t('closed.result')}</h2>
+        <dl className={`${classes.rows} ${classes.cashFocus}`}>
+          <CashRow label={t('closed.counted')} strong>{formatMoney(shift.countedCash)}</CashRow>
+          <CashRow label={t('cash.difference')} strong>{signedMoney(shift.difference, formatMoney)}</CashRow>
+          <CashRow label={t('cash.expected')}>{formatMoney(shift.cash.expected)}</CashRow>
+        </dl>
+        {shift.explanation && (
+          <div className={classes.explanation}>
+            <h3 className={classes.sectionTitle}>{t('closed.explanation')}</h3>
+            <Text size="sm">{shift.explanation}</Text>
+          </div>
+        )}
+        <CashRows cash={shift.cash} />
+        <dl className={`${classes.rows} ${classes.cashSubgroup}`}>
+          <CashRow label={t('closed.collections')}>{shift.cash.collectionCount}</CashRow>
+        </dl>
+      </Paper>
       <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('closed.backlog')}>
         <h2 className={classes.panelTitle}>{t('closed.backlog')}</h2>
         <BacklogList entries={shift.backlog} />
       </Paper>
-      <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('closed.result')}>
-        <h2 className={classes.panelTitle}>{t('closed.result')}</h2>
-        <CashRows cash={shift.cash}>
-          <CashRow label={t('closed.counted')}>{formatMoney(shift.countedCash)}</CashRow>
-          <CashRow label={t('cash.difference')} strong>{signedMoney(shift.difference, formatMoney)}</CashRow>
-          <CashRow label={t('closed.collections')}>{shift.cash.collectionCount}</CashRow>
-        </CashRows>
-        {shift.explanation && (
-          <div>
-            <Text size="sm" c="dimmed">{t('closed.explanation')}</Text>
-            <Text size="sm" className={classes.explanation}>{shift.explanation}</Text>
-          </div>
-        )}
+      <Paper withBorder radius="md" className={classes.shiftActions}>
         {signOut.isError && <Text className={classes.error} role="alert">{t('closed.signOutFailed')}</Text>}
-        <Group grow gap="sm">
-          <Button variant="default" loading={signOut.isPending} onClick={() => signOut.mutate()}>{t('closed.signOut')}</Button>
+        <Group className={classes.summaryActions} gap="sm">
           <Button onClick={onOpenShift}>{t('closed.openNext')}</Button>
+          <Button variant="default" loading={signOut.isPending} onClick={() => signOut.mutate()}>{t('closed.signOut')}</Button>
         </Group>
       </Paper>
     </div>

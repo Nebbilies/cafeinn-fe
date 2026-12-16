@@ -11,13 +11,18 @@ const entry = (over: object) => ({
 }) as never;
 
 test('amount fields accept grouped whole amounts only; a pasted fraction is invalid, not stripped', () => {
-  assert.deepEqual(view.typedAmount('500000', 'vi'), { text: '500.000', invalidPaste: false });
-  assert.deepEqual(view.typedAmount('500,000', 'en'), { text: '500,000', invalidPaste: false });
-  assert.equal(view.amountOf(view.typedAmount('0', 'vi')), 0);
-  assert.equal(view.amountOf(view.typedAmount('', 'vi')), null);
-  const letters = view.typedAmount('12a', 'vi');
-  assert.deepEqual([letters.text, view.amountOf(letters), view.amountInvalid(letters)], ['12a', null, true]);
-  assert.equal(view.amountInvalid(view.typedAmount('', 'vi')), false);
+  assert.deepEqual(view.typedAmount('500000'), { text: '500000', invalidPaste: false });
+  assert.equal(view.formattedAmount(view.typedAmount('500000'), 'vi').text, '500.000');
+  assert.equal(view.formattedAmount(view.typedAmount('500.000'), 'en').text, '500,000');
+  assert.equal(view.amountOf(view.typedAmount('0')), 0);
+  assert.equal(view.amountOf(view.typedAmount('')), null);
+  assert.equal(view.amountInvalid(view.typedAmount('')), false);
+  for (const raw of ['12a', '12,5', '12.5', '1..000', '-5']) {
+    const field = view.typedAmount(raw);
+    assert.equal(view.amountOf(field), null, raw);
+    assert.equal(view.amountInvalid(field), true, raw);
+    assert.equal(view.formattedAmount(field, 'vi').text, raw);
+  }
   const fraction = view.pastedAmount('', '1.5', 0, 0, 'vi');
   assert.deepEqual([view.amountOf(fraction), view.amountInvalid(fraction)], [null, true]);
   assert.equal(view.amountOf(view.pastedAmount('999', '200.000 ₫', 0, 3, 'vi')), 200_000);
@@ -29,6 +34,8 @@ test('a paste joins the digits as they were copied, with their leading zeros', (
   }
   assert.equal(view.pastedAmount('1.234', '00', 1, 5, 'vi').text, '100');
   assert.deepEqual(view.pastedAmount('1', '0.5', 1, 1, 'vi'), { text: '1', invalidPaste: true });
+  assert.equal(view.amountOf(view.pastedAmount('1..000', '5', 0, 0, 'vi')), null);
+  assert.equal(view.amountOf(view.pastedAmount('12,5', '300.000', 0, 4, 'vi')), 300_000);
 });
 
 test('S3 opening cash preview is handover + top-up, and missing without a valid top-up', () => {
@@ -82,7 +89,8 @@ test('every entry links to the screen that resolves it', () => {
   assert.equal(view.entryHref(entry({})), '/portal/sales/payment?order=1');
   assert.equal(view.entryHref(entry({ state: 'PAID', pendingUnits: 2 })), '/portal/preparation?order=1');
   assert.equal(view.entryHref(entry({ kind: 'RENTAL', state: 'IN_USE', targetId: 7 })), '/portal/study-room-bookings?rental=7');
-  assert.equal(view.entryHref(entry({ kind: 'PAYMENT', state: 'PENDING', targetId: 9, order: { id: 4, code: 'DH004' } })), '/portal/sales/payment?order=4');
+  assert.equal(view.entryHref(entry({ kind: 'PAYMENT', state: 'PENDING', targetId: 9, order: { id: 4, code: 'DH004' } })), '/portal/sales/payment?order=4&paymentId=9');
+  assert.equal(view.entryHref(entry({ kind: 'PAYMENT', state: 'LATE_PAYMENT', targetId: 10, order: { id: 4, code: 'DH004' } })), '/portal/sales/payment?order=4&paymentId=10');
   // Money without an order has no screen until the refund list exists (BL-062).
   assert.equal(view.entryHref(entry({ kind: 'PAYMENT', state: 'REFERENCE_MISMATCH', order: null })), null);
   assert.equal(view.entryHref(entry({ kind: 'REFUND', state: 'APPROVED' })), null);
@@ -90,10 +98,10 @@ test('every entry links to the screen that resolves it', () => {
 
 test('a walk-in rental, whose code is its room, does not repeat the room code', () => {
   assert.equal(view.entryLocation(entry({ code: 'P04', location: 'P04 · Phòng Gió' })), 'Phòng Gió');
-  assert.equal(view.entryLocation(entry({ code: 'DP015', location: 'P02 · Phòng Lá' })), 'P02 · Phòng Lá');
+  assert.equal(view.entryLocation(entry({ code: 'DP015', location: 'P02 · Phòng Lá' })), 'P02 Phòng Lá');
   assert.equal(view.entryLocation(entry({ location: null })), null);
 });
 
 test('times are shown in Vietnam time with their day', () => {
-  assert.equal(view.formatShiftTime('2026-12-15T17:30:00.000Z'), '00:30 · 16/12/2026');
+  assert.equal(view.formatShiftTime('2026-12-15T17:30:00.000Z'), '00:30 (16/12/2026)');
 });

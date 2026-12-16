@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Group, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
@@ -44,7 +44,6 @@ export function CloseShiftForm(props: CloseShiftFormProps) {
 function CloseForm({ shiftId, preview, onClosed, onMessage }: CloseShiftFormProps & { preview: ClosingPreview }) {
   const { t } = useTranslation('shifts');
   const formatMoney = useFormatMoney();
-  const reasonId = useId();
   const closeShift = useCloseShift();
   const [count, setCount] = useState<AmountField>({ text: '', invalidPaste: false });
   const [confirmedKeys, setConfirmedKeys] = useState<string[]>([]);
@@ -67,8 +66,9 @@ function CloseForm({ shiftId, preview, onClosed, onMessage }: CloseShiftFormProp
   const cashChange = running ? null : expectedCashChange(confirmedExpected, cash.expected);
   const state = closeState({ counted, invalid: amountInvalid(count), cashChange, backlogKeys, confirmedKeys, running });
 
-  // The explanation was written for another difference: back to the form, which shows both amounts.
-  if (cashChange && explaining) setExplaining(false);
+  const confirmedBacklog = backlogConfirmed(backlogKeys, confirmedKeys);
+  // Return to the form if the cashier needs to review new totals or unfinished work.
+  if (explaining && (cashChange || !confirmedBacklog)) setExplaining(false);
 
   const changed = () => { setError(null); requestId.current = null; };
 
@@ -101,42 +101,51 @@ function CloseForm({ shiftId, preview, onClosed, onMessage }: CloseShiftFormProp
   };
 
   return (
-    <div className={classes.workspace}>
-      <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('close.check')}>
-        <h2 className={classes.panelTitle}>{t('close.check')}</h2>
-        <BacklogList entries={backlog} />
-        {backlog.length > 0 && (
-          <>
-            <Text size="sm" c="dimmed">{t('close.handoverNote')}</Text>
-            <Checkbox
-              label={t('close.confirmBacklog')}
-              checked={backlogConfirmed(backlogKeys, confirmedKeys)}
-              disabled={running}
-              onChange={(event) => { setConfirmedKeys(event.currentTarget.checked ? backlogKeys : []); changed(); }}
-            />
-          </>
-        )}
-      </Paper>
+    <div className={`${classes.workspace} ${classes.closeWorkspace}`}>
       <Paper withBorder radius="md" className={classes.panel} component="section" aria-label={t('close.cashTitle')}>
         <h2 className={classes.panelTitle}>{t('close.cashTitle')}</h2>
+        <div className={classes.cashFocus}>
+          <dl className={classes.rows}>
+            <CashRow label={t('cash.expected')} strong>{formatMoney(cash.expected)}</CashRow>
+          </dl>
+          {cashChange && (
+            <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
+              <Stack gap={6} align="flex-start">
+                <Text size="sm">{t('close.totalsChanged', { from: formatMoney(cashChange.from), to: formatMoney(cashChange.to) })}</Text>
+                <Button size="xs" variant="default" onClick={() => { setConfirmedExpected(cashChange.to); changed(); }}>{t('close.useNewTotals')}</Button>
+              </Stack>
+            </Alert>
+          )}
+          <AmountInput label={t('close.counted')} required value={count} disabled={running} onChange={(value) => { setCount(value); changed(); }} />
+          <dl className={classes.rows} aria-live="polite">
+            <CashRow label={t('cash.difference')} strong>{difference === null ? '—' : signedMoney(difference, formatMoney)}</CashRow>
+          </dl>
+        </div>
         <CashRows cash={cash} />
-        {cashChange && (
-          <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
-            <Stack gap={6} align="flex-start">
-              <Text size="sm">{t('close.totalsChanged', { from: formatMoney(cashChange.from), to: formatMoney(cashChange.to) })}</Text>
-              <Button size="xs" variant="default" onClick={() => { setConfirmedExpected(cashChange.to); changed(); }}>{t('close.useNewTotals')}</Button>
-            </Stack>
-          </Alert>
-        )}
-        <AmountInput label={t('close.counted')} value={count} disabled={running} onChange={(value) => { setCount(value); changed(); }} />
-        <dl className={classes.rows} aria-live="polite">
-          <CashRow label={t('cash.difference')} strong>{difference === null ? '—' : signedMoney(difference, formatMoney)}</CashRow>
-        </dl>
-        {error && !explaining && !cashChange && <Text className={classes.error} role="alert">{error}</Text>}
-        {state.reasonKey && <Text id={reasonId} className={classes.meta}>{t(state.reasonKey)}</Text>}
-        <Button fullWidth disabled={state.disabled && !running} loading={running} aria-describedby={state.reasonKey ? reasonId : undefined} onClick={submit}>
-          {t('close.confirm')}
-        </Button>
+      </Paper>
+      <Paper withBorder radius="md" className={`${classes.panel} ${classes.closeBacklog}`} component="section" aria-label={t('close.check')}>
+        <h2 className={classes.panelTitle}>{t('close.check')}</h2>
+        {backlog.length > 0 ? (
+          <div className={classes.closeBacklogList} role="group" aria-label={t('close.check')} tabIndex={0}>
+            <BacklogList entries={backlog} />
+          </div>
+        ) : <BacklogList entries={backlog} />}
+        <div className={classes.closeFooter}>
+          <div className={classes.closeActions}>
+            {backlog.length > 0 && (
+              <Checkbox
+                label={t('close.confirmBacklog')}
+                checked={confirmedBacklog}
+                disabled={running}
+                onChange={(event) => { setConfirmedKeys(event.currentTarget.checked ? backlogKeys : []); changed(); }}
+              />
+            )}
+            <Button disabled={state.disabled && !running} loading={running} onClick={submit}>
+              {t('close.confirm')}
+            </Button>
+          </div>
+          {error && !explaining && !cashChange && <Text className={classes.error} role="alert">{error}</Text>}
+        </div>
       </Paper>
       <ShiftDifferenceDialog
         opened={explaining && counted !== null}

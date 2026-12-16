@@ -72,7 +72,12 @@ export function TableBoard() {
           </Group>
           <Group justify="space-between">
             <Text size="xs" c="dimmed">{t('sales.demo')}</Text>
-            {shiftClosed && <Text size="sm" c="dimmed" role="status">{t('sales.closeShift')} · <OpenShiftLink /></Text>}
+            {shiftClosed && (
+              <Group gap="xs" role="status">
+                <Text size="sm" c="dimmed">{t('sales.closeShift')}</Text>
+                <OpenShiftLink />
+              </Group>
+            )}
           </Group>
           <Table.ScrollContainer minWidth={800} type="native" className={tableStyles.scroll}>
             <Table stickyHeader className={`${tableStyles.list} ${classes.table}`} aria-label={t('sales.title')} aria-busy={contexts.isFetching}>

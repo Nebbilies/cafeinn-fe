@@ -39,7 +39,7 @@ function DifferenceForm({ expected, counted, difference, explanation, sending, e
   const problem = explanationError(explanation);
   return (
     <Stack gap="md">
-      <dl className={classes.rows}>
+      <dl className={`${classes.rows} ${classes.cashFocus}`}>
         <CashRow label={t('cash.expected')}>{formatMoney(expected)}</CashRow>
         <CashRow label={t('cash.counted')}>{formatMoney(counted)}</CashRow>
         <CashRow label={t('cash.difference')} strong>{signedMoney(difference, formatMoney)}</CashRow>
@@ -50,7 +50,7 @@ function DifferenceForm({ expected, counted, difference, explanation, sending, e
         onChange={(event) => onExplanation(event.currentTarget.value)}
       />
       {error && <Text className={classes.error} role="alert">{error}</Text>}
-      <Group justify="flex-end" gap="sm">
+      <Group className={classes.dialogActions}>
         <Button variant="default" size="sm" disabled={sending} onClick={onRecount}>{t('difference.recount')}</Button>
         <Button size="sm" loading={sending} onClick={() => { setChecked(true); if (!problem) onConfirm(); }}>{t('difference.confirm')}</Button>
       </Group>

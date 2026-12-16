@@ -4,6 +4,7 @@
   "retry": "Retry",
   "close": "Close",
   "back": "Back",
+  "handoverUnavailable": "The handover transaction has been resolved or belongs to another order.",
   "invalidLink": "This payment link is not valid.",
   "backToPos": "Back to order entry",
   "title": {

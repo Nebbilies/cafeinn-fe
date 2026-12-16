@@ -10,18 +10,20 @@
   "cash": {
     "opening": "Opening cash",
     "collected": "Cash received in this shift",
-    "inReconciliation": "Of which needs reconciliation",
+    "inReconciliation": "Needs reconciliation",
     "refunded": "Cash refunded in this shift",
     "expected": "Expected cash",
-    "transfers": "Bank transfers (not in the drawer)",
-    "transfersRefunded": "Transfers refunded (not in the drawer)",
+    "transfers": "Bank transfers",
+    "transfersRefunded": "Refunded",
     "counted": "Counted cash",
-    "difference": "Difference"
+    "difference": "Difference",
+    "breakdown": "Cash movements",
+    "transfersReceived": "Received"
   },
   "open": {
     "action": "Open shift",
     "title": "Open a cashier shift",
-    "previous": "{{code}} · {{name}} · Closed at {{time}}",
+    "previous": "Handover from {{code}}",
     "first": "This is the first shift, so there is no handover cash.",
     "handover": "Handover cash",
     "topUp": "Top-up (VND)",
@@ -34,10 +36,8 @@
   },
   "close": {
     "title": "Close shift",
-    "context": "{{code}} · {{name}} · Opened at {{time}}",
-    "check": "End-of-shift check",
-    "handoverNote": "The next shift takes over unfinished work when it opens.",
-    "confirmBacklog": "I checked the unfinished work for the next shift",
+    "check": "Work to hand over",
+    "confirmBacklog": "I reviewed the handover",
     "confirmFirst": "Confirm that you checked the unfinished work.",
     "cashTitle": "Cash reconciliation",
     "counted": "Counted cash (VND)",
@@ -57,9 +57,8 @@
   },
   "closed": {
     "title": "Closed shift",
-    "context": "{{code}} · {{name}} · Closed at {{time}} · Read-only",
     "result": "Cash reconciliation result",
-    "counted": "Counted / handed over",
+    "counted": "Handover cash",
     "collections": "Collections in this shift",
     "explanation": "Explanation",
     "backlog": "Waiting for the next shift",
@@ -73,10 +72,10 @@
     "takeaway": "Takeaway",
     "order": "Order {{code}}",
     "pendingUnits": "To prepare: {{count}}",
-    "due": "Due {{amount}}",
-    "paid": "Received {{amount}}",
+    "due": "Due",
+    "paid": "Received",
     "kind": {
-      "ORDER": "Open orders",
+      "ORDER": "Orders to handle",
       "RENTAL": "Rooms in use or to be cleaned",
       "PAYMENT": "Transactions in progress",
       "REFUND": "Unfinished refund requests"
@@ -90,7 +89,7 @@
       },
       "RENTAL": {
         "IN_USE": "In use",
-        "CHECKED_OUT": "Checked out, not confirmed ready"
+        "CHECKED_OUT": "Awaiting confirmation"
       },
       "PAYMENT": {
         "PENDING": "Waiting for the bank",
@@ -120,5 +119,10 @@
     "VALIDATION_ERROR": "The information is not valid. Check the amount.",
     "FORBIDDEN": "You do not have permission for this action.",
     "generic": "Something went wrong. Please try again."
+  },
+  "identity": {
+    "openedBy": "Opened by {{name}}",
+    "openedAt": "Opened at {{time}}",
+    "closedAt": "Closed at {{time}}"
   }
 }

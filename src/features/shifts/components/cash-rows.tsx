@@ -6,21 +6,29 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import type { ShiftCash } from '../schemas/shift.schema';
 import classes from './shifts.module.css';
 
-/** The drawer rows BH11 and BH12 share (S5, S6); `children` adds the rows after the expected cash. */
-export function CashRows({ cash, children }: { cash: ShiftCash; children?: ReactNode }) {
+/** Drawer movements and transfers are displayed separately (S5, S6). */
+export function CashRows({ cash }: { cash: ShiftCash }) {
   const { t } = useTranslation('shifts');
   const formatMoney = useFormatMoney();
   return (
-    <dl className={classes.rows}>
-      <CashRow label={t('cash.opening')}>{formatMoney(cash.opening)}</CashRow>
-      <CashRow label={t('cash.collected')}>{formatMoney(cash.cashCollected)}</CashRow>
-      {cash.cashInReconciliation > 0 && <CashRow label={t('cash.inReconciliation')} detail>{formatMoney(cash.cashInReconciliation)}</CashRow>}
-      <CashRow label={t('cash.refunded')}>{formatMoney(cash.cashRefunded)}</CashRow>
-      <CashRow label={t('cash.expected')} strong>{formatMoney(cash.expected)}</CashRow>
-      {children}
-      <CashRow label={t('cash.transfers')} detail>{formatMoney(cash.transferCollected)}</CashRow>
-      {cash.transferRefunded > 0 && <CashRow label={t('cash.transfersRefunded')} detail>{formatMoney(cash.transferRefunded)}</CashRow>}
-    </dl>
+    <>
+      <div className={classes.cashSubgroup}>
+        <h3 className={classes.sectionTitle}>{t('cash.breakdown')}</h3>
+        <dl className={classes.rows}>
+          <CashRow label={t('cash.opening')}>{formatMoney(cash.opening)}</CashRow>
+          <CashRow label={t('cash.collected')}>{formatMoney(cash.cashCollected)}</CashRow>
+          {cash.cashInReconciliation > 0 && <CashRow label={t('cash.inReconciliation')} detail>{formatMoney(cash.cashInReconciliation)}</CashRow>}
+          <CashRow label={t('cash.refunded')}>{formatMoney(cash.cashRefunded)}</CashRow>
+        </dl>
+      </div>
+      <div className={classes.cashSubgroup}>
+        <h3 className={classes.sectionTitle}>{t('cash.transfers')}</h3>
+        <dl className={classes.rows}>
+          <CashRow label={t('cash.transfersReceived')}>{formatMoney(cash.transferCollected)}</CashRow>
+          {cash.transferRefunded > 0 && <CashRow label={t('cash.transfersRefunded')}>{formatMoney(cash.transferRefunded)}</CashRow>}
+        </dl>
+      </div>
+    </>
   );
 }
 

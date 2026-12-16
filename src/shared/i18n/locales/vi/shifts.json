@@ -10,18 +10,20 @@
   "cash": {
     "opening": "Tiền đầu ca",
     "collected": "Thu tiền mặt trong ca",
-    "inReconciliation": "Trong đó cần đối soát",
+    "inReconciliation": "Cần đối soát",
     "refunded": "Hoàn tiền mặt trong ca",
     "expected": "Tiền mặt kỳ vọng",
-    "transfers": "Thu chuyển khoản (không tính vào két)",
-    "transfersRefunded": "Hoàn chuyển khoản (không tính vào két)",
+    "transfers": "Chuyển khoản",
+    "transfersRefunded": "Đã hoàn",
     "counted": "Tiền mặt thực đếm",
-    "difference": "Chênh lệch"
+    "difference": "Chênh lệch",
+    "breakdown": "Dòng tiền mặt",
+    "transfersReceived": "Đã thu"
   },
   "open": {
     "action": "Mở ca",
     "title": "Mở ca thu ngân",
-    "previous": "{{code}} · {{name}} · Đã chốt lúc {{time}}",
+    "previous": "Bàn giao từ {{code}}",
     "first": "Đây là ca đầu tiên, chưa có tiền bàn giao.",
     "handover": "Tiền bàn giao",
     "topUp": "Tiền bổ sung (VND)",
@@ -34,10 +36,8 @@
   },
   "close": {
     "title": "Đóng ca",
-    "context": "{{code}} · {{name}} · Mở lúc {{time}}",
-    "check": "Kiểm tra cuối ca",
-    "handoverNote": "Công việc chưa hoàn tất sẽ chờ ca sau nhận khi mở ca.",
-    "confirmBacklog": "Đã kiểm tra danh sách tồn để bàn giao ca sau",
+    "check": "Việc bàn giao",
+    "confirmBacklog": "Đã kiểm tra việc bàn giao",
     "confirmFirst": "Xác nhận đã kiểm tra danh sách tồn.",
     "cashTitle": "Đối soát tiền mặt",
     "counted": "Tiền mặt thực đếm (VND)",
@@ -57,9 +57,8 @@
   },
   "closed": {
     "title": "Ca đã chốt",
-    "context": "{{code}} · {{name}} · Đã chốt lúc {{time}} · Thông tin chỉ đọc",
     "result": "Kết quả đối soát tiền mặt",
-    "counted": "Tiền thực đếm / bàn giao",
+    "counted": "Tiền bàn giao",
     "collections": "Số khoản thu trong ca",
     "explanation": "Giải trình",
     "backlog": "Chờ ca sau nhận",
@@ -73,10 +72,10 @@
     "takeaway": "Mang đi",
     "order": "Đơn {{code}}",
     "pendingUnits": "{{count}} món chờ làm",
-    "due": "Phải thu {{amount}}",
-    "paid": "Đã nhận {{amount}}",
+    "due": "Phải thu",
+    "paid": "Đã nhận",
     "kind": {
-      "ORDER": "Đơn phục vụ còn mở",
+      "ORDER": "Đơn cần xử lý",
       "RENTAL": "Phòng đang sử dụng hoặc chờ dọn",
       "PAYMENT": "Giao dịch chờ xử lý",
       "REFUND": "Yêu cầu hoàn chưa xong"
@@ -90,7 +89,7 @@
       },
       "RENTAL": {
         "IN_USE": "Đang sử dụng",
-        "CHECKED_OUT": "Đã trả, chờ xác nhận sẵn sàng"
+        "CHECKED_OUT": "Chờ xác nhận"
       },
       "PAYMENT": {
         "PENDING": "Chờ ngân hàng xác nhận",
@@ -120,5 +119,10 @@
     "VALIDATION_ERROR": "Thông tin chưa hợp lệ. Kiểm tra lại số tiền.",
     "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
     "generic": "Có lỗi xảy ra. Vui lòng thử lại."
+  },
+  "identity": {
+    "openedBy": "Người mở ca: {{name}}",
+    "openedAt": "Mở lúc {{time}}",
+    "closedAt": "Chốt lúc {{time}}"
   }
 }
