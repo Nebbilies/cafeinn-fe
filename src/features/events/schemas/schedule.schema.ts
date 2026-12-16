@@ -217,11 +217,15 @@ export function detectScheduleGaps(slots: readonly TimedSlot[], bounds?: TimedSl
   const ends = new Map<string, string>();
   for (const slot of [...slots].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))) {
     const stage = slot.stage?.toLowerCase() ?? '';
+    if (bounds && (Date.parse(slot.endsAt) <= Date.parse(bounds.startsAt) ||
+      Date.parse(slot.startsAt) >= Date.parse(bounds.endsAt))) continue;
+    const start = bounds && Date.parse(slot.startsAt) < Date.parse(bounds.startsAt) ? bounds.startsAt : slot.startsAt;
+    const slotEnd = bounds && Date.parse(slot.endsAt) > Date.parse(bounds.endsAt) ? bounds.endsAt : slot.endsAt;
     const end = ends.get(stage) ?? bounds?.startsAt;
-    if (end && Date.parse(end) < Date.parse(slot.startsAt)) {
-      gaps.push({ startsAt: end, endsAt: slot.startsAt, ...(stage && { stage }) });
+    if (end && Date.parse(end) < Date.parse(start)) {
+      gaps.push({ startsAt: end, endsAt: start, ...(stage && { stage }) });
     }
-    if (!end || Date.parse(slot.endsAt) > Date.parse(end)) ends.set(stage, slot.endsAt);
+    if (!end || Date.parse(slotEnd) > Date.parse(end)) ends.set(stage, slotEnd);
   }
   for (const [stage, end] of ends) {
     if (bounds && Date.parse(end) < Date.parse(bounds.endsAt)) {

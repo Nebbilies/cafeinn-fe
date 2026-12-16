@@ -70,6 +70,14 @@ test('detectScheduleGaps flags unhandled gaps and accepts adjacent or overlappin
   assert.deepEqual(detectScheduleGaps(withGap), [
     { startsAt: '2027-07-10T12:15:00.000Z', endsAt: '2027-07-10T13:00:00.000Z' },
   ]);
+  const bounds = { startsAt: '2027-07-10T19:00:00Z', endsAt: '2027-07-10T20:00:00Z' };
+  assert.deepEqual(detectScheduleGaps([
+    { startsAt: '2027-07-10T19:10:00Z', endsAt: '2027-07-10T19:20:00Z' },
+    { startsAt: '2027-07-10T21:00:00Z', endsAt: '2027-07-10T22:00:00Z' },
+  ], bounds), [
+    { startsAt: bounds.startsAt, endsAt: '2027-07-10T19:10:00Z' },
+    { stage: '', startsAt: '2027-07-10T19:20:00Z', endsAt: bounds.endsAt },
+  ]);
 });
 
 test('scheduleSlotFormSchema and validateSlotAgainstProgram validate boundaries independently', () => {
