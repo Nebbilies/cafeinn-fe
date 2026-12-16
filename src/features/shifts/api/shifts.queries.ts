@@ -1,5 +1,6 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/api/api-error.ts';
+import { orderKeys } from '../../orders/index.ts';
 import { paymentKeys, sessionScopedMutation } from '../../payments/index.ts';
 import type { CloseShiftInput, OpenShiftInput } from '../schemas/shift.schema.ts';
 import { ShiftError } from './shift-error.ts';
@@ -44,25 +45,36 @@ export function shiftErrorKey(error: unknown): string {
   return error instanceof ApiError && knownErrorCodes.has(error.code) ? `apiErrors.${error.code}` : 'apiErrors.generic';
 }
 
-/** A shift change moves every gate: the current shift, the previews and BH05's blockers. Not awaited. */
+/**
+ * A shift change moves every gate: the current shift, the previews and BH05's blockers. Not awaited.
+ * The previews are only marked stale: one of them no longer applies, and reading it would fail.
+ */
 function refreshAfterShift(client: QueryClient) {
-  void client.invalidateQueries({ queryKey: shiftKeys.all });
+  void client.invalidateQueries({ queryKey: shiftKeys.all, refetchType: 'none' });
+  void client.invalidateQueries({ queryKey: orderKeys.shift });
+  void client.invalidateQueries({ queryKey: shiftKeys.latestClosed });
   void client.invalidateQueries({ queryKey: paymentKeys.all });
 }
 
 const changedElsewhere = new Set(['SHIFT_ALREADY_OPEN', 'SHIFT_HANDOVER_CHANGED', 'SHIFT_ALREADY_CLOSED', 'SHIFT_NOT_OPEN']);
 
+/** The situation the server sends with a refusal goes straight to the screen (S4, S8, S10). */
 function refreshAfterError(client: QueryClient, error: unknown) {
   if (!(error instanceof ShiftError)) return;
+  if (error.current) client.setQueryData(orderKeys.shift, { shift: error.current });
+  if (changedElsewhere.has(error.code)) refreshAfterShift(client);
+  if (error.openingPreview) client.setQueryData(shiftKeys.openingPreview, error.openingPreview);
   if (error.closingPreview) client.setQueryData(shiftKeys.closingPreview(error.closingPreview.shift.id), error.closingPreview);
-  else if (changedElsewhere.has(error.code)) refreshAfterShift(client);
 }
 
 /** POST /cashier-shifts. No optimistic update and no automatic retry, like every money action. */
 export function openShiftMutation(client: QueryClient) {
   return sessionScopedMutation(client, {
     mutationFn: (input: OpenShiftInput) => openShift(input),
-    onSuccess: () => refreshAfterShift(client),
+    onSuccess: (opened) => {
+      client.setQueryData(orderKeys.shift, opened);
+      refreshAfterShift(client);
+    },
     onError: (error) => refreshAfterError(client, error),
   });
 }
@@ -71,7 +83,11 @@ export function openShiftMutation(client: QueryClient) {
 export function closeShiftMutation(client: QueryClient) {
   return sessionScopedMutation(client, {
     mutationFn: ({ shiftId, ...body }: CloseShiftInput & { shiftId: number }) => closeShift(shiftId, body),
-    onSuccess: () => refreshAfterShift(client),
+    onSuccess: (shift) => {
+      client.setQueryData(shiftKeys.latestClosed, { shift });
+      client.setQueryData(orderKeys.shift, { shift: null });
+      refreshAfterShift(client);
+    },
     onError: (error) => refreshAfterError(client, error),
   });
 }

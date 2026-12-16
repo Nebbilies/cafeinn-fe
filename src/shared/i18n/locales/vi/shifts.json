@@ -1,0 +1,121 @@
+{
+  "pageTitle": "Ca làm việc",
+  "loading": "Đang tải…",
+  "retry": "Thử lại",
+  "closeDialog": "Đóng",
+  "empty": "Quầy chưa có ca nào. Mở ca đầu tiên để bắt đầu bán hàng.",
+  "amount": {
+    "invalid": "Nhập số tiền nguyên, từ 0 ₫ trở lên."
+  },
+  "cash": {
+    "opening": "Tiền đầu ca",
+    "collected": "Thu tiền mặt trong ca",
+    "inReconciliation": "Trong đó cần đối soát",
+    "refunded": "Hoàn tiền mặt trong ca",
+    "expected": "Tiền mặt kỳ vọng",
+    "transfers": "Thu chuyển khoản (không tính vào két)",
+    "transfersRefunded": "Hoàn chuyển khoản (không tính vào két)",
+    "counted": "Tiền mặt thực đếm",
+    "difference": "Chênh lệch"
+  },
+  "open": {
+    "action": "Mở ca",
+    "title": "Mở ca thu ngân",
+    "previous": "{{code}} · {{name}} · Đã chốt lúc {{time}}",
+    "first": "Đây là ca đầu tiên, chưa có tiền bàn giao.",
+    "handover": "Tiền bàn giao",
+    "topUp": "Tiền bổ sung (VND)",
+    "quickAmounts": "Số tiền nhanh",
+    "enterTopUp": "Nhập tiền bổ sung, hoặc 0 nếu không thêm.",
+    "backlog": "Công việc bàn giao",
+    "confirm": "Xác nhận mở ca",
+    "done": "Đã mở {{code}}.",
+    "alreadyOpen": "{{code}} đã được {{name}} mở lúc {{time}}."
+  },
+  "close": {
+    "title": "Đóng ca",
+    "context": "{{code}} · {{name}} · Mở lúc {{time}}",
+    "check": "Kiểm tra cuối ca",
+    "handoverNote": "Công việc chưa hoàn tất sẽ chờ ca sau nhận khi mở ca.",
+    "confirmBacklog": "Đã kiểm tra danh sách tồn để bàn giao ca sau",
+    "confirmFirst": "Xác nhận đã kiểm tra danh sách tồn.",
+    "cashTitle": "Đối soát tiền mặt",
+    "counted": "Tiền mặt thực đếm (VND)",
+    "enterCount": "Nhập số tiền mặt thực đếm.",
+    "confirm": "Xác nhận đóng ca"
+  },
+  "difference": {
+    "title": "Giải trình chênh lệch",
+    "explanation": "Giải trình",
+    "required": "Nhập giải trình cho khoản chênh lệch.",
+    "tooLong": "Giải trình tối đa 255 ký tự.",
+    "recount": "Kiểm đếm lại",
+    "confirm": "Lưu giải trình và đóng ca"
+  },
+  "closed": {
+    "title": "Ca đã chốt",
+    "context": "{{code}} · {{name}} · Đã chốt lúc {{time}} · Thông tin chỉ đọc",
+    "result": "Kết quả đối soát tiền mặt",
+    "counted": "Tiền thực đếm / bàn giao",
+    "collections": "Số khoản thu trong ca",
+    "explanation": "Giải trình",
+    "backlog": "Chờ ca sau nhận",
+    "openNext": "Mở ca mới",
+    "signOut": "Đăng xuất",
+    "signOutFailed": "Chưa đăng xuất được. Vui lòng thử lại.",
+    "done": "Đã chốt {{code}}."
+  },
+  "backlog": {
+    "empty": "Không còn việc tồn",
+    "takeaway": "Mang đi",
+    "order": "Đơn {{code}}",
+    "pendingUnits": "{{count}} món chờ làm",
+    "due": "Phải thu {{amount}}",
+    "paid": "Đã nhận {{amount}}",
+    "kind": {
+      "ORDER": "Đơn phục vụ còn mở",
+      "RENTAL": "Phòng đang sử dụng hoặc chờ dọn",
+      "PAYMENT": "Giao dịch chờ xử lý",
+      "REFUND": "Yêu cầu hoàn chưa xong"
+    },
+    "state": {
+      "ORDER": {
+        "UNPAID": "Chưa thanh toán",
+        "AWAITING_BANK": "Chờ ngân hàng xác nhận",
+        "NEEDS_RECONCILIATION": "Cần đối soát",
+        "PAID": "Đã thanh toán"
+      },
+      "RENTAL": {
+        "IN_USE": "Đang sử dụng",
+        "CHECKED_OUT": "Đã trả, chờ xác nhận sẵn sàng"
+      },
+      "PAYMENT": {
+        "PENDING": "Chờ ngân hàng xác nhận",
+        "ORDER_UPDATE_FAILED": "Cần đối soát: đơn chưa được cập nhật",
+        "AMOUNT_MISMATCH": "Cần đối soát: sai số tiền",
+        "REFERENCE_MISMATCH": "Cần đối soát: sai nội dung chuyển khoản",
+        "SOURCE_INVALID": "Cần đối soát: đơn không còn hợp lệ",
+        "LATE_PAYMENT": "Cần đối soát: tiền đến muộn",
+        "NO_OPEN_SHIFT": "Cần đối soát: tiền đến khi chưa mở ca"
+      },
+      "REFUND": {
+        "PENDING_APPROVAL": "Chờ duyệt",
+        "APPROVED": "Đã duyệt, chưa hoàn",
+        "FAILED": "Hoàn chưa thành công"
+      }
+    }
+  },
+  "apiErrors": {
+    "SHIFT_NOT_OPEN": "Chưa mở ca quầy.",
+    "SHIFT_ALREADY_OPEN": "Quầy đã có ca đang mở.",
+    "SHIFT_HANDOVER_CHANGED": "Ca trước vừa thay đổi. Kiểm tra lại tiền bàn giao rồi mở ca.",
+    "SHIFT_ALREADY_CLOSED": "Ca này đã được chốt.",
+    "SHIFT_TOTALS_CHANGED": "Tiền mặt kỳ vọng vừa thay đổi. Kiểm tra lại chênh lệch rồi đóng ca.",
+    "BACKLOG_NOT_CONFIRMED": "Danh sách tồn vừa thay đổi. Kiểm tra và xác nhận lại.",
+    "SHIFT_CLOSE_FAILED": "Chưa lưu được. Ca vẫn đang mở.",
+    "EXPLANATION_REQUIRED": "Nhập giải trình cho khoản chênh lệch.",
+    "VALIDATION_ERROR": "Thông tin chưa hợp lệ. Kiểm tra lại số tiền.",
+    "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
+    "generic": "Có lỗi xảy ra. Vui lòng thử lại."
+  }
+}

@@ -113,6 +113,25 @@ test('someone else opened first: every shift entry is refreshed', async () => {
   client.setQueryData(orderKeys.shift, { shift: null });
   await assert.rejects(run(client, queries.openShiftMutation(client), { previousShiftId: 2, topUp: 0, requestId: 'late' }), { code: 'SHIFT_ALREADY_OPEN' });
   assert.equal(client.getQueryState(orderKeys.shift)?.isInvalidated, true);
+  assert.equal(client.getQueryData(currentShiftQueryOptions().queryKey)?.shift?.id, 2); // the open shift comes with the error
+});
+
+test('the answer itself moves the page: no stale form or dialog is shown until the refetch', async () => {
+  resetFixtureBackend(now, account);
+  const client = signedIn();
+  const closed = await run(client, queries.closeShiftMutation(client), { shiftId: 2, ...(await closeInput('close')) });
+  assert.deepEqual(client.getQueryData(orderKeys.shift), { shift: null });
+  assert.deepEqual(client.getQueryData(queries.shiftKeys.latestClosed), { shift: closed });
+  const opened = await run(client, queries.openShiftMutation(client), { previousShiftId: 2, topUp: 0, requestId: 'open' });
+  assert.deepEqual(client.getQueryData(orderKeys.shift), opened);
+});
+
+test('S4 a changed handover puts the new one in the dialog', async () => {
+  resetFixtureBackend(now, account);
+  const client = signedIn();
+  await api.closeShift(2, await closeInput('close'));
+  await assert.rejects(run(client, queries.openShiftMutation(client), { previousShiftId: 1, topUp: 0, requestId: 'old' }), { code: 'SHIFT_HANDOVER_CHANGED' });
+  assert.deepEqual(client.getQueryData(queries.shiftKeys.openingPreview), await api.getOpeningPreview());
 });
 
 test('an answer that arrives after logout writes nothing to the cache', async () => {

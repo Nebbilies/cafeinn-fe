@@ -2,14 +2,15 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { sessionQuery, staffRequest } from '@/features/auth/api/auth.api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { orderKeys } from '@/features/orders';
 import { canAccessSection, getPortalSection, permittedSections } from '../portal-navigation';
 import Link from 'next/link';
 import { ActionIcon, AppShell, Avatar, Burger, Drawer, Group, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/shared/ui/brand-logo';
+import { useSignOut } from '../hooks/use-sign-out';
 import { getAccountInitial } from '../portal-account';
 import { PortalNavigation } from './portal-navigation';
 import { PortalIcon } from './portal-icon';
@@ -74,27 +75,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
     }
     if (destination) router.replace(destination);
   }, [client, destination, router, session.data]);
-  const signOut = useMutation({
-    mutationFn: () => staffRequest('/auth/logout', 'POST'),
-    onSuccess: async () => {
-      await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
-      client.setQueryData(sessionQuery.queryKey, null);
-      for (const feature of ['invitations', 'artists', 'programs', 'schedules']) {
-        client.removeQueries({ queryKey: ['private', feature] });
-      }
-      client.removeQueries({ queryKey: ['private', 'employees'] });
-      client.removeQueries({ queryKey: ['private', 'reports'] });
-      client.removeQueries({ queryKey: ['private', 'audit-log'] });
-      client.removeQueries({ queryKey: ['private', 'menu'] });
-      client.removeQueries({ queryKey: ['private', 'tables'] });
-      client.removeQueries({ queryKey: orderKeys.tableOrdersAll });
-      // Collections, QR content and receipts are staff data (BL-060/061).
-      client.removeQueries({ queryKey: ['private', 'payments'] });
-      client.removeQueries({ queryKey: ['private', 'cashier-shifts'] });
-      client.removeQueries({ queryKey: ['private', 'expenses'] });
-      client.removeQueries({ queryKey: ['private', 'profit-reports'] });
-    },
-  });
+  const signOut = useSignOut();
   const logoutAction = (
     <>
       <ActionIcon

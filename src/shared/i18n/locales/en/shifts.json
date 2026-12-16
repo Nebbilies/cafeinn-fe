@@ -1,0 +1,121 @@
+{
+  "pageTitle": "Work shifts",
+  "loading": "Loading…",
+  "retry": "Try again",
+  "closeDialog": "Close",
+  "empty": "The counter has had no shift yet. Open the first one to start selling.",
+  "amount": {
+    "invalid": "Enter a whole amount of 0 ₫ or more."
+  },
+  "cash": {
+    "opening": "Opening cash",
+    "collected": "Cash received in this shift",
+    "inReconciliation": "Of which needs reconciliation",
+    "refunded": "Cash refunded in this shift",
+    "expected": "Expected cash",
+    "transfers": "Bank transfers (not in the drawer)",
+    "transfersRefunded": "Transfers refunded (not in the drawer)",
+    "counted": "Counted cash",
+    "difference": "Difference"
+  },
+  "open": {
+    "action": "Open shift",
+    "title": "Open a cashier shift",
+    "previous": "{{code}} · {{name}} · Closed at {{time}}",
+    "first": "This is the first shift, so there is no handover cash.",
+    "handover": "Handover cash",
+    "topUp": "Top-up (VND)",
+    "quickAmounts": "Quick amounts",
+    "enterTopUp": "Enter the top-up, or 0 if nothing is added.",
+    "backlog": "Work handed over",
+    "confirm": "Confirm and open",
+    "done": "{{code}} is open.",
+    "alreadyOpen": "{{code}} was opened by {{name}} at {{time}}."
+  },
+  "close": {
+    "title": "Close shift",
+    "context": "{{code}} · {{name}} · Opened at {{time}}",
+    "check": "End-of-shift check",
+    "handoverNote": "The next shift takes over unfinished work when it opens.",
+    "confirmBacklog": "I checked the unfinished work for the next shift",
+    "confirmFirst": "Confirm that you checked the unfinished work.",
+    "cashTitle": "Cash reconciliation",
+    "counted": "Counted cash (VND)",
+    "enterCount": "Enter the counted cash.",
+    "confirm": "Confirm and close"
+  },
+  "difference": {
+    "title": "Explain the difference",
+    "explanation": "Explanation",
+    "required": "Enter an explanation for the difference.",
+    "tooLong": "The explanation can have up to 255 characters.",
+    "recount": "Count again",
+    "confirm": "Save and close shift"
+  },
+  "closed": {
+    "title": "Closed shift",
+    "context": "{{code}} · {{name}} · Closed at {{time}} · Read-only",
+    "result": "Cash reconciliation result",
+    "counted": "Counted / handed over",
+    "collections": "Collections in this shift",
+    "explanation": "Explanation",
+    "backlog": "Waiting for the next shift",
+    "openNext": "Open new shift",
+    "signOut": "Sign out",
+    "signOutFailed": "Could not sign out. Please try again.",
+    "done": "{{code}} is closed."
+  },
+  "backlog": {
+    "empty": "No unfinished work",
+    "takeaway": "Takeaway",
+    "order": "Order {{code}}",
+    "pendingUnits": "To prepare: {{count}}",
+    "due": "Due {{amount}}",
+    "paid": "Received {{amount}}",
+    "kind": {
+      "ORDER": "Open orders",
+      "RENTAL": "Rooms in use or to be cleaned",
+      "PAYMENT": "Transactions in progress",
+      "REFUND": "Unfinished refund requests"
+    },
+    "state": {
+      "ORDER": {
+        "UNPAID": "Unpaid",
+        "AWAITING_BANK": "Waiting for the bank",
+        "NEEDS_RECONCILIATION": "Needs reconciliation",
+        "PAID": "Paid"
+      },
+      "RENTAL": {
+        "IN_USE": "In use",
+        "CHECKED_OUT": "Checked out, not confirmed ready"
+      },
+      "PAYMENT": {
+        "PENDING": "Waiting for the bank",
+        "ORDER_UPDATE_FAILED": "Needs reconciliation: order not updated",
+        "AMOUNT_MISMATCH": "Needs reconciliation: wrong amount",
+        "REFERENCE_MISMATCH": "Needs reconciliation: wrong transfer content",
+        "SOURCE_INVALID": "Needs reconciliation: order no longer valid",
+        "LATE_PAYMENT": "Needs reconciliation: late transfer",
+        "NO_OPEN_SHIFT": "Needs reconciliation: received without an open shift"
+      },
+      "REFUND": {
+        "PENDING_APPROVAL": "Waiting for approval",
+        "APPROVED": "Approved, not refunded",
+        "FAILED": "Refund not successful"
+      }
+    }
+  },
+  "apiErrors": {
+    "SHIFT_NOT_OPEN": "No cashier shift is open.",
+    "SHIFT_ALREADY_OPEN": "The counter already has an open shift.",
+    "SHIFT_HANDOVER_CHANGED": "The previous shift has changed. Check the handover cash, then open the shift.",
+    "SHIFT_ALREADY_CLOSED": "This shift is already closed.",
+    "SHIFT_TOTALS_CHANGED": "The expected cash has changed. Check the difference, then close the shift.",
+    "BACKLOG_NOT_CONFIRMED": "The unfinished work has changed. Check and confirm it again.",
+    "SHIFT_CLOSE_FAILED": "Not saved. The shift is still open.",
+    "EXPLANATION_REQUIRED": "Enter an explanation for the difference.",
+    "VALIDATION_ERROR": "The information is not valid. Check the amount.",
+    "FORBIDDEN": "You do not have permission for this action.",
+    "generic": "Something went wrong. Please try again."
+  }
+}
