@@ -16,17 +16,22 @@ import {
   formatVnd,
   getProgramDisplayState,
 } from '../schemas/program.schema';
-import { CancelProgramModal } from './cancel-program-modal';
+import { canSendInvitation } from '../schemas/invitation.schema';
+import type { ScheduleDraft } from '../schemas/schedule-draft';
+import { ProgramLifecycleModal, type LifecycleTarget } from './cancel-program-modal';
 import { InvitationList } from './invitation-list';
 import { displayStateColor } from './program-detail-modal';
 import { ScheduleTimeline } from './schedule-timeline';
 
-export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; showOverview: boolean }) {
+type WorkspaceProps = { rawId: string; showOverview: boolean };
+
+export function EventWorkspacePage({ rawId, showOverview }: WorkspaceProps) {
   const { t } = useTranslation();
   const directory = useProgramAreas();
-  const [cancelOpen, setCancelOpen] = useState(false);
+  const [target, setTarget] = useState<LifecycleTarget | null>(null);
+  const [draft, setDraft] = useState<ScheduleDraft | null>(null);
   const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
-  const [workspaceFeedback, setWorkspaceFeedback] = useState<string | null>(null);
+  const [workspaceFeedback, setWorkspaceFeedback] = useState<{ revision: number; text: string } | null>(null);
 
   const programId = /^\d+$/.test(rawId) && Number(rawId) > 0 && Number(rawId) <= 2_147_483_647
     ? Number(rawId)
@@ -34,7 +39,10 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
   const detail = useProgramDetail(programId);
 
   const missing = detail.error instanceof ApiError && detail.error.code === 'PROGRAM_NOT_FOUND';
-  const program = missing ? undefined : detail.data;
+  const program = missing || detail.data?.id !== programId ? undefined : detail.data;
+  const ready = detail.isSuccess && detail.fetchStatus === 'idle';
+  const active = !!program && canSendInvitation(program);
+  const canChange = ready && active && !draft;
   const displayState = program ? getProgramDisplayState(program) : null;
 
   return (
@@ -57,14 +65,14 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
           </Button>
         </Group>
 
-        {workspaceFeedback && (
+        {workspaceFeedback && program && program.revision <= workspaceFeedback.revision && (
           <Alert
             color="success"
             withCloseButton
             closeButtonLabel={t('studyRooms.dismiss')}
             onClose={() => setWorkspaceFeedback(null)}
           >
-            {workspaceFeedback}
+            {workspaceFeedback.text}
           </Alert>
         )}
 
@@ -104,7 +112,7 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
           <>
             <Paper withBorder p="md">
               <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
-                <Box style={{ minWidth: 0, flex: 1 }}>
+                <Box style={{ minWidth: 0, flex: '1 1 18rem', overflowWrap: 'anywhere' }}>
                   <Group gap="xs" wrap="wrap">
                     <Text fw={600} size="md">
                       {program.name}
@@ -140,12 +148,19 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
                     </Group>
                   )}
 
-                  {program.status !== 'CANCELLED' && detail.isSuccess && detail.fetchStatus === 'idle' && (
+                  {ready && active && program.publicationState === 'PUBLISHED' && (
+                    <Button variant="default" size="xs" disabled={!canChange}
+                      onClick={() => setTarget({ action: 'disrupt', programRevision: program.revision })}>
+                      {t('events.schedules.lifecycle.disrupt')}
+                    </Button>
+                  )}
+                  {ready && active && (
                     <Button
                       variant="light"
                       color="error"
                       size="xs"
-                      onClick={() => setCancelOpen(true)}
+                      disabled={!canChange}
+                      onClick={() => setTarget({ action: 'cancel', programRevision: program.revision })}
                     >
                       {t('events.schedules.actions.cancelProgram')}
                     </Button>
@@ -173,11 +188,15 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
               </Tabs.List>
 
               <Tabs.Panel value="schedules" pt="md" keepMounted>
-                {scheduleMounted && <ScheduleTimeline program={program} />}
+                {scheduleMounted && <ScheduleTimeline program={program} ready={ready} active={active}
+                  draft={draft} setDraft={setDraft} />}
               </Tabs.Panel>
 
               <Tabs.Panel value="invitations" pt="md">
-                <InvitationList program={program} />
+                <InvitationList program={program} onRelease={canChange ? invitation => setTarget({
+                  action: 'release', invitationId: invitation.id, artistName: invitation.artistName,
+                  programRevision: program.revision,
+                }) : undefined} />
               </Tabs.Panel>
 
               <Tabs.Panel value="overview" pt="md">
@@ -197,15 +216,20 @@ export function EventWorkspacePage({ rawId, showOverview }: { rawId: string; sho
               </Tabs.Panel>
             </Tabs>
 
-            <CancelProgramModal
-              key={program.id}
-              opened={cancelOpen}
+            {target && <ProgramLifecycleModal
+              target={target}
+              ready={canChange}
               program={program}
-              onClose={() => setCancelOpen(false)}
-              onCancelled={() => {
-                setWorkspaceFeedback(t('events.schedules.programCancelled'));
+              onClose={() => setTarget(null)}
+              onDone={(queued, revision) => {
+                setWorkspaceFeedback({
+                  revision,
+                  text: t('events.schedules.lifecycle.' + target.action + 'Done') +
+                    ' · ' + t('events.schedules.queued', { count: queued }),
+                });
+                setTarget(null);
               }}
-            />
+            />}
           </>
         )}
       </Stack>

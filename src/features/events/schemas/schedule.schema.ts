@@ -1,10 +1,7 @@
 import { z } from 'zod';
-import { artistKinds } from './artist.schema.ts';
 import {
-  calendarDateSchema,
-  toVietnamDateAndTime,
-  toVietnamIso,
-  type Program,
+  calendarDateSchema, isValidCoverUrl, programDateAndTime, programKinds, programTimeSchema,
+  toVietnamIso, type Program,
 } from './program.schema.ts';
 
 export const scheduleVersionStatuses = [
@@ -34,122 +31,143 @@ export type ScheduleSlotKind = (typeof scheduleSlotKinds)[number];
 export type AssignmentStatus = (typeof assignmentStatuses)[number];
 export type PublishCheckOutcome = (typeof publishCheckOutcomes)[number];
 
-const localTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+const id = z.int().min(1).max(2_147_483_647);
+const revision = z.int().min(1).max(4_294_967_295);
+const instant = z.iso.datetime({ offset: true }).refine(value => !/\.\d{4}/.test(value)
+  && Date.parse(value) >= 1000 && Date.parse(value) <= Date.parse('2038-01-19T03:14:07Z'));
+const stamp = z.object({ employeeId: id.nullable(), at: z.iso.datetime() }).nullable();
 
-export const assignmentArtistSchema = z.object({
-  id: z.number().int().positive(),
-  stageName: z.string().min(1),
-  kind: z.enum(artistKinds).optional(),
-  email: z.string().email().optional(),
-  phone: z.string().nullable().optional(),
+const reviewedProgram = z.object({
+  name: z.string().trim().min(1).max(150),
+  description: z.string().max(16_000), // Legacy snapshots may have an empty description.
+  coverImageUrl: z.string().min(1).refine(isValidCoverUrl).nullable().optional(),
+  kind: z.enum(programKinds),
+  areaId: id,
+  startsAt: instant,
+  endsAt: instant,
+  specialEvent: z.object({
+    capacityLimit: z.int().min(1).max(65_535),
+    surchargePerPerson: z.int().min(0).max(4_294_967_295),
+    registrationDeadline: instant,
+    cancellationDeadline: instant,
+    holdMinutes: z.int().min(1).max(65_535),
+  }).optional(),
+}).refine(program => (program.kind === 'SPECIAL') === !!program.specialEvent);
+
+export const snapshotSchema = z.object({
+  program: reviewedProgram,
+  musicCutoff: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
+});
+export type ScheduleSnapshot = z.infer<typeof snapshotSchema>;
+
+const slotFields = z.object({
+  id, startsAt: instant, endsAt: instant,
+  stage: z.string().trim().min(1).max(50),
+  kind: z.enum(scheduleSlotKinds),
+  content: z.string().max(4000).nullable(),
 });
 
 export const artistAssignmentSchema = z.object({
-  scheduleSlotId: z.number().int().positive(),
-  artistId: z.number().int().positive(),
-  invitationId: z.number().int().positive().nullable().optional(),
+  artistId: id,
+  invitationId: id.nullable(),
+  artistName: z.string(),
+  artistEmail: z.string(),
   status: z.enum(assignmentStatuses),
-  reason: z.string().nullable().optional(),
-  artist: assignmentArtistSchema.optional(),
+  effectiveStatus: z.enum(assignmentStatuses),
 });
-
 export type ArtistAssignment = z.infer<typeof artistAssignmentSchema>;
-
-export const scheduleSlotSchema = z.object({
-  id: z.number().int().positive(),
-  scheduleVersionId: z.number().int().positive(),
-  startsAt: z.string(),
-  endsAt: z.string(),
-  kind: z.enum(scheduleSlotKinds),
-  stage: z.string().min(1).max(50),
-  artistAssignments: z.array(artistAssignmentSchema).default([]),
-});
-
+export const scheduleSlotSchema = slotFields.extend({ assignments: z.array(artistAssignmentSchema) });
 export type ScheduleSlot = z.infer<typeof scheduleSlotSchema>;
 
-export const scheduleVersionSchema = z.object({
-  id: z.number().int().positive(),
-  programId: z.number().int().positive(),
-  version: z.number().int().positive(),
-  reason: z.string().nullable().optional(),
-  status: z.enum(scheduleVersionStatuses),
-  createdAt: z.string().optional(),
-  updatedAt: z.string().optional(),
-  scheduleSlots: z.array(scheduleSlotSchema).default([]),
+const summary = z.object({
+  id, version: z.int().positive(), reason: z.string().nullable(), status: z.enum(scheduleVersionStatuses),
+  createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
 });
+export type VersionSummary = z.infer<typeof summary>;
 
+const pagination = z.object({
+  page: z.int().positive(), pageSize: z.int().min(1).max(50),
+  totalItems: z.int().nonnegative(), totalPages: z.int().nonnegative(),
+});
+export const schedulePageSchema = z.object({ items: z.array(summary), pagination });
+export const scheduleVersionSchema = summary.extend({
+  programRevision: revision,
+  snapshot: snapshotSchema.nullable(),
+  slots: z.array(scheduleSlotSchema).refine(slots => new Set(slots.map(slot => slot.id)).size === slots.length),
+  finalized: stamp,
+  published: stamp,
+});
 export type ScheduleVersion = z.infer<typeof scheduleVersionSchema>;
 
-export const scheduleVersionListSchema = z
-  .union([
-    z.array(scheduleVersionSchema),
-    z.object({
-      items: z.array(scheduleVersionSchema),
-    }),
-  ])
-  .transform((value) => (Array.isArray(value) ? value : value.items));
-
-export const publishChecklistItemSchema = z.object({
-  key: z.string().min(1),
-  label: z.string().optional(),
-  status: z.enum(publishCheckOutcomes),
-  message: z.string().nullable().optional(),
+export const checklistSchema = z.object({
+  versionId: id,
+  canFinalize: z.boolean(),
+  canPublish: z.boolean(),
+  items: z.array(z.object({
+    code: z.string().min(1), status: z.enum(publishCheckOutcomes), message: z.string(),
+    slotIds: z.array(id), artistId: id.optional(),
+  })),
 });
+export type PublishChecklist = z.infer<typeof checklistSchema>;
 
-export type PublishChecklistItem = z.infer<typeof publishChecklistItemSchema>;
+const delivery = z.object({ queued: z.int().nonnegative() });
+export const transitionSchema = z.object({ version: scheduleVersionSchema, delivery });
+export const lifecycleSchema = z.object({
+  publicationState: z.enum(['UPDATING', 'CANCELLED']),
+  bookingAllowed: z.literal(false), programRevision: revision, delivery,
+});
+export const releaseSchema = z.object({ invitationId: id, programRevision: revision, delivery });
+export const notificationSchema = z.object({
+  id, event: z.string(), versionId: id.nullable(), recipient: z.string(),
+  status: z.enum(['PENDING', 'SENDING', 'SENT', 'FAILED', 'UNCERTAIN', 'SUPERSEDED']),
+  attempts: z.int().nonnegative(), lastAttemptAt: z.iso.datetime().nullable(), createdAt: z.iso.datetime(),
+});
+export type ScheduleNotification = z.infer<typeof notificationSchema>;
+export const notificationPageSchema = z.object({ items: z.array(notificationSchema), pagination });
+export const publicScheduleSchema = z.object({
+  programId: id, versionId: id, program: reviewedProgram,
+  publicationState: z.enum(['PUBLISHED', 'UPDATING', 'CANCELLED']),
+  slots: z.array(slotFields.extend({ artists: z.array(z.string()) }).strict()),
+  bookingAllowed: z.boolean(),
+}).refine(value => value.publicationState === 'PUBLISHED' || (!value.bookingAllowed && !value.slots.length));
 
+// Legacy history can be displayed, but cannot initialize an editor or authorize a transition.
+const historyRow = summary.omit({ createdAt: true, updatedAt: true });
+/** @deprecated Use schedulePageSchema for the paginated program API. */
+export const scheduleVersionListSchema = z.union([
+  z.array(historyRow), z.object({ items: z.array(historyRow) }).transform(value => value.items),
+]);
+/** @deprecated Use checklistSchema to require the version and both decisions. */
 export const publishChecklistSchema = z.object({
-  scheduleVersionId: z.number().int().positive().optional(),
   canPublish: z.boolean().optional(),
-  items: z.array(publishChecklistItemSchema),
+  items: z.array(z.object({ key: z.string(), status: z.enum(publishCheckOutcomes) })),
 });
 
-export type PublishChecklist = z.infer<typeof publishChecklistSchema>;
+export function canPublishChecklist(checklist: {
+  canPublish?: boolean; items: { status: PublishCheckOutcome }[];
+}) {
+  return checklist.canPublish === true && checklist.items.length > 0 && checklist.items.every(item => item.status !== 'FAIL');
+}
 
-export const scheduleSlotFormSchema = z
-  .object({
-    eventDate: calendarDateSchema,
-    startTime: z.string().regex(localTimePattern, 'events.programs.errors.timeRequired'),
-    endTime: z.string().regex(localTimePattern, 'events.programs.errors.timeRequired'),
-    kind: z.enum(scheduleSlotKinds),
-    stage: z
-      .string()
-      .trim()
-      .min(1, 'events.schedules.errors.stageRequired')
-      .max(50, 'events.schedules.errors.stageTooLong'),
-  })
-  .refine((values) => values.startTime < values.endTime, {
-    path: ['endTime'],
-    message: 'events.programs.errors.endBeforeStart',
-  });
-
+export const scheduleSlotFormSchema = z.object({
+  eventDate: calendarDateSchema,
+  startTime: programTimeSchema,
+  endTime: programTimeSchema,
+  kind: z.enum(scheduleSlotKinds),
+  stage: slotFields.shape.stage,
+  content: z.string().trim().max(4000).optional(),
+}).refine(values => Date.parse(toVietnamIso(values.eventDate, values.startTime)) <
+    Date.parse(toVietnamIso(values.eventDate, values.endTime)), {
+  path: ['endTime'], message: 'events.programs.errors.endBeforeStart',
+});
 export type ScheduleSlotFormValues = z.infer<typeof scheduleSlotFormSchema>;
 
-export const attachAssignmentFormSchema = z.object({
-  artistId: z
-    .number({ message: 'events.invitations.errors.artistRequired' })
-    .int('events.invitations.errors.artistRequired')
-    .positive('events.invitations.errors.artistRequired'),
-  invitationId: z.number().int().positive().nullable().optional(),
-});
-
-export type AttachAssignmentFormValues = z.infer<typeof attachAssignmentFormSchema>;
-
+export const attachAssignmentFormSchema = z.object({ artistId: id, invitationId: id });
 export const createVersionReasonSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(1, 'events.schedules.errors.reasonRequired')
+  reason: z.string().trim().min(1, 'events.schedules.errors.reasonRequired')
     .max(255, 'events.schedules.errors.reasonTooLong'),
 });
-
-export const cancelProgramFormSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(1, 'events.schedules.errors.cancelReasonRequired')
-    .max(500, 'events.schedules.errors.cancelReasonTooLong'),
-});
+export const cancelProgramFormSchema = createVersionReasonSchema;
 
 export function isVersionEditable(
   version: Pick<ScheduleVersion, 'version' | 'status'>,
@@ -167,15 +185,6 @@ export function isLatestDraft(
   if (version.status !== 'DRAFT' || allVersions.length === 0) return false;
   const maxVersion = Math.max(...allVersions.map((item) => item.version));
   return version.version === maxVersion;
-}
-
-export function canPublishChecklist(checklist: PublishChecklist): boolean {
-  if (checklist.items.length === 0) return false;
-  const allApplicablePass = checklist.items.every((item) => item.status !== 'FAIL');
-  if (checklist.canPublish !== undefined) {
-    return checklist.canPublish && allApplicablePass;
-  }
-  return allApplicablePass;
 }
 
 /**
@@ -201,28 +210,22 @@ export function doesInvitationMatchSlotTime(
   return invStart === slotStart && invEnd === slotEnd;
 }
 
-/**
- * Detects unhandled time gaps between consecutive sorted slots in a schedule version (QD15).
- */
-export function detectScheduleGaps(
-  slots: ReadonlyArray<Pick<ScheduleSlot, 'startsAt' | 'endsAt'>>,
-): Array<{ startsAt: string; endsAt: string }> {
-  if (slots.length < 2) return [];
-  const sorted = [...slots].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  const gaps: Array<{ startsAt: string; endsAt: string }> = [];
-  let maxEndIso = sorted[0].endsAt;
-  let maxEndMs = Date.parse(maxEndIso);
+type TimedSlot = Pick<ScheduleSlot, 'startsAt' | 'endsAt'> & { stage?: string };
 
-  for (let i = 1; i < sorted.length; i += 1) {
-    const slot = sorted[i];
-    const startMs = Date.parse(slot.startsAt);
-    const endMs = Date.parse(slot.endsAt);
-    if (startMs > maxEndMs) {
-      gaps.push({ startsAt: maxEndIso, endsAt: slot.startsAt });
+export function detectScheduleGaps(slots: readonly TimedSlot[], bounds?: TimedSlot) {
+  const gaps: { startsAt: string; endsAt: string; stage?: string }[] = [];
+  const ends = new Map<string, string>();
+  for (const slot of [...slots].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))) {
+    const stage = slot.stage?.toLowerCase() ?? '';
+    const end = ends.get(stage) ?? bounds?.startsAt;
+    if (end && Date.parse(end) < Date.parse(slot.startsAt)) {
+      gaps.push({ startsAt: end, endsAt: slot.startsAt, ...(stage && { stage }) });
     }
-    if (endMs > maxEndMs) {
-      maxEndMs = endMs;
-      maxEndIso = slot.endsAt;
+    if (!end || Date.parse(slot.endsAt) > Date.parse(end)) ends.set(stage, slot.endsAt);
+  }
+  for (const [stage, end] of ends) {
+    if (bounds && Date.parse(end) < Date.parse(bounds.endsAt)) {
+      gaps.push({ stage, startsAt: end, endsAt: bounds.endsAt });
     }
   }
   return gaps;
@@ -231,8 +234,8 @@ export function detectScheduleGaps(
 export function defaultSlotFormValues(
   program: Pick<Program, 'startsAt' | 'endsAt'>,
 ): ScheduleSlotFormValues {
-  const start = toVietnamDateAndTime(program.startsAt);
-  const end = toVietnamDateAndTime(program.endsAt);
+  const start = programDateAndTime(program.startsAt);
+  const end = programDateAndTime(program.endsAt);
   return {
     eventDate: start.date,
     startTime: start.time,
@@ -242,15 +245,16 @@ export function defaultSlotFormValues(
   };
 }
 
-export function slotToFormValues(slot: ScheduleSlot): ScheduleSlotFormValues {
-  const start = toVietnamDateAndTime(slot.startsAt);
-  const end = toVietnamDateAndTime(slot.endsAt);
+export function slotToFormValues(slot: Omit<ScheduleSlot, 'id'>): ScheduleSlotFormValues {
+  const start = programDateAndTime(slot.startsAt);
+  const end = programDateAndTime(slot.endsAt);
   return {
     eventDate: start.date,
     startTime: start.time,
     endTime: end.time,
     kind: slot.kind,
     stage: slot.stage,
+    content: slot.content ?? '',
   };
 }
 

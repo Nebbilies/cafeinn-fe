@@ -1,165 +1,102 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@/shared/api/api-error';
 import { artistKeys } from '../api/artists.queries';
-import { programKeys } from '../api/programs.queries';
-import {
-  attachSlotAssignment,
-  cancelProgram,
-  createScheduleSlot,
-  createScheduleVersion,
-  deleteScheduleSlot,
-  finalizeScheduleVersion,
-  publishProgram,
-  removeSlotAssignment,
-  updateScheduleSlot,
-} from '../api/schedules.api';
-import {
-  programSchedulesQueryOptions,
-  publishChecklistQueryOptions,
-  scheduleKeys,
-} from '../api/schedules.queries';
+import { invitationKeys } from '../api/invitations.queries';
+import { hasProgramAccess, programKeys, programRequest } from '../api/programs.queries';
+import { changeSchedule, retryNotice, type ScheduleAction } from '../api/schedules.api';
+import { scheduleKeys, scheduleQueries } from '../api/schedules.queries';
+import type { Program } from '../schemas/program.schema';
+import type { ScheduleNotification } from '../schemas/schedule.schema';
+import { useProgramAccess } from './use-programs';
 
-export function useProgramSchedules(programId: number | null, enabled = true) {
-  return useQuery({
-    ...programSchedulesQueryOptions(programId ?? 0),
-    enabled: enabled && programId !== null,
+export function useSchedulePages(id: number, page: number, selected: number | null) {
+  const { scope, allowed } = useProgramAccess();
+  const first = useQuery({ ...scheduleQueries.page(scope, id, 1), enabled: allowed });
+  const history = useQuery({ ...scheduleQueries.page(scope, id, page), enabled: allowed && page !== 1 });
+  const newest = first.data?.items[0];
+  const versionId = selected ?? newest?.id;
+  const detail = useQuery({
+    ...scheduleQueries.detail(scope, id, versionId ?? 0), enabled: allowed && !!versionId, gcTime: 0,
   });
+  return { first, newest, page: page === 1 ? first : history, detail, versionId };
 }
 
-export function usePublishChecklist(versionId: number | null, enabled = true) {
-  return useQuery({
-    ...publishChecklistQueryOptions(versionId ?? 0),
-    enabled: enabled && versionId !== null,
-    gcTime: 0,
-  });
+export function useScheduleReview(id: number, versionId: number, revision: number) {
+  const { scope, allowed } = useProgramAccess();
+  return useQuery({ ...scheduleQueries.checklist(scope, id, versionId, revision), enabled: allowed, gcTime: 0 });
 }
 
-export function useCreateScheduleVersion(programId: number) {
+export function usePublicSchedule(id: number) {
+  const { scope, allowed } = useProgramAccess();
+  return useQuery({ ...scheduleQueries.public(scope, id), enabled: allowed });
+}
+
+export function useScheduleWrite(id: number) {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: (body: { reason?: string; cloneFromVersionId?: number }) =>
-      createScheduleVersion(programId, body),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) });
+  const { scope } = useProgramAccess();
+  const mutationKey = scheduleKeys.byProgram(scope, id);
+  const busy = useIsMutating({ mutationKey, exact: true }) > 0;
+
+  async function refresh() {
+    if (!hasProgramAccess(client, scope)) return;
+    await Promise.all([
+      programKeys.programs(scope), mutationKey, invitationKeys.byProgram(scope, id), artistKeys.all,
+    ].map(queryKey => client.invalidateQueries({ queryKey })));
+  }
+
+  const write = useMutation({
+    mutationKey, retry: false, networkMode: 'always',
+    mutationFn: (input: ScheduleAction) => programRequest(client, scope, () => {
+      const revision = input.action === 'save' ? input.draft.base.programRevision : input.programRevision;
+      const current = client.getQueryData<Program>(programKeys.detail(scope, id));
+      if (!current || current.id !== id || current.revision !== revision) throw new ApiError(409, 'STALE_PROGRAM');
+      return changeSchedule(id, input);
+    }),
+    onSuccess: async ({ detail }) => {
+      if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
+      if (detail) {
+        const queryKey = scheduleKeys.detail(scope, id, detail.id);
+        await client.cancelQueries({ queryKey });
+        if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
+        client.setQueryData(queryKey, detail);
+      }
+      await refresh();
+      if (!hasProgramAccess(client, scope)) throw new Error('Session changed');
+    },
+    onError: async error => {
+      if (error instanceof ApiError && error.status < 500 && ![404, 409, 422].includes(error.status)) return;
+      await refresh();
     },
   });
+  // A second click can arrive before React renders the pending state.
+  const mutate: typeof write.mutate = (input, options) => {
+    if (!client.isMutating({ mutationKey, exact: true })) write.mutate(input, options);
+  };
+  return { ...write, mutate, busy, refresh };
 }
 
-export function useCreateScheduleSlot(programId: number) {
+export function useScheduleNotices(id: number, page: number) {
+  const { scope, allowed } = useProgramAccess();
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ versionId, body }: { versionId: number; body: unknown }) =>
-      createScheduleSlot(versionId, body),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) });
+  const notices = useQuery({
+    ...scheduleQueries.notices(scope, id, page), enabled: allowed,
+    refetchInterval: query => query.state.data?.items.some(row =>
+      row.status === 'PENDING' || row.status === 'SENDING') ? 10_000 : false,
+  });
+  const mutationKey = scheduleKeys.notices(scope, id);
+  const retry = useMutation({
+    mutationKey, retry: false, networkMode: 'always',
+    mutationFn: (row: ScheduleNotification) => programRequest(client, scope, () => retryNotice(id, row)),
+    onSettled: async () => {
+      if (hasProgramAccess(client, scope)) {
+        await client.invalidateQueries({ queryKey: scheduleKeys.notices(scope, id) });
+      }
     },
   });
-}
-
-export function useUpdateScheduleSlot(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      versionId,
-      slotId,
-      body,
-    }: {
-      versionId: number;
-      slotId: number;
-      body: unknown;
-    }) => updateScheduleSlot(versionId, slotId, body),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) });
-    },
-  });
-}
-
-export function useDeleteScheduleSlot(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ versionId, slotId }: { versionId: number; slotId: number }) =>
-      deleteScheduleSlot(versionId, slotId),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) });
-    },
-  });
-}
-
-export function useAttachSlotAssignment(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      versionId,
-      slotId,
-      body,
-    }: {
-      versionId: number;
-      slotId: number;
-      body: { artistId: number; invitationId?: number | null };
-    }) => attachSlotAssignment(versionId, slotId, body),
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) }),
-        client.invalidateQueries({ queryKey: artistKeys.all }),
-      ]);
-    },
-  });
-}
-
-export function useRemoveSlotAssignment(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      versionId,
-      slotId,
-      artistId,
-    }: {
-      versionId: number;
-      slotId: number;
-      artistId: number;
-    }) => removeSlotAssignment(versionId, slotId, artistId),
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) }),
-        client.invalidateQueries({ queryKey: artistKeys.all }),
-      ]);
-    },
-  });
-}
-
-export function useFinalizeScheduleVersion(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (versionId: number) => finalizeScheduleVersion(versionId),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) });
-    },
-  });
-}
-
-export function usePublishProgram(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (scheduleVersionId: number) => publishProgram(programId, scheduleVersionId),
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) }),
-        client.invalidateQueries({ queryKey: programKeys.all }),
-      ]);
-    },
-  });
-}
-
-export function useCancelProgram(programId: number) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (reason: string) => cancelProgram(programId, reason),
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: scheduleKeys.byProgram(programId) }),
-        client.invalidateQueries({ queryKey: programKeys.all }),
-      ]);
-    },
-  });
+  const mutate = (row: ScheduleNotification) => {
+    if (!client.isMutating({ mutationKey, exact: true })) retry.mutate(row);
+  };
+  return { notices, retry: { ...retry, mutate } };
 }
