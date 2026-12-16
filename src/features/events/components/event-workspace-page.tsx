@@ -8,7 +8,7 @@ import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { programErrorKey } from '../api/programs.api';
-import { useProgramAreas, useProgramDetail } from '../hooks/use-programs';
+import { useProgramAccess, useProgramAreas, useProgramDetail } from '../hooks/use-programs';
 import {
   formatProgramCode,
   formatVietnamDateTime,
@@ -26,6 +26,12 @@ import { ScheduleTimeline } from './schedule-timeline';
 type WorkspaceProps = { rawId: string; showOverview: boolean };
 
 export function EventWorkspacePage({ rawId, showOverview }: WorkspaceProps) {
+  const { scope, allowed } = useProgramAccess();
+  if (!allowed || !scope) return null;
+  return <Workspace key={`${scope.accountId}:${scope.generation}:${rawId}`} rawId={rawId} showOverview={showOverview} />;
+}
+
+function Workspace({ rawId, showOverview }: WorkspaceProps) {
   const { t } = useTranslation();
   const directory = useProgramAreas();
   const [target, setTarget] = useState<LifecycleTarget | null>(null);
