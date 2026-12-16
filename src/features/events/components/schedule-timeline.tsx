@@ -58,7 +58,9 @@ function isSettled(query: { isSuccess: boolean; fetchStatus: string }) {
   return query.isSuccess && query.fetchStatus === 'idle';
 }
 
-export function ScheduleTimeline({ program, active, ready, draft, setDraft, recoveryReady, restored, onOpenInvitations }: {
+export function ScheduleTimeline({
+  program, active, ready, draft, setDraft, recoveryReady, restored, discardPending, onDiscard, onOpenInvitations,
+}: {
   program: Program;
   active: boolean;
   ready: boolean;
@@ -66,6 +68,8 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
   setDraft: (draft: ScheduleDraft | null) => void;
   recoveryReady: boolean;
   restored: boolean;
+  discardPending: boolean;
+  onDiscard: (onDone: () => void) => void;
   onOpenInvitations: () => void;
 }) {
   const { t } = useTranslation();
@@ -81,7 +85,7 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
   const [serverCopy, setServerCopy] = useState<ScheduleVersion | null>(null);
   const { newest, page, first, detail, latestDetail, versionId } = useSchedulePages(program.id, historyPage, selected);
   const write = useScheduleWrite(program.id);
-  const total = page.data?.pagination.totalPages;
+  const total = page.data?.pagination.totalPages ?? first.data?.pagination.totalPages;
   if (total !== undefined && historyPage > Math.max(1, total)) setHistoryPage(Math.max(1, total));
   if (!selected && newest) setSelected(newest.id);
 
@@ -113,15 +117,17 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
   const versionNumbers = new Map(choices.map(item => [item.id, item.version]));
   for (const item of first.data?.items ?? []) versionNumbers.set(item.id, item.version);
   const knownPublic = program.publishedScheduleVersionId ? versionNumbers.get(program.publishedScheduleVersionId) : undefined;
-  const readError = first.error ?? page.error ?? detail.error;
+  const historyError = historyPage > 1 ? page.error : null;
+  const readError = first.error ?? detail.error;
   const problem = write.error ?? readError;
   const message = uncertain ? t('events.schedules.uncertainWrite') : problem ? t(scheduleErrorKey(problem),
     { defaultValue: t('auth.errors.generic') }) : null;
   const parsed = createVersionReasonSchema.safeParse({ reason });
-  const canReplace = !!draft && !!serverCopy && ready && active && !uncertain && !write.busy &&
+  const comparisonOutdated = !!serverCopy && serverCopy.programRevision !== program.revision;
+  const canReplace = !!draft && !!serverCopy && !comparisonOutdated && ready && active && !uncertain && !write.busy &&
     recoveryReady && recovery === 'idle' && detailVerified && isSettled(first) && isSettled(comparison) &&
     serverCopy.id === newest?.id && serverCopy.status === 'DRAFT' &&
-    serverCopy.programRevision === program.revision && server?.programRevision === serverCopy.programRevision;
+    server?.programRevision === serverCopy.programRevision;
 
   function close() {
     if (!write.isPending && recovery !== 'loading') setDialog(null);
@@ -210,6 +216,14 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
               onChange={event => choose(Number(event.currentTarget.value))} />}
             {page.isPending && <Text role="status" size="sm">{t('auth.loading')}</Text>}
             {empty && <Text c="dimmed" size="sm">{t('events.schedules.emptyVersions')}</Text>}
+            {historyError && <Alert color="error" role="alert">
+              <Group justify="space-between">
+                <Text size="sm">{t('events.schedules.historyReadFailed')}</Text>
+                <Button variant="default" size="xs" loading={page.isFetching} onClick={() => void page.refetch()}>
+                  {t('retry')}
+                </Button>
+              </Group>
+            </Alert>}
             {!!total && total > 1 && <Pagination size="sm" total={total} value={historyPage} onChange={setHistoryPage} />}
           </Stack>
         </Paper>
@@ -254,12 +268,12 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
           </Button>
           {draft ? <>
             {(conflict || uncertain) && <Button size="sm" variant="default"
-              disabled={write.busy || recovery === 'loading'} onClick={() => {
+              disabled={write.busy || discardPending || recovery === 'loading'} onClick={() => {
                 setDialog({ kind: 'compare' });
                 void recover(true);
               }}>{t('events.schedules.compare')}</Button>}
             <Button size="sm" variant="default" onClick={() => setDialog({ kind: 'discard' })}
-              disabled={write.busy || recovery === 'loading'}>{t('events.schedules.discard')}</Button>
+              disabled={write.busy || discardPending || recovery === 'loading'}>{t('events.schedules.discard')}</Button>
             <Button size="sm" disabled={!editable || !!issue || !recoveryReady} loading={write.isPending}
               onClick={() => commit({ action: 'save', draft })}>{t('events.schedules.save')}</Button>
           </> : null}
@@ -326,13 +340,23 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
               <Button variant="default" size="xs" onClick={() => void recover(true)}>{t('retry')}</Button>
             </Group>
           </Alert>}
+          {comparisonOutdated && <Alert color="warning" mb="md" role="status">
+            <Group justify="space-between">
+              <Text size="sm">{t('events.schedules.outdatedServerCopy')}</Text>
+              <Button variant="default" size="xs" onClick={() => void recover(true)}>
+                {t('events.invitations.actions.refresh')}
+              </Button>
+            </Group>
+          </Alert>}
           {serverCopy && draft && <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Stack>
               <Text fw={600}>{t('events.schedules.localDraft')}</Text>
               <ScheduleEditor program={program} detail={draft.base} draft={draft} editable={false} />
             </Stack>
             <Stack>
-              <Text fw={600}>{t('events.schedules.freshServerCopy')}</Text>
+              <Text fw={600}>
+                {t(comparisonOutdated ? 'events.schedules.outdatedComparisonHeading' : 'events.schedules.freshServerCopy')}
+              </Text>
               <ScheduleEditor program={program} detail={serverCopy} draft={null} editable={false} />
             </Stack>
           </SimpleGrid>}
@@ -364,10 +388,9 @@ export function ScheduleTimeline({ program, active, ready, draft, setDraft, reco
           closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
           <Group justify="flex-end">
             <Button variant="default" onClick={close}>{t('foundations.cancel')}</Button>
-            <Button color="error" onClick={() => {
-              setDraft(null);
+            <Button color="error" disabled={discardPending} onClick={() => {
               setDialog(null);
-              void recover(false, true);
+              onDiscard(() => { void recover(false, true); });
             }}>{t('events.schedules.discard')}</Button>
           </Group>
         </Modal>

@@ -37,13 +37,13 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
   const directory = useProgramAreas();
   const router = useRouter();
   const [target, setTarget] = useState<LifecycleTarget | null>(null);
-  const { draft, setDraft, recoveries, restore, retry, loading, saved, error: storageError } = useDraftRecovery(owner, generation,
-    /^\d+$/.test(rawId) ? String(Number(rawId)) : rawId);
+  const { draft, setDraft, recoveries, restore, retry, discard, discardPending, loading, saved, error: storageError } =
+    useDraftRecovery(owner, generation, /^\d+$/.test(rawId) ? String(Number(rawId)) : rawId);
   const [restored, setRestored] = useState(false);
   const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
   const [activeTab, setActiveTab] = useState<string | null>(showOverview ? 'overview' : 'invitations');
-  const [leave, setLeave] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const [leave, setLeave] = useState<'confirm' | 'sourceRetained' | null>(null);
+  const [retainedSource, setRetainedSource] = useState(false);
   const [workspaceFeedback, setWorkspaceFeedback] = useState<{ revision: number; text: string; queued: number } | null>(null);
 
   const programId = /^\d+$/.test(rawId) && Number(rawId) > 0 && Number(rawId) <= 2_147_483_647
@@ -58,15 +58,13 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
   const canChange = ready && active && !draft;
   const displayState = program ? getProgramDisplayState(program) : null;
 
-  async function discardAndLeave() {
-    setLeaving(true);
-    try {
-      await setDraft(null);
-      router.push('/portal/events');
-    } finally {
-      setLeave(false);
-      setLeaving(false);
-    }
+  function discardAndLeave() {
+    setLeave(null);
+    discard(sourceRetained => {
+      setRetainedSource(sourceRetained);
+      if (sourceRetained) setLeave('sourceRetained');
+      else router.push('/portal/events');
+    });
   }
 
   return (
@@ -78,10 +76,16 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
 
       <Stack p="lg" gap="md">
         {loading && <Text role="status">{t('auth.loading')}</Text>}
-        {draft && !saved && !storageError && <Text role="status">{t('events.schedules.recoverySaving')}</Text>}
+        {draft && !saved && !storageError && <Text role="status">
+          {t(discardPending ? 'events.schedules.discardPending' : 'events.schedules.recoverySaving')}
+        </Text>}
+        {retainedSource && <Alert color="warning" withCloseButton closeButtonLabel={t('studyRooms.dismiss')}
+          onClose={() => setRetainedSource(false)}>
+          {t('events.schedules.recoverySourceRetained')}
+        </Alert>}
         {storageError && <Alert color="error" role="alert">
           <Group justify="space-between">
-            <Text>{t('events.schedules.recoveryStorageError')}</Text>
+            <Text>{t(discardPending ? 'events.schedules.discardStorageError' : 'events.schedules.recoveryStorageError')}</Text>
             <Button variant="default" onClick={retry} disabled={loading}>{t('retry')}</Button>
           </Group>
         </Alert>}
@@ -101,9 +105,9 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
             component={Link}
             href="/portal/events"
             onNavigate={(event) => {
-              if (!draft) return;
+              if (!draft && !discardPending) return;
               event.preventDefault();
-              setLeave(true);
+              if (!discardPending) setLeave('confirm');
             }}
             variant="subtle"
             size="xs"
@@ -211,9 +215,14 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
               </Tabs.List>
 
               <Tabs.Panel value="schedules" pt="md" keepMounted>
-                {scheduleMounted && !loading && recoveries.length === 0 && (
-                  <ScheduleTimeline program={program} ready={ready && !storageError} active={active}
+                {scheduleMounted && (
+                  <ScheduleTimeline key={restored ? 'restored' : 'schedule'} program={program}
+                    ready={ready && !loading && !storageError && !discardPending && recoveries.length === 0} active={active}
                     draft={draft} setDraft={setDraft} recoveryReady={saved && !storageError} restored={restored}
+                    discardPending={discardPending} onDiscard={onDone => discard(sourceRetained => {
+                      setRetainedSource(sourceRetained);
+                      onDone();
+                    })}
                     onOpenInvitations={() => setActiveTab('invitations')} />
                 )}
               </Tabs.Panel>
@@ -258,15 +267,23 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
           </>
         )}
       </Stack>
-      {leave && <Modal opened centered title={t('events.workspace.leaveTitle')} onClose={() => { if (!leaving) setLeave(false); }}
-        closeButtonProps={{ 'aria-label': t('auth.closeDialog'), disabled: leaving }}>
+      {leave === 'confirm' && <Modal opened centered title={t('events.workspace.leaveTitle')} onClose={() => setLeave(null)}
+        closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
         <Stack>
           <Text size="sm">{t('events.workspace.leaveNote')}</Text>
           <Group justify="flex-end">
-            <Button variant="default" disabled={leaving} onClick={() => setLeave(false)}>{t('events.workspace.keepEditing')}</Button>
-            <Button color="error" loading={leaving} onClick={() => void discardAndLeave().catch(() => undefined)}>
-              {t('events.workspace.discardAndLeave')}
-            </Button>
+            <Button variant="default" onClick={() => setLeave(null)}>{t('events.workspace.keepEditing')}</Button>
+            <Button color="error" onClick={discardAndLeave}>{t('events.workspace.discardAndLeave')}</Button>
+          </Group>
+        </Stack>
+      </Modal>}
+      {leave === 'sourceRetained' && <Modal opened centered title={t('events.workspace.recoverySourceRetainedTitle')}
+        onClose={() => setLeave(null)} closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
+        <Stack>
+          <Text size="sm">{t('events.schedules.recoverySourceRetained')}</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setLeave(null)}>{t('foundations.cancel')}</Button>
+            <Button onClick={() => router.push('/portal/events')}>{t('events.workspace.backToEvents')}</Button>
           </Group>
         </Stack>
       </Modal>}

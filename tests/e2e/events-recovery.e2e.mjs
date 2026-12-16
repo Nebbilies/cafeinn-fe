@@ -32,9 +32,11 @@ async function until(check, label, timeout = 60_000) {
   while (Date.now() < deadline) { if (await check()) return; await pause(100); }
   throw new Error('Timed out: ' + label);
 }
-const date = '2027-12-20T12:00:00.000Z';
+const startsAt = Date.now() + 24 * 60 * 60 * 1000;
+const date = new Date(startsAt).toISOString();
+const endsAt = new Date(startsAt + 60 * 60 * 1000).toISOString();
 const program = { id: 1, areaId: 1, name: 'Current program', description: 'Program details', coverImageUrl: null,
-  revision: 1, kind: 'RECURRING', startsAt: date, endsAt: '2027-12-20T13:00:00.000Z', status: 'PUBLISHED',
+  revision: 1, kind: 'RECURRING', startsAt: date, endsAt, status: 'PUBLISHED',
   recurringBatchId: null, publishedScheduleVersionId: null, createdAt: date, updatedAt: date, specialEvent: null,
   bookingAllowed: false, publicationState: 'UPDATING' };
 function version(id, status = 'FINALIZED') {
@@ -44,7 +46,10 @@ function version(id, status = 'FINALIZED') {
       areaId: 1, startsAt: date, endsAt: program.endsAt, coverImageUrl: null,
     } } };
 }
-function page(items) { return { items, pagination: { page: 1, pageSize: 10, totalItems: items.length, totalPages: items.length ? 1 : 0 } }; }
+function page(items, number = 1) {
+  return { items: items.slice((number - 1) * 10, number * 10),
+    pagination: { page: number, pageSize: 10, totalItems: items.length, totalPages: Math.ceil(items.length / 10) } };
+}
 try {
   await until(() => log.includes('Ready in') || log.includes('ready in'), 'Next.js startup');
   const executablePath = process.env.EVENTS_BROWSER_PATH ?? [
@@ -57,9 +62,12 @@ try {
   let cookieAccount = 1;
   let submittedOwner;
   let acceptCreate = false;
+  let failSecondPage = false;
+  let secondPageReads = 0;
   await context.route('**/api/v1/**', async route => {
     const request = route.request();
-    const path = new URL(request.url()).pathname;
+    const url = new URL(request.url());
+    const path = url.pathname;
     let status = 200;
     let body = page([]);
     if (path.endsWith('/auth/session')) body = { id: cookieAccount, fullName: 'Event staff', roles: ['EVENT_STAFF'], permissions: ['events.manage'] };
@@ -76,7 +84,12 @@ try {
       versions = [body];
     } else if (request.method() === 'POST') { status = 503; body = { error: { code: 'UNAVAILABLE' } }; }
     else if (path === '/api/v1/programs/1') body = program;
-    else if (path.endsWith('/schedule-versions')) body = page(versions);
+    else if (path.endsWith('/schedule-versions')) {
+      const number = Number(url.searchParams.get('page') ?? 1);
+      if (number === 2) secondPageReads += 1;
+      if (number === 2 && failSecondPage) { status = 503; body = { error: { code: 'UNAVAILABLE' } }; }
+      else body = page(versions, number);
+    }
     else if (/\/schedule-versions\/\d+$/.test(path)) body = versions.find(row => row.id === Number(path.split('/').at(-1)));
     else if (path.includes('/public/')) { status = 404; body = { error: { code: 'PUBLIC_PROGRAM_NOT_FOUND' } }; }
     else if (path.includes('areas')) { status = 404; body = { error: { code: 'NOT_FOUND' } }; }
@@ -104,8 +117,15 @@ try {
       draft: { ...draft, image: new File(['cover bytes'], 'cover.png', { type: 'image/png' }) } });
   }, draft);
   await workspace.getByRole('button', { name: labels.retry, exact: true }).click();
+  await workspace.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+  const restore = workspace.getByRole('button', { name: text.recoveryRestore.replace('{{version}}', '2'), exact: true });
+  await restore.waitFor();
+  await workspace.getByText(text.guestView, { exact: true }).waitFor();
+  await workspace.getByRole('button', { name: new RegExp(text.delivery) }).click();
+  await workspace.getByText(text.deliveryNote).waitFor();
+  assert.equal(await workspace.getByRole('button', { name: text.actions.addSlot, exact: true }).count(), 0);
   await workspace.evaluate(() => { window.blockStorage = true; });
-  await workspace.getByRole('button', { name: text.recoveryRestore.replace('{{version}}', '2'), exact: true }).click();
+  await restore.click();
   await workspace.getByText(text.recoveryStorageError).waitFor();
   await workspace.evaluate(() => { window.blockStorage = false; });
   await workspace.getByRole('alert').filter({ hasText: text.recoveryStorageError }).getByRole('button', { name: labels.retry, exact: true }).click();
@@ -133,11 +153,13 @@ try {
   }, draft);
   await workspace.getByRole('button', { name: text.discard, exact: true }).click();
   await workspace.getByRole('dialog').getByRole('button', { name: text.discard, exact: true }).click();
-  await workspace.getByText(text.recoveryStorageError).waitFor();
+  await workspace.getByText(text.discardStorageError).waitFor();
   await workspace.evaluate(() => { window.blockStorage = false; });
-  await workspace.getByRole('alert').filter({ hasText: text.recoveryStorageError }).getByRole('button', { name: labels.retry, exact: true }).click();
-  await until(async () => !(await workspace.getByText(text.recoveryStorageError).count()), 'clear retry');
-  assert.deepEqual(await workspace.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).map(row => row.key)), ['1:1:other-workspace']);
+  await workspace.getByRole('alert').filter({ hasText: text.discardStorageError }).getByRole('button', { name: labels.retry, exact: true }).click();
+  await until(async () => workspace.evaluate(async () => {
+    const records = await window.recoveryStore.readRecoveries('1:1');
+    return records.length === 1 && records[0].key === '1:1:other-workspace';
+  }), 'clear retry preserves the other workspace');
   console.log('PASS read/write/clear retries, cover recovery, cookie-account binding and workspace isolation');
 
   await workspace.evaluate(() => window.recoveryStore.removeRecovery('1:1:other-workspace', 'other'));
@@ -189,6 +211,116 @@ try {
   await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'replaced'));
   assert.equal(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).length), 0);
   console.log('PASS older workspace cleanup and conditional source deletion preserve newer recovery records');
+
+  acceptCreate = false;
+  versions = Array.from({ length: 11 }, (_, index) => ({
+    ...version(11 - index), programRevision: program.revision,
+  }));
+  await history.reload();
+  await history.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+  await failCreate();
+  failSecondPage = true;
+  await history.getByRole('button', { name: '2', exact: true }).click();
+  const pageError = history.getByRole('alert').filter({ hasText: text.historyReadFailed });
+  await pageError.waitFor();
+  assert.equal(await history.getByRole('button', { name: '1', exact: true }).isVisible(), true);
+  const previousReads = secondPageReads;
+  failSecondPage = false;
+  await pageError.getByRole('button', { name: labels.retry, exact: true }).click();
+  await pageError.waitFor({ state: 'hidden' });
+  assert.equal(secondPageReads, previousReads + 1);
+  await history.getByText(text.uncertainWrite, { exact: true }).waitFor();
+  console.log('PASS history retry refetches page two and preserves write uncertainty');
+
+  const recoveryKey = '1:1:failed-restore';
+  const retainedDraft = { ...draft, base: { ...version(2, 'DRAFT'), programRevision: program.revision } };
+  versions = [retainedDraft.base];
+  await history.addScriptTag({ content: storeScript });
+  const seedRecovery = () => history.evaluate(({ key, draft }) => window.recoveryStore.writeRecovery(key, {
+    owner: 1, generation: 'source', programId: 1, stamp: 'restored-source', draft,
+  }), { key: recoveryKey, draft: retainedDraft });
+  await seedRecovery();
+  const discardPage = await context.newPage();
+  await discardPage.addInitScript(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (...args) => {
+      if (window.blockStorage) throw new Error('Injected storage failure');
+      return open(...args);
+    };
+  });
+  await discardPage.goto(origin + '/portal/events/1');
+  const restoreDiscard = discardPage.getByRole('button', {
+    name: text.recoveryRestore.replace('{{version}}', '2'), exact: true,
+  });
+  await restoreDiscard.waitFor();
+  await discardPage.evaluate(() => { window.blockStorage = true; });
+  await restoreDiscard.click();
+  await discardPage.getByText(text.recoveryStorageError).waitFor();
+  const back = discardPage.getByRole('link', { name: labels.events.workspace.backToEvents, exact: true });
+  await back.click();
+  await discardPage.getByRole('dialog').getByRole('button', {
+    name: labels.events.workspace.discardAndLeave, exact: true,
+  }).click();
+  const discardError = discardPage.getByRole('alert').filter({ hasText: text.discardStorageError });
+  await discardError.waitFor();
+  await back.click();
+  assert.equal(new URL(discardPage.url()).pathname, '/portal/events/1');
+  await discardPage.evaluate(() => { window.blockStorage = false; });
+  await discardError.getByRole('button', { name: labels.retry, exact: true }).click();
+  await discardPage.waitForURL(origin + '/portal/events');
+  assert.deepEqual(await history.evaluate(() => window.recoveryStore.readRecoveries('1:1')), []);
+
+  await seedRecovery();
+  await history.evaluate(key => { window.releaseRecovery = window.recoveryStore.holdRecovery(key); }, recoveryKey);
+  await until(async () => history.evaluate(key => navigator.locks.query().then(locks =>
+    locks.held.some(lock => lock.name === 'cafeinn-draft:' + key)), recoveryKey), 'source is actively locked');
+  await discardPage.goto(origin + '/portal/events/1');
+  await restoreDiscard.click();
+  await until(async () => history.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1')).length === 2), 'restored copy saved without deleting active source');
+  await back.click();
+  await discardPage.getByRole('dialog').getByRole('button', {
+    name: labels.events.workspace.discardAndLeave, exact: true,
+  }).click();
+  const retained = discardPage.getByRole('dialog', { name: labels.events.workspace.recoverySourceRetainedTitle });
+  await retained.getByText(text.recoverySourceRetained).waitFor();
+  assert.equal(new URL(discardPage.url()).pathname, '/portal/events/1');
+  assert.deepEqual(await history.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1')).map(row => row.key)), [recoveryKey]);
+  await retained.getByRole('button', { name: labels.events.workspace.backToEvents, exact: true }).click();
+  await discardPage.waitForURL(origin + '/portal/events');
+  await history.evaluate(key => {
+    window.releaseRecovery();
+    return window.recoveryStore.removeRecovery(key, 'restored-source');
+  }, recoveryKey);
+  console.log('PASS failed restore discard, guarded Back retry and active source warning');
+
+  await seedRecovery();
+  await discardPage.goto(origin + '/portal/events/1');
+  await restoreDiscard.click();
+  program.revision += 1;
+  versions = [{ ...retainedDraft.base, programRevision: program.revision }];
+  await discardPage.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).first().click();
+  await discardPage.getByRole('button', { name: text.compare, exact: true }).click();
+  const comparison = discardPage.getByRole('dialog', { name: text.compare });
+  await comparison.getByText(text.freshServerCopy, { exact: true }).waitFor();
+
+  program.revision += 1;
+  versions = [{ ...retainedDraft.base, programRevision: program.revision }];
+  await discardPage.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    window.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    window.dispatchEvent(new Event('visibilitychange'));
+    delete document.visibilityState;
+  });
+  await comparison.getByText(text.outdatedComparisonHeading, { exact: true }).waitFor();
+  assert.equal(await comparison.getByRole('button', { name: text.recoveryReplace, exact: true }).count(), 0);
+  await comparison.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).click();
+  await comparison.getByText(text.freshServerCopy, { exact: true }).waitFor();
+  await until(async () => comparison.getByRole('button', { name: text.recoveryReplace, exact: true }).isEnabled(),
+    'replacement enabled after refreshing current server copy');
+  console.log('PASS comparison marks a superseded revision and refreshes before replacement');
 } catch (error) {
   console.error(log.slice(-3000));
   throw error;
