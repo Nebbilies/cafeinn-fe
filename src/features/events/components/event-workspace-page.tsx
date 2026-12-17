@@ -37,7 +37,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
   const directory = useProgramAreas();
   const router = useRouter();
   const [target, setTarget] = useState<LifecycleTarget | null>(null);
-  const { draft, setDraft, recoveries, restore, retry, discard, discardPending, loading, saved, error: storageError } =
+  const { draft, setDraft, recoveries, unreadableRecovery, restore, retry, discard, discardPending, loading, saved, error: storageError } =
     useDraftRecovery(owner, generation, /^\d+$/.test(rawId) ? String(Number(rawId)) : rawId);
   const [restored, setRestored] = useState(false);
   const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
@@ -89,6 +89,9 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
             <Text>{t(discardPending ? 'events.schedules.discardStorageError' : 'events.schedules.recoveryStorageError')}</Text>
             <Button variant="default" onClick={retry} disabled={loading}>{t('retry')}</Button>
           </Group>
+        </Alert>}
+        {unreadableRecovery && <Alert color="warning" role="status">
+          {t('events.schedules.unreadableRecovery')}
         </Alert>}
         {recoveries.length > 0 && <Alert color="warning">
           <Group justify="space-between">

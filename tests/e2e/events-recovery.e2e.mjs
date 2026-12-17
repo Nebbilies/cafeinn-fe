@@ -79,9 +79,14 @@ try {
       writes += 1;
       if (switchDuringSave) { cookieAccount = 2; switchDuringSave = false; }
       const multipart = request.headers()['content-type'].startsWith('multipart/form-data');
-      const fields = multipart ? JSON.parse((await new Response(request.postDataBuffer(), {
+      const form = multipart ? await new Response(request.postDataBuffer(), {
         headers: { 'content-type': request.headers()['content-type'] },
-      }).formData()).get('fields')) : request.postDataJSON();
+      }).formData() : null;
+      const fields = form ? JSON.parse(form.get('fields')) : request.postDataJSON();
+      if (form) {
+        assert.ok(form.get('image') instanceof File);
+        assert.equal(Object.hasOwn(fields.snapshot.program, 'coverImageUrl'), false);
+      }
       submittedOwner = fields.ownerAccountId;
       assert.notEqual(submittedOwner, cookieAccount);
       status = 409; body = { error: { code: 'DRAFT_OWNER_CHANGED' } };
@@ -124,12 +129,18 @@ try {
   await workspace.evaluate(async draft => {
     window.blockStorage = false;
     await window.recoveryStore.writeRecovery('1:1:source', { owner: 1, generation: 'old', programId: 1, stamp: 'source',
-      draft: { ...draft, image: new File(['cover bytes'], 'cover.png', { type: 'image/png' }) } });
+      draft: {
+        ...draft, snapshot: { ...draft.snapshot, program: { ...draft.snapshot.program, coverImageUrl: '' } },
+        image: new File(['cover bytes'], 'cover.png', { type: 'image/png' }),
+      } });
+    await window.recoveryStore.writeRecovery('1:1:unreadable', { owner: 1, generation: 'old', programId: 1,
+      stamp: 'unreadable', draft: {} });
   }, draft);
   await workspace.getByRole('button', { name: labels.retry, exact: true }).click();
   await workspace.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
   const restore = workspace.getByRole('button', { name: text.recoveryRestore.replace('{{version}}', '2'), exact: true });
   await restore.waitFor();
+  await workspace.getByText(text.unreadableRecovery, { exact: true }).waitFor();
   await workspace.getByText(text.guestView, { exact: true }).waitFor();
   await workspace.getByRole('button', { name: new RegExp(text.delivery) }).click();
   await workspace.getByText(text.deliveryNote).waitFor();
@@ -141,14 +152,18 @@ try {
   await workspace.getByRole('alert').filter({ hasText: text.recoveryStorageError }).getByRole('button', { name: labels.retry, exact: true }).click();
   await until(async () => await workspace.evaluate(async () => {
     const rows = await window.recoveryStore.readRecoveries('1:1');
-    return rows.length === 1 && rows[0].key !== '1:1:source';
+    return rows.length === 2 && !rows.some(row => row.key === '1:1:source');
   }), 'restore persisted');
   const rows = await workspace.evaluate(async () => {
     const rows = await window.recoveryStore.readRecoveries('1:1');
-    return Promise.all(rows.map(async row => ({ key: row.key, image: await row.value.draft.image.text() })));
+    const recovered = rows.find(row => row.key !== '1:1:unreadable');
+    return { keys: rows.map(row => row.key), image: await recovered.value.draft.image.text(),
+      coverImageUrl: recovered.value.draft.snapshot.program.coverImageUrl };
   });
-  assert.equal(rows[0].image, 'cover bytes');
-  assert.notEqual(rows[0].key, '1:1:source');
+  assert.ok(rows.keys.includes('1:1:unreadable'));
+  assert.equal(rows.image, 'cover bytes');
+  assert.equal(rows.coverImageUrl, null);
+  await workspace.evaluate(() => window.recoveryStore.removeRecovery('1:1:unreadable', 'unreadable'));
   await workspace.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
   await workspace.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).first().click();
   await until(async () => workspace.getByRole('button', { name: text.save, exact: true }).isEnabled(), 'restored draft reconciled');
@@ -171,10 +186,36 @@ try {
     const records = await window.recoveryStore.readRecoveries('1:1');
     return records.length === 1 && records[0].key === '1:1:other-workspace';
   }), 'clear retry preserves the other workspace');
-  console.log('PASS read/write/clear retries, cover recovery, cookie-account binding and workspace isolation');
+  console.log('PASS storage retries, legacy cover recovery beside an unreadable draft, cookie-account binding and workspace isolation');
 
   await workspace.evaluate(() => window.recoveryStore.removeRecovery('1:1:other-workspace', 'other'));
   await workspace.close();
+
+  program.coverImageUrl = '';
+  versions = [{ ...version(2, 'DRAFT'), snapshot: null }, version(1)];
+  const legacy = await context.newPage();
+  await legacy.goto(origin + '/portal/events/1');
+  await legacy.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+  await legacy.getByRole('button', { name: text.initialize, exact: true }).click();
+  const coverDialog = legacy.getByRole('dialog', { name: text.editSnapshot });
+  await coverDialog.locator('input[type="file"]').setInputFiles({
+    name: 'replacement.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMBAJ+a0S0AAAAASUVORK5CYII=', 'base64'),
+  });
+  await coverDialog.getByRole('button', { name: text.apply, exact: true }).click();
+  switchDuringSave = true;
+  await legacy.getByRole('button', { name: text.save, exact: true }).click();
+  await legacy.getByText(text.errors.DRAFT_OWNER_CHANGED).waitFor();
+  cookieAccount = 1;
+  await legacy.addScriptTag({ content: storeScript });
+  await legacy.getByRole('button', { name: text.discard, exact: true }).click();
+  await legacy.getByRole('dialog').getByRole('button', { name: text.discard, exact: true }).click();
+  await until(async () => legacy.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1')).length === 0), 'replacement cover draft discarded');
+  await legacy.close();
+  console.log('PASS the legacy program form sends the replacement cover without its old empty URL');
+
+  program.coverImageUrl = null;
   versions = [version(2), version(1)];
   const history = await context.newPage();
   await history.goto(origin + '/portal/events/1');

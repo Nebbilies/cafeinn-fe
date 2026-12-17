@@ -6,14 +6,25 @@ import { scheduleSlotSchema, scheduleVersionSchema, snapshotSchema } from '../sc
 import type { ScheduleDraft } from '../schemas/schedule-draft';
 import { holdRecovery, readRecoveries, removeInactiveRecovery, removeRecovery, writeRecovery } from '../api/draft-recovery.store';
 
+const coverReplacement = z.looseObject({
+  image: z.instanceof(File),
+  snapshot: z.looseObject({ program: z.looseObject({}) }),
+});
+
 const storedDraft = z.object({
   owner: z.number().int(), generation: z.string(), programId: z.number().int(),
   stamp: z.string().optional(),
-  draft: z.object({
+  draft: z.preprocess(value => {
+    const replacement = coverReplacement.safeParse(value);
+    if (!replacement.success) return value;
+    const { snapshot } = replacement.data;
+    // Older clients kept the previous URL even when a file replaced the cover.
+    return { ...replacement.data, snapshot: { ...snapshot, program: { ...snapshot.program, coverImageUrl: null } } };
+  }, z.object({
     base: scheduleVersionSchema, snapshot: snapshotSchema.nullable(),
     slots: z.array(scheduleSlotSchema.omit({ id: true }).extend({ id: z.number().int().positive().optional(), rowKey: z.string() })),
-    image: z.custom<File | null>(value => value === null || value instanceof File).optional(),
-  }),
+    image: z.instanceof(File).nullable().optional(),
+  })),
 });
 
 type Recovery = { key: string; stamp?: string; draft: ScheduleDraft };
@@ -27,7 +38,9 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   const prefix = `${owner}:${programId}`;
   const [key] = useState(() => `${prefix}:${crypto.randomUUID()}`);
   const [draft, setDraftState] = useState<ScheduleDraft | null>(null);
-  const [recoveries, setRecoveries] = useState<Recovery[]>([]);
+  const [{ recoveries, unreadableRecovery }, setRecoveryRead] = useState<{
+    recoveries: Recovery[]; unreadableRecovery: boolean;
+  }>({ recoveries: [], unreadableRecovery: false });
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState(false);
@@ -38,11 +51,16 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   const lastStamp = useRef<string | undefined>(undefined);
   const source = useRef<Recovery | null>(null);
   const operation = useRef<Operation>({ kind: 'read' });
-  const read = useCallback(async () => (await readRecoveries(prefix)).map(({ key, value }) => {
-    const parsed = storedDraft.parse(value);
-    if (parsed.owner !== owner || String(parsed.programId) !== programId) throw new Error('Invalid draft owner');
-    return { key, stamp: parsed.stamp, draft: parsed.draft };
-  }), [owner, prefix, programId]);
+  const read = useCallback(async () => {
+    const rows = await readRecoveries(prefix);
+    const recoveries: Recovery[] = [];
+    for (const { key, value } of rows) {
+      const parsed = storedDraft.safeParse(value);
+      if (!parsed.success || parsed.data.owner !== owner || String(parsed.data.programId) !== programId) continue;
+      recoveries.push({ key, stamp: parsed.data.stamp, draft: parsed.data.draft });
+    }
+    return { recoveries, unreadableRecovery: recoveries.length !== rows.length };
+  }, [owner, prefix, programId]);
 
   const run = useCallback((next: Operation) => {
     operation.current = next;
@@ -54,10 +72,11 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
     const task = queue.current.catch(() => undefined).then(async () => {
       if (next.kind === 'read') {
         const recovered = await read();
-        if (sequence.current === current) setRecoveries(recovered);
+        if (sequence.current === current) setRecoveryRead(recovered);
       } else if (next.kind === 'write') {
         const stamp = crypto.randomUUID();
-        await writeRecovery(key, { owner, generation, programId: Number(programId), stamp, draft: next.draft });
+        const stored = storedDraft.parse({ owner, generation, programId: Number(programId), stamp, draft: next.draft });
+        await writeRecovery(key, stored);
         lastStamp.current = stamp;
         const record = source.current;
         if (record && await removeInactiveRecovery(record.key, record.stamp)) source.current = null;
@@ -104,7 +123,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   useEffect(() => {
     let alive = true;
     queue.current = read().then(rows => {
-      if (alive) { setRecoveries(rows); setLoading(false); }
+      if (alive) { setRecoveryRead(rows); setLoading(false); }
     }, () => { if (alive) { setError(true); setLoading(false); } });
     return () => { alive = false; };
   }, [read]);
@@ -116,7 +135,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   };
   const restore = (record: Recovery) => {
     source.current = record;
-    setRecoveries([]);
+    setRecoveryRead(current => ({ ...current, recoveries: [] }));
     setDraft(record.draft);
   };
   const discard = (onDone: (sourceRetained: boolean) => void) => {
@@ -125,5 +144,5 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
     run({ kind: 'discard', onDone });
   };
   const retry = () => run(operation.current);
-  return { draft, setDraft, recoveries, restore, retry, discard, discardPending, loading, saved, error };
+  return { draft, setDraft, recoveries, unreadableRecovery, restore, retry, discard, discardPending, loading, saved, error };
 }

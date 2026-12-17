@@ -753,6 +753,7 @@
       "recoveryRestore": "Restore saved draft (v{{version}})",
       "recoverySaving": "Saving a recovery copy on this device…",
       "recoveryStorageError": "Local draft storage is unavailable or a saved draft cannot be read. Retry to recover access to draft editing and saving.",
+      "unreadableRecovery": "Some local drafts could not be read.",
       "discardPending": "Discarding your local draft…",
       "discardStorageError": "Unable to discard your local draft. Retry to finish discarding.",
       "recoverySourceRetained": "Another copy was kept because the device could not confirm it was safe to delete. It may appear again when you reopen this schedule.",

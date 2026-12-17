@@ -165,7 +165,7 @@ export function ProgramFormBody({
     // Keep untouched timestamps exactly as received, including fractional seconds.
     schedule.onApply({
       ...next,
-      coverImageUrl: coverImage ? baseline.coverImageUrl : next.coverImageUrl,
+      coverImageUrl: coverImage instanceof File ? null : next.coverImageUrl,
       startsAt: patch?.startsAt ?? baseline.startsAt, endsAt: patch?.endsAt ?? baseline.endsAt,
       specialEvent: patch?.specialEvent ?? baseline.specialEvent ?? next.specialEvent,
     }, cutoff || null, coverImage);

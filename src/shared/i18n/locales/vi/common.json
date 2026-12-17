@@ -748,6 +748,7 @@
       "recoveryRestore": "Khôi phục bản nháp (v{{version}})",
       "recoverySaving": "Đang lưu bản khôi phục trên thiết bị…",
       "recoveryStorageError": "Không thể dùng bộ nhớ bản nháp trên thiết bị hoặc đọc bản nháp đã lưu. Hãy thử lại để tiếp tục chỉnh sửa và lưu bản nháp.",
+      "unreadableRecovery": "Không thể đọc một số bản nháp trên thiết bị.",
       "discardPending": "Đang bỏ bản nháp trên thiết bị…",
       "discardStorageError": "Chưa thể bỏ bản nháp trên thiết bị. Hãy thử lại để hoàn tất.",
       "recoverySourceRetained": "Thiết bị chưa xác nhận có thể xóa an toàn nên vẫn giữ một bản sao khác. Bản này có thể xuất hiện lại khi bạn mở lịch.",
