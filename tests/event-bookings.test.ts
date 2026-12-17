@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { guestPage, onlineIntent, staffIntent, staffPage, staffSearch } from '../src/features/event-bookings/schemas/booking.schema.ts';
+import { createOnline, guestBookingActions } from '../src/features/event-bookings/api/public-bookings.api.ts';
+import { staffBookingActions } from '../src/features/event-bookings/api/staff-bookings.api.ts';
+
+const at = '2030-12-04T12:15:00.000Z';
+const input = { contactName: 'Guest', phone: '0901234567', guestCount: 2, termsToken: 'b'.repeat(64) };
+const row = {
+  bookingCode: 'SK-000123', program: { id: 7, name: 'Garden', startsAt: at, endsAt: at },
+  channel: 'ONLINE', status: 'HOLD_EXPIRED', guestCount: 2, arrivedGuestCount: 1, heldGuestCount: 0,
+  surchargePerPerson: 0, holdUntil: at, cancellationDeadline: at, createdAt: at, canCancel: false,
+  cancellationReason: 'BOOKING_ALREADY_CHECKED_IN', deliveryStatus: null,
+};
+const pagination = { page: 1, pageSize: 10, totalItems: 1, totalPages: 1 };
+test('online and assisted creation enforce different email and consent contracts', () => {
+  assert.equal(onlineIntent.safeParse(input).success, false);
+  assert.equal(onlineIntent.safeParse({ ...input, email: 'a@example.com', guestConfirmed: true }).success, false);
+  assert.equal(onlineIntent.parse({ ...input, email: '  GUEST@example.COM ' }).email, 'guest@example.com');
+  assert.equal(staffIntent.safeParse({ ...input, guestConfirmed: false }).success, false);
+  assert.equal(staffIntent.safeParse({ ...input, guestConfirmed: true }).success, true);
+  assert.equal(staffIntent.safeParse({ ...input, guestConfirmed: true, notes: 'x'.repeat(256) }).success, false);
+  assert.equal(staffSearch.safeParse({ by: 'CODE', value: 'SK-0000123' }).success, false);
+});
+test('lookup preserves server decisions, previous arrivals and optional delivery evidence', () => {
+  for (const status of ['HELD', 'PARTIALLY_ARRIVED', 'ARRIVED', 'CANCELLED', 'NO_SHOW', 'HOLD_EXPIRED']) {
+    for (const deliveryStatus of ['SENT', 'FAILED', 'UNCERTAIN', 'NO_EMAIL', null]) {
+      const [parsed] = guestPage.parse({ items: [{ ...row, status, deliveryStatus }], pagination }).items;
+      assert.equal(parsed.arrivedGuestCount, 1);
+      assert.equal(parsed.canCancel, false);
+      assert.equal(parsed.deliveryStatus, deliveryStatus);
+      assert.equal(parsed.status, status);
+    }
+  }
+  assert.equal(staffPage.safeParse({ items: [row], pagination }).success, false);
+});
+test('public create and verified lookup remain independent of staff cookies', async t => {
+  const calls: RequestInit[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    calls.push(init);
+    if (calls.length === 1) return Response.json({ booking: row, accessToken: 'grant', expiresAt: at, deliveryStatus: 'UNCERTAIN' });
+    return Response.json({ items: [row], pagination });
+  });
+  const intent = { ...input, email: 'guest@example.com' };
+  const receipt = await createOnline(7, intent, 'challenge', '012345');
+  assert.equal(receipt.deliveryStatus, 'UNCERTAIN');
+  await guestBookingActions(receipt.accessToken).list(1, 10, new AbortController().signal);
+  assert.deepEqual(JSON.parse(String(calls[0].body)), { ...intent, challenge: 'challenge', code: '012345' });
+  assert.deepEqual(calls.map(call => call.credentials), ['omit', 'omit']);
+  assert.equal(new Headers(calls[0].headers).get('authorization'), null);
+  assert.equal(new Headers(calls[1].headers).get('authorization'), 'Bearer grant');
+});
+test('staff cancellation sends the reason and accepts the common cancellation receipt', async t => {
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.ok(url.endsWith('/programs/7/bookings/cancel'));
+    assert.equal(init.credentials, 'include');
+    assert.deepEqual(JSON.parse(String(init.body)), { bookingCode: row.bookingCode, reason: 'Guest request' });
+    return Response.json({ ...row, status: 'CANCELLED' });
+  });
+  assert.equal((await staffBookingActions(7).cancel(row.bookingCode, 'Guest request')).status, 'CANCELLED');
+});

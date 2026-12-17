@@ -9,6 +9,7 @@ import { CafeImage } from '@/shared/ui/cafe-image';
 import { formatEventTime } from '@/shared/lib/format-event-time';
 import { programDetailOptions } from '../api/public-programs.queries';
 import { ProgramFacts } from './program-facts';
+import { OnlineBooking } from '@/features/event-bookings';
 
 export function ProgramDetail({ id }: { id: number }) {
   const { t, i18n } = useTranslation('publicEvents');
@@ -25,7 +26,9 @@ export function ProgramDetail({ id }: { id: number }) {
       <CafeImage src={program.coverImageUrl} ratio="16 / 7" alt="" />
       <ProgramFacts program={program} />
       <Text style={{ whiteSpace: 'pre-line' }}>{program.description}</Text>
-      {program.publicationState === 'PUBLISHED' && <Stack>
+    </>}
+    <OnlineBooking key={id} programId={id} eligible={!result.isError && program?.kind === 'SPECIAL' && program.bookingAllowed} />
+    {program && !result.isError && program.publicationState === 'PUBLISHED' && <Stack>
         <Title order={2}>{t('schedule')}</Title>
         {!program.slots.length && <Text>{t('noSlots')}</Text>}
         {program.slots.map(slot => <Card key={slot.id} withBorder><Stack gap="xs">
@@ -34,7 +37,6 @@ export function ProgramDetail({ id }: { id: number }) {
           {slot.content && <Text>{slot.content}</Text>}
           {!!slot.artists.length && <Text>{slot.artists.join(', ')}</Text>}
         </Stack></Card>)}
-      </Stack>}
-    </>}
+    </Stack>}
   </Stack></Container>;
 }

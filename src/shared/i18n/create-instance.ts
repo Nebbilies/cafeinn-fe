@@ -16,14 +16,16 @@ import viShifts from './locales/vi/shifts.json';
 import enShifts from './locales/en/shifts.json';
 import viPublicEvents from './locales/vi/public-events.json';
 import enPublicEvents from './locales/en/public-events.json';
+import viBookings from './locales/vi/event-bookings.json';
+import enBookings from './locales/en/event-bookings.json';
 import { defaultLocale, locales, type Locale } from './config';
 
 export function createI18n(locale: Locale) {
   const instance = createInstance();
   void instance.use(initReactI18next).init({
     resources: {
-      vi: { common: vi, reports: viReports, payments: viPayments, tables: viTables, expenses: viExpenses, profit: viProfit, shifts: viShifts, publicEvents: viPublicEvents },
-      en: { common: en, reports: enReports, payments: enPayments, tables: enTables, expenses: enExpenses, profit: enProfit, shifts: enShifts, publicEvents: enPublicEvents },
+      vi: { common: vi, reports: viReports, payments: viPayments, tables: viTables, expenses: viExpenses, profit: viProfit, shifts: viShifts, publicEvents: viPublicEvents, bookings: viBookings },
+      en: { common: en, reports: enReports, payments: enPayments, tables: enTables, expenses: enExpenses, profit: enProfit, shifts: enShifts, publicEvents: enPublicEvents, bookings: enBookings },
     },
     lng: locale,
     fallbackLng: defaultLocale,

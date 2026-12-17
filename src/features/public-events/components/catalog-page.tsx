@@ -24,7 +24,8 @@ export function CatalogPage() {
   if (data && page > Math.max(1, data.pagination.totalPages)) setPage(Math.max(1, data.pagination.totalPages));
 
   return <Container size="lg" py="xl"><Stack gap="lg">
-    <Title>{t('title')}</Title>
+    <Group justify="space-between"><Title>{t('title')}</Title>
+      <Button component={Link} href="/booking-lookup" variant="light">{t('bookings:lookup')}</Button></Group>
     <form onSubmit={event => { event.preventDefault(); if (valid) { setFilters({ ...draft, search: draft.search.trim() }); setPage(1); } }}>
       <Group align="end" grow>
         <TextInput label={t('search')} type="search" maxLength={150} value={draft.search}
