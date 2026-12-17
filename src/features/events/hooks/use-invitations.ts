@@ -66,6 +66,8 @@ function useInvitationWrite<T>(
     retry: false,
     mutationFn: async (variables: T) => {
       requireAccess();
+      await client.fetchQuery({ ...sessionQuery, staleTime: 0 });
+      requireAccess();
       const result = await request(variables);
       requireAccess();
       return result;

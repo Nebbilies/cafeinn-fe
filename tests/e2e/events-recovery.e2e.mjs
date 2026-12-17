@@ -66,6 +66,11 @@ try {
   let writes = 0;
   let notices = [];
   let invitations = [];
+  const invitationWrites = [];
+  const lifecycleWrites = [];
+  let acceptLifecycle = false;
+  const artist = { id: 1, stageName: 'Test artist', kind: 'SOLO', email: 'artist@example.com',
+    phone: null, genre: null, notes: null, status: 'ACTIVE', invitationCount: 0, assignmentCount: 0, hasHistory: false };
   let failSecondPage = false;
   let secondPageReads = 0;
   await context.route('**/api/v1/**', async route => {
@@ -90,12 +95,26 @@ try {
       submittedOwner = fields.ownerAccountId;
       assert.notEqual(submittedOwner, cookieAccount);
       status = 409; body = { error: { code: 'DRAFT_OWNER_CHANGED' } };
+    } else if (request.method() === 'POST' && acceptLifecycle &&
+        ['/api/v1/programs/1/cancel', '/api/v1/programs/1/schedule-disruptions'].includes(path)) {
+      writes += 1;
+      const action = path.endsWith('/cancel') ? 'cancel' : 'disrupt';
+      lifecycleWrites.push({ action, ...request.postDataJSON() });
+      program.revision += 1;
+      program.publicationState = action === 'cancel' ? 'CANCELLED' : 'UPDATING';
+      if (action === 'cancel') program.status = 'CANCELLED';
+      body = { publicationState: program.publicationState, bookingAllowed: false,
+        programRevision: program.revision, delivery: { queued: 0 } };
     } else if (request.method() === 'POST' && acceptCreate && path.endsWith('/schedule-versions')) {
       writes += 1;
       program.revision += 1;
       body = { ...version(3, 'DRAFT'), programRevision: program.revision };
       versions = [body];
-    } else if (request.method() === 'POST') { writes += 1; status = 503; body = { error: { code: 'UNAVAILABLE' } }; }
+    } else if (request.method() === 'POST') {
+      writes += 1;
+      if (path.endsWith('/invitations')) invitationWrites.push(request.postDataJSON());
+      status = 503; body = { error: { code: 'UNAVAILABLE' } };
+    }
     else if (path === '/api/v1/programs/1') body = program;
     else if (path.endsWith('/schedule-versions')) {
       const number = Number(url.searchParams.get('page') ?? 1);
@@ -106,6 +125,8 @@ try {
     else if (/\/schedule-versions\/\d+$/.test(path)) body = versions.find(row => row.id === Number(path.split('/').at(-1)));
     else if (path.endsWith('/notifications')) body = page(notices);
     else if (path.endsWith('/invitations')) body = page(invitations);
+    else if (path === '/api/v1/artists') body = page([artist]);
+    else if (path === '/api/v1/artists/1') body = artist;
     else if (path.includes('/public/')) { status = 404; body = { error: { code: 'PUBLIC_PROGRAM_NOT_FOUND' } }; }
     else if (path.includes('areas')) { status = 404; body = { error: { code: 'NOT_FOUND' } }; }
     await route.fulfill({ status, json: body });
@@ -256,11 +277,13 @@ try {
   assert.equal(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1'))[0].value.stamp), 'replaced');
   await history.evaluate(() => { window.releaseRecovery = window.recoveryStore.holdRecovery('1:1:newer-workspace'); });
   await until(async () => history.evaluate(async () => (await navigator.locks.query()).held.some(lock => lock.name === 'cafeinn-draft:1:1:newer-workspace')), 'active recovery lease');
-  await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'replaced'));
+  assert.equal(await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'replaced')), false);
   assert.equal(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).length), 1);
   await history.evaluate(() => { window.releaseRecovery(); });
   await until(async () => history.evaluate(async () => !(await navigator.locks.query()).held.some(lock => lock.name === 'cafeinn-draft:1:1:newer-workspace')), 'recovery lease released');
-  await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'replaced'));
+  assert.equal(await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'newer')), false);
+  assert.equal(await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'replaced')), true);
+  assert.equal(await history.evaluate(() => window.recoveryStore.removeInactiveRecovery('1:1:newer-workspace', 'replaced')), true);
   assert.equal(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).length), 0);
   console.log('PASS older workspace cleanup and conditional source deletion preserve newer recovery records');
 
@@ -291,6 +314,86 @@ try {
   const seedRecovery = () => history.evaluate(({ key, draft }) => window.recoveryStore.writeRecovery(key, {
     owner: 1, generation: 'source', programId: 1, stamp: 'restored-source', draft,
   }), { key: recoveryKey, draft: retainedDraft });
+
+  const savedCover = 'https://example.com/saved-cover.png';
+  versions = [{ ...retainedDraft.base, snapshot: { ...retainedDraft.base.snapshot,
+    program: { ...retainedDraft.base.snapshot.program, coverImageUrl: savedCover } } }];
+  const coverPage = await context.newPage();
+  await coverPage.goto(origin + '/portal/events/1');
+  await coverPage.addScriptTag({ content: storeScript });
+  await coverPage.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+  await coverPage.getByRole('button', { name: text.editSnapshot, exact: true }).click();
+  await coverPage.getByRole('dialog').locator('input[type=file]').setInputFiles({
+    name: 'replacement.png', mimeType: 'image/png', buffer: Buffer.from('replacement cover'),
+  });
+  await coverPage.getByRole('dialog').getByRole('button', { name: text.apply, exact: true }).click();
+  await until(async () => coverPage.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1'))[0]?.value.draft.image instanceof File), 'cover replacement staged');
+  await coverPage.getByRole('button', { name: text.editSnapshot, exact: true }).click();
+  await coverPage.getByRole('dialog').getByRole('button', { name: labels.images.remove, exact: true }).click();
+  await coverPage.getByRole('dialog').getByRole('button', { name: text.apply, exact: true }).click();
+  await until(async () => coverPage.evaluate(async () => {
+    const draft = (await window.recoveryStore.readRecoveries('1:1'))[0]?.value.draft;
+    return draft && draft.image === undefined && draft.snapshot.program.coverImageUrl === 'https://example.com/saved-cover.png';
+  }), 'clearing replacement preserves saved cover');
+  await coverPage.getByRole('button', { name: text.editSnapshot, exact: true }).click();
+  await coverPage.getByRole('dialog').getByRole('button', { name: labels.images.remove, exact: true }).click();
+  await coverPage.getByRole('dialog').getByRole('button', { name: text.apply, exact: true }).click();
+  await until(async () => coverPage.evaluate(async () => {
+    const draft = (await window.recoveryStore.readRecoveries('1:1'))[0]?.value.draft;
+    return draft && draft.image === null && draft.snapshot.program.coverImageUrl === null;
+  }), 'explicit saved cover removal remains separate');
+  await coverPage.getByRole('button', { name: text.discard, exact: true }).click();
+  await coverPage.getByRole('dialog').getByRole('button', { name: text.discard, exact: true }).click();
+  await until(async () => history.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1')).length === 0), 'cover draft discarded');
+  await coverPage.close();
+  versions = [retainedDraft.base];
+  console.log('PASS clearing a reopened replacement retains the saved cover and explicit removal still removes it');
+
+  await seedRecovery();
+  const ownerPage = await context.newPage();
+  await ownerPage.goto(origin + '/portal/events/1');
+  await ownerPage.getByRole('button', { name: text.recoveryRestore.replace('{{version}}', '2'), exact: true }).click();
+  await until(async () => history.evaluate(async () => {
+    const rows = await window.recoveryStore.readRecoveries('1:1');
+    return rows.length === 1 && rows[0].key !== '1:1:failed-restore';
+  }), 'owner restored draft');
+  const stalePage = await context.newPage();
+  await stalePage.goto(origin + '/portal/events/1');
+  const staleRestore = stalePage.getByRole('button', { name: text.recoveryRestore.replace('{{version}}', '2'), exact: true });
+  await staleRestore.waitFor();
+  await ownerPage.getByRole('button', { name: text.discard, exact: true }).click();
+  await ownerPage.getByRole('dialog').getByRole('button', { name: text.discard, exact: true }).click();
+  await until(async () => history.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1')).length === 0), 'owner discarded source');
+  const revisionBeforeRestore = program.revision;
+  await staleRestore.click();
+  await staleRestore.waitFor({ state: 'hidden' });
+  await until(async () => !(await stalePage.getByText(text.unsavedShort, { exact: true }).count()), 'deleted recovery rejected');
+  assert.deepEqual(await history.evaluate(() => window.recoveryStore.readRecoveries('1:1')), []);
+  assert.equal(program.revision, revisionBeforeRestore);
+  await stalePage.close();
+  await ownerPage.close();
+  console.log('PASS a listed draft cannot be restored after its owner discards it');
+
+  await seedRecovery();
+  const changedPage = await context.newPage();
+  await changedPage.goto(origin + '/portal/events/1');
+  const changedRestore = changedPage.getByRole('button', { name: text.recoveryRestore.replace('{{version}}', '2'), exact: true });
+  await changedRestore.waitFor();
+  await history.evaluate(({ key, draft }) => window.recoveryStore.writeRecovery(key, {
+    owner: 1, generation: 'source', programId: 1, stamp: 'changed-before-restore',
+    draft: { ...draft, snapshot: { ...draft.snapshot, program: { ...draft.snapshot.program, name: 'Changed before restore' } } },
+  }), { key: recoveryKey, draft: retainedDraft });
+  await changedRestore.click();
+  await until(async () => changedRestore.isVisible() &&
+    !(await changedPage.getByText(text.unsavedShort, { exact: true }).count()), 'changed recovery refreshed');
+  assert.equal(await history.evaluate(async () => (await window.recoveryStore.readRecoveries('1:1')).length), 1);
+  await history.evaluate(key => window.recoveryStore.removeRecovery(key, 'changed-before-restore'), recoveryKey);
+  await changedPage.close();
+  console.log('PASS changed source stamps require a new restore decision');
+
   await seedRecovery();
   const discardPage = await context.newPage();
   await discardPage.addInitScript(() => {
@@ -348,6 +451,33 @@ try {
   console.log('PASS failed restore discard, guarded Back retry and active source warning');
 
   await seedRecovery();
+  await history.evaluate(key => { window.releaseRecovery = window.recoveryStore.holdRecovery(key); }, recoveryKey);
+  await until(async () => history.evaluate(key => navigator.locks.query().then(locks =>
+    locks.held.some(lock => lock.name === 'cafeinn-draft:' + key)), recoveryKey), 'changing source is actively locked');
+  await discardPage.goto(origin + '/portal/events/1');
+  await restoreDiscard.click();
+  await until(async () => history.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1')).length === 2), 'source copied before it changes');
+  await history.evaluate(() => { window.releaseRecovery(); });
+  await history.evaluate(({ key, draft }) => window.recoveryStore.writeRecovery(key, {
+    owner: 1, generation: 'source', programId: 1, stamp: 'newer-source',
+    draft: { ...draft, snapshot: { ...draft.snapshot, program: { ...draft.snapshot.program, name: 'Newer source copy' } } },
+  }), { key: recoveryKey, draft: retainedDraft });
+  await back.click();
+  await discardPage.getByRole('dialog').getByRole('button', {
+    name: labels.events.workspace.discardAndLeave, exact: true,
+  }).click();
+  await retained.getByText(text.recoverySourceRetained).waitFor();
+  const newerSource = await history.evaluate(() => window.recoveryStore.readRecoveries('1:1'));
+  assert.equal(newerSource.length, 1);
+  assert.equal(newerSource[0].value.stamp, 'newer-source');
+  assert.equal(newerSource[0].value.draft.snapshot.program.name, 'Newer source copy');
+  await retained.getByRole('button', { name: labels.events.workspace.backToEvents, exact: true }).click();
+  await discardPage.waitForURL(origin + '/portal/events');
+  await history.evaluate(key => window.recoveryStore.removeRecovery(key, 'newer-source'), recoveryKey);
+  console.log('PASS changed recovery stamps preserve the newer copy and warn before leaving');
+
+  await seedRecovery();
   await discardPage.goto(origin + '/portal/events/1');
   await restoreDiscard.click();
   program.revision += 1;
@@ -381,6 +511,32 @@ try {
     (await window.recoveryStore.readRecoveries('1:1')).length === 0), 'comparison draft discarded');
   await discardPage.close();
   await history.close();
+
+  for (const switchAccount of [false, true]) {
+    cookieAccount = 1;
+    const invite = await context.newPage();
+    await invite.goto(origin + '/portal/events/1');
+    await invite.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+    await invite.getByRole('button', { name: text.inviteDraft, exact: true }).click();
+    const compose = invite.getByRole('dialog');
+    await compose.getByLabel(labels.events.artists.pickerLabel, { exact: true }).click();
+    await compose.getByRole('option', { name: /Test artist/ }).click();
+    await compose.getByRole('textbox', { name: labels.events.invitations.fields.content }).fill('Reviewed draft invitation');
+    const previousInvitations = invitationWrites.length;
+    if (switchAccount) cookieAccount = 2;
+    await compose.getByRole('button', { name: labels.events.invitations.actions.send, exact: true }).click();
+    if (switchAccount) {
+      await invite.getByText('Event staff 2', { exact: true }).waitFor();
+      assert.equal(invitationWrites.length, previousInvitations);
+    } else {
+      await until(() => invitationWrites.length === previousInvitations + 1, 'same-account draft invitation submitted');
+      assert.equal(invitationWrites.at(-1).scheduleVersionId, versions[0].id);
+      assert.equal(invitationWrites.at(-1).artistId, 1);
+      assert.equal(invitationWrites.at(-1).content, 'Reviewed draft invitation');
+    }
+    await invite.close();
+  }
+  console.log('PASS draft invitation preflight preserves same-account submits and blocks an unobserved account switch');
 
   program.publicationState = 'PUBLISHED';
   invitations = [{ id: 1, programId: 1, artistId: 1, title: 'Confirmed artist', artistName: 'Test artist',
@@ -433,6 +589,50 @@ try {
   await ended.getByRole('dialog').getByRole('textbox').waitFor();
   console.log('PASS ended programs retain access to the reasoned cancellation workflow');
   await ended.close();
+
+  program.startsAt = date;
+  program.endsAt = endsAt;
+  program.publicationState = 'PUBLISHED';
+  versions = [{ ...version(2, 'DRAFT'), programRevision: program.revision }];
+  acceptLifecycle = true;
+  const pending = await context.newPage();
+  await pending.addInitScript(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (...args) => {
+      if (window.blockStorage) throw new Error('Injected storage failure');
+      return open(...args);
+    };
+  });
+  await pending.goto(origin + '/portal/events/1');
+  await pending.getByRole('tab', { name: labels.events.workspace.schedulesTab }).click();
+  await pending.getByRole('button', { name: text.actions.addSlot, exact: true }).click();
+  await pending.getByRole('dialog').getByRole('textbox', { name: text.fields.stage }).fill('Main');
+  const localContent = 'Unpersisted schedule edits';
+  await pending.getByRole('dialog').getByLabel(text.content, { exact: true }).fill(localContent);
+  await pending.evaluate(() => { window.blockStorage = true; });
+  await pending.getByRole('dialog').getByRole('button', { name: text.apply, exact: true }).click();
+  await pending.getByText(text.recoveryStorageError, { exact: true }).waitFor();
+  const localSlot = pending.getByRole('table', { name: text.slotList }).getByText(localContent, { exact: true });
+  for (const action of ['disrupt', 'cancel']) {
+    const revision = program.revision;
+    await pending.getByRole('button', { name: labels.events.workspace.programActions, exact: true }).click();
+    await pending.getByRole('menuitem', {
+      name: action === 'cancel' ? text.actions.cancelProgram : text.lifecycle.disrupt, exact: true,
+    }).click();
+    await pending.getByRole('dialog').getByRole('textbox').fill('Stop booking while preserving local work');
+    await pending.getByRole('dialog').getByRole('button', { name: text.lifecycle[action + 'Confirm'], exact: true }).click();
+    await pending.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(lifecycleWrites.at(-1).action, action);
+    assert.equal(lifecycleWrites.at(-1).programRevision, revision);
+    await localSlot.waitFor();
+    await pending.getByText(text.recoveryStorageError, { exact: true }).waitFor();
+  }
+  await pending.evaluate(() => { window.blockStorage = false; });
+  await pending.addScriptTag({ content: storeScript });
+  assert.deepEqual(await pending.evaluate(() => window.recoveryStore.readRecoveries('1:1')), []);
+  await localSlot.waitFor();
+  await pending.close();
+  console.log('PASS disruption and cancellation preserve unpersisted edits while browser storage fails');
 } catch (error) {
   console.error(log.slice(-3000));
   throw error;

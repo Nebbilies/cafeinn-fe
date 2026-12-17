@@ -236,6 +236,7 @@ export function ScheduleEditor({ program, detail, draft, editable, conflictingSl
           closeButtonProps={{ 'aria-label': t('auth.closeDialog') }}>
           <ProgramFormBody program={reviewed} onClose={close} canSubmit={!locked} schedule={{
             musicCutoff: snapshot?.musicCutoff ?? null, image: draft?.image,
+            savedCoverUrl: programForSnapshot(program, (draft?.base ?? detail).snapshot).coverImageUrl,
             onApply: (fields, musicCutoff, image) => {
               if (!locked) onChange?.({ ...(draft ?? startDraft(detail)), image,
                 snapshot: { program: { ...fields, kind: program.kind }, musicCutoff } });

@@ -42,11 +42,33 @@ export function writeRecovery(key: string, value: unknown) {
   return transaction<void>('readwrite', store => { store.put(value, key); });
 }
 
+export function copyRecovery(source: { key: string; stamp?: string }, key: string, value: unknown) {
+  // Check and copy atomically so a stale listing cannot resurrect a discarded draft.
+  return transaction<boolean>('readwrite', (store, result) => {
+    const request = store.get(source.key);
+    request.onsuccess = () => {
+      const current = request.result;
+      if (!current || current.stamp !== source.stamp) {
+        result(false);
+        return;
+      }
+      store.put(value, key);
+      result(true);
+    };
+  });
+}
+
 export function removeRecovery(key: string, stamp: string | undefined) {
-  return transaction<void>('readwrite', store => {
+  return transaction<boolean>('readwrite', (store, result) => {
     const request = store.get(key);
     request.onsuccess = () => {
-      if (request.result && request.result.stamp === stamp) store.delete(key);
+      const current = request.result;
+      if (current && current.stamp !== stamp) {
+        result(false);
+        return;
+      }
+      if (current) store.delete(key);
+      result(true);
     };
   });
 }
@@ -66,7 +88,6 @@ export async function removeInactiveRecovery(key: string, stamp: string | undefi
   if (!navigator.locks) return false;
   return navigator.locks.request('cafeinn-draft:' + key, { ifAvailable: true }, async lock => {
     if (!lock) return false;
-    await removeRecovery(key, stamp);
-    return true;
+    return removeRecovery(key, stamp);
   });
 }

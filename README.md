@@ -32,7 +32,7 @@ Open [http://localhost:3000](http://localhost:3000). A compatible CafeInn backen
 
 The event schedule workspace requires CafeInn backend revision `654d705` (or a descendant retaining its contract). Draft saves include the required `ownerAccountId` in JSON or multipart `fields`; the backend checks it against the authenticated account before uploading a cover and again in the save transaction. Older schedule schemas that reject this field are incompatible.
 
-Schedule and delivery writes recheck the session before submitting a confirmation. Release, disruption, and notification retry still need a backend account precondition, checked in the same transaction as the operation, to bind the confirming account atomically. The current backend accepts only the program revision, invitation/notice identity, and uncertain attempt preconditions for these actions. A cookie switch between session verification and the write remains possible; the frontend does not send unsupported account fields to those endpoints.
+Schedule, invitation, and delivery writes recheck the session before submitting a confirmation. Draft invitations, release, disruption, and notification retry still need a backend account precondition, checked in the same transaction as the operation, to bind the confirming account atomically. A cookie switch between session verification and the write remains possible; the frontend does not send unsupported account fields to those endpoints.
 
 Production:
 

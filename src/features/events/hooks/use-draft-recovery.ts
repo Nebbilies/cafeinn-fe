@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { scheduleSlotSchema, scheduleVersionSchema, snapshotSchema } from '../schemas/schedule.schema';
 import type { ScheduleDraft } from '../schemas/schedule-draft';
-import { holdRecovery, readRecoveries, removeInactiveRecovery, removeRecovery, writeRecovery } from '../api/draft-recovery.store';
+import { copyRecovery, holdRecovery, readRecoveries, removeInactiveRecovery, removeRecovery, writeRecovery } from '../api/draft-recovery.store';
 
 const coverReplacement = z.looseObject({
   image: z.instanceof(File),
@@ -75,10 +75,21 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
         if (sequence.current === current) setRecoveryRead(recovered);
       } else if (next.kind === 'write') {
         const stamp = crypto.randomUUID();
-        const stored = storedDraft.parse({ owner, generation, programId: Number(programId), stamp, draft: next.draft });
-        await writeRecovery(key, stored);
-        lastStamp.current = stamp;
         const record = source.current;
+        const value = storedDraft.parse({ owner, generation, programId: Number(programId), stamp, draft: next.draft });
+        if (record && !lastStamp.current) {
+          if (!(await copyRecovery(record, key, value))) {
+            const recovered = await read();
+            if (sequence.current === current) {
+              source.current = null;
+              setDraftState(null);
+              setRecoveryRead(recovered);
+              operation.current = { kind: 'read' };
+            }
+            return;
+          }
+        } else await writeRecovery(key, value);
+        lastStamp.current = stamp;
         if (record && await removeInactiveRecovery(record.key, record.stamp)) source.current = null;
       } else {
         const record = source.current;

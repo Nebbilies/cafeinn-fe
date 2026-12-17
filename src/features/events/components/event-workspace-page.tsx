@@ -56,7 +56,9 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
   const ready = detail.isSuccess && detail.fetchStatus === 'idle';
   const active = !!program && canSendInvitation(program);
   const canChange = ready && active && !draft;
-  const canCancel = ready && program?.status !== 'CANCELLED' && !draft;
+  const canDisrupt = ready && active;
+  const canCancel = ready && program?.status !== 'CANCELLED';
+  const lifecycleReady = { cancel: canCancel, disrupt: canDisrupt, release: canChange };
   const displayState = program ? getProgramDisplayState(program) : null;
 
   function discardAndLeave() {
@@ -181,13 +183,13 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
               {ready && program.status !== 'CANCELLED' && (
                 <Menu position="bottom-end">
                   <Menu.Target>
-                    <Button variant="default" size="sm" disabled={!canChange && !canCancel}
+                    <Button variant="default" size="sm" disabled={!canDisrupt && !canCancel}
                       rightSection={<CafeIcon name="chevron-down" size={14} />}>
                       {t('events.workspace.programActions')}
                     </Button>
                   </Menu.Target>
                   <Menu.Dropdown>
-                    {active && program.publicationState === 'PUBLISHED' && <Menu.Item disabled={!canChange}
+                    {active && program.publicationState === 'PUBLISHED' && <Menu.Item disabled={!canDisrupt}
                       onClick={() => setTarget({ action: 'disrupt', programRevision: program.revision })}>
                       {t('events.schedules.lifecycle.disrupt')}
                     </Menu.Item>}
@@ -257,7 +259,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
 
             {target && <ProgramLifecycleModal
               target={target}
-              ready={target.action === 'cancel' ? canCancel : canChange}
+              ready={lifecycleReady[target.action]}
               program={program}
               onClose={() => setTarget(null)}
               onDone={(queued, revision) => {

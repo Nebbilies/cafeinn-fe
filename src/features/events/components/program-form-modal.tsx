@@ -57,6 +57,7 @@ function defaultDateToday(): string {
 
 type SnapshotEdit = {
   image: ImageChange;
+  savedCoverUrl: string | null;
   musicCutoff: string | null;
   onApply: (snapshot: EditableProgramSnapshot, cutoff: string | null, image: ImageChange) => void;
 };
@@ -96,7 +97,7 @@ export function ProgramFormBody({
   const [description, setDescription] = useState(
     initialSpecial?.description ?? initialRecurring?.description ?? '',
   );
-  const currentCoverUrl = program?.coverImageUrl ?? null;
+  const currentCoverUrl = schedule ? schedule.savedCoverUrl : program?.coverImageUrl ?? null;
   const [coverImage, setCoverImage] = useState<ImageChange>(schedule?.image);
   const [cutoff, setCutoff] = useState(schedule?.musicCutoff ?? '');
   const coverImageUrl = coverImage === undefined ? currentCoverUrl ?? '' : '';
