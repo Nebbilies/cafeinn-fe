@@ -34,6 +34,13 @@ export function hasProgramAccess(client: QueryClient, scope: Scope) {
     !client.getQueryData(programKeys.access(scope));
 }
 
+// Observe shared-cookie changes before submitting a confirmation from this tab.
+// Atomic actor binding still requires a backend precondition on the write itself.
+export async function verifyProgramSession(client: QueryClient, scope: Scope) {
+  await client.fetchQuery({ ...sessionQuery, staleTime: 0 });
+  if (!hasProgramAccess(client, scope)) throw new Error('Program session changed');
+}
+
 // A delayed success or denial belongs to the login that started the request.
 export async function programRequest<T>(
   client: QueryClient,
