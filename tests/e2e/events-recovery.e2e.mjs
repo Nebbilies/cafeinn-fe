@@ -395,6 +395,59 @@ try {
   console.log('PASS changed source stamps require a new restore decision');
 
   await seedRecovery();
+  const delayedRestore = await context.newPage();
+  await delayedRestore.addInitScript(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (...args) => {
+      const request = open(...args);
+      request.addEventListener('success', event => {
+        if (args[0] !== 'cafeinn-event-drafts' || !window.pauseDraftStorage) return;
+        window.pauseDraftStorage = false;
+        event.stopImmediatePropagation();
+        window.resumeDraftStorage = () => request.dispatchEvent(new Event('success'));
+      });
+      return request;
+    };
+  });
+  await delayedRestore.goto(origin + '/portal/events/1');
+  const delayedButton = delayedRestore.getByRole('button', {
+    name: text.recoveryRestore.replace('{{version}}', '2'), exact: true,
+  });
+  await delayedButton.waitFor();
+  await delayedRestore.evaluate(() => { window.pauseDraftStorage = true; });
+  await delayedButton.click();
+  await until(async () => delayedRestore.evaluate(() => !!window.resumeDraftStorage), 'restore copy paused');
+  await history.evaluate(key => window.recoveryStore.removeRecovery(key, 'restored-source'), recoveryKey);
+  await delayedRestore.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).first().click();
+  await delayedRestore.getByText(text.uncertainWrite, { exact: true }).waitFor({ state: 'hidden' });
+  assert.equal(await delayedRestore.getByRole('button', { name: text.editSnapshot, exact: true }).count(), 0);
+  assert.equal(await delayedRestore.getByRole('button', { name: text.actions.addSlot, exact: true }).count(), 0);
+  await delayedRestore.evaluate(() => { window.resumeDraftStorage(); });
+  await until(async () => !(await delayedRestore.getByText(text.unsavedShort, { exact: true }).count()), 'rejected restore settled');
+  assert.deepEqual(await history.evaluate(() => window.recoveryStore.readRecoveries('1:1')), []);
+
+  await delayedRestore.getByRole('button', { name: text.editSnapshot, exact: true }).click();
+  await delayedRestore.getByRole('dialog').getByRole('textbox', { name: labels.events.programs.fields.description, exact: true })
+    .fill('First queued edit');
+  await delayedRestore.evaluate(() => { window.pauseDraftStorage = true; window.resumeDraftStorage = null; });
+  await delayedRestore.getByRole('dialog').getByRole('button', { name: text.apply, exact: true }).click();
+  await until(async () => delayedRestore.evaluate(() => !!window.resumeDraftStorage), 'ordinary draft save paused');
+  await delayedRestore.getByRole('button', { name: text.editSnapshot, exact: true }).click();
+  await delayedRestore.getByRole('dialog').getByRole('textbox', { name: labels.events.programs.fields.description, exact: true })
+    .fill('Latest queued edit');
+  await delayedRestore.getByRole('dialog').getByRole('button', { name: text.apply, exact: true }).click();
+  await delayedRestore.evaluate(() => { window.resumeDraftStorage(); });
+  await until(async () => history.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1'))[0]?.value.draft.snapshot.program.description === 'Latest queued edit'),
+  'edits during queued saves persisted');
+  await delayedRestore.getByRole('button', { name: text.discard, exact: true }).click();
+  await delayedRestore.getByRole('dialog').getByRole('button', { name: text.discard, exact: true }).click();
+  await until(async () => history.evaluate(async () =>
+    (await window.recoveryStore.readRecoveries('1:1')).length === 0), 'queued edits discarded');
+  await delayedRestore.close();
+  console.log('PASS Refresh keeps editing locked only during the initial restore copy, while queued saves remain editable');
+
+  await seedRecovery();
   const discardPage = await context.newPage();
   await discardPage.addInitScript(() => {
     const open = indexedDB.open.bind(indexedDB);

@@ -37,7 +37,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
   const directory = useProgramAreas();
   const router = useRouter();
   const [target, setTarget] = useState<LifecycleTarget | null>(null);
-  const { draft, setDraft, recoveries, unreadableRecovery, restore, retry, discard, discardPending, loading, saved, error: storageError } =
+  const { draft, setDraft, recoveries, unreadableRecovery, restore, restorePending, retry, discard, discardPending, loading, saved, error: storageError } =
     useDraftRecovery(owner, generation, /^\d+$/.test(rawId) ? String(Number(rawId)) : rawId);
   const [restored, setRestored] = useState(false);
   const [scheduleMounted, setScheduleMounted] = useState(!showOverview);
@@ -223,7 +223,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
               <Tabs.Panel value="schedules" pt="md" keepMounted>
                 {scheduleMounted && (
                   <ScheduleTimeline key={restored ? 'restored' : 'schedule'} program={program}
-                    ready={ready && !loading && !storageError && !discardPending && recoveries.length === 0} active={active}
+                    ready={ready && !loading && !storageError && !discardPending && !restorePending && recoveries.length === 0} active={active}
                     draft={draft} setDraft={setDraft} recoveryReady={saved && !storageError} restored={restored}
                     discardPending={discardPending} onDiscard={onDone => discard(sourceRetained => {
                       setRetainedSource(sourceRetained);

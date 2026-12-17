@@ -45,6 +45,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState(false);
   const [discardPending, setDiscardPending] = useState(false);
+  const [restorePending, setRestorePending] = useState(false);
   const mounted = useRef(false);
   const queue = useRef(Promise.resolve());
   const sequence = useRef(0);
@@ -82,6 +83,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
             const recovered = await read();
             if (sequence.current === current) {
               source.current = null;
+              setRestorePending(false);
               setDraftState(null);
               setRecoveryRead(recovered);
               operation.current = { kind: 'read' };
@@ -90,6 +92,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
           }
         } else await writeRecovery(key, value);
         lastStamp.current = stamp;
+        setRestorePending(false);
         if (record && await removeInactiveRecovery(record.key, record.stamp)) source.current = null;
       } else {
         const record = source.current;
@@ -108,6 +111,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
       if (!mounted.current || sequence.current !== current) return;
       setSaved(true);
       setLoading(false);
+      if (next.kind === 'clear' || next.kind === 'discard') setRestorePending(false);
       if (next.kind === 'discard') {
         operation.current = { kind: 'clear' };
         setDraftState(null);
@@ -140,14 +144,17 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
   }, [read]);
 
   const setDraft = (next: ScheduleDraft | null) => {
-    if (operation.current.kind === 'discard') return;
+    if (operation.current.kind === 'discard' || (next && source.current && !lastStamp.current)) return;
     setDraftState(next);
     run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
   };
   const restore = (record: Recovery) => {
+    if (operation.current.kind === 'discard') return;
     source.current = record;
+    setRestorePending(true);
     setRecoveryRead(current => ({ ...current, recoveries: [] }));
-    setDraft(record.draft);
+    setDraftState(record.draft);
+    run({ kind: 'write', draft: record.draft });
   };
   const discard = (onDone: (sourceRetained: boolean) => void) => {
     if (operation.current.kind === 'discard') return;
@@ -155,5 +162,5 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
     run({ kind: 'discard', onDone });
   };
   const retry = () => run(operation.current);
-  return { draft, setDraft, recoveries, unreadableRecovery, restore, retry, discard, discardPending, loading, saved, error };
+  return { draft, setDraft, recoveries, unreadableRecovery, restore, restorePending, retry, discard, discardPending, loading, saved, error };
 }
