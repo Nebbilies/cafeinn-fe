@@ -224,7 +224,9 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
                 {scheduleMounted && (
                   <ScheduleTimeline key={restored ? 'restored' : 'schedule'} program={program}
                     ready={ready && !loading && !storageError && !discardPending && !restorePending && recoveries.length === 0} active={active}
-                    draft={draft} setDraft={setDraft} recoveryReady={saved && !storageError} restored={restored}
+                    draft={draft} setDraft={next => setDraft(next, sourceRetained => {
+                      if (sourceRetained) setRetainedSource(true);
+                    })} recoveryReady={saved && !storageError} restored={restored}
                     discardPending={discardPending} onDiscard={onDone => discard(sourceRetained => {
                       setRetainedSource(sourceRetained);
                       onDone();

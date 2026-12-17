@@ -62,6 +62,7 @@ try {
   let cookieAccount = 1;
   let submittedOwner;
   let acceptCreate = false;
+  let acceptSave = false;
   let switchDuringSave = false;
   let writes = 0;
   let notices = [];
@@ -93,8 +94,15 @@ try {
         assert.equal(Object.hasOwn(fields.snapshot.program, 'coverImageUrl'), false);
       }
       submittedOwner = fields.ownerAccountId;
-      assert.notEqual(submittedOwner, cookieAccount);
-      status = 409; body = { error: { code: 'DRAFT_OWNER_CHANGED' } };
+      if (acceptSave) {
+        assert.equal(submittedOwner, cookieAccount);
+        program.revision += 1;
+        body = { ...versions[0], programRevision: program.revision, snapshot: fields.snapshot };
+        versions = [body];
+      } else {
+        assert.notEqual(submittedOwner, cookieAccount);
+        status = 409; body = { error: { code: 'DRAFT_OWNER_CHANGED' } };
+      }
     } else if (request.method() === 'POST' && acceptLifecycle &&
         ['/api/v1/programs/1/cancel', '/api/v1/programs/1/schedule-disruptions'].includes(path)) {
       writes += 1;
@@ -563,6 +571,68 @@ try {
   await until(async () => history.evaluate(async () =>
     (await window.recoveryStore.readRecoveries('1:1')).length === 0), 'comparison draft discarded');
   await discardPage.close();
+
+  acceptSave = true;
+  for (const sourceState of ['inactive', 'active', 'changed', 'no-locks']) {
+    const key = '1:1:save-source';
+    const base = { ...version(2, 'DRAFT'), programRevision: program.revision };
+    versions = [base];
+    await history.evaluate(({ key, draft }) => window.recoveryStore.writeRecovery(key, {
+      owner: 1, generation: 'source', programId: 1, stamp: 'save-source', draft,
+    }), { key, draft: { ...retainedDraft, base } });
+    if (sourceState !== 'no-locks') {
+      await history.evaluate(key => { window.releaseRecovery = window.recoveryStore.holdRecovery(key); }, key);
+      await until(async () => history.evaluate(key => navigator.locks.query().then(locks =>
+        locks.held.some(lock => lock.name === 'cafeinn-draft:' + key)), key), 'save source is actively locked');
+    }
+    const saver = await context.newPage();
+    if (sourceState === 'no-locks') {
+      await saver.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+    }
+    await saver.goto(origin + '/portal/events/1');
+    await saver.getByRole('button', { name: text.recoveryRestore.replace('{{version}}', '2'), exact: true }).click();
+    await until(async () => history.evaluate(async () =>
+      (await window.recoveryStore.readRecoveries('1:1')).length === 2), 'source retained during restore before save');
+    await saver.getByRole('button', { name: labels.events.invitations.actions.refresh, exact: true }).first().click();
+    const save = saver.getByRole('button', { name: text.save, exact: true });
+    await until(() => save.isEnabled(), 'restored draft ready to save');
+    if (sourceState === 'inactive' || sourceState === 'changed') {
+      await history.evaluate(() => { window.releaseRecovery(); });
+      await until(async () => history.evaluate(key => navigator.locks.query().then(locks =>
+        !locks.held.some(lock => lock.name === 'cafeinn-draft:' + key)), key), 'source lock released before save');
+    }
+    if (sourceState === 'changed') {
+      await history.evaluate(async key => {
+        const source = (await window.recoveryStore.readRecoveries('1:1')).find(row => row.key === key).value;
+        await window.recoveryStore.writeRecovery(key, { ...source, stamp: 'save-newer',
+          draft: { ...source.draft, snapshot: { ...source.draft.snapshot,
+            program: { ...source.draft.snapshot.program, name: 'Newer browser source' } } } });
+      }, key);
+    }
+    await save.click();
+    await saver.getByText(text.success.save.replace('{{version}}', '2'), { exact: true }).waitFor();
+    await until(async () => history.evaluate(async () =>
+      (await window.recoveryStore.readRecoveries('1:1')).every(row => row.key === '1:1:save-source')),
+    'saved destination cleared');
+    const remaining = await history.evaluate(() => window.recoveryStore.readRecoveries('1:1'));
+    if (sourceState === 'inactive') {
+      assert.deepEqual(remaining, []);
+      assert.equal(await saver.getByText(text.recoverySourceRetained, { exact: true }).count(), 0);
+    } else {
+      await saver.getByText(text.recoverySourceRetained, { exact: true }).waitFor();
+      assert.equal(remaining.length, 1);
+      assert.equal(remaining[0].value.stamp, sourceState === 'changed' ? 'save-newer' : 'save-source');
+      if (sourceState === 'changed') assert.equal(remaining[0].value.draft.snapshot.program.name, 'Newer browser source');
+      if (sourceState === 'active') await history.evaluate(() => { window.releaseRecovery(); });
+      await history.evaluate(({ key, stamp }) => window.recoveryStore.removeRecovery(key, stamp), {
+        key, stamp: remaining[0].value.stamp,
+      });
+    }
+    await saver.close();
+  }
+  acceptSave = false;
+  console.log('PASS save acknowledges active, newer and unverified source copies, and safely removes an idle unchanged source');
+
   await history.close();
 
   for (const switchAccount of [false, true]) {

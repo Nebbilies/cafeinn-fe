@@ -31,7 +31,7 @@ type Recovery = { key: string; stamp?: string; draft: ScheduleDraft };
 type Operation =
   | { kind: 'read' }
   | { kind: 'write'; draft: ScheduleDraft }
-  | { kind: 'clear' }
+  | { kind: 'clear'; onDone?: (sourceRetained: boolean) => void }
   | { kind: 'discard'; onDone: (sourceRetained: boolean) => void };
 
 export function useDraftRecovery(owner: number, generation: string, programId: string) {
@@ -96,7 +96,7 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
         if (record && await removeInactiveRecovery(record.key, record.stamp)) source.current = null;
       } else {
         const record = source.current;
-        if (next.kind === 'discard' && record) {
+        if (record) {
           sourceRetained = !(await removeInactiveRecovery(record.key, record.stamp));
         }
         if (lastStamp.current) {
@@ -108,7 +108,9 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
     });
     queue.current = task;
     void task.then(() => {
-      if (!mounted.current || sequence.current !== current) return;
+      if (!mounted.current) return;
+      if (next.kind === 'clear') next.onDone?.(sourceRetained);
+      if (sequence.current !== current) return;
       setSaved(true);
       setLoading(false);
       if (next.kind === 'clear' || next.kind === 'discard') setRestorePending(false);
@@ -143,10 +145,10 @@ export function useDraftRecovery(owner: number, generation: string, programId: s
     return () => { alive = false; };
   }, [read]);
 
-  const setDraft = (next: ScheduleDraft | null) => {
+  const setDraft = (next: ScheduleDraft | null, onCleared?: (sourceRetained: boolean) => void) => {
     if (operation.current.kind === 'discard' || (next && source.current && !lastStamp.current)) return;
     setDraftState(next);
-    run(next ? { kind: 'write', draft: next } : { kind: 'clear' });
+    run(next ? { kind: 'write', draft: next } : { kind: 'clear', onDone: onCleared });
   };
   const restore = (record: Recovery) => {
     if (operation.current.kind === 'discard') return;
