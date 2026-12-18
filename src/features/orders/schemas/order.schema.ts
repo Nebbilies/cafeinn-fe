@@ -14,7 +14,7 @@ export const serviceTypeSchema = z.enum(['DINE_IN', 'STUDY_ROOM', 'TAKEAWAY']);
 export const orderStatusSchema = z.enum(['OPEN', 'PAID', 'CANCELLED']);
 export const menuItemStatusSchema = z.enum(['AVAILABLE', 'OUT_OF_STOCK', 'DISCONTINUED']);
 export const orderItemStatusSchema = z.enum(['PENDING', 'PREPARED', 'CANCELLED']);
-export const orderActionSchema = z.enum(['ADD_ITEMS', 'CHANGE_ITEMS', 'CANCEL_ITEMS', 'CANCEL_ORDER', 'PAY']);
+export const orderActionSchema = z.enum(['ADD_ITEMS', 'CANCEL_ITEMS', 'CANCEL_ORDER', 'PAY']);
 /** Why "Hủy đơn" is not offered (BL-062 X3, X6). */
 export const cancelBlockerSchema = z.enum(['ITEMS_PREPARED', 'OTHER_CHARGES', 'PAYMENT_IN_PROGRESS']);
 /** Derived by the server from the order and its collections (BL-060 D6). */

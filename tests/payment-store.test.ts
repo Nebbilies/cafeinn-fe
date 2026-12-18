@@ -31,7 +31,7 @@ test('P1 paid, cancelled, nothing due, pending QR and reconciliation each block 
   rejects(() => env.payments.requestQr(cancelled.id, { expectedAmount: 115_000, requestId: env.id() }), 'ORDER_CANCELLED');
 
   const empty = env.tableOrder(3);
-  for (const item of env.orders.getOrder(empty.id).items) env.orders.changeOrderItem(empty.id, item.id, { quantity: 0, requestId: env.id() });
+  for (const item of env.orders.getOrder(empty.id).items) env.orders.cancelOrderItem(empty.id, item.id, { quantity: item.remainingQuantity, reason: 'Nhập nhầm', requestId: env.id() });
   assert.deepEqual(env.payments.getPaymentSummary(empty.id).blockers, ['NOTHING_TO_COLLECT']);
   rejects(() => env.payments.payCash(empty.id, { expectedAmount: 0, cashReceived: 0, requestId: env.id() }), 'NOTHING_TO_COLLECT');
 

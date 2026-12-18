@@ -73,10 +73,6 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
     return line;
   }
 
-  function deleteLine(line: FixtureOrderLine) {
-    lines.splice(lines.indexOf(line), 1);
-  }
-
   /** An order without a service type was created by checkout or transfer for a rental (BL-057). */
   const serviceTypeOf = (order: FixtureOrder) => order.serviceType ?? 'STUDY_ROOM';
 
@@ -121,7 +117,6 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
     findRental,
     syncOrderSummary,
     addLine,
-    deleteLine,
     serviceTypeOf,
     currentRentalOf,
     createdAtOf,

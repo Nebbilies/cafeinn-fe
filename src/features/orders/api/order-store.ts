@@ -76,7 +76,7 @@ export function createOrderStore(pos: PosFixtureState) {
         cancelledUnits: items.reduce((sum, item) => sum + item.cancelledQuantity, 0),
       },
       allowedActions: [
-        ...(changeable ? ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] : []),
+        ...(changeable ? ['ADD_ITEMS' as const] : []),
         ...(changeable && items.some((item) => item.remainingQuantity > 0) ? ['CANCEL_ITEMS' as const] : []),
         ...(order.status === 'OPEN' && cancelBlockers.length === 0 ? ['CANCEL_ORDER' as const] : []),
         ...(order.status === 'OPEN' && due > 0 ? ['PAY' as const] : []),
@@ -381,28 +381,6 @@ export function createOrderStore(pos: PosFixtureState) {
         pos.record('ORDER_CANCELLED', order.id, { reason: text, units: units.map(({ line, quantity }) => ({ orderItemId: line.id, quantity })) });
         return toOrderDto(order);
       }, String(orderId));
-    },
-
-    /** R8a: lower a sent line to `quantity`, never below its prepared and cancelled units. */
-    changeOrderItem(orderId: number, itemId: number, { quantity, requestId }: { quantity: number; requestId: string }): Order {
-      return replay('change', requestId, () => {
-        const order = findOrder(orderId);
-        assertShiftOpen();
-        if (order.status !== 'OPEN') throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED');
-        assertNotLocked(order);
-        const line = pos.linesOf(order.id).find((item) => item.id === itemId);
-        if (!line) throw new OrderError(404, 'ORDER_ITEM_NOT_FOUND');
-        if (!Number.isInteger(quantity) || quantity < 0) throw new OrderError(400, 'VALIDATION_ERROR');
-        const minQuantity = line.preparedQuantity + line.cancelledQuantity;
-        if (quantity >= line.quantity || quantity < minQuantity) throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED', { minQuantity });
-        // Writes start here.
-        const before = line.quantity;
-        if (quantity === 0) pos.deleteLine(line);
-        else line.quantity = quantity;
-        pos.syncOrderSummary(order);
-        pos.record('ORDER_ITEMS_CHANGED', order.id, { changes: [{ orderItemId: line.id, before, after: quantity }] });
-        return toOrderDto(order);
-      });
     },
   };
 }

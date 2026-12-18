@@ -1311,7 +1311,7 @@
       "ORDER_NOT_FOUND": "Không tìm thấy đơn.",
       "ORDER_ITEM_NOT_FOUND": "Dòng món không còn trong đơn. Đơn đã được tải lại.",
       "ORDER_ALREADY_PAID": "Đơn đã thu tiền. Món mới sẽ vào đơn mới.",
-      "ORDER_CHANGE_NOT_ALLOWED": "Không giảm được phần món đã làm, đã hủy hoặc đơn đã thu. Dùng điều chỉnh hoặc hủy món.",
+      "ORDER_CHANGE_NOT_ALLOWED": "Đơn không còn thay đổi được. Đơn đã được tải lại.",
       "ORDER_CANCELLED": "Đơn đã hủy. Không thay đổi được nữa.",
       "CANCEL_QUANTITY_EXCEEDED": "Bếp vừa làm thêm món. Chỉ còn hủy được {{remaining}} phần chưa làm.",
       "ORDER_NOT_CANCELLABLE": "Đơn không hủy được nữa. Đơn đã được tải lại.",
@@ -1324,6 +1324,44 @@
       "PREPARATION_ORDER_NOT_FOUND": "Không tìm thấy đơn trong hàng chế biến.",
       "VALIDATION_ERROR": "Dữ liệu chưa hợp lệ.",
       "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này."
+    },
+    "cancel": {
+      "cancelItem": "Hủy món",
+      "cancelItemNamed": "Hủy món {{name}}",
+      "cancelOrder": "Hủy đơn",
+      "itemTitle": "Hủy món",
+      "orderTitle": "Hủy đơn",
+      "counts": {
+        "quantity": "Đã gọi",
+        "preparedQuantity": "Đã làm",
+        "cancelledQuantity": "Đã hủy",
+        "remainingQuantity": "Còn hủy được"
+      },
+      "quantity": "Số lượng hủy",
+      "quantityInvalid": "Nhập số nguyên từ 1 đến {{max}}.",
+      "nothingToCancel": "Món này không còn phần chưa làm. Phần đã làm: thu tiền rồi lập yêu cầu hoàn.",
+      "reason": {
+        "label": "Lý do hủy",
+        "required": "Nhập lý do hủy.",
+        "tooLong": "Lý do tối đa 255 ký tự."
+      },
+      "quickReasons": {
+        "label": "Lý do nhanh",
+        "changedMind": "Khách đổi ý",
+        "enteredWrong": "Nhập nhầm"
+      },
+      "newTotal": "Tổng đơn sau khi hủy",
+      "orderList": "Các món chưa làm sẽ bị hủy:",
+      "orderItem": "{{name}} × {{count}}",
+      "nothingLeft": "Đơn không còn món nào chưa làm.",
+      "contextStays": "Bàn hoặc phòng vẫn đang được sử dụng sau khi hủy đơn.",
+      "blockers": {
+        "ITEMS_PREPARED": "Không hủy được cả đơn vì có món đã làm. Thu tiền rồi lập yêu cầu hoàn.",
+        "OTHER_CHARGES": "Không hủy được cả đơn vì có phụ thu hoặc tiền phòng. Vẫn hủy được từng món.",
+        "PAYMENT_IN_PROGRESS": "Không hủy được vì đơn đang có khoản thu chờ xử lý. Xử lý thanh toán trước."
+      },
+      "back": "Quay lại",
+      "confirm": "Xác nhận hủy"
     },
     "detail": {
       "title": "Thông tin đơn",
@@ -1448,9 +1486,8 @@
         "increase": "Tăng {{name}}",
         "edit": "Tùy chọn {{name}}",
         "remove": "Bỏ {{name}}",
-        "decreaseSent": "Giảm một phần chưa làm của {{name}}",
-        "removeSent": "Bỏ {{name}} khỏi đơn",
-        "removeUnprepared": "Bỏ phần chưa làm của {{name}}",
+        "decreaseSent": "Hủy một phần chưa làm của {{name}}",
+        "removeUnprepared": "Hủy phần chưa làm của {{name}}",
         "pay": "Thanh toán"
       }
     },

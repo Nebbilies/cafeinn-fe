@@ -11,16 +11,16 @@ import classes from '../orders.module.css';
 type SentLineProps = {
   order: Pick<Order, 'allowedActions'>;
   item: OrderItem;
-  pending: boolean;
-  onChange: (item: OrderItem, quantity: number) => void;
+  /** Opens the cancellation dialog with its starting quantity (X7). */
+  onCancel: (item: OrderItem, quantity: number) => void;
 };
 
-/** A line already sent: status, snapshot amount, and − / remove for its unprepared part (R8a). */
-export function SentLine({ order, item, pending, onChange }: SentLineProps) {
+/** A line already sent: status, snapshot amount, and − / remove, which cancel unprepared units with a reason (X7). */
+export function SentLine({ order, item, onCancel }: SentLineProps) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const status = lineStatusView(item);
-  const actions = sentLineActions(order, item, pending);
+  const actions = sentLineActions(order, item);
   return (
     <li className={classes.line}>
       <div className={classes.lineRow}>
@@ -37,18 +37,16 @@ export function SentLine({ order, item, pending, onChange }: SentLineProps) {
             <ActionIcon
               variant="default"
               size="sm"
-              disabled={actions.decrease.disabled}
               aria-label={t('orders.pos.cart.decreaseSent', { name: item.menuItem.name })}
-              onClick={() => onChange(item, actions.decrease.quantity)}
+              onClick={() => onCancel(item, actions.decrease)}
             >
               <CafeIcon name="minus" size={14} />
             </ActionIcon>
             <ActionIcon
               variant="default"
               size="sm"
-              disabled={actions.remove.disabled}
-              aria-label={t(item.minQuantity === 0 ? 'orders.pos.cart.removeSent' : 'orders.pos.cart.removeUnprepared', { name: item.menuItem.name })}
-              onClick={() => onChange(item, actions.remove.quantity)}
+              aria-label={t('orders.pos.cart.removeUnprepared', { name: item.menuItem.name })}
+              onClick={() => onCancel(item, actions.remove)}
             >
               <CafeIcon name="trash" size={14} />
             </ActionIcon>

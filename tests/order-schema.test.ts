@@ -15,7 +15,7 @@ const order = {
   surcharges: [{ id: 1, label: 'Acoustic', unitPrice: 30_000, quantity: 2, amount: 60_000 }],
   amounts: { items: 70_000, surcharges: 60_000, roomCharge: 0, total: 130_000, paid: 0, due: 130_000 },
   preparation: { pendingUnits: 1, preparedUnits: 1, cancelledUnits: 1 },
-  allowedActions: ['ADD_ITEMS', 'CHANGE_ITEMS', 'CANCEL_ITEMS'],
+  allowedActions: ['ADD_ITEMS', 'CANCEL_ITEMS'],
   cancelBlockers: ['ITEMS_PREPARED', 'OTHER_CHARGES'],
 };
 
@@ -46,4 +46,5 @@ test('contract drift fails at the boundary', () => {
   assert.equal(orderSchema.safeParse({ ...order, allowedActions: undefined }).success, false);
   assert.equal(orderSchema.safeParse({ ...order, cancelBlockers: undefined }).success, false);
   assert.equal(orderSchema.safeParse({ ...order, cancelBlockers: ['REFUNDED'] }).success, false);
+  assert.equal(orderSchema.safeParse({ ...order, allowedActions: ['CHANGE_ITEMS'] }).success, false); // replaced by cancellation (X7)
 });

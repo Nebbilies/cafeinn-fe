@@ -5,7 +5,7 @@ import { Alert, Anchor, Button, Loader, Paper, Stack, Text } from '@mantine/core
 import { useTranslation } from 'react-i18next';
 import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
-import { draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
+import { cancelOrderState, draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
 import type { Order, OrderItem } from '../../schemas/order.schema';
 import { DraftLineRow, SentLine } from './order-line';
 import { OrderTotals } from './order-totals';
@@ -20,7 +20,6 @@ type OrderPanelProps = {
   onRetryOrder: () => void;
   draft: Draft;
   rejectedItemId: number | null;
-  pendingItemIds: ReadonlySet<number>;
   shiftClosed: boolean;
   /** "Mở ca" in the closed-shift message; the page may hold the click to ask about unsent lines. */
   onOpenShift: (event: MouseEvent) => void;
@@ -36,7 +35,10 @@ type OrderPanelProps = {
   onDraftDecrement: (key: number) => void;
   onDraftRemove: (key: number) => void;
   onDraftEdit: (line: DraftLine) => void;
-  onChangeSent: (item: OrderItem, quantity: number) => void;
+  /** − and remove on a sent line open "Hủy món" (X7). */
+  onCancelSent: (item: OrderItem, quantity: number) => void;
+  /** "Hủy đơn" (X6). */
+  onCancelOrder: (order: Order) => void;
   onViewOrder: (order: Order) => void;
   /** BH05 for the order (BL-060). */
   onPay: (order: Order) => void;
@@ -81,7 +83,7 @@ export function OrderPanel(props: OrderPanelProps) {
       {order && order.items.length > 0 && (
         <ul className={classes.lines} aria-label={t('orders.pos.cart.sent')}>
           {order.items.map((item) => (
-            <SentLine key={item.id} order={order} item={item} pending={props.pendingItemIds.has(item.id)} onChange={props.onChangeSent} />
+            <SentLine key={item.id} order={order} item={item} onCancel={props.onCancelSent} />
           ))}
         </ul>
       )}
@@ -123,8 +125,30 @@ export function OrderPanel(props: OrderPanelProps) {
       {order?.paymentState === 'PAID' && (
         <Button fullWidth variant="default" onClick={() => props.onViewReceipt(order)}>{t('orders.pos.cart.viewReceipt')}</Button>
       )}
+      {order && <CancelOrderButton order={order} confirming={props.confirming} onCancel={props.onCancelOrder} />}
       {props.footer}
     </Paper>
+  );
+}
+
+/** "Hủy đơn" for an open order; a disabled button states every reason (X6, Behavior "Cancelling" 1). */
+export function CancelOrderButton({ order, confirming = false, onCancel }: { order: Order; confirming?: boolean; onCancel: (order: Order) => void }) {
+  const { t } = useTranslation();
+  const reasonId = useId();
+  const state = cancelOrderState(order);
+  if (!state.visible) return null;
+  return (
+    <>
+      {state.reasonKeys.length > 0 && (
+        <Text id={reasonId} size="xs" c="dimmed">{state.reasonKeys.map((key) => t(key)).join(' ')}</Text>
+      )}
+      <Button
+        fullWidth variant="subtle" color="var(--cafe-status-error)" disabled={state.disabled || confirming}
+        aria-describedby={state.reasonKeys.length > 0 ? reasonId : undefined} onClick={() => onCancel(order)}
+      >
+        {t('orders.cancel.cancelOrder')}
+      </Button>
+    </>
   );
 }
 

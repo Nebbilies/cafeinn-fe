@@ -1320,7 +1320,7 @@
       "ORDER_NOT_FOUND": "Order not found.",
       "ORDER_ITEM_NOT_FOUND": "The line is no longer on the order. The order was reloaded.",
       "ORDER_ALREADY_PAID": "The order is paid. New items go to a new order.",
-      "ORDER_CHANGE_NOT_ALLOWED": "Prepared or cancelled units and paid orders cannot be reduced. Use an adjustment or item cancellation.",
+      "ORDER_CHANGE_NOT_ALLOWED": "The order can no longer change. It was reloaded.",
       "ORDER_CANCELLED": "The order is cancelled and can no longer change.",
       "CANCEL_QUANTITY_EXCEEDED": "The kitchen just prepared more. Only {{remaining}} unprepared units can be cancelled.",
       "ORDER_NOT_CANCELLABLE": "The order can no longer be cancelled. It was reloaded.",
@@ -1333,6 +1333,44 @@
       "PREPARATION_ORDER_NOT_FOUND": "The order is not in the preparation queue.",
       "VALIDATION_ERROR": "Some data is not valid.",
       "FORBIDDEN": "You do not have permission to do this."
+    },
+    "cancel": {
+      "cancelItem": "Cancel item",
+      "cancelItemNamed": "Cancel {{name}}",
+      "cancelOrder": "Cancel order",
+      "itemTitle": "Cancel item",
+      "orderTitle": "Cancel order",
+      "counts": {
+        "quantity": "Ordered",
+        "preparedQuantity": "Prepared",
+        "cancelledQuantity": "Cancelled",
+        "remainingQuantity": "Can be cancelled"
+      },
+      "quantity": "Quantity to cancel",
+      "quantityInvalid": "Enter a whole number from 1 to {{max}}.",
+      "nothingToCancel": "Nothing of this item is left unprepared. For prepared units, collect the payment and then request a refund.",
+      "reason": {
+        "label": "Cancellation reason",
+        "required": "Enter a reason.",
+        "tooLong": "The reason can have at most 255 characters."
+      },
+      "quickReasons": {
+        "label": "Quick reasons",
+        "changedMind": "Guest changed their mind",
+        "enteredWrong": "Entered by mistake"
+      },
+      "newTotal": "Order total after cancelling",
+      "orderList": "These unprepared items will be cancelled:",
+      "orderItem": "{{name}} × {{count}}",
+      "nothingLeft": "The order has no unprepared items left.",
+      "contextStays": "The table or room stays in use after the order is cancelled.",
+      "blockers": {
+        "ITEMS_PREPARED": "The whole order cannot be cancelled because some items are prepared. Collect the payment and then request a refund.",
+        "OTHER_CHARGES": "The whole order cannot be cancelled because it has a surcharge or a room charge. Single items can still be cancelled.",
+        "PAYMENT_IN_PROGRESS": "The order cannot be cancelled while a collection is in progress. Resolve the payment first."
+      },
+      "back": "Back",
+      "confirm": "Confirm cancellation"
     },
     "detail": {
       "title": "Order details",
@@ -1464,9 +1502,8 @@
         "increase": "Increase {{name}}",
         "edit": "Options for {{name}}",
         "remove": "Remove {{name}}",
-        "decreaseSent": "Remove one unprepared unit of {{name}}",
-        "removeSent": "Remove {{name}} from the order",
-        "removeUnprepared": "Remove the unprepared part of {{name}}",
+        "decreaseSent": "Cancel one unprepared unit of {{name}}",
+        "removeUnprepared": "Cancel the unprepared part of {{name}}",
         "pay": "Payment"
       }
     },

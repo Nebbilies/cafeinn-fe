@@ -2,7 +2,7 @@ import { simulateRequest } from '../../room-bookings/index.ts';
 import {
   currentShiftSchema, openOrderSchema, orderSchema, placeOrderResultSchema, posMenuSchema, serviceContextsSchema,
   tableOrdersSchema, tableReleaseSchema,
-  type CurrentShift, type NewOrderLine, type Order, type OrderContext, type PlaceOrderResult, type PosMenu, type ServiceContexts,
+  type CancelItemInput, type CancelOrderInput, type CurrentShift, type NewOrderLine, type Order, type OrderContext, type PlaceOrderResult, type PosMenu, type ServiceContexts,
   type TableOrders, type TableRelease,
 } from '../schemas/order.schema.ts';
 
@@ -52,7 +52,12 @@ export async function addOrderItems(orderId: number, body: { lines: NewOrderLine
   return orderSchema.parse(await simulateRequest((backend) => backend.addOrderItems(orderId, body)));
 }
 
-/** PATCH /orders/:id/items/:itemId (R8a, absolute quantity) */
-export async function changeOrderItem(orderId: number, itemId: number, body: { quantity: number; requestId: string }): Promise<Order> {
-  return orderSchema.parse(await simulateRequest((backend) => backend.changeOrderItem(orderId, itemId, body)));
+/** POST /orders/:id/items/:itemId/cancel: cancel unprepared units with a reason (BL-062 X1–X5). */
+export async function cancelOrderItem(orderId: number, itemId: number, body: CancelItemInput, signal?: AbortSignal): Promise<Order> {
+  return orderSchema.parse(await simulateRequest((backend) => backend.cancelOrderItem(orderId, itemId, body), signal));
+}
+
+/** POST /orders/:id/cancel: cancel every remaining unit of an unpaid order (BL-062 X6). */
+export async function cancelOrder(orderId: number, body: CancelOrderInput, signal?: AbortSignal): Promise<Order> {
+  return orderSchema.parse(await simulateRequest((backend) => backend.cancelOrder(orderId, body), signal));
 }

@@ -3,11 +3,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { sep } from 'node:path';
 import test from 'node:test';
 
-const { iceOptions, lineStatusView, orderLocationView, paymentStateKey, confirmState } = await import('../src/features/orders/pos-view.ts');
+const {
+  iceOptions, lineStatusView, orderLocationView, paymentStateKey, confirmState, cancelOrderState, cancelFormState, cancelQuickReasons,
+} = await import('../src/features/orders/pos-view.ts');
 const { preparationLocationView } = await import('../src/features/orders/preparation-view.ts');
 const { orderErrorKey } = await import('../src/features/orders/api/orders.queries.ts');
 const { OrderError } = await import('../src/features/orders/api/order-error.ts');
-const { orderItemStatusSchema, orderPaymentStateSchema, serviceTypeSchema } = await import('../src/features/orders/schemas/order.schema.ts');
+const { cancelBlockerSchema, orderItemStatusSchema, orderPaymentStateSchema, serviceTypeSchema } = await import('../src/features/orders/schemas/order.schema.ts');
 
 type Tree = { [key: string]: string | Tree };
 const load = (locale: string): Tree => JSON.parse(readFileSync(new URL(`../src/shared/i18n/locales/${locale}/common.json`, import.meta.url), 'utf8'));
@@ -52,6 +54,9 @@ test('every key the view models and error mapping produce exists in both languag
     ...orderItemStatusSchema.options.map((status) => lineStatusView({ status, quantity: 2, preparedQuantity: 0, cancelledQuantity: 0 }).key),
     lineStatusView({ status: 'PENDING', quantity: 2, preparedQuantity: 1, cancelledQuantity: 0 }).key,
     ...iceOptions.map((ice) => `orders.ice.${ice}`),
+    ...cancelOrderState({ status: 'OPEN', allowedActions: [], cancelBlockers: cancelBlockerSchema.options }).reasonKeys,
+    ...['', 'x'.repeat(256)].map((reason) => cancelFormState({ quantity: null, reason }).reasonKey!),
+    ...cancelQuickReasons.map((reason) => `orders.cancel.quickReasons.${reason}`),
     ...['pending', 'prepared'].map((tab) => `orders.preparation.tabs.${tab}`),
     ...['SHIFT_NOT_OPEN', 'TABLE_UNAVAILABLE', 'RENTAL_NOT_IN_USE', 'MENU_ITEM_UNAVAILABLE', 'ORDER_NOT_FOUND', 'ORDER_ITEM_NOT_FOUND', 'ORDER_ALREADY_PAID',
       'ORDER_CHANGE_NOT_ALLOWED', 'ORDER_CANCELLED', 'CANCEL_QUANTITY_EXCEEDED', 'ORDER_NOT_CANCELLABLE', 'PREPARE_QUANTITY_INVALID', 'PREPARATION_ORDER_NOT_FOUND', 'VALIDATION_ERROR', 'FORBIDDEN', 'UNKNOWN_CODE']

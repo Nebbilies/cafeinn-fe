@@ -6,7 +6,7 @@ import { getRoomRental } from '../src/features/room-bookings/api/staff-room-rent
 import { getRoomSchedule } from '../src/features/room-bookings/api/staff-room-bookings.api.ts';
 import { parseTime, toInstant } from '../src/features/room-bookings/room-schedule.ts';
 import {
-  addOrderItems, changeOrderItem, getCurrentShift, getOpenOrder, getOrder, getPosMenu, getServiceContexts, placeOrder,
+  addOrderItems, cancelOrder, cancelOrderItem, getCurrentShift, getOpenOrder, getOrder, getPosMenu, getServiceContexts, placeOrder,
 } from '../src/features/orders/api/orders.api.ts';
 import {
   currentShiftQueryOptions, openOrderQueryOptions, orderCacheEntries, orderErrorKey, orderKeys, orderQueryOptions, staleDataOf, tableOrdersQueryOptions,
@@ -40,8 +40,8 @@ test('every order and preparation endpoint resolves to parsed data through the s
   const takeaway = await placeOrder({ context: { serviceType: 'TAKEAWAY' }, lines: [{ menuItemId: coffee.id, quantity: 1, notes: null }], requestId: 'api-2' });
   const more = await addOrderItems(takeaway.order.id, { lines: [{ menuItemId: coffee.id, quantity: 1, notes: 'Ít đá' }], requestId: 'api-3' });
   assert.equal(more.items.length, 2);
-  const reduced = await changeOrderItem(takeaway.order.id, more.items[1].id, { quantity: 0, requestId: 'api-4' });
-  assert.equal(reduced.items.length, 1);
+  const reduced = await cancelOrderItem(takeaway.order.id, more.items[1].id, { quantity: 1, reason: 'Nhập nhầm', requestId: 'api-4' });
+  assert.deepEqual(reduced.items.map((item) => item.status), ['PENDING', 'CANCELLED']); // two lines remain (X7)
   assert.equal((await getOrder(takeaway.order.id)).code, takeaway.order.code);
 
   const queue = await getPreparationQueue(pending);
@@ -81,6 +81,20 @@ test('order and preparation reads honour an aborted signal', async () => {
   await assert.rejects(getOpenOrder({ serviceType: 'DINE_IN', tableId: 1 }, controller.signal), { name: 'AbortError' });
   await assert.rejects(getPreparationQueue(pending, controller.signal), { name: 'AbortError' });
   await assert.rejects(getPreparationOrder(1, controller.signal), { name: 'AbortError' });
+  await assert.rejects(cancelOrderItem(1, 1, { quantity: 1, reason: 'Nhập nhầm', requestId: 'abort-1' }, controller.signal), { name: 'AbortError' });
+  await assert.rejects(cancelOrder(1, { reason: 'Nhập nhầm', requestId: 'abort-2' }, controller.signal), { name: 'AbortError' });
+});
+
+test('BL-062 cancellation endpoints parse the order and keep the error details', async () => {
+  resetFixtureBackend(() => new Date(at('10:10')));
+  const coffee = (await getPosMenu()).items.find((item) => item.name === 'Cà phê sữa')!;
+  const { order } = await placeOrder({ context: { serviceType: 'TAKEAWAY' }, lines: [{ menuItemId: coffee.id, quantity: 2, notes: null }], requestId: 'cancel-api-1' });
+  await assert.rejects(
+    cancelOrderItem(order.id, order.items[0].id, { quantity: 3, reason: 'Nhập nhầm', requestId: 'cancel-api-2' }),
+    (error: unknown) => error instanceof OrderError && error.code === 'CANCEL_QUANTITY_EXCEEDED' && error.remainingQuantity === 2,
+  );
+  const cancelled = await cancelOrder(order.id, { reason: 'Khách đổi ý', requestId: 'cancel-api-3' });
+  assert.deepEqual([cancelled.status, cancelled.cancelBlockers, cancelled.allowedActions], ['CANCELLED', [], []]);
 });
 
 test('query keys are private and include every input', () => {
