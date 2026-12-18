@@ -21,7 +21,10 @@ export function CatalogPage() {
   const valid = validOptionalDates(draft.fromDate, draft.toDate);
   const result = useQuery(programListOptions({ ...filters, page, pageSize }));
   const data = result.data;
-  if (data && page > Math.max(1, data.pagination.totalPages)) setPage(Math.max(1, data.pagination.totalPages));
+  if (result.isSuccess && result.isFetchedAfterMount && result.fetchStatus === 'idle') {
+    const lastPage = Math.max(1, result.data.pagination.totalPages);
+    if (page > lastPage) setPage(lastPage);
+  }
 
   return <Container size="lg" py="xl"><Stack gap="lg">
     <Title>{t('title')}</Title>
