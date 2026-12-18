@@ -10,7 +10,8 @@ import { ambiguousWrite, refreshBookings, termsOptions } from '../api/booking-qu
 import { createOnline, requestCode } from '../api/public-bookings.api';
 import { onlineIntent, staffIntent, type Access, type Challenge, type OnlineIntent, type Receipt, type StaffIntent } from '../schemas/booking.schema';
 import { BookingSummary } from './booking-summary';
-import { useDeadline, VerificationCode } from './verification-code';
+import { useDeadline } from '@/shared/hooks/use-deadline';
+import { VerificationCode } from './verification-code';
 
 type Mode = { staff: true; create: (input: StaffIntent) => Promise<Receipt>; lookupPhone: (phone: string) => void } | {
   staff: false; useEmail: (email: string) => void; grant: (access: Access & { email: string }) => void;

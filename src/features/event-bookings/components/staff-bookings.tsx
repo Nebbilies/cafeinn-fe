@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert, Button, Group, NativeSelect, Paper, Stack, TextInput, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -9,17 +9,18 @@ import { useProgramAccess } from '@/features/events/hooks/use-programs';
 import { programRequest, verifyProgramSession } from '@/features/events/api/programs.queries';
 import { staffBookingActions } from '../api/staff-bookings.api';
 import { staffBookingKey } from '../api/booking-queries';
-import { staffSearch, type StaffSearch } from '../schemas/booking.schema';
+import { staffSearch, type StaffSearch, type StaffBooking } from '../schemas/booking.schema';
 import { BookingForm } from './booking-form';
 import { BookingResults } from './booking-results';
 
-export function StaffBookings({ programId, bookingAllowed }: { programId: number; bookingAllowed: boolean }) {
+type Props = { programId: number; bookingAllowed: boolean; bookingAction?: (booking: StaffBooking) => ReactNode };
+export function StaffBookings(props: Props) {
   const { scope, allowed } = useProgramAccess();
   if (!allowed || !scope) return null;
-  return <StaffPanel key={[scope.accountId, scope.generation, programId].join('/')} scope={scope} programId={programId} bookingAllowed={bookingAllowed} />;
+  return <StaffPanel key={[scope.accountId, scope.generation, props.programId].join('/')} scope={scope} {...props} />;
 }
-function StaffPanel({ scope, programId, bookingAllowed }: {
-  scope: NonNullable<ReturnType<typeof useProgramAccess>['scope']>; programId: number; bookingAllowed: boolean;
+function StaffPanel({ scope, programId, bookingAllowed, bookingAction }: Props & {
+  scope: NonNullable<ReturnType<typeof useProgramAccess>['scope']>;
 }) {
   const { t } = useTranslation('bookings');
   const client = useQueryClient();
@@ -62,7 +63,7 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
       <Button type="submit">{t('search')}</Button>
     </Group></Stack></form>
     {!bookingAllowed && !started && <Alert>{t('errors.EVENT_REGISTRATION_CLOSED')}</Alert>}
-    {search && <BookingResults key={JSON.stringify(search)} staff scope={[...staffBookingKey, scope.accountId, scope.generation, programId, search]}
+    {search && <BookingResults key={JSON.stringify(search)} staff bookingAction={bookingAction} scope={[...staffBookingKey, scope.accountId, scope.generation, programId, search]}
       list={(page, size, signal) => authorized(() => api.list(search, page, size, signal), signal)}
       cancel={(code, reason) => authorized(() => api.cancel(code, reason))} resend={code => authorized(() => api.resend(code))} />}
   </Stack>;

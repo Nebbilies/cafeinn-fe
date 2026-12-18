@@ -54,3 +54,4 @@ export type StaffIntent = z.infer<typeof staffIntent>;
 export type StaffSearch = z.infer<typeof staffSearch>;
 export type Receipt = { booking: z.infer<typeof booking> | z.infer<typeof assisted>; deliveryStatus: z.infer<typeof deliveryStatus> | null };
 export type BookingPage = z.infer<typeof guestPage> | z.infer<typeof staffPage>;
+export type StaffBooking = z.infer<typeof assisted>;
