@@ -61,6 +61,8 @@ export const refundRequestSchema = z.object({
   payment: codeRef.extend({ method: paymentMethodSchema, amount: money, shift: codeRef }),
   source: z.object({ kind: z.enum([...refundSourceKindSchema.options, 'COLLECTION']), label: z.string() }),
   amount: z.number().int().positive(),
+  /** The source's amounts now (F2), for AD05: an allocation's, or the collection's for an F20 request. */
+  sourceAmounts: z.object({ collected: money, refunded: money, held: money, refundable: money }),
   items: z.array(refundItemSchema.extend({ name: z.string() })),
   reason: z.string(),
   requestedBy: person,

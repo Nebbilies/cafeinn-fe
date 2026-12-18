@@ -121,3 +121,40 @@ export function executionChoices(request: { payment: { method: PaymentMethod } }
 
 /** "Thu ròng": collected minus completed refunds. */
 export const netAmount = (collected: number, refunded: number) => Math.max(0, collected - refunded);
+
+export type DecisionState = { approve: boolean; reject: boolean; withdraw: boolean; ownRequest: boolean };
+
+/** AD05 (F6, F7, F18): what the server allows; the requester's own pending request explains the disabled buttons. */
+export function decisionState(request: Pick<RefundRequest, 'status' | 'requestedBy' | 'allowedActions'>, accountId: number | undefined): DecisionState {
+  return {
+    approve: request.allowedActions.includes('APPROVE'),
+    reject: request.allowedActions.includes('REJECT'),
+    withdraw: request.allowedActions.includes('WITHDRAW'),
+    ownRequest: request.status === 'PENDING_APPROVAL' && request.requestedBy.id === accountId,
+  };
+}
+
+/** F7: a basis of 1–255 characters for every decision. */
+export function basisError(basis: string): string | null {
+  const trimmed = basis.trim();
+  if (!trimmed) return 'decision.basisRequired';
+  return trimmed.length > maxRefundTextLength ? 'decision.basisTooLong' : null;
+}
+
+export const maxBankReferenceLength = 50;
+
+/** F12: a successful transfer needs the bank's reference, 1–50 characters. */
+export function bankReferenceError(reference: string): string | null {
+  const trimmed = reference.trim();
+  if (!trimmed) return 'result.bankReferenceRequired';
+  return trimmed.length > maxBankReferenceLength ? 'result.bankReferenceTooLong' : null;
+}
+
+const vietnamTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const vietnamDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
+
+/** "10:05 16/12/2026" in the cafe's time zone, whatever the device's. */
+export function formatRefundTime(iso: string): string {
+  const date = new Date(iso);
+  return `${vietnamTime.format(date)} ${vietnamDate.format(date)}`;
+}

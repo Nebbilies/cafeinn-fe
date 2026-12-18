@@ -24,7 +24,9 @@
     "LATE_PAYMENT": "Tiền về sau khi đơn đã được thu",
     "AMOUNT_MISMATCH": "Số tiền nhận khác số tiền cần thu",
     "REFERENCE_MISMATCH": "Nội dung chuyển khoản không khớp đơn nào",
-    "SOURCE_INVALID": "Nguồn chuyển khoản không hợp lệ"
+    "SOURCE_INVALID": "Nguồn chuyển khoản không hợp lệ",
+    "ORDER_UPDATE_FAILED": "Đã nhận tiền nhưng chưa cập nhật được đơn",
+    "NO_OPEN_SHIFT": "Tiền về khi chưa mở ca"
   },
   "request": {
     "open": "Đề nghị điều chỉnh",
@@ -95,5 +97,128 @@
     "BANK_REFERENCE_USED": "Mã giao dịch ngân hàng này đã được dùng.",
     "INSUFFICIENT_DRAWER_CASH": "Két chỉ còn {{amount}}. Hãy hoàn bằng chuyển khoản.",
     "SHIFT_NOT_OPEN": "Chưa mở ca. Mở ca để hoàn tiền."
+  },
+  "methods": {
+    "CASH": "Tiền mặt",
+    "BANK_TRANSFER": "Chuyển khoản"
+  },
+  "list": {
+    "title": "Duyệt điều chỉnh",
+    "context": "Yêu cầu hoàn tiền chờ quyết định.",
+    "salesTitle": "Yêu cầu hoàn",
+    "salesContext": "Theo dõi, hoàn tiền và ghi kết quả chuyển khoản.",
+    "search": "Tìm theo mã yêu cầu hoặc mã đơn",
+    "status": "Trạng thái",
+    "filters": {
+      "ALL": "Tất cả",
+      "PENDING_APPROVAL": "Chờ duyệt",
+      "APPROVED": "Đã duyệt",
+      "PROCESSING": "Chờ xử lý",
+      "COMPLETED": "Đã hoàn",
+      "REJECTED": "Từ chối"
+    },
+    "columns": {
+      "code": "Mã yêu cầu",
+      "order": "Đơn",
+      "source": "Nguồn",
+      "amount": "Số tiền",
+      "requestedBy": "Người gửi",
+      "requestedAt": "Thời gian gửi",
+      "status": "Trạng thái"
+    },
+    "empty": "Không có yêu cầu phù hợp.",
+    "loadError": "Không tải được danh sách yêu cầu.",
+    "open": "Xem {{code}}",
+    "noOrder": "Không có đơn",
+    "tabs": {
+      "requests": "Yêu cầu hoàn",
+      "unresolved": "Cần đối soát"
+    },
+    "entry": "Yêu cầu hoàn"
+  },
+  "detail": {
+    "title": "Yêu cầu {{code}}",
+    "order": "Đơn",
+    "collection": "Khoản thu",
+    "method": "Phương thức thu",
+    "shift": "Ca thu",
+    "source": "Nguồn",
+    "amount": "Số tiền hoàn",
+    "sourceCollected": "Đã thu từ nguồn",
+    "sourceRefunded": "Đã hoàn từ nguồn",
+    "sourceHeld": "Đang giữ",
+    "sourceRefundable": "Còn hoàn được",
+    "items": "Món",
+    "itemLine": "{{name}}: {{prepared}} phần đã làm, {{unprepared}} phần chưa làm",
+    "reason": "Lý do",
+    "requestedBy": "Người gửi",
+    "requestedAt": "Thời gian gửi",
+    "decidedBy": "Người quyết định",
+    "basis": "Căn cứ",
+    "decidedAt": "Thời gian quyết định",
+    "refundMethod": "Phương thức hoàn",
+    "refundShift": "Ca hoàn",
+    "refundTime": "Thời gian hoàn",
+    "bankReference": "Mã giao dịch ngân hàng",
+    "original": "Thu ban đầu",
+    "refunded": "Đã hoàn",
+    "net": "Thu ròng"
+  },
+  "decision": {
+    "basis": "Căn cứ",
+    "approve": "Duyệt yêu cầu",
+    "reject": "Từ chối",
+    "withdraw": "Rút yêu cầu",
+    "ownRequest": "Người gửi không được tự duyệt.",
+    "done": {
+      "approve": "Đã duyệt {{code}}.",
+      "reject": "Đã từ chối {{code}}.",
+      "withdraw": "Đã rút {{code}}."
+    },
+    "basisRequired": "Nhập căn cứ.",
+    "basisTooLong": "Căn cứ tối đa 255 ký tự."
+  },
+  "execution": {
+    "open": "Hoàn tiền",
+    "title": "Hoàn tiền {{code}}",
+    "amount": "Số tiền hoàn",
+    "originalMethod": "Phương thức thu ban đầu",
+    "method": "Hoàn bằng",
+    "confirmCash": "Xác nhận hoàn tiền mặt",
+    "startTransfer": "Bắt đầu hoàn chuyển khoản",
+    "cashDone": "Đã ghi nhận. Đưa {{amount}} cho khách.",
+    "transferStarted": "Đã bắt đầu hoàn chuyển khoản. Ghi kết quả khi ngân hàng trả lời.",
+    "noAccount": "Quán không lưu tài khoản của khách. Chuyển khoản thủ công rồi ghi kết quả."
+  },
+  "result": {
+    "open": "Ghi kết quả",
+    "title": "Kết quả chuyển khoản {{code}}",
+    "outcome": "Kết quả",
+    "outcomes": {
+      "SUCCEEDED": "Đã chuyển thành công",
+      "REFUSED": "Ngân hàng từ chối",
+      "UNKNOWN": "Chưa rõ"
+    },
+    "bankReference": "Mã giao dịch ngân hàng",
+    "bankReferenceRequired": "Nhập mã giao dịch ngân hàng.",
+    "bankReferenceTooLong": "Mã giao dịch tối đa 50 ký tự.",
+    "submit": "Ghi kết quả",
+    "done": {
+      "SUCCEEDED": "Đã hoàn {{code}}.",
+      "REFUSED": "Ngân hàng từ chối {{code}}. Có thể hoàn lại hoặc rút yêu cầu.",
+      "UNKNOWN": "Yêu cầu {{code}} vẫn chờ xử lý. Có thể ghi kết quả sau."
+    }
+  },
+  "unresolved": {
+    "columns": {
+      "payment": "Khoản thu",
+      "order": "Đơn",
+      "reason": "Lý do",
+      "amount": "Số tiền",
+      "action": "Thao tác"
+    },
+    "empty": "Không có khoản thu cần đối soát.",
+    "loadError": "Không tải được danh sách khoản thu.",
+    "toPayment": "Mở thanh toán"
   }
 }

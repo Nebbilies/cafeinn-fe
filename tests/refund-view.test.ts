@@ -85,3 +85,24 @@ test('execution offers both methods with the original one first; the net amount 
   assert.equal(view.netAmount(10_000, 20_000), 0);
   assert.equal(view.sourceKindKey('ROOM_CHARGE'), 'sources.ROOM_CHARGE');
 });
+
+test('AD05 decisions follow the server\'s actions; the requester sees why both buttons are disabled', () => {
+  const request = { status: 'PENDING_APPROVAL' as const, requestedBy: { id: 3, name: 'Đỗ Minh Khôi' }, allowedActions: [] as ('APPROVE' | 'REJECT' | 'WITHDRAW' | 'EXECUTE' | 'RECORD_RESULT')[] };
+  assert.deepEqual(view.decisionState(request, 3), { approve: false, reject: false, withdraw: false, ownRequest: true });
+  assert.deepEqual(view.decisionState({ ...request, allowedActions: ['APPROVE', 'REJECT'] }, 9), { approve: true, reject: true, withdraw: false, ownRequest: false });
+  assert.deepEqual(view.decisionState({ ...request, status: 'APPROVED', allowedActions: ['WITHDRAW', 'EXECUTE'] }, 9), { approve: false, reject: false, withdraw: true, ownRequest: false });
+  assert.equal(view.decisionState({ ...request, status: 'APPROVED' }, 3).ownRequest, false); // only a pending request is "own" for the label
+  assert.equal(view.basisError(' '), 'decision.basisRequired');
+  assert.equal(view.basisError('x'.repeat(256)), 'decision.basisTooLong');
+  assert.equal(view.basisError('Đúng quy định'), null);
+});
+
+test('F12 a successful transfer needs a bank reference of 1–50 characters', () => {
+  assert.equal(view.bankReferenceError(''), 'result.bankReferenceRequired');
+  assert.equal(view.bankReferenceError('x'.repeat(51)), 'result.bankReferenceTooLong');
+  assert.equal(view.bankReferenceError(' FT-1 '), null);
+});
+
+test('times show as Vietnam clock time with the date', () => {
+  assert.equal(view.formatRefundTime('2026-12-16T03:05:00.000Z'), '10:05 16/12/2026');
+});

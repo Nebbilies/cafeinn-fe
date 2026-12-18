@@ -24,7 +24,9 @@
     "LATE_PAYMENT": "Money arrived after the order was paid",
     "AMOUNT_MISMATCH": "The amount received differs from the amount due",
     "REFERENCE_MISMATCH": "The transfer content matches no order",
-    "SOURCE_INVALID": "The transfer source is not valid"
+    "SOURCE_INVALID": "The transfer source is not valid",
+    "ORDER_UPDATE_FAILED": "Money received but the order was not updated",
+    "NO_OPEN_SHIFT": "Money arrived while no shift was open"
   },
   "request": {
     "open": "Request adjustment",
@@ -95,5 +97,128 @@
     "BANK_REFERENCE_USED": "This bank reference was already used.",
     "INSUFFICIENT_DRAWER_CASH": "The drawer only holds {{amount}}. Refund by transfer instead.",
     "SHIFT_NOT_OPEN": "No shift is open. Open a shift to refund."
+  },
+  "methods": {
+    "CASH": "Cash",
+    "BANK_TRANSFER": "Bank transfer"
+  },
+  "list": {
+    "title": "Approve adjustments",
+    "context": "Refund requests waiting for a decision.",
+    "salesTitle": "Refund requests",
+    "salesContext": "Follow requests, refund money and record transfer results.",
+    "search": "Search by request or order code",
+    "status": "Status",
+    "filters": {
+      "ALL": "All",
+      "PENDING_APPROVAL": "Awaiting approval",
+      "APPROVED": "Approved",
+      "PROCESSING": "In progress",
+      "COMPLETED": "Refunded",
+      "REJECTED": "Rejected"
+    },
+    "columns": {
+      "code": "Request",
+      "order": "Order",
+      "source": "Source",
+      "amount": "Amount",
+      "requestedBy": "Requested by",
+      "requestedAt": "Requested at",
+      "status": "Status"
+    },
+    "empty": "No matching requests.",
+    "loadError": "The requests could not be loaded.",
+    "open": "View {{code}}",
+    "noOrder": "No order",
+    "tabs": {
+      "requests": "Refund requests",
+      "unresolved": "In reconciliation"
+    },
+    "entry": "Refund requests"
+  },
+  "detail": {
+    "title": "Request {{code}}",
+    "order": "Order",
+    "collection": "Collection",
+    "method": "Collection method",
+    "shift": "Collection shift",
+    "source": "Source",
+    "amount": "Refund amount",
+    "sourceCollected": "Collected from source",
+    "sourceRefunded": "Refunded from source",
+    "sourceHeld": "Held",
+    "sourceRefundable": "Refundable",
+    "items": "Items",
+    "itemLine": "{{name}}: {{prepared}} prepared, {{unprepared}} not prepared",
+    "reason": "Reason",
+    "requestedBy": "Requested by",
+    "requestedAt": "Requested at",
+    "decidedBy": "Decided by",
+    "basis": "Basis",
+    "decidedAt": "Decided at",
+    "refundMethod": "Refund method",
+    "refundShift": "Refund shift",
+    "refundTime": "Refunded at",
+    "bankReference": "Bank reference",
+    "original": "Originally collected",
+    "refunded": "Refunded",
+    "net": "Net collected"
+  },
+  "decision": {
+    "basis": "Basis",
+    "approve": "Approve request",
+    "reject": "Reject",
+    "withdraw": "Withdraw request",
+    "ownRequest": "The requester cannot decide their own request.",
+    "done": {
+      "approve": "{{code}} approved.",
+      "reject": "{{code}} rejected.",
+      "withdraw": "{{code}} withdrawn."
+    },
+    "basisRequired": "Enter a basis.",
+    "basisTooLong": "The basis can have at most 255 characters."
+  },
+  "execution": {
+    "open": "Refund",
+    "title": "Refund {{code}}",
+    "amount": "Refund amount",
+    "originalMethod": "Original method",
+    "method": "Refund by",
+    "confirmCash": "Confirm cash refund",
+    "startTransfer": "Start transfer refund",
+    "cashDone": "Recorded. Give {{amount}} to the customer.",
+    "transferStarted": "Transfer refund started. Record the result when the bank answers.",
+    "noAccount": "No customer account is stored. Transfer by hand, then record the result."
+  },
+  "result": {
+    "open": "Record result",
+    "title": "Transfer result for {{code}}",
+    "outcome": "Result",
+    "outcomes": {
+      "SUCCEEDED": "Transferred successfully",
+      "REFUSED": "Refused by the bank",
+      "UNKNOWN": "Not known yet"
+    },
+    "bankReference": "Bank reference",
+    "bankReferenceRequired": "Enter the bank reference.",
+    "bankReferenceTooLong": "The bank reference can have at most 50 characters.",
+    "submit": "Record result",
+    "done": {
+      "SUCCEEDED": "{{code}} refunded.",
+      "REFUSED": "The bank refused {{code}}. Refund again or withdraw the request.",
+      "UNKNOWN": "{{code}} stays in progress. Record the result later."
+    }
+  },
+  "unresolved": {
+    "columns": {
+      "payment": "Collection",
+      "order": "Order",
+      "reason": "Reason",
+      "amount": "Amount",
+      "action": "Action"
+    },
+    "empty": "No collections in reconciliation.",
+    "loadError": "The collections could not be loaded.",
+    "toPayment": "Open payment"
   }
 }

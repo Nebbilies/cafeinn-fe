@@ -4,3 +4,4 @@
 export { refundKeys } from './api/refunds.queries.ts';
 export { CollectionRefundAction, RequestRefundButton } from './components/request-refund-button';
 export { RefundRequestDialog, salesRefundsPath, type RefundDialogTarget } from './components/refund-request-dialog';
+export { RefundRequestsLink } from './components/refund-requests-link';

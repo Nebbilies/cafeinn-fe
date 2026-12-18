@@ -7,7 +7,8 @@ import test from 'node:test';
 const view = await import('../src/features/refunds/refund-view.ts');
 const { refundErrorCodes, refundErrorKey } = await import('../src/features/refunds/api/refunds.queries.ts');
 const { RefundError } = await import('../src/features/refunds/api/refund-error.ts');
-const { refundSourceKindSchema, refundStatusSchema } = await import('../src/features/refunds/schemas/refund.schema.ts');
+const { refundFilterSchema, refundSourceKindSchema, refundStatusSchema } = await import('../src/features/refunds/schemas/refund.schema.ts');
+const { paymentMethodSchema, reconciliationReasonSchema } = await import('../src/features/payments/schemas/payment.schema.ts');
 
 type Tree = { [key: string]: string | Tree };
 const load = (locale: string): Tree => JSON.parse(readFileSync(new URL(`../src/shared/i18n/locales/${locale}/refunds.json`, import.meta.url), 'utf8'));
@@ -63,7 +64,14 @@ test('every status, source, reason and error code has a text in both languages',
   }
   assertKey(view.refundStatusView({ status: 'APPROVED', processing: true }).noteKey!);
   for (const kind of [...refundSourceKindSchema.options, 'COLLECTION' as const]) assertKey(view.sourceKindKey(kind));
-  for (const reason of ['LATE_PAYMENT', 'AMOUNT_MISMATCH', 'REFERENCE_MISMATCH', 'SOURCE_INVALID']) assertKey(`collectionReasons.${reason}`);
+  for (const reason of reconciliationReasonSchema.options) assertKey(`collectionReasons.${reason}`);
+  for (const method of paymentMethodSchema.options) assertKey(`methods.${method}`);
+  for (const filter of refundFilterSchema.options) assertKey(`list.filters.${filter}`);
+  for (const outcome of ['SUCCEEDED', 'REFUSED', 'UNKNOWN']) { assertKey(`result.outcomes.${outcome}`); assertKey(`result.done.${outcome}`); }
+  for (const decision of ['approve', 'reject', 'withdraw']) assertKey(`decision.done.${decision}`);
+  for (const column of ['code', 'order', 'source', 'amount', 'requestedBy', 'requestedAt', 'status']) assertKey(`list.columns.${column}`);
+  for (const column of ['payment', 'order', 'reason', 'amount', 'action']) assertKey(`unresolved.columns.${column}`);
+  for (const key of [view.basisError(''), view.basisError('x'.repeat(256)), view.bankReferenceError(''), view.bankReferenceError('x'.repeat(51))]) assertKey(key!);
   for (const code of [...refundErrorCodes, 'UNKNOWN_CODE']) assertKey(refundErrorKey(new RefundError(409, code)));
   const source = { allocationId: 1, paymentId: 1, kind: 'SURCHARGE' as const, label: 'x', collected: 1, refunded: 0, held: 0, refundable: 1, items: [] };
   const reasons = [

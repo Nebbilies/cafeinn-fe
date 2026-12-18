@@ -88,6 +88,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
       },
       source: { kind: request.source, label: sourceLabel(request) },
       amount: request.amount,
+      sourceAmounts: sourceAmountsOf(request),
       items: request.items.map((item) => ({ ...item, name: lineName(item.orderItemId) })),
       reason: request.reason,
       requestedBy: { ...request.requestedBy },
@@ -99,6 +100,12 @@ export function createRefundStore(refunds: RefundFixtureState) {
       } : null,
       allowedActions: actionsOf(request),
     };
+  }
+
+  function sourceAmountsOf(request: FixtureRefundRequest) {
+    const target = request.target;
+    const allocation = target.kind === 'ALLOCATION' ? payments.allocations.find((item) => item.id === target.allocationId) : undefined;
+    return allocation ? refunds.allocationAmounts(allocation) : refunds.collectionAmounts(payments.findPayment(request.paymentId)!);
   }
 
   function findRequest(id: number) {

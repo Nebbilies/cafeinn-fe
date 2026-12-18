@@ -142,6 +142,8 @@ test('F7/F8 decisions need a basis; approval moves no money; rejection releases 
   const orderBefore = env.orders.getOrder(order.id);
   const approved = env.refunds.approveRefund(request.id, { basis: '  Đúng quy định  ', requestId: env.id() });
   assert.deepEqual([approved.status, approved.processing, approved.decision?.basis, approved.decision?.by], ['APPROVED', false, 'Đúng quy định', approver]);
+  // AD05 shows the source's amounts as the server computes them (Behavior "Approving" 2).
+  assert.deepEqual(approved.sourceAmounts, { collected: 60_000, refunded: 0, held: 10_000, refundable: 50_000 });
   assert.deepEqual(shiftCashOf(env.state, 1), cashBefore); // F8
   assert.deepEqual(env.orders.getOrder(order.id), orderBefore);
   env.as(second);

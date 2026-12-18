@@ -5,6 +5,10 @@
   margin: 0;
 }
 
+.factRow {
+  display: contents;
+}
+
 .facts dt {
   color: var(--mantine-color-dimmed);
 }
