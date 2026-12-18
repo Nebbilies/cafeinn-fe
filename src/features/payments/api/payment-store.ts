@@ -38,7 +38,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
   function summaryOf(orderId: number): PaymentSummary {
     const order = orders.getOrder(orderId);
     const stored = pos.findOrder(orderId)!;
-    const unresolved = state.paymentsOf(orderId).filter((payment) => payment.status === 'NEEDS_RECONCILIATION');
+    const unresolved = state.paymentsOf(orderId).filter((payment) => payment.status === 'NEEDS_RECONCILIATION' && payment.resolvedAt === null);
     // B3: a pending QR is always the active one; otherwise a collection a recheck can settle comes
     // before the others, so a late transfer recorded afterwards never hides a 4a collection.
     const active = latest(orderId, (payment) => payment.status === 'PENDING')
@@ -85,6 +85,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
       shift: shift ? { id: shift.id, code: shiftCode(shift.id) } : null,
       allowedActions: blockers.length === 0 ? ['PAY_CASH', 'PAY_QR'] : [],
       blockers,
+      refunds: state.refunds.requestsOf(orderId),
     };
   }
 
@@ -178,7 +179,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
     recheckPayment(id: number, { requestId }: { requestId: string }): PaymentResult {
       return replay('recheck', id, requestId, () => {
         const payment = findPayment(id);
-        if (payment.status !== 'NEEDS_RECONCILIATION' || !recheckable.has(payment.reconciliationReason ?? '')) {
+        if (payment.status !== 'NEEDS_RECONCILIATION' || payment.resolvedAt !== null || !recheckable.has(payment.reconciliationReason ?? '')) {
           throw new PaymentError(409, 'PAYMENT_NOT_RECHECKABLE');
         }
         const order = orders.getOrder(payment.orderId!);

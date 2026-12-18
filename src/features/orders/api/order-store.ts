@@ -53,6 +53,7 @@ export function createOrderStore(pos: PosFixtureState) {
     // P17 (BL-060): no line changes while a payment is in flight; BH05 stays reachable.
     const changeable = order.status === 'OPEN' && room.payment.lockOf(order.id) === null;
     const cancelBlockers = cancelBlockersOf(order);
+    const refunds = order.status === 'PAID' ? room.payment.refundsOf(order.id) : { refunded: 0, refundable: 0 };
     return {
       id: order.id,
       code: orderCode(order.id),
@@ -69,7 +70,7 @@ export function createOrderStore(pos: PosFixtureState) {
       shiftId: order.shiftId ?? null,
       items,
       surcharges,
-      amounts: { items: itemsAmount, surcharges: surchargeAmount, roomCharge, total, paid: order.paidAmount, due },
+      amounts: { items: itemsAmount, surcharges: surchargeAmount, roomCharge, total, paid: order.paidAmount, due, refunded: refunds.refunded },
       preparation: {
         pendingUnits: items.reduce((sum, item) => sum + item.remainingQuantity, 0),
         preparedUnits: items.reduce((sum, item) => sum + item.preparedQuantity, 0),
@@ -80,6 +81,7 @@ export function createOrderStore(pos: PosFixtureState) {
         ...(changeable && items.some((item) => item.remainingQuantity > 0) ? ['CANCEL_ITEMS' as const] : []),
         ...(order.status === 'OPEN' && cancelBlockers.length === 0 ? ['CANCEL_ORDER' as const] : []),
         ...(order.status === 'OPEN' && due > 0 ? ['PAY' as const] : []),
+        ...(refunds.refundable > 0 ? ['REQUEST_REFUND' as const] : []),
       ],
       cancelBlockers,
     };

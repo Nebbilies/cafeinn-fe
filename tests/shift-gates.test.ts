@@ -137,3 +137,17 @@ test('demo flag "none": no shift, order or collection exists, and bookings stay'
     assert.deepEqual(await simulateRequest((backend) => backend.getLatestClosedShift()), { shift: null });
   });
 });
+
+test('S13/F1 refund requests and approvals work without an open shift; only the execution needs one', async () => {
+  await withShiftFlag('closed', async () => {
+    const page = await simulateRequest((backend) => backend.getRefundRequests({ scope: 'approve', status: 'ALL', search: '', page: 1, pageSize: 20 }));
+    const pending = page.items.find((item) => item.status === 'PENDING_APPROVAL')!;
+    const approved = await simulateRequest((backend) => backend.approveRefund(pending.id, { basis: 'Đúng quy định', requestId: 'no-shift-approve' }));
+    assert.equal(approved.status, 'APPROVED');
+    await assert.rejects(simulateRequest((backend) => backend.executeRefund(pending.id, { method: 'CASH', requestId: 'no-shift-execute' })), { code: 'SHIFT_NOT_OPEN' });
+    // The closed shift kept the seeded cash refund in its drawer.
+    const closed = (await simulateRequest((backend) => backend.getLatestClosedShift())).shift!;
+    assert.equal(closed.cash.cashRefunded, 20_000);
+    assert.ok(closed.backlog.some((entry) => entry.kind === 'REFUND'));
+  });
+});

@@ -13,7 +13,7 @@ const order = {
   id: 3, code: 'DH003', serviceType: 'DINE_IN', table: { id: 1, code: 'B01', areaName: 'Khu acoustic' }, rental: null, status: 'OPEN', paymentState: 'UNPAID',
   createdAt: '2026-12-05T13:42:00.000Z', shiftId: 1, items: [item],
   surcharges: [{ id: 1, label: 'Acoustic', unitPrice: 30_000, quantity: 2, amount: 60_000 }],
-  amounts: { items: 70_000, surcharges: 60_000, roomCharge: 0, total: 130_000, paid: 0, due: 130_000 },
+  amounts: { items: 70_000, surcharges: 60_000, roomCharge: 0, total: 130_000, paid: 0, due: 130_000, refunded: 0 },
   preparation: { pendingUnits: 1, preparedUnits: 1, cancelledUnits: 1 },
   allowedActions: ['ADD_ITEMS', 'CANCEL_ITEMS'],
   cancelBlockers: ['ITEMS_PREPARED', 'OTHER_CHARGES'],

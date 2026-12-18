@@ -102,7 +102,7 @@ test('R5 price snapshot: a later price change keeps old lines and snapshots the 
   pos.menuItems.find((item) => item.id === itemId('Cà phê sữa'))!.unitPrice = 40_000;
   const { order } = orders.placeOrder({ context, lines: [line('Cà phê sữa', 1)], requestId: id() });
   assert.deepEqual(order.items.map((item) => [item.unitPrice, item.amount]), [[35_000, 70_000], [40_000, 40_000]]);
-  assert.deepEqual(order.amounts, { items: 110_000, surcharges: 0, roomCharge: 0, total: 110_000, paid: 0, due: 110_000 });
+  assert.deepEqual(order.amounts, { items: 110_000, surcharges: 0, roomCharge: 0, total: 110_000, paid: 0, due: 110_000, refunded: 0 });
   assert.notEqual(order.items[0].id, order.items[1].id); // R6: never merged into the earlier line
 });
 

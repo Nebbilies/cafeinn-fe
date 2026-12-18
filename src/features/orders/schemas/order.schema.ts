@@ -14,7 +14,7 @@ export const serviceTypeSchema = z.enum(['DINE_IN', 'STUDY_ROOM', 'TAKEAWAY']);
 export const orderStatusSchema = z.enum(['OPEN', 'PAID', 'CANCELLED']);
 export const menuItemStatusSchema = z.enum(['AVAILABLE', 'OUT_OF_STOCK', 'DISCONTINUED']);
 export const orderItemStatusSchema = z.enum(['PENDING', 'PREPARED', 'CANCELLED']);
-export const orderActionSchema = z.enum(['ADD_ITEMS', 'CANCEL_ITEMS', 'CANCEL_ORDER', 'PAY']);
+export const orderActionSchema = z.enum(['ADD_ITEMS', 'CANCEL_ITEMS', 'CANCEL_ORDER', 'PAY', 'REQUEST_REFUND']);
 /** Why "Hủy đơn" is not offered (BL-062 X3, X6). */
 export const cancelBlockerSchema = z.enum(['ITEMS_PREPARED', 'OTHER_CHARGES', 'PAYMENT_IN_PROGRESS']);
 /** Derived by the server from the order and its collections (BL-060 D6). */
@@ -100,7 +100,8 @@ export const orderSchema = z.object({
   shiftId: id.nullable(),
   items: z.array(orderItemSchema),
   surcharges: z.array(z.object({ id, label: z.string(), unitPrice: money, quantity: z.number().int().positive(), amount: money })),
-  amounts: z.object({ items: money, surcharges: money, roomCharge: money, total: money, paid: money, due: money }),
+  /** `refunded`: completed refunds; they never change `total`, `paid` or `due` (F16). */
+  amounts: z.object({ items: money, surcharges: money, roomCharge: money, total: money, paid: money, due: money, refunded: money }),
   preparation: z.object({ pendingUnits: count, preparedUnits: count, cancelledUnits: count }),
   allowedActions: z.array(orderActionSchema),
   cancelBlockers: z.array(cancelBlockerSchema),

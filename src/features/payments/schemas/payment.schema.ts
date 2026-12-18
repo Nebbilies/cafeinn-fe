@@ -20,6 +20,20 @@ export const paymentBlockerSchema = z.enum([
   'SHIFT_NOT_OPEN', 'ORDER_ALREADY_PAID', 'ORDER_CANCELLED', 'NOTHING_TO_COLLECT', 'PAYMENT_PENDING', 'PAYMENT_NEEDS_RECONCILIATION',
 ]);
 export const receiptChannelSchema = z.enum(['VIEW', 'PRINT', 'EMAIL']);
+/** BL-062 refund request states; the refund feature owns the full request DTO. */
+export const paymentRefundStatusSchema = z.enum(['PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'COMPLETED', 'FAILED']);
+
+/** A refund request of the order as BH06 and the order detail list it (F16, D10). */
+export const paymentRefundSchema = z.object({
+  id,
+  code: z.string(),
+  status: paymentRefundStatusSchema,
+  processing: z.boolean(),
+  amount: money,
+  /** The refund's method once it was executed; null before. */
+  method: z.enum(['CASH', 'BANK_TRANSFER']).nullable(),
+  completedAt: isoInstant.nullable(),
+});
 
 export const paymentOrderSchema = z.object({
   id,
@@ -50,7 +64,7 @@ export const paymentSummarySchema = z.object({
   items: z.array(paymentItemSchema),
   surcharges: z.array(paymentSurchargeSchema),
   roomCharges: z.array(paymentRoomChargeSchema),
-  amounts: z.object({ items: money, surcharges: money, roomCharge: money, total: money, paid: money, due: money }),
+  amounts: z.object({ items: money, surcharges: money, roomCharge: money, total: money, paid: money, due: money, refunded: money }),
   activePayment: z.object({ id, code: z.string(), status: z.enum(['PENDING', 'NEEDS_RECONCILIATION']) }).nullable(),
   /** Every collection of the order still in reconciliation, oldest first (a late transfer is one of its own). */
   unresolvedPayments: z.array(z.object({ id, code: z.string(), method: paymentMethodSchema, amount: money, reconciliationReason: reconciliationReasonSchema })),
@@ -58,6 +72,8 @@ export const paymentSummarySchema = z.object({
   shift: shiftRef.nullable(),
   allowedActions: z.array(paymentActionSchema),
   blockers: z.array(paymentBlockerSchema),
+  /** Refund requests of the order, oldest first; they never change the receipt (F16). */
+  refunds: z.array(paymentRefundSchema),
 });
 
 /** A collection (GIAO_DICH). Cash carries the amount handed over and the change; a transfer has neither. */
@@ -75,6 +91,10 @@ export const paymentSchema = z.object({
   reportedAmount: money.nullable(),
   shift: shiftRef,
   createdAt: isoInstant,
+  /** The latest refund request on this collection that is not rejected (BH05Reconcile, F20). */
+  refundRequest: z.object({ id, code: z.string(), status: paymentRefundStatusSchema }).nullable(),
+  /** Set when a full refund resolved a collection in reconciliation (F20). */
+  resolvedAt: isoInstant.nullable(),
 }).refine(
   (payment) => (payment.method === 'CASH'
     ? payment.cashReceived !== null && payment.cashReceived >= payment.amount && payment.change === payment.cashReceived - payment.amount
@@ -121,6 +141,8 @@ export type ReconciliationReason = z.infer<typeof reconciliationReasonSchema>;
 export type PaymentAction = z.infer<typeof paymentActionSchema>;
 export type PaymentBlocker = z.infer<typeof paymentBlockerSchema>;
 export type ReceiptChannel = z.infer<typeof receiptChannelSchema>;
+export type PaymentRefund = z.infer<typeof paymentRefundSchema>;
+export type PaymentRefundStatus = z.infer<typeof paymentRefundStatusSchema>;
 export type PaymentOrder = z.infer<typeof paymentOrderSchema>;
 export type PaymentItem = z.infer<typeof paymentItemSchema>;
 export type PaymentSummary = z.infer<typeof paymentSummarySchema>;

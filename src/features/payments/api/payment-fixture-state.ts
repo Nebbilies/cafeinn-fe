@@ -3,7 +3,9 @@ import { statusPaymentState, type FixtureOrder, type FixturePaymentLock, type Fi
 import { shiftCode } from '../../shifts/fixture.ts';
 import { paymentFixturePolicy, type PaymentFixturePolicy } from '../fixtures/payment.fixture.ts';
 import { PaymentError } from './payment-error.ts';
-import type { Payment, PaymentMethod, PaymentStatus, Receipt, ReceiptChannel, ReconciliationReason } from '../schemas/payment.schema.ts';
+import type {
+  Payment, PaymentMethod, PaymentRefund, PaymentRefundStatus, PaymentStatus, Receipt, ReceiptChannel, ReconciliationReason,
+} from '../schemas/payment.schema.ts';
 
 /** GIAO_DICH. `orderId` is kept for a pending or 4a collection too, which the ERD cannot store (G14). */
 export type FixturePayment = {
@@ -20,6 +22,25 @@ export type FixturePayment = {
   reportedAmount: number | null;
   shiftId: number;
   createdAt: string;
+  /** F20: a full refund resolved this collection in reconciliation; its order is unlocked. */
+  resolvedAt: string | null;
+};
+
+/**
+ * What the refund state tells payments and shifts (BL-062), so neither imports refunds. The
+ * defaults describe a counter without refunds.
+ */
+export type FixtureRefundResolvers = {
+  /** Completed refunds of an order and what can still be requested from its collection (F2, F16). */
+  amountsOf: (orderId: number) => { refunded: number; refundable: number };
+  /** The order's refund requests, oldest first (BH06, D10). */
+  requestsOf: (orderId: number) => PaymentRefund[];
+  /** The latest request on a collection that is not rejected (BH05Reconcile). */
+  requestOf: (paymentId: number) => { id: number; code: string; status: PaymentRefundStatus } | null;
+  /** Completed refunds a shift paid, by method (S5): cash leaves its drawer. */
+  refundedBy: (shiftId: number) => { cash: number; transfer: number };
+  /** Requests neither completed nor rejected (S7 backlog). */
+  open: () => { id: number; code: string; orderId: number | null; amount: number; status: 'PENDING_APPROVAL' | 'APPROVED' | 'FAILED' }[];
 };
 
 /** PHAN_BO_THU: the part of a confirmed collection that pays one source of the order. */
@@ -77,8 +98,14 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
   let nextReceiptId = 1;
   let nextBankTransaction = 1;
 
+  const refunds: FixtureRefundResolvers = {
+    amountsOf: () => ({ refunded: 0, refundable: 0 }), requestsOf: () => [], requestOf: () => null, refundedBy: () => ({ cash: 0, transfer: 0 }), open: () => [],
+  };
+
   const paymentsOf = (orderId: number) => payments.filter((payment) => payment.orderId === orderId);
-  const inFlight = (orderId: number, status: 'PENDING' | 'NEEDS_RECONCILIATION') => paymentsOf(orderId).some((payment) => payment.status === status);
+  /** A collection resolved by a full refund (F20) no longer locks its order. */
+  const inFlight = (orderId: number, status: 'PENDING' | 'NEEDS_RECONCILIATION') => paymentsOf(orderId)
+    .some((payment) => payment.status === status && payment.resolvedAt === null);
 
   function stateOf(order: FixtureOrder): FixturePaymentState {
     if (order.status !== 'OPEN') return statusPaymentState(order);
@@ -96,6 +123,7 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
 
   room.payment.stateOf = stateOf;
   room.payment.lockOf = lockOf;
+  room.payment.refundsOf = (orderId) => refunds.amountsOf(orderId);
 
   const currentShiftId = () => pos.shift.current?.id ?? null;
   /** The last shift opened, for money that arrives while none is open. */
@@ -105,8 +133,10 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
     audit.push({ action, paymentId, at: room.nowIso(), payload });
   }
 
-  function addPayment(fields: Omit<FixturePayment, 'id' | 'createdAt' | 'shiftId'> & { shiftId?: number }): FixturePayment {
-    const payment: FixturePayment = { ...fields, id: nextPaymentId++, createdAt: room.nowIso(), shiftId: fields.shiftId ?? currentShiftId() ?? lastShiftId() };
+  function addPayment(fields: Omit<FixturePayment, 'id' | 'createdAt' | 'shiftId' | 'resolvedAt'> & { shiftId?: number }): FixturePayment {
+    const payment: FixturePayment = {
+      ...fields, id: nextPaymentId++, createdAt: room.nowIso(), shiftId: fields.shiftId ?? currentShiftId() ?? lastShiftId(), resolvedAt: null,
+    };
     payments.push(payment);
     return payment;
   }
@@ -157,6 +187,7 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
       cashReceived: payment.cashReceived, change: payment.change, transferContent: payment.transferContent, bankReference: payment.bankReference,
       reconciliationReason: payment.reconciliationReason, reportedAmount: payment.reportedAmount,
       shift: { id: payment.shiftId, code: shiftCode(payment.shiftId) }, createdAt: payment.createdAt,
+      refundRequest: refunds.requestOf(payment.id), resolvedAt: payment.resolvedAt,
     };
   }
 
@@ -171,6 +202,7 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
     audit,
     bankTransactions,
     failures,
+    refunds,
     consumeFailFlag: options.consumeFailFlag ?? (() => false),
     paymentsOf,
     stateOf,
@@ -185,6 +217,8 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
     toDto,
     findPayment: (id: number) => payments.find((payment) => payment.id === id),
     takeReceiptId: () => nextReceiptId++,
+    /** Refund transactions share the GD sequence of collections (ERD `GIAO_DICH`, `loai = Hoan`). */
+    takeTransactionId: () => nextPaymentId++,
     takeBankTransaction: () => `FT${String(nextBankTransaction++).padStart(6, '0')}`,
   };
 }

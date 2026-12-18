@@ -40,6 +40,8 @@ export type FixturePaymentLock = 'PAYMENT_PENDING' | 'PAYMENT_NEEDS_RECONCILIATI
 export type FixturePaymentResolvers = {
   stateOf: (order: FixtureOrder) => FixturePaymentState;
   lockOf: (orderId: number) => FixturePaymentLock;
+  /** BL-062: completed refunds of the order and what can still be requested (F2, F16). */
+  refundsOf: (orderId: number) => { refunded: number; refundable: number };
 };
 
 /**
@@ -109,7 +111,7 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
     return heldBookings().some((booking) => booking.roomId === roomId && booking.id !== exceptBookingId && intervalsOverlap(booking, interval));
   }
 
-  const payment: FixturePaymentResolvers = { stateOf: statusPaymentState, lockOf: () => null };
+  const payment: FixturePaymentResolvers = { stateOf: statusPaymentState, lockOf: () => null, refundsOf: () => ({ refunded: 0, refundable: 0 }) };
   const shift: FixtureShiftResolvers = { isOpen: () => true, currentId: () => null };
 
   return {

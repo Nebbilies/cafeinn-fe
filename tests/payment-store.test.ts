@@ -64,7 +64,7 @@ test('P2 the summary lists items, surcharges and the room charges of every renta
   assert.deepEqual(summary.items.map((item) => [item.name, item.quantity, item.cancelledQuantity, item.amount]), [['Cà phê sữa', 3, 1, 70_000]]);
   assert.deepEqual(summary.surcharges.map((item) => item.amount), [60_000]);
   assert.deepEqual(summary.roomCharges.map((charge) => [charge.rentalId, charge.room.code, charge.amount]), [[1, 'P01', 80_000], [2, 'P02', 80_000]]);
-  assert.deepEqual(summary.amounts, { items: 70_000, surcharges: 60_000, roomCharge: 160_000, total: 290_000, paid: 0, due: 290_000 });
+  assert.deepEqual(summary.amounts, { items: 70_000, surcharges: 60_000, roomCharge: 160_000, total: 290_000, paid: 0, due: 290_000, refunded: 0 });
   assert.equal(summary.order.serviceType, 'STUDY_ROOM');
 });
 
