@@ -49,7 +49,7 @@ const programDateSchema = calendarDateSchema.refine(
 );
 
 // Existing program instants can include seconds and milliseconds. Batch rules use HH:mm only.
-const programTimeSchema = z.string().regex(
+export const programTimeSchema = z.string().regex(
   /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?$/,
   'events.programs.errors.timeRequired',
 );
@@ -168,7 +168,7 @@ export type ProgramListQuery = {
   sort: ProgramSort;
 };
 
-function isValidCoverUrl(value: string): boolean {
+export function isValidCoverUrl(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return true;
   if (trimmed.length > 2048) return false;
@@ -308,7 +308,7 @@ export function toVietnamIso(date: string, time: string): string {
 }
 
 // The API uses fixed UTC+07:00 even for dates before Vietnam's 1975 time change.
-function programDateAndTime(iso: string) {
+export function programDateAndTime(iso: string) {
   const local = new Date(Date.parse(iso) + VIETNAM_OFFSET_MS).toISOString();
   const time = local.slice(11, -1).replace(/(?::00)?\.000$/, '');
   return { date: local.slice(0, 10), time };

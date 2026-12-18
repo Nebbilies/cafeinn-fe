@@ -1,7 +1,7 @@
 'use client';
 
 import { Box, Button, FileButton, Stack, Text, UnstyledButton } from '@mantine/core';
-import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
+import { useId, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from './cafe-icon';
 import { CafeImage } from './cafe-image';
@@ -19,10 +19,9 @@ export function ImagePicker({ current, change, onChange, disabled, saving, ratio
   const { t } = useTranslation();
   const id = useId();
   const resetInput = useRef<() => void>(null);
-  const [preview, setPreview] = useState<string>();
   const [error, setError] = useState<string>();
   const [over, setOver] = useState(false);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const file = change instanceof File ? change : null;
 
   function choose(file: File | null) {
     resetInput.current?.();
@@ -31,7 +30,6 @@ export function ImagePicker({ current, change, onChange, disabled, saving, ratio
       return;
     }
     setError(undefined);
-    setPreview(file ? URL.createObjectURL(file) : undefined);
     onChange(file ?? undefined);
   }
 
@@ -46,8 +44,7 @@ export function ImagePicker({ current, change, onChange, disabled, saving, ratio
     choose(event.dataTransfer.files[0]);
   }
 
-  const file = change instanceof File ? change : null;
-  const uri = file ? preview : change === null ? undefined : current;
+  const source = change === undefined ? current : change;
 
   function removePreview() {
     if (file) {
@@ -55,7 +52,6 @@ export function ImagePicker({ current, change, onChange, disabled, saving, ratio
       return;
     }
     setError(undefined);
-    setPreview(undefined);
     onChange(null);
   }
 
@@ -79,7 +75,7 @@ export function ImagePicker({ current, change, onChange, disabled, saving, ratio
             <span className={classes.icon}><CafeIcon name="upload" size={21} /></span>
             <span>
               <Text id={`${id}-title`} component="span" display="block" size="sm" fw={600}>
-                {t(uri ? 'images.replace' : 'images.choose')}
+                {t(source ? 'images.replace' : 'images.choose')}
               </Text>
               <Text id={`${id}-limit`} component="span" display="block" size="xs" c="dimmed">
                 {t('images.limit', { size: maxSizeMb })}
@@ -89,9 +85,9 @@ export function ImagePicker({ current, change, onChange, disabled, saving, ratio
         )}
       </FileButton>
       {error && <Text id={`${id}-error`} role="alert" size="xs" c="error">{error}</Text>}
-      {uri && (
+      {source && (
         <div className={classes.preview}>
-          <Box w={180} maw="100%"><CafeImage src={uri} alt={t('images.preview')} ratio={ratio} lazy={false} /></Box>
+          <Box w={180} maw="100%"><CafeImage src={source} alt={t('images.preview')} ratio={ratio} lazy={false} /></Box>
           <Stack className={classes.details} gap={4} align="flex-start">
             <Text size="sm" fw={600}>{t('images.preview')}</Text>
             <Button size="compact-xs" variant="subtle" color="error" bd="none" ps={0} pe={4} disabled={disabled}

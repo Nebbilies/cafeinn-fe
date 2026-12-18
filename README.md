@@ -30,6 +30,10 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). A compatible CafeInn backend is expected at `http://localhost:4000/api/v1` by default. The page remains usable when the backend is unavailable and offers retry.
 
+The event schedule workspace requires CafeInn backend revision `654d705` (or a descendant retaining its contract). Draft saves include the required `ownerAccountId` in JSON or multipart `fields`; the backend checks it against the authenticated account before uploading a cover and again in the save transaction. Older schedule schemas that reject this field are incompatible.
+
+Schedule, invitation, and delivery writes recheck the session before submitting a confirmation. Draft invitations, release, disruption, and notification retry still need a backend account precondition, checked in the same transaction as the operation, to bind the confirming account atomically. A cookie switch between session verification and the write remains possible; the frontend does not send unsupported account fields to those endpoints.
+
 Production:
 
 ```sh

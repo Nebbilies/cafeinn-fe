@@ -77,6 +77,9 @@ function InvitationBadges({ invitation }: { invitation: ArtistInvitation }) {
           {t(`events.invitations.status.${status}`)}
         </Badge>
       )}
+      {invitation.commitmentReleasedAt && (
+        <Text size="xs" c="dimmed">{t('events.schedules.released')} · {formatVietnamDateTime(invitation.commitmentReleasedAt)}</Text>
+      )}
       <Badge variant="light" size="sm" tt="none" color={deliveryColors[delivery.status]}>
         {t(`events.invitations.delivery.${delivery.status}`)}
       </Badge>
@@ -332,7 +335,10 @@ function InvitationDialog({
   );
 }
 
-export function InvitationList({ program }: { program: Program }) {
+export function InvitationList({ program, onRelease }: {
+  program: Program;
+  onRelease?: (invitation: ArtistInvitation) => void;
+}) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<InvitationStatus | null>(null);
@@ -462,6 +468,13 @@ export function InvitationList({ program }: { program: Program }) {
                         >
                           {t('studyRooms.actions.detail')}
                         </Button>
+                        {onRelease && invitation.status === 'ACCEPTED' && !invitation.commitmentReleasedAt &&
+                          !invitation.snapshotStale && (
+                          <Button variant="default" size="xs" disabled={!list.isSuccess || list.fetchStatus !== 'idle'}
+                            onClick={() => onRelease(invitation)}>
+                            {t('events.schedules.lifecycle.release')}
+                          </Button>
+                        )}
                         <Button
                           variant="default"
                           size="xs"

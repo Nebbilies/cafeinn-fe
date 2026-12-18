@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { draftIssue, replaceFromRecovery, startDraft, type DraftSlot, type ScheduleDraft } from '../src/features/events/schemas/schedule-draft.ts';
+import type { ScheduleVersion } from '../src/features/events/schemas/schedule.schema.ts';
 import {
   cancelProgramFormSchema,
   canPublishChecklist,
@@ -12,6 +14,7 @@ import {
   publishChecklistSchema,
   scheduleSlotFormSchema,
   scheduleVersionListSchema,
+  scheduleVersionSchema,
   toSlotPayload,
   validateSlotAgainstProgram,
 } from '../src/features/events/schemas/schedule.schema.ts';
@@ -20,6 +23,23 @@ const sampleProgram = {
   startsAt: '2027-07-10T11:30:00.000Z', // 18:30 +07:00
   endsAt: '2027-07-10T15:00:00.000Z', // 22:00 +07:00
 };
+
+test('recovery retains edits and cover while using only slot IDs from the current version', () => {
+  const image = new File(['cover'], 'cover.png', { type: 'image/png' });
+  const draft = {
+    base: { id: 1 }, image, snapshot: { program: { name: 'Retained' } },
+    slots: [{ id: 10, rowKey: '10' }, { id: 11, rowKey: '11' }, { rowKey: 'new' }],
+  } as unknown as ScheduleDraft;
+  const current = { id: 1, programRevision: 8, slots: [{ id: 10 }, { id: 12 }] } as ScheduleVersion;
+  const replacement = replaceFromRecovery(draft, current);
+  assert.equal(replacement.base, current);
+  assert.equal(replacement.image, image);
+  assert.equal(replacement.snapshot, draft.snapshot);
+  assert.deepEqual(replacement.slots.map(slot => slot.id), [10, undefined, undefined]);
+  const otherVersion = replaceFromRecovery(draft, { ...current, id: 2 });
+  assert.deepEqual(otherVersion.slots.map(slot => slot.id), [undefined, undefined, undefined]);
+  assert.deepEqual(draft.slots.map(slot => slot.id), [10, 11, undefined]);
+});
 
 test('isVersionEditable and isLatestDraft enforce QD17 latest-draft and cancelled-program guards', () => {
   const versions = [
@@ -69,6 +89,14 @@ test('detectScheduleGaps flags unhandled gaps and accepts adjacent or overlappin
   ];
   assert.deepEqual(detectScheduleGaps(withGap), [
     { startsAt: '2027-07-10T12:15:00.000Z', endsAt: '2027-07-10T13:00:00.000Z' },
+  ]);
+  const bounds = { startsAt: '2027-07-10T19:00:00Z', endsAt: '2027-07-10T20:00:00Z' };
+  assert.deepEqual(detectScheduleGaps([
+    { startsAt: '2027-07-10T19:10:00Z', endsAt: '2027-07-10T19:20:00Z' },
+    { startsAt: '2027-07-10T21:00:00Z', endsAt: '2027-07-10T22:00:00Z' },
+  ], bounds), [
+    { startsAt: bounds.startsAt, endsAt: '2027-07-10T19:10:00Z' },
+    { stage: '', startsAt: '2027-07-10T19:20:00Z', endsAt: bounds.endsAt },
   ]);
 });
 
@@ -195,4 +223,26 @@ test('reason schemas and scheduleVersionListSchema match BL-049 contract', () =>
 
   assert.equal(scheduleVersionListSchema.parse([sampleVersion]).length, 1);
   assert.equal(scheduleVersionListSchema.parse({ items: [sampleVersion] }).length, 1);
+});
+
+test('draft validation identifies both overlapping slots on the same stage', () => {
+  const draft = startDraft(scheduleVersionSchema.parse({
+    id: 1, version: 1, programRevision: 1, reason: null, status: 'DRAFT',
+    createdAt: sampleProgram.startsAt, updatedAt: sampleProgram.startsAt,
+    snapshot: { program: { ...sampleProgram, name: 'Acoustic', description: 'Music', areaId: 1, kind: 'RECURRING' }, musicCutoff: null },
+    slots: [], finalized: null, published: null,
+  }));
+  const first: DraftSlot = {
+    ...sampleProgram, kind: 'BREAK', stage: 'Main Stage', content: 'First', assignments: [],
+    rowKey: 'first', endsAt: '2027-07-10T13:00:00.000Z',
+  };
+  const second: DraftSlot = {
+    ...first, stage: ' main stage ', content: 'Second', rowKey: 'second',
+    startsAt: '2027-07-10T12:45:00.000Z', endsAt: '2027-07-10T14:00:00.000Z',
+  };
+
+  assert.deepEqual(draftIssue({ ...draft, slots: [second, first] }), {
+    code: 'STAGE_TIME_CONFLICT', conflictingSlots: [first, second],
+  });
+  assert.equal(draftIssue({ ...draft, slots: [first, { ...second, startsAt: first.endsAt }] }), null);
 });

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { ApiError } from '@/shared/api/api-error';
 import { handleAccessError } from '@/shared/api/query-access';
+import { scheduleKeys } from '../api/schedules.queries';
 import { artistKeys } from '../api/artists.queries';
 import {
   createProgramInvitation,
@@ -65,6 +66,8 @@ function useInvitationWrite<T>(
     retry: false,
     mutationFn: async (variables: T) => {
       requireAccess();
+      await client.fetchQuery({ ...sessionQuery, staleTime: 0 });
+      requireAccess();
       const result = await request(variables);
       requireAccess();
       return result;
@@ -74,11 +77,15 @@ function useInvitationWrite<T>(
       await Promise.all([
         client.invalidateQueries({ queryKey: invitationKeys.byProgram(scope, programId) }),
         client.invalidateQueries({ queryKey: artistKeys.all }),
+        client.invalidateQueries({ queryKey: scheduleKeys.byProgram(scope, programId) }),
       ]);
       requireAccess();
     },
     onError: (error) => {
       if (!isCurrentInvitationSession(client, scope) || !(error instanceof ApiError)) return;
+      if (error.code === 'SCHEDULE_DRAFT_UNAVAILABLE' || error.code === 'STALE_PROGRAM') {
+        void client.invalidateQueries({ queryKey: scheduleKeys.byProgram(scope, programId) });
+      }
       if (error.code === 'ORIGIN_REJECTED') return;
       handleAccessError(client, invitationKeys.data(scope), accessKey, error);
       if (error.status === 401) client.setQueryData(sessionQuery.queryKey, null);
