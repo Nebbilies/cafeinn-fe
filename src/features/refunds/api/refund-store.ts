@@ -182,6 +182,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
       ...fields, id: refunds.takeRequestId(), status: 'PENDING_APPROVAL', requestedBy: actor(), requestedAt: room.nowIso(), decision: null,
     };
     refunds.requests.push(request);
+    refunds.syncOrder(request);
     return request;
   }
 
@@ -194,6 +195,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
       apply(request);
       // Writes start here.
       request.decision = { by: actor(), basis: decisionBasis, at: room.nowIso() };
+      refunds.syncOrder(request);
       return toDto(request);
     });
   }
@@ -203,6 +205,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
     const at = room.nowIso();
     Object.assign(transaction, { status: 'SUCCEEDED', completedAt: at, bankReference });
     request.status = 'COMPLETED';
+    refunds.syncOrder(request);
     if (request.target.kind === 'COLLECTION') payments.findPayment(request.paymentId)!.resolvedAt = at;
   }
 

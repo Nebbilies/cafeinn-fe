@@ -186,10 +186,11 @@ export function totalAfterCancel(order: { amounts: Pick<Order['amounts'], 'total
   return Math.max(0, order.amounts.total - quantity * item.unitPrice);
 }
 
-/** Status text of a sent line: "Chưa làm", "1/2 đã làm", "Đã làm", "Đã hủy". */
-export function lineStatusView(item: Pick<OrderItem, 'status' | 'quantity' | 'preparedQuantity' | 'cancelledQuantity'>): { key: string; values: Record<string, number> } {
+/** Status text of a sent line: "Chưa làm", "1/2 đã làm", "Đã làm", "Đã hủy", "Đang chờ hoàn", "Đã hoàn" (F19). */
+export function lineStatusView(item: Pick<OrderItem, 'status' | 'preparedQuantity' | 'remainingQuantity'>): { key: string; values: Record<string, number> } {
   if (item.status === 'PENDING' && item.preparedQuantity > 0) {
-    return { key: 'orders.lineStatus.partial', values: { prepared: item.preparedQuantity, total: item.quantity - item.cancelledQuantity } };
+    // Units to make: held and refunded units are not counted (F19).
+    return { key: 'orders.lineStatus.partial', values: { prepared: item.preparedQuantity, total: item.preparedQuantity + item.remainingQuantity } };
   }
   return { key: `orders.lineStatus.${item.status}`, values: {} };
 }

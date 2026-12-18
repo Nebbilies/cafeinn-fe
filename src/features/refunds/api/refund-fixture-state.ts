@@ -86,18 +86,41 @@ export function createRefundFixtureState(payments: PaymentFixtureState) {
   const allocationsOf = (orderId: number) => payments.allocations.filter((allocation) => allocation.orderId === orderId
     && payments.findPayment(allocation.paymentId)?.status === 'CONFIRMED');
 
-  /** F5/F19: units of a line already in a held or completed request. */
-  function unitsTaken(orderItemId: number) {
-    const taken = { prepared: 0, unprepared: 0 };
+  /** F5/F19: units of a line in held requests and in completed ones. */
+  function unitsOf(orderItemId: number) {
+    const units = { heldPrepared: 0, held: 0, refundedPrepared: 0, refunded: 0 };
     for (const request of requests) {
-      if (!heldStatuses.has(request.status) && request.status !== 'COMPLETED') continue;
+      const held = heldStatuses.has(request.status);
+      if (!held && request.status !== 'COMPLETED') continue;
       for (const item of request.items) {
         if (item.orderItemId !== orderItemId) continue;
-        taken.prepared += item.preparedQuantity;
-        taken.unprepared += item.unpreparedQuantity;
+        if (held) {
+          units.heldPrepared += item.preparedQuantity;
+          units.held += item.unpreparedQuantity;
+        } else {
+          units.refundedPrepared += item.preparedQuantity;
+          units.refunded += item.unpreparedQuantity;
+        }
       }
     }
-    return taken;
+    return units;
+  }
+
+  function unitsTaken(orderItemId: number) {
+    const units = unitsOf(orderItemId);
+    return { prepared: units.heldPrepared + units.refundedPrepared, unprepared: units.held + units.refunded };
+  }
+
+  /** F19: held and refunded unprepared units leave the remainder, so preparation, readiness and release follow. */
+  pos.refunds.unitsOf = (lineId) => {
+    const units = unitsOf(lineId);
+    return { held: units.held, refunded: units.refunded };
+  };
+
+  /** Recomputes the order summary the rental store and table release read, after a request changed its units. */
+  function syncOrder(request: FixtureRefundRequest) {
+    const order = request.orderId === null || request.items.length === 0 ? undefined : pos.findOrder(request.orderId);
+    if (order) pos.syncOrderSummary(order);
   }
 
   /** F5: what can still be chosen from a line; cancelled units never can. */
@@ -151,6 +174,7 @@ export function createRefundFixtureState(payments: PaymentFixtureState) {
     receivedOf,
     allocationsOf,
     availableUnits,
+    syncOrder,
     takeRequestId: () => nextRequestId++,
   };
 }

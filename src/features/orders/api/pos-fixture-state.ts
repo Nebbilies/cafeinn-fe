@@ -51,7 +51,13 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
   let nextSurchargeId = 1;
 
   const linesOf = (orderId: number) => lines.filter((line) => line.orderId === orderId);
-  const remainingOf = (line: FixtureOrderLine) => line.quantity - line.preparedQuantity - line.cancelledQuantity;
+  /** F19 resolver slot, filled by the refund state: unprepared units held for a refund, and refunded ones. */
+  const refunds = { unitsOf: (lineId: number): { held: number; refunded: number } => { void lineId; return { held: 0, refunded: 0 }; } };
+  /** One remainder for preparation, room readiness and table release (F19). */
+  const remainingOf = (line: FixtureOrderLine) => {
+    const units = refunds.unitsOf(line.id);
+    return line.quantity - line.preparedQuantity - line.cancelledQuantity - units.held - units.refunded;
+  };
   const findOrder = (id: number) => room.orders.find((order) => order.id === id);
   const findRental = (id: number | null | undefined) => room.rentals.find((rental) => rental.id === id);
 
@@ -111,6 +117,7 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
     cancellations,
     processed,
     shift,
+    refunds,
     linesOf,
     remainingOf,
     findOrder,

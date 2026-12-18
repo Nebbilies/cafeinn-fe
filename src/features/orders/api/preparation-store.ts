@@ -41,6 +41,7 @@ export function createPreparationStore(pos: PosFixtureState) {
       status: order.status,
       pendingUnits: pending.reduce((sum, line) => sum + pos.remainingOf(line), 0),
       preparedUnits: lines.reduce((sum, line) => sum + line.preparedQuantity, 0),
+      refundHeldUnits: lines.reduce((sum, line) => sum + pos.refunds.unitsOf(line.id).held, 0),
       oldestPendingAt: oldest === null ? null : new Date(oldest).toISOString(),
       deadlineAt: oldest === null ? null : new Date(oldest + policy.waitThresholdMinutes * minuteMs).toISOString(),
     };
@@ -50,7 +51,7 @@ export function createPreparationStore(pos: PosFixtureState) {
     return {
       ...summary(order),
       createdAt: pos.createdAtOf(order),
-      items: pos.linesOf(order.id).map(orderItemDto),
+      items: pos.linesOf(order.id).map((line) => orderItemDto(line, pos.refunds.unitsOf(line.id))),
       waitThresholdMinutes: policy.waitThresholdMinutes,
     };
   }
@@ -61,10 +62,15 @@ export function createPreparationStore(pos: PosFixtureState) {
     return order;
   }
 
-  /** R12: something left to prepare. D19: today's orders with everything prepared. */
+  /** R12: something left to prepare, or units on hold for a refund (F19). D19: today's orders with everything prepared. */
   const inTab = (item: PreparationOrderSummary, order: FixtureOrder, tab: PreparationCriteria['tab']) => (tab === 'pending'
-    ? item.pendingUnits > 0
-    : item.pendingUnits === 0 && item.preparedUnits > 0 && vietnamDate(new Date(pos.createdAtOf(order))) === room.today());
+    ? item.pendingUnits > 0 || item.refundHeldUnits > 0
+    : item.pendingUnits === 0 && item.refundHeldUnits === 0 && item.preparedUnits > 0 && vietnamDate(new Date(pos.createdAtOf(order))) === room.today());
+  /** R18: oldest first by the oldest pending line; F19: orders with only held units after them. */
+  const pendingOrder = (a: PreparationOrderSummary, b: PreparationOrderSummary) => {
+    if (a.oldestPendingAt === null || b.oldestPendingAt === null) return Number(a.oldestPendingAt === null) - Number(b.oldestPendingAt === null) || a.orderId - b.orderId;
+    return Date.parse(a.oldestPendingAt) - Date.parse(b.oldestPendingAt) || a.orderId - b.orderId;
+  };
 
   return {
     getPreparationQueue({ tab, search, serviceType }: PreparationCriteria): PreparationQueue {
@@ -75,8 +81,7 @@ export function createPreparationStore(pos: PosFixtureState) {
       const pending = matching.filter(({ order, item }) => inTab(item, order, 'pending'));
       const prepared = matching.filter(({ order, item }) => inTab(item, order, 'prepared'));
       const items = tab === 'pending'
-        // R18: oldest first by the oldest pending line.
-        ? pending.map(({ item }) => item).sort((a, b) => Date.parse(a.oldestPendingAt!) - Date.parse(b.oldestPendingAt!) || a.orderId - b.orderId)
+        ? pending.map(({ item }) => item).sort(pendingOrder)
         : prepared.sort((a, b) => Date.parse(pos.createdAtOf(b.order)) - Date.parse(pos.createdAtOf(a.order)) || b.order.id - a.order.id).map(({ item }) => item);
       return { items, counts: { pending: pending.length, prepared: prepared.length }, serverTime: room.nowIso() };
     },

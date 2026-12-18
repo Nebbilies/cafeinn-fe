@@ -1287,6 +1287,8 @@
       "PENDING": "To prepare",
       "PREPARED": "Prepared",
       "CANCELLED": "Cancelled",
+      "REFUND_HELD": "Awaiting refund",
+      "REFUNDED": "Refunded",
       "partial": "{{prepared}}/{{total}} prepared"
     },
     "ice": {
@@ -1385,7 +1387,9 @@
       "quantity": "Quantity",
       "preparedCount": "{{count}} prepared",
       "remainingCount": "{{count}} remaining",
-      "cancelledCount": "{{count}} cancelled"
+      "cancelledCount": "{{count}} cancelled",
+      "refundHeldCount": "{{count}} awaiting refund",
+      "refundedCount": "{{count}} refunded"
     },
     "pos": {
       "title": "Counter orders",
@@ -1536,6 +1540,8 @@
       "pendingUnits_other": "{{count}} portions remaining",
       "preparedUnits_one": "{{count}} portion prepared",
       "preparedUnits_other": "{{count}} portions prepared",
+      "refundHeldUnits_one": "{{count}} portion awaiting refund",
+      "refundHeldUnits_other": "{{count}} portions awaiting refund",
       "waited": "Waiting {{duration}}",
       "deadline": "Deadline {{time}}",
       "overdueBy": "Overdue by {{duration}}",
@@ -1555,6 +1561,7 @@
       "prepareAll": "All done ({{count}})",
       "hint": "Update one line or everything left on the order.",
       "finished": "Everything left is prepared. Choose the next order or view prepared orders.",
+      "onlyRefundHeld": "The rest is awaiting a refund and does not need preparing.",
       "showPrepared": "View prepared",
       "toast": {
         "prepared": "Preparation updated for order {{code}}",

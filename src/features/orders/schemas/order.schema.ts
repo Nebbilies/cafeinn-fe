@@ -13,7 +13,8 @@ const roomRef = z.object({ id, code: z.string(), name: z.string() });
 export const serviceTypeSchema = z.enum(['DINE_IN', 'STUDY_ROOM', 'TAKEAWAY']);
 export const orderStatusSchema = z.enum(['OPEN', 'PAID', 'CANCELLED']);
 export const menuItemStatusSchema = z.enum(['AVAILABLE', 'OUT_OF_STOCK', 'DISCONTINUED']);
-export const orderItemStatusSchema = z.enum(['PENDING', 'PREPARED', 'CANCELLED']);
+/** REFUND_HELD and REFUNDED (BL-062 F19): nothing left to prepare, no prepared unit, and units on hold or refunded. */
+export const orderItemStatusSchema = z.enum(['PENDING', 'PREPARED', 'CANCELLED', 'REFUND_HELD', 'REFUNDED']);
 export const orderActionSchema = z.enum(['ADD_ITEMS', 'CANCEL_ITEMS', 'CANCEL_ORDER', 'PAY', 'REQUEST_REFUND']);
 /** Why "Hủy đơn" is not offered (BL-062 X3, X6). */
 export const cancelBlockerSchema = z.enum(['ITEMS_PREPARED', 'OTHER_CHARGES', 'PAYMENT_IN_PROGRESS']);
@@ -75,6 +76,9 @@ export const orderItemSchema = z.object({
   preparedQuantity: count,
   cancelledQuantity: count,
   remainingQuantity: count,
+  /** F19: unprepared units on hold for a refund, and refunded ones. The live preparation API does not send them. */
+  refundHeldQuantity: count.default(0),
+  refundedQuantity: count.default(0),
   minQuantity: count,
   unitPrice: money,
   amount: money,
@@ -83,7 +87,7 @@ export const orderItemSchema = z.object({
   status: orderItemStatusSchema,
 }).refine(
   (item) => item.preparedQuantity + item.cancelledQuantity <= item.quantity
-    && item.remainingQuantity === item.quantity - item.preparedQuantity - item.cancelledQuantity
+    && item.remainingQuantity === item.quantity - item.preparedQuantity - item.cancelledQuantity - item.refundHeldQuantity - item.refundedQuantity
     && item.minQuantity === item.preparedQuantity + item.cancelledQuantity,
   { message: 'Inconsistent line counts' },
 );

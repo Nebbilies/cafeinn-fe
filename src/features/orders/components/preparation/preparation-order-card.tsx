@@ -23,9 +23,9 @@ export function PreparationOrderCard({ item, serverTime, receivedAt, selected, o
       </span>
       <span className={classes.queueCardRow}>
         <span className={classes.queueUnits}>
-          {pending
-            ? t('orders.preparation.pendingUnits', { count: item.pendingUnits })
-            : t('orders.preparation.preparedUnits', { count: item.preparedUnits })}
+          {pending && t('orders.preparation.pendingUnits', { count: item.pendingUnits })}
+          {!pending && item.refundHeldUnits > 0 && t('orders.preparation.refundHeldUnits', { count: item.refundHeldUnits })}
+          {!pending && item.refundHeldUnits === 0 && t('orders.preparation.preparedUnits', { count: item.preparedUnits })}
         </span>
         <WaitLabel oldestPendingAt={item.oldestPendingAt} deadlineAt={item.deadlineAt} serverTime={serverTime} receivedAt={receivedAt} variant="card" />
       </span>

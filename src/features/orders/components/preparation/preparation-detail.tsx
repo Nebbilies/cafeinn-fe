@@ -90,8 +90,8 @@ function DetailBody({ order, receivedAt, busy, error, onPrepareLine, onPrepareAl
       <Group component="footer" justify="space-between" className={classes.preparationDetailFooter}>
         {finished ? (
           <>
-            <Text size="sm" role="status">{t('orders.preparation.finished')}</Text>
-            <Button variant="default" size="sm" onClick={onShowPrepared}>{t('orders.preparation.showPrepared')}</Button>
+            <Text size="sm" role="status">{t(order.refundHeldUnits > 0 ? 'orders.preparation.onlyRefundHeld' : 'orders.preparation.finished')}</Text>
+            {order.refundHeldUnits === 0 && <Button variant="default" size="sm" onClick={onShowPrepared}>{t('orders.preparation.showPrepared')}</Button>}
           </>
         ) : (
           <>

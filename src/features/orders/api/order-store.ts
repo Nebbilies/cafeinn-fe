@@ -8,26 +8,34 @@ import type {
 import { OrderError } from './order-error.ts';
 import type { PosFixtureState } from './pos-fixture-state.ts';
 
-/** Line status derived from the counts (no stored status, no delivery state). */
-export function lineStatus(line: Pick<FixtureOrderLine, 'quantity' | 'preparedQuantity' | 'cancelledQuantity'>): OrderItem['status'] {
+type RefundUnits = { held: number; refunded: number };
+const noRefundUnits: RefundUnits = { held: 0, refunded: 0 };
+
+/** Line status derived from the counts (no stored status, no delivery state). F19: held or refunded once nothing is left and nothing was prepared. */
+export function lineStatus(line: Pick<FixtureOrderLine, 'quantity' | 'preparedQuantity' | 'cancelledQuantity'>, units: RefundUnits = noRefundUnits): OrderItem['status'] {
   if (line.cancelledQuantity === line.quantity) return 'CANCELLED';
-  return line.quantity - line.preparedQuantity - line.cancelledQuantity > 0 ? 'PENDING' : 'PREPARED';
+  if (line.quantity - line.preparedQuantity - line.cancelledQuantity - units.held - units.refunded > 0) return 'PENDING';
+  if (line.preparedQuantity > 0) return 'PREPARED';
+  return units.held > 0 ? 'REFUND_HELD' : 'REFUNDED';
 }
 
-export function orderItemDto(line: FixtureOrderLine): OrderItem {
+/** A line as the API returns it; `units` comes from the POS state's refund slot (F19). */
+export function orderItemDto(line: FixtureOrderLine, units: RefundUnits = noRefundUnits): OrderItem {
   return {
     id: line.id,
     menuItem: { id: line.menuItemId, name: line.name },
     quantity: line.quantity,
     preparedQuantity: line.preparedQuantity,
     cancelledQuantity: line.cancelledQuantity,
-    remainingQuantity: line.quantity - line.preparedQuantity - line.cancelledQuantity,
+    remainingQuantity: line.quantity - line.preparedQuantity - line.cancelledQuantity - units.held - units.refunded,
+    refundHeldQuantity: units.held,
+    refundedQuantity: units.refunded,
     minQuantity: line.preparedQuantity + line.cancelledQuantity,
     unitPrice: line.unitPrice,
     amount: (line.quantity - line.cancelledQuantity) * line.unitPrice,
     notes: line.notes,
     createdAt: line.createdAt,
-    status: lineStatus(line),
+    status: lineStatus(line, units),
   };
 }
 
@@ -39,7 +47,7 @@ export function createOrderStore(pos: PosFixtureState) {
   const { room, policy, menuItems, tables, areas } = pos;
 
   function toOrderDto(order: FixtureOrder): Order {
-    const items = pos.linesOf(order.id).map(orderItemDto);
+    const items = pos.linesOf(order.id).map((line) => orderItemDto(line, pos.refunds.unitsOf(line.id)));
     const surcharges = pos.surcharges.filter((item) => item.orderId === order.id)
       .map(({ id, label, unitPrice, quantity }) => ({ id, label, unitPrice, quantity, amount: unitPrice * quantity }));
     const roomCharge = room.rentals.filter((rental) => order.rentalIds.includes(rental.id)).reduce((sum, rental) => sum + (rental.billing?.amount ?? 0), 0);

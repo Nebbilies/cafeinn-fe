@@ -1278,6 +1278,8 @@
       "PENDING": "Chưa làm",
       "PREPARED": "Đã làm",
       "CANCELLED": "Đã hủy",
+      "REFUND_HELD": "Đang chờ hoàn",
+      "REFUNDED": "Đã hoàn",
       "partial": "{{prepared}}/{{total}} đã làm"
     },
     "ice": {
@@ -1375,7 +1377,9 @@
       "quantity": "Số lượng",
       "preparedCount": "Đã làm {{count}}",
       "remainingCount": "Còn {{count}}",
-      "cancelledCount": "Hủy {{count}}"
+      "cancelledCount": "Hủy {{count}}",
+      "refundHeldCount": "Đang chờ hoàn {{count}}",
+      "refundedCount": "Đã hoàn {{count}}"
     },
     "pos": {
       "title": "Nhập đơn tại quầy",
@@ -1518,6 +1522,7 @@
       "selectOrder": "Chọn đơn để xem chi tiết",
       "pendingUnits": "Còn {{count}} phần",
       "preparedUnits": "Đã làm {{count}} phần",
+      "refundHeldUnits": "{{count}} phần đang chờ hoàn",
       "waited": "Đã chờ {{duration}}",
       "deadline": "Hạn {{time}}",
       "overdueBy": "Quá hạn {{duration}}",
@@ -1537,6 +1542,7 @@
       "prepareAll": "Làm xong tất cả ({{count}})",
       "hint": "Cập nhật từng món hoặc phần còn lại của đơn.",
       "finished": "Đã làm xong phần còn lại. Chọn đơn tiếp hoặc xem đã làm.",
+      "onlyRefundHeld": "Phần còn lại đang chờ hoàn tiền, không cần làm.",
       "showPrepared": "Xem đã làm",
       "toast": {
         "prepared": "Đã cập nhật chế biến cho đơn {{code}}",
