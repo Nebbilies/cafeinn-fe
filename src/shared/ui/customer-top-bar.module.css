@@ -30,3 +30,15 @@ a.item:hover { background: var(--cafe-background-hover); }
 .item[aria-disabled='true'] { cursor: default; }
 .icon { display: flex; justify-content: center; align-items: center; width: 1.5rem; height: 1.5rem; }
 .label { overflow: hidden; max-width: 100%; font-size: .6875rem; font-weight: 500; line-height: 1rem; white-space: nowrap; text-overflow: ellipsis; }
+
+@media (max-width: 24em) {
+  .nav {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.5rem minmax(0, 1fr);
+    gap: .25rem;
+    padding-inline: .25rem;
+  }
+
+  .group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .item { width: 100%; }
+}

@@ -7,7 +7,7 @@ import classes from './list-pagination.module.css';
 
 export type PaginationSummary = { page: number; pageCount: number; start: number; end: number; total: number };
 
-export const listPageSizes = [10, 25, 50] as const;
+export { listPageSizes } from '../api/pagination.schema';
 
 export function summarizeListPage(
   { page, pageSize, totalPages, totalItems }: { page: number; pageSize: number; totalPages: number; totalItems: number },

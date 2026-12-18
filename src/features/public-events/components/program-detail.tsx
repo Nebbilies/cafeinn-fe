@@ -1,40 +1,78 @@
 'use client';
 
 import Link from 'next/link';
-import { Alert, Anchor, Button, Card, Container, Stack, Text, Title } from '@mantine/core';
+import { useSearchParams } from 'next/navigation';
+import { Alert, Button, Container, Group, Stack, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { CafeImage } from '@/shared/ui/cafe-image';
-import { formatEventTime } from '@/shared/lib/format-event-time';
 import { programDetailOptions } from '../api/public-programs.queries';
-import { ProgramFacts } from './program-facts';
+import { eventHref, readEventFilters } from '../public-event-filters';
+import { ProgramFacts, ProgramWhen } from './program-facts';
+import classes from './public-events.module.css';
 
 export function ProgramDetail({ id }: { id: number }) {
-  const { t, i18n } = useTranslation('publicEvents');
+  const { t } = useTranslation('publicEvents');
+  const params = useSearchParams();
   const result = useQuery(programDetailOptions(id));
   const program = result.data;
   const missing = result.error instanceof ApiError && result.error.code === 'PUBLIC_PROGRAM_NOT_FOUND';
-  return <Container size="sm" py="xl"><Stack>
-    <Anchor component={Link} href="/events">{t('back')}</Anchor>
-    {result.isPending && <Text role="status">{t('loading')}</Text>}
-    {result.isError && <Alert color="error" role="alert">{t(missing ? 'missing' : 'readError')}
-      {!missing && <Button variant="subtle" onClick={() => void result.refetch()}>{t('retry')}</Button>}</Alert>}
-    {program && !result.isError && <>
-      <Title>{program.name}</Title>
-      <CafeImage src={program.coverImageUrl} ratio="16 / 7" alt="" />
-      <ProgramFacts program={program} />
-      <Text style={{ whiteSpace: 'pre-line' }}>{program.description}</Text>
-      {program.publicationState === 'PUBLISHED' && <Stack>
-        <Title order={2}>{t('schedule')}</Title>
-        {!program.slots.length && <Text>{t('noSlots')}</Text>}
-        {program.slots.map(slot => <Card key={slot.id} withBorder><Stack gap="xs">
-          <Title order={3} size="h4">{t(slot.kind)} · {slot.stage}</Title>
-          <Text size="sm">{formatEventTime(slot.startsAt, i18n.language)} – {formatEventTime(slot.endsAt, i18n.language)}</Text>
-          {slot.content && <Text>{slot.content}</Text>}
-          {!!slot.artists.length && <Text>{slot.artists.join(', ')}</Text>}
-        </Stack></Card>)}
-      </Stack>}
-    </>}
-  </Stack></Container>;
+
+  return (
+    <Container size="md" py="xl">
+      <Stack gap="lg">
+        <Link className={classes.backLink} href={eventHref(readEventFilters(params))}>
+          <CafeIcon name="chevron-left" />{t('back')}
+        </Link>
+        {result.isPending && <Text role="status">{t('loading')}</Text>}
+        {result.isError && (
+          <Alert color="error" role="alert">
+            <Group justify="space-between" gap="xs">
+              <Text fz="sm">{t(missing ? 'missing' : 'readError')}</Text>
+              {!missing && <Button variant="subtle" className={classes.filterAction} onClick={() => void result.refetch()}>{t('retry')}</Button>}
+            </Group>
+          </Alert>
+        )}
+        {program && !result.isError && (
+          <>
+            <Stack gap="xs">
+              <Text fz="sm" c="dimmed">{t(program.kind)}</Text>
+              <Title>{program.name}</Title>
+              <ProgramWhen startsAt={program.startsAt} endsAt={program.endsAt} />
+            </Stack>
+            <div className={classes.cover}><CafeImage src={program.coverImageUrl} ratio="16 / 8" alt="" lazy={false} /></div>
+            <div className={classes.overview}>
+              <Stack gap="xs">
+                {program.venueName && <Text fz="sm"><strong>{t('venue')}</strong>{' '}{program.venueName}</Text>}
+                {program.description && <Text className={classes.description}>{program.description}</Text>}
+              </Stack>
+              <ProgramFacts program={program} />
+            </div>
+            {program.publicationState === 'PUBLISHED' && (
+              <section className={classes.schedule} aria-labelledby="public-event-schedule">
+                <Title id="public-event-schedule" order={2} size="h3">{t('schedule')}</Title>
+                {program.slots.length ? (
+                  <ol className={classes.slots}>
+                    {program.slots.map(slot => (
+                      <li key={slot.id} className={classes.slot}>
+                        <ProgramWhen startsAt={slot.startsAt} endsAt={slot.endsAt} contextStartsAt={program.startsAt} />
+                        <Stack gap={4}>
+                          <Title order={3} size="h4">{t(slot.kind)}</Title>
+                          <Text fz="sm" c="dimmed">{slot.stage}</Text>
+                          {!!slot.artists.length && <Text fz="sm" fw={600}>{slot.artists.join(', ')}</Text>}
+                          {slot.content && <Text fz="sm">{slot.content}</Text>}
+                        </Stack>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <Text mt="sm" fz="sm" c="dimmed">{t('noSlots')}</Text>}
+              </section>
+            )}
+          </>
+        )}
+      </Stack>
+    </Container>
+  );
 }
