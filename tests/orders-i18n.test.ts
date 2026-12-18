@@ -54,7 +54,7 @@ test('every key the view models and error mapping produce exists in both languag
     ...iceOptions.map((ice) => `orders.ice.${ice}`),
     ...['pending', 'prepared'].map((tab) => `orders.preparation.tabs.${tab}`),
     ...['SHIFT_NOT_OPEN', 'TABLE_UNAVAILABLE', 'RENTAL_NOT_IN_USE', 'MENU_ITEM_UNAVAILABLE', 'ORDER_NOT_FOUND', 'ORDER_ITEM_NOT_FOUND', 'ORDER_ALREADY_PAID',
-      'ORDER_CHANGE_NOT_ALLOWED', 'PREPARE_QUANTITY_INVALID', 'PREPARATION_ORDER_NOT_FOUND', 'VALIDATION_ERROR', 'FORBIDDEN', 'UNKNOWN_CODE']
+      'ORDER_CHANGE_NOT_ALLOWED', 'ORDER_CANCELLED', 'CANCEL_QUANTITY_EXCEEDED', 'ORDER_NOT_CANCELLABLE', 'PREPARE_QUANTITY_INVALID', 'PREPARATION_ORDER_NOT_FOUND', 'VALIDATION_ERROR', 'FORBIDDEN', 'UNKNOWN_CODE']
       .map((code) => orderErrorKey(new OrderError(409, code))),
     ...[
       confirmState({ shiftOpen: true, context: null, draftCount: 1, order: null }),

@@ -63,7 +63,7 @@ test('P17 while a QR is pending or money is in reconciliation, line writes are r
 test('order DTO: payment state per state, and PAY only for an open order with something due', () => {
   const env = setupPayments();
   const order = env.tableOrder();
-  assert.deepEqual([order.paymentState, order.allowedActions], ['UNPAID', ['ADD_ITEMS', 'CHANGE_ITEMS', 'PAY']]);
+  assert.deepEqual([order.paymentState, order.allowedActions], ['UNPAID', ['ADD_ITEMS', 'CHANGE_ITEMS', 'CANCEL_ITEMS', 'CANCEL_ORDER', 'PAY']]);
   const qr = env.payments.requestQr(order.id, { expectedAmount: 115_000, requestId: env.id() });
   assert.equal(env.orders.getOrder(order.id).paymentState, 'AWAITING_BANK');
   env.payments.cancelPayment(qr.payment.id, { requestId: env.id() });

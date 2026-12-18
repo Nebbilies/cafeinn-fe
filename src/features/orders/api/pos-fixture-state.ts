@@ -1,4 +1,4 @@
-import type { FixtureOrder, FixtureRental, FixtureState } from '../../room-bookings/fixture.ts';
+import type { FixtureAccount, FixtureOrder, FixtureRental, FixtureState } from '../../room-bookings/fixture.ts';
 import { createShiftFixtureState, type ShiftFixtureState } from '../../shifts/fixture.ts';
 import {
   fixtureAreas, fixtureMenuCategories, fixtureMenuItems, fixtureTables, posFixturePolicy,
@@ -16,10 +16,15 @@ export type PosFixtureOptions = {
 };
 
 export type PosAuditEntry = {
-  action: 'ORDER_CREATED' | 'ORDER_ITEMS_CHANGED' | 'ITEM_PREPARED' | 'TABLE_RELEASED';
+  action: 'ORDER_CREATED' | 'ORDER_ITEMS_CHANGED' | 'ORDER_ITEMS_CANCELLED' | 'ORDER_CANCELLED' | 'ITEM_PREPARED' | 'TABLE_RELEASED';
   orderId: number;
   at: string;
   payload: unknown;
+};
+
+/** YEU_CAU_HUY: one cancelled quantity of one line, with its reason, actor and time (BL-062 X5). */
+export type FixtureCancellation = {
+  orderId: number; orderItemId: number; quantity: number; reason: string; actor: FixtureAccount; at: string;
 };
 
 /**
@@ -35,6 +40,7 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
   const lines: FixtureOrderLine[] = [];
   const surcharges: FixtureSurcharge[] = [];
   const audit: PosAuditEntry[] = [];
+  const cancellations: FixtureCancellation[] = [];
   /** Stored responses of processed `requestId` / `operationId` values, replayed as they were (G5, G7). */
   const processed = new Map<string, unknown>();
   const shift = options.shift ?? createShiftFixtureState(room);
@@ -106,6 +112,7 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
     lines,
     surcharges,
     audit,
+    cancellations,
     processed,
     shift,
     linesOf,

@@ -125,6 +125,10 @@ test('error codes map to translation keys and to the data they make stale', () =
   assert.deepEqual(staleDataOf('MENU_ITEM_UNAVAILABLE'), ['menu']);
   assert.deepEqual(staleDataOf('RENTAL_NOT_IN_USE'), ['contexts', 'order']);
   assert.deepEqual(staleDataOf('ORDER_ALREADY_PAID'), ['order']);
+  for (const code of ['CANCEL_QUANTITY_EXCEEDED', 'ORDER_NOT_CANCELLABLE', 'ORDER_CANCELLED']) {
+    assert.deepEqual(staleDataOf(code), ['order']);
+    assert.equal(orderErrorKey(new OrderError(409, code)), `orders.apiErrors.${code}`);
+  }
   assert.deepEqual(staleDataOf(null), []);
 });
 
