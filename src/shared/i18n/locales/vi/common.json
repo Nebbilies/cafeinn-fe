@@ -1379,7 +1379,8 @@
       "remainingCount": "Còn {{count}}",
       "cancelledCount": "Hủy {{count}}",
       "refundHeldCount": "Đang chờ hoàn {{count}}",
-      "refundedCount": "Đã hoàn {{count}}"
+      "refundedCount": "Đã hoàn {{count}}",
+      "refunded": "Đã hoàn {{amount}}"
     },
     "pos": {
       "title": "Nhập đơn tại quầy",

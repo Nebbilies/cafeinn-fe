@@ -1,0 +1,99 @@
+{
+  "close": "Close",
+  "back": "Back",
+  "retry": "Try again",
+  "loading": "Loading…",
+  "status": {
+    "PENDING_APPROVAL": "Awaiting approval",
+    "APPROVED": "Approved",
+    "PROCESSING": "In progress",
+    "COMPLETED": "Refunded",
+    "REJECTED": "Rejected",
+    "notes": {
+      "PENDING": "Waiting for the result of the refund transfer.",
+      "FAILED": "The bank refused the last refund. Refund again or withdraw the request."
+    }
+  },
+  "sources": {
+    "ITEMS": "Items",
+    "SURCHARGE": "Surcharge",
+    "ROOM_CHARGE": "Room charge",
+    "COLLECTION": "Collection in reconciliation"
+  },
+  "collectionReasons": {
+    "LATE_PAYMENT": "Money arrived after the order was paid",
+    "AMOUNT_MISMATCH": "The amount received differs from the amount due",
+    "REFERENCE_MISMATCH": "The transfer content matches no order",
+    "SOURCE_INVALID": "The transfer source is not valid"
+  },
+  "request": {
+    "open": "Request adjustment",
+    "title": "Request adjustment",
+    "order": "Order {{code}}",
+    "source": "Refund source",
+    "noSources": "This order has no collection to refund.",
+    "amounts": {
+      "collected": "Collected {{amount}}",
+      "refunded": "Refunded {{amount}}",
+      "held": "Held {{amount}}",
+      "refundable": "Refundable {{amount}}"
+    },
+    "modes": {
+      "items": "Choose items",
+      "amount": "Other amount"
+    },
+    "items": {
+      "item": "Item",
+      "unitPrice": "Unit price",
+      "prepared": "Prepared",
+      "unprepared": "Not prepared",
+      "preparedFor": "Prepared units of {{name}} to refund, at most {{max}}",
+      "unpreparedFor": "Unprepared units of {{name}} to refund, at most {{max}}",
+      "none": "No items left to choose."
+    },
+    "amount": "Refund amount",
+    "amountHint": "At most {{amount}}",
+    "reason": "Reason",
+    "submit": "Send refund request",
+    "submitAmount": "Send refund request for {{amount}}",
+    "created": "Request {{code}} sent: {{amount}}",
+    "viewSent": "View sent request",
+    "existing": "Refund request {{code}}",
+    "collection": {
+      "code": "Collection",
+      "reason": "Reconciliation reason",
+      "amount": "Refund amount",
+      "fullOnly": "A collection in reconciliation can only be refunded in full."
+    },
+    "reasons": {
+      "noPermission": "You are not allowed to request refunds.",
+      "chooseSource": "Choose a refund source.",
+      "nothingLeft": "Nothing is left to refund from this source.",
+      "chooseItems": "Choose at least one unit.",
+      "itemsUnavailable": "More units chosen than can still be refunded.",
+      "enterAmount": "Enter a positive whole amount.",
+      "amountTooHigh": "The amount is more than can still be refunded.",
+      "reasonRequired": "Enter a reason.",
+      "reasonTooLong": "The reason can have at most 255 characters."
+    }
+  },
+  "apiErrors": {
+    "generic": "That did not work. Please try again.",
+    "VALIDATION_ERROR": "Some data is not valid. Check the fields.",
+    "FORBIDDEN": "You are not allowed to do this.",
+    "SELF_APPROVAL_NOT_ALLOWED": "The requester cannot decide their own request.",
+    "REFUND_REQUEST_NOT_FOUND": "The refund request was not found.",
+    "PAYMENT_NOT_FOUND": "The collection was not found.",
+    "ORDER_NOT_FOUND": "The order was not found.",
+    "ORDER_ITEM_NOT_FOUND": "The item was not found in the order.",
+    "REFUND_NOT_ALLOWED": "This cannot be refunded. The data was reloaded.",
+    "REFUND_AMOUNT_EXCEEDED": "The amount is more than can still be refunded ({{amount}}). The amounts were reloaded.",
+    "REFUND_ITEMS_UNAVAILABLE": "Some units can no longer be refunded. The list was reloaded.",
+    "REFUND_STATE_CHANGED": "Someone else handled this request. Its new state is shown.",
+    "REFUND_IN_PROGRESS": "The request is waiting for the result of the refund transfer.",
+    "REFUND_ALREADY_COMPLETED": "The request was already refunded.",
+    "BANK_REFERENCE_USED": "This bank reference was already used.",
+    "INSUFFICIENT_DRAWER_CASH": "The drawer only holds {{amount}}. Refund by transfer instead.",
+    "SHIFT_NOT_OPEN": "No shift is open. Open a shift to refund."
+  }
+}

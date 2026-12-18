@@ -6,14 +6,17 @@ import { Alert, Button, Group, Loader, Modal, Portal, Stack, Text } from '@manti
 import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { tableOrdersQueryOptions } from '@/features/orders';
+import { RequestRefundButton } from '@/features/refunds';
 import { TableReleaseDialog, type TableReleaseTarget } from '@/features/orders/components/table-release-dialog';
 import type { TableBoardFilters } from '@/features/orders/table-sales-navigation';
 import { ApiError } from '@/shared/api/api-error';
+import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { issueReceipt } from '../api/payments.api';
 import { paymentErrorKey, paymentKeys, retryReceiptOnce, sameSession, sessionGeneration } from '../api/payments.queries';
 import { useIssueReceipt } from '../hooks/use-issue-receipt';
-import { receiptTitleKey } from '../payment-view';
+import { usePaymentSummary } from '../hooks/use-payment-summary';
+import { paymentMethodKey, receiptTitleKey } from '../payment-view';
 import type { PaymentMethod, Receipt } from '../schemas/payment.schema';
 import { ReceiptDocument } from './receipt-document';
 import { ReceiptEmailForm } from './receipt-email-form';
@@ -133,6 +136,7 @@ function ReceiptView({ receipt, orderId, onMessage, onRelease }: {
       <ReceiptDocument receipt={receipt} />
       {/* The print copy (D14): hidden on screen, the only thing on paper. */}
       <Portal><div className={printClasses.printCopy} aria-hidden><ReceiptDocument receipt={receipt} /></div></Portal>
+      <CompletedRefunds orderId={orderId} />
       {currentTableVisit && (
         <Alert color="var(--cafe-status-info)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs" title={t('receipt.tableBusy')}>
           <Text size="sm">{t('receipt.tableBusyText', { code: currentTableVisit.code })}{served && <> {t('receipt.served')}</>}</Text>
@@ -156,12 +160,30 @@ function ReceiptView({ receipt, orderId, onMessage, onRelease }: {
           <Button variant="subtle" size="xs" disabled={print.isPending}
             onClick={() => { if (!sending.current) onRelease(currentTableVisit); }}>{tableText('sales.releaseReceipt')}</Button>
         )}
-        <Button variant="subtle" size="xs" disabled>{t('receipt.adjust')}</Button>
+        <RequestRefundButton target={{ kind: 'ORDER', orderId }} size="xs" variant="subtle" />
       </Group>
       <Group justify="flex-end" gap="sm">
         <Button variant="default" size="sm" onClick={() => setEmailOpen(true)} disabled={emailOpen}>{t('receipt.email.open')}</Button>
         <Button size="sm" loading={print.isPending} onClick={printReceipt}>{t('receipt.print')}</Button>
       </Group>
+    </Stack>
+  );
+}
+
+/** D10/F16: completed refunds are shown on screen below the receipt, outside the print copy. */
+function CompletedRefunds({ orderId }: { orderId: number }) {
+  const { t } = useTranslation('payments');
+  const formatMoney = useFormatMoney();
+  const completed = usePaymentSummary(orderId).data?.refunds.filter((refund) => refund.status === 'COMPLETED') ?? [];
+  if (completed.length === 0) return null;
+  return (
+    <Stack gap={4}>
+      <Text size="sm" fw={600}>{t('receipt.refunds.title')}</Text>
+      {completed.map((refund) => (
+        <Text key={refund.id} size="sm">
+          {t('receipt.refunds.row', { code: refund.code, amount: formatMoney(refund.amount), method: refund.method ? t(paymentMethodKey(refund.method)) : '–' })}
+        </Text>
+      ))}
     </Stack>
   );
 }

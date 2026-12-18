@@ -111,8 +111,7 @@
     "received": "Money received. No new collection is created.",
     "backToOrder": "Back to the order",
     "recheck": "Check transaction again",
-    "managerNeeded": "A manager must handle an adjustment or refund.",
-    "adjust": "Request adjustment · Coming soon",
+    "managerNeeded": "This collection can only be settled by a full refund request, decided by an approver.",
     "settled": "Transaction {{code}} synchronized."
   },
   "paid": {
@@ -188,7 +187,10 @@
     "tableBusy": "Table still occupied",
     "tableBusyText": "Table {{code}} still has guests",
     "served": "All items served. End the table when the guests leave.",
-    "adjust": "Request adjustment · Coming soon",
+    "refunds": {
+      "title": "Refunded after collection (not printed on the receipt)",
+      "row": "{{code}}: {{amount}} by {{method}}"
+    },
     "email": {
       "open": "Send email",
       "label": "Customer email",

@@ -1389,7 +1389,8 @@
       "remainingCount": "{{count}} remaining",
       "cancelledCount": "{{count}} cancelled",
       "refundHeldCount": "{{count}} awaiting refund",
-      "refundedCount": "{{count}} refunded"
+      "refundedCount": "{{count}} refunded",
+      "refunded": "{{amount}} refunded"
     },
     "pos": {
       "title": "Counter orders",
