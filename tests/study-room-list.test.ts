@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  countActiveFilters, emptyStudyRoomCriteria, nextStudyRoomCode, sortLabelKey, studyRoomSortOptions,
+  codeFieldValue, countActiveFilters, emptyStudyRoomCriteria, nextStudyRoomCode, sortLabelKey, studyRoomSortOptions,
 } from '../src/features/study-rooms/study-room-list.ts';
 import { paginate } from '../src/shared/utils/list-query.ts';
 import { studyRoomFixtures } from '../src/features/study-rooms/fixtures/study-rooms.fixture.ts';
@@ -66,4 +66,13 @@ test('validates numeric input before blur without treating an empty rate as zero
   assert.deepEqual(validateStudyRoomForm({ ...form, capacity: '0256', hourlyRate: '04294967296', minimumDurationMinutes: '65536' }).errors, {
     capacity: 'capacityInvalid', hourlyRate: 'hourlyRateInvalid', minimumDurationMinutes: 'minimumDurationInvalid',
   });
+});
+
+test('the suggested room code fills the field until the user types, and never replaces what was typed', () => {
+  // The suggestion arrives after the dialog opened: an untouched field shows it.
+  assert.equal(codeFieldValue({ edited: false, typed: '' }, 'P25'), 'P25');
+  assert.equal(codeFieldValue({ edited: false, typed: '' }, ''), '');
+  // Once the user typed (even to clear the field), a late suggestion changes nothing.
+  assert.equal(codeFieldValue({ edited: true, typed: 'P90' }, 'P25'), 'P90');
+  assert.equal(codeFieldValue({ edited: true, typed: '' }, 'P25'), '');
 });

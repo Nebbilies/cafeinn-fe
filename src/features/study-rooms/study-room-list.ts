@@ -62,3 +62,11 @@ export function studyRoomPatch(room: StudyRoom, input: EditableValues) {
 export function splitMinutes(minutes: number) {
   return { hours: Math.floor(minutes / 60), minutes: minutes % 60 };
 }
+
+/**
+ * The code field of the create dialog: the suggestion (L2) arrives after the dialog opened, so an untouched
+ * field shows it, and a field the user has typed in keeps what they typed. The form is not remounted for it.
+ */
+export function codeFieldValue(field: { edited: boolean; typed: string }, suggestion: string): string {
+  return field.edited ? field.typed : suggestion;
+}

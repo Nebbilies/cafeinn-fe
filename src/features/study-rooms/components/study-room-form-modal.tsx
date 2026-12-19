@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { StudyRoom, StudyRoomInput } from '../types/study-room.types.ts';
 import { validateStudyRoomForm, type StudyRoomFormErrors, type StudyRoomFormField } from '../schemas/study-room.schema.ts';
 import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { codeFieldValue } from '../study-room-list.ts';
 
 type StudyRoomFormModalProps = {
   opened: boolean;
@@ -25,8 +26,8 @@ export function StudyRoomFormModal({ opened, room, suggestedCode, onSubmit, erro
   const { t } = useTranslation();
   return (
     <Modal opened={opened} onClose={onClose} size={640} centered title={t(room ? 'studyRooms.editTitle' : 'studyRooms.createTitle')} closeButtonProps={{ 'aria-label': t('studyRooms.close') }}>
-      {/* Keyed so each opening starts from the selected room's saved values; a late suggestion fills an empty code once. */}
-      {opened && <StudyRoomForm key={`${room?.id ?? 'new'}:${room ? '' : suggestedCode}`} room={room} suggestedCode={suggestedCode} errorKey={errorKey} codeTaken={codeTaken} onCancel={onClose} onSubmit={onSubmit} />}
+      {/* Keyed so each opening starts from the selected room's saved values. The late code suggestion does not remount the form: that would drop the focus and what was typed. */}
+      {opened && <StudyRoomForm key={room?.id ?? 'new'} room={room} suggestedCode={suggestedCode} errorKey={errorKey} codeTaken={codeTaken} onCancel={onClose} onSubmit={onSubmit} />}
     </Modal>
   );
 }
@@ -40,10 +41,13 @@ function StudyRoomForm({ room, suggestedCode, errorKey, codeTaken, onCancel, onS
   const singleFlight = useSingleFlight();
   const [sending, setSending] = useState(false);
   const [values, setValues] = useState<FormValues>(() => ({
-    code: room?.code ?? suggestedCode, name: room?.name ?? '', capacity: room?.capacity ?? '', hourlyRate: room?.hourlyRate ?? '',
+    code: room?.code ?? '', name: room?.name ?? '', capacity: room?.capacity ?? '', hourlyRate: room?.hourlyRate ?? '',
     minimumDurationMinutes: room?.minimumDurationMinutes ?? 60, amenities: room?.amenities ?? '',
   }));
+  const [codeEdited, setCodeEdited] = useState(false);
   const [errors, setErrors] = useState<StudyRoomFormErrors>({});
+  // An edited room shows its own code; a new room shows the suggestion until the user types one.
+  const code = room ? values.code : codeFieldValue({ edited: codeEdited, typed: values.code }, suggestedCode);
   const thousandSeparator = i18n.language === 'en' ? ',' : '.';
   const decimalSeparator = i18n.language === 'en' ? '.' : ',';
 
@@ -55,7 +59,7 @@ function StudyRoomForm({ room, suggestedCode, errorKey, codeTaken, onCancel, onS
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const result = validateStudyRoomForm(values);
+    const result = validateStudyRoomForm({ ...values, code });
     if (!result.data) { setErrors(result.errors); return; }
     const input = result.data;
     void singleFlight(async () => {
@@ -68,7 +72,7 @@ function StudyRoomForm({ room, suggestedCode, errorKey, codeTaken, onCancel, onS
     <form onSubmit={submit} noValidate>
       <Stack gap="md">
         {errorKey && !codeTaken && <Alert color="error" role="alert">{t(errorKey)}</Alert>}
-        <TextInput size="md" label={t('studyRooms.fields.code')} value={values.code} onChange={(event) => update('code', event.currentTarget.value)} error={errorFor('code') ?? (codeTaken && errorKey ? t(errorKey) : undefined)} required maxLength={10} />
+        <TextInput size="md" label={t('studyRooms.fields.code')} value={code} onChange={(event) => { setCodeEdited(true); update('code', event.currentTarget.value); }} error={errorFor('code') ?? (codeTaken && errorKey ? t(errorKey) : undefined)} required maxLength={10} />
         <TextInput size="md" label={t('studyRooms.fields.name')} value={values.name} onChange={(event) => update('name', event.currentTarget.value)} error={errorFor('name')} required data-autofocus maxLength={50} />
         <NumberInput size="md" label={t('studyRooms.fields.capacity')} value={values.capacity} onChange={(value) => update('capacity', value)} error={errorFor('capacity')} required allowDecimal={false} allowNegative={false} min={1} max={255} hideControls />
         <NumberInput size="md" label={t('studyRooms.fields.hourlyRate')} value={values.hourlyRate} onChange={(value) => update('hourlyRate', value)} error={errorFor('hourlyRate')} required allowDecimal={false} allowNegative={false} thousandSeparator={thousandSeparator} decimalSeparator={decimalSeparator} hideControls />
