@@ -1045,7 +1045,7 @@
       "BOOKING_NOT_CANCELLABLE": "Lượt đặt này không còn hủy được.",
       "BOOKING_NOT_FOUND": "Không tìm thấy lượt đặt.",
       "LOOKUP_EXPIRED": "Phiên tra cứu đã hết hạn. Xác thực email lại.",
-      "VALIDATION_ERROR": "Thông tin chưa hợp lệ. Kiểm tra lại.",
+      "INVALID_INPUT": "Thông tin chưa hợp lệ. Kiểm tra lại.",
       "remainingAttempts": "Còn {{count}} lần thử.",
       "CHECK_IN_NOT_ALLOWED": "Lượt đặt không còn nhận phòng được: sai trạng thái hoặc ngoài giờ nhận phòng.",
       "ROOM_OCCUPIED": "Phòng đang có khách.",
@@ -1324,7 +1324,7 @@
       "PREPARATION_OPERATION_CONFLICT": "Mã thao tác không khớp với lần gửi trước.",
       "PREPARATION_SETTINGS_INVALID": "Ngưỡng cảnh báo chờ đang được cấu hình sai.",
       "PREPARATION_ORDER_NOT_FOUND": "Không tìm thấy đơn trong hàng chế biến.",
-      "VALIDATION_ERROR": "Dữ liệu chưa hợp lệ.",
+      "INVALID_INPUT": "Dữ liệu chưa hợp lệ.",
       "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này."
     },
     "cancel": {

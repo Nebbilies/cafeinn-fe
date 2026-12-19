@@ -73,9 +73,9 @@ test('P3/P5 cash below the due amount or not a whole amount is refused and nothi
   const order = env.tableOrder();
   const before = dump(env);
   rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 100_000, requestId: env.id() }), 'CASH_INSUFFICIENT', { due: 115_000 });
-  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 120_000.5, requestId: env.id() }), 'VALIDATION_ERROR');
-  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: -1, requestId: env.id() }), 'VALIDATION_ERROR');
-  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 200_000, requestId: '' }), 'VALIDATION_ERROR');
+  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 120_000.5, requestId: env.id() }), 'INVALID_INPUT');
+  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: -1, requestId: env.id() }), 'INVALID_INPUT');
+  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 200_000, requestId: '' }), 'INVALID_INPUT');
   assert.equal(dump(env), before);
   const exact = env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 115_000, requestId: env.id() });
   assert.equal(exact.payment.change, 0);
@@ -114,7 +114,7 @@ test('P6 cash: one confirmed collection on the current shift, allocated to every
   assert.equal(dump(env), before);
   // The same id for another order is rejected instead of replaying this result.
   const other = env.tableOrder(2);
-  rejects(() => env.payments.payCash(other.id, { expectedAmount: 115_000, cashReceived: 200_000, requestId }), 'VALIDATION_ERROR');
+  rejects(() => env.payments.payCash(other.id, { expectedAmount: 115_000, cashReceived: 200_000, requestId }), 'INVALID_INPUT');
 });
 
 test('P7 4a: the collection is kept with its shift, the order stays open in reconciliation, and the flag is used once', () => {

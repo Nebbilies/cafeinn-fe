@@ -161,7 +161,7 @@
     "PRINT_NOT_RECORDED": "The print could not be recorded.",
     "EMAIL_DELIVERY_FAILED": "The receipt email could not be sent.",
     "INVALID_EMAIL": "Enter a valid email address (up to 100 characters).",
-    "VALIDATION_ERROR": "The request was not valid.",
+    "INVALID_INPUT": "The request was not valid.",
     "FORBIDDEN": "You are not allowed to collect payments."
   },
   "receipt": {

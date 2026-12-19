@@ -93,7 +93,7 @@ export function createPreparationStore(pos: PosFixtureState) {
     /** R13 by line, R14 all remaining units of this order only, R15 idempotent by operation id. */
     prepareItems(orderId: number, request: PrepareRequest): PrepareResult {
       const operationId = request?.operationId;
-      if (typeof operationId !== 'string' || operationId === '') throw new OrderError(400, 'VALIDATION_ERROR');
+      if (typeof operationId !== 'string' || operationId === '') throw new OrderError(400, 'INVALID_INPUT');
       const key = `prepare:${operationId}`;
       // R15: the stored response of the first call, not the order as it is now.
       if (pos.processed.has(key)) return { order: structuredClone(pos.processed.get(key) as PreparationOrder), alreadyProcessed: true };
@@ -116,7 +116,7 @@ export function createPreparationStore(pos: PosFixtureState) {
         }
         plan = [...requested].map(([id, quantity]) => ({ line: lines.find((item) => item.id === id)!, quantity }));
       } else {
-        throw new OrderError(400, 'VALIDATION_ERROR');
+        throw new OrderError(400, 'INVALID_INPUT');
       }
       // Writes start here.
       for (const { line, quantity } of plan) {

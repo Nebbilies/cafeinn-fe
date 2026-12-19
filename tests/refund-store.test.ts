@@ -53,10 +53,10 @@ test('F2/F3 each source shows collected, refunded, held and refundable; invalid 
   assert.deepEqual(result.sources.map((item) => [item.kind, item.collected, item.refunded, item.held, item.refundable]), [['ITEMS', 115_000, 0, 0, 115_000], ['SURCHARGE', 60_000, 0, 0, 60_000]]);
   assert.deepEqual(env.source(order.id, 'ITEMS').items.map((item) => [item.name, item.unitPrice, item.preparedAvailable, item.unpreparedAvailable]), [['Cà phê sữa', 35_000, 0, 2], ['Trà đào', 45_000, 0, 1]]);
   const before = dump(env);
-  for (const amount of [0, -1, 1.5]) rejects(() => env.create(order.id, 'SURCHARGE', amount), 'VALIDATION_ERROR');
+  for (const amount of [0, -1, 1.5]) rejects(() => env.create(order.id, 'SURCHARGE', amount), 'INVALID_INPUT');
   rejects(() => env.create(order.id, 'SURCHARGE', 60_001), 'REFUND_AMOUNT_EXCEEDED', { refundable: 60_000 });
   for (const reason of ['', '  ', 'x'.repeat(256)]) {
-    rejects(() => env.refunds.createRefundRequest({ target: { kind: 'ALLOCATION', allocationId: env.source(order.id, 'SURCHARGE').allocationId }, amount: 1, items: [], reason, requestId: env.id() }), 'VALIDATION_ERROR');
+    rejects(() => env.refunds.createRefundRequest({ target: { kind: 'ALLOCATION', allocationId: env.source(order.id, 'SURCHARGE').allocationId }, amount: 1, items: [], reason, requestId: env.id() }), 'INVALID_INPUT');
   }
   rejects(() => env.refunds.createRefundRequest({ target: { kind: 'ALLOCATION', allocationId: 999 }, amount: 1, items: [], reason: 'x', requestId: env.id() }), 'PAYMENT_NOT_FOUND');
   assert.equal(dump(env), before);
@@ -104,10 +104,10 @@ test('F5 chosen units give the amount; held, refunded or cancelled units cannot 
   const before = dump(env);
   rejects(() => env.create(placed.id, 'ITEMS', 70_000, [{ orderItemId: coffee.id, preparedQuantity: 0, unpreparedQuantity: 2 }]), 'REFUND_ITEMS_UNAVAILABLE');
   rejects(() => env.create(placed.id, 'ITEMS', 45_000, [{ orderItemId: tea.id, preparedQuantity: 0, unpreparedQuantity: 1 }]), 'REFUND_ITEMS_UNAVAILABLE');
-  rejects(() => env.create(placed.id, 'ITEMS', 40_000, [{ orderItemId: tea.id, preparedQuantity: 1, unpreparedQuantity: 0 }]), 'VALIDATION_ERROR'); // amount ≠ items
+  rejects(() => env.create(placed.id, 'ITEMS', 40_000, [{ orderItemId: tea.id, preparedQuantity: 1, unpreparedQuantity: 0 }]), 'INVALID_INPUT'); // amount ≠ items
   rejects(() => env.create(placed.id, 'ITEMS', 45_000, [{ orderItemId: 999, preparedQuantity: 1, unpreparedQuantity: 0 }]), 'ORDER_ITEM_NOT_FOUND');
-  rejects(() => env.create(placed.id, 'ITEMS', 0, [{ orderItemId: tea.id, preparedQuantity: 0, unpreparedQuantity: 0 }]), 'VALIDATION_ERROR');
-  rejects(() => env.create(placed.id, 'SURCHARGE', 45_000, [{ orderItemId: tea.id, preparedQuantity: 1, unpreparedQuantity: 0 }]), 'VALIDATION_ERROR'); // items only for ITEMS
+  rejects(() => env.create(placed.id, 'ITEMS', 0, [{ orderItemId: tea.id, preparedQuantity: 0, unpreparedQuantity: 0 }]), 'INVALID_INPUT');
+  rejects(() => env.create(placed.id, 'SURCHARGE', 45_000, [{ orderItemId: tea.id, preparedQuantity: 1, unpreparedQuantity: 0 }]), 'INVALID_INPUT'); // items only for ITEMS
   assert.equal(dump(env), before);
   const mixed = env.create(placed.id, 'ITEMS', 80_000, [{ orderItemId: coffee.id, preparedQuantity: 0, unpreparedQuantity: 1 }, { orderItemId: tea.id, preparedQuantity: 1, unpreparedQuantity: 0 }]);
   assert.deepEqual(mixed.items.map((item) => [item.name, item.preparedQuantity, item.unpreparedQuantity]), [['Cà phê sữa', 0, 1], ['Trà đào', 1, 0]]);
@@ -135,8 +135,8 @@ test('F7/F8 decisions need a basis; approval moves no money; rejection releases 
   const request = env.create(order.id, 'SURCHARGE', 10_000);
   env.as(approver);
   for (const basis of ['', ' ', 'x'.repeat(256)]) {
-    rejects(() => env.refunds.approveRefund(request.id, { basis, requestId: env.id() }), 'VALIDATION_ERROR');
-    rejects(() => env.refunds.rejectRefund(request.id, { basis, requestId: env.id() }), 'VALIDATION_ERROR');
+    rejects(() => env.refunds.approveRefund(request.id, { basis, requestId: env.id() }), 'INVALID_INPUT');
+    rejects(() => env.refunds.rejectRefund(request.id, { basis, requestId: env.id() }), 'INVALID_INPUT');
   }
   const cashBefore = shiftCashOf(env.state, 1);
   const orderBefore = env.orders.getOrder(order.id);
@@ -166,7 +166,7 @@ test('F18/D34 withdraw needs an approved or refused request without a pending re
   env.as(approver);
   rejects(() => env.refunds.withdrawRefund(pending.id, { basis: 'Rút', requestId: env.id() }), 'REFUND_STATE_CHANGED');
   env.refunds.approveRefund(pending.id, { basis: 'Duyệt', requestId: env.id() });
-  rejects(() => env.refunds.withdrawRefund(pending.id, { basis: '', requestId: env.id() }), 'VALIDATION_ERROR');
+  rejects(() => env.refunds.withdrawRefund(pending.id, { basis: '', requestId: env.id() }), 'INVALID_INPUT');
   assert.deepEqual(env.refunds.getRefundRequest(pending.id).allowedActions, ['WITHDRAW', 'EXECUTE']);
   const withdrawn = env.refunds.withdrawRefund(pending.id, { basis: 'Khách không nhận', requestId: env.id() });
   assert.deepEqual([withdrawn.status, withdrawn.decision?.basis], ['REJECTED', 'Khách không nhận']);
@@ -193,7 +193,7 @@ test('F9/F10 cash execution needs approval and an open shift; the refund leaves 
   env.pos.shift.close({ countedCash: 0, explanation: null });
   const before = dump(env);
   rejects(() => env.execute(request.id, 'CASH'), 'SHIFT_NOT_OPEN');
-  rejects(() => env.refunds.executeRefund(request.id, { method: 'CHEQUE' as 'CASH', requestId: env.id() }), 'VALIDATION_ERROR');
+  rejects(() => env.refunds.executeRefund(request.id, { method: 'CHEQUE' as 'CASH', requestId: env.id() }), 'INVALID_INPUT');
   assert.equal(dump(env), before);
   env.openShift(3);
   env.state.addPayment({ orderId: null, method: 'CASH', status: 'CONFIRMED', amount: 50_000, cashReceived: 50_000, change: 0, transferContent: null, bankReference: null, reconciliationReason: null, reportedAmount: null }); // cash in shift 3's drawer
@@ -224,7 +224,7 @@ test('F11–F13 a transfer stays "Chờ xử lý" with its hold; unknown changes
   assert.equal(env.orders.getOrder(order.id).amounts.refunded, 0);
   env.execute(request.id, 'BANK_TRANSFER');
   for (const bankReference of ['', '   ', 'x'.repeat(51)]) {
-    rejects(() => env.refunds.recordRefundResult(request.id, { outcome: 'SUCCEEDED', bankReference, requestId: env.id() }), 'VALIDATION_ERROR');
+    rejects(() => env.refunds.recordRefundResult(request.id, { outcome: 'SUCCEEDED', bankReference, requestId: env.id() }), 'INVALID_INPUT');
   }
   const other = env.paidOrder(2);
   env.bank.receiveTransfer({ bankTxnId: 'FT-USED', content: 'không khớp', amount: 1 });
@@ -308,7 +308,7 @@ test('F20 a collection in reconciliation is refunded only in full; completing it
   assert.deepEqual(page.items.map((item) => [item.reason, item.order?.id ?? null, item.refundable]), [['AMOUNT_MISMATCH', order.id, true], ['REFERENCE_MISMATCH', null, true]]);
   const mismatch = page.items[0].payment;
   const before = dump(env);
-  rejects(() => env.refunds.createRefundRequest({ target: { kind: 'COLLECTION', paymentId: mismatch.id }, amount: 50_000, items: [], reason: 'Sai số tiền', requestId: env.id() }), 'VALIDATION_ERROR');
+  rejects(() => env.refunds.createRefundRequest({ target: { kind: 'COLLECTION', paymentId: mismatch.id }, amount: 50_000, items: [], reason: 'Sai số tiền', requestId: env.id() }), 'INVALID_INPUT');
   assert.equal(dump(env), before);
   const request = env.refunds.createRefundRequest({ target: { kind: 'COLLECTION', paymentId: mismatch.id }, amount: 100_000, items: [], reason: 'Sai số tiền', requestId: env.id() });
   assert.deepEqual([request.source.kind, request.order?.id, request.amount], ['COLLECTION', order.id, 100_000]);
@@ -396,7 +396,7 @@ test('W1 a repeated requestId returns the stored result; the same id for another
   const first = env.refunds.createRefundRequest(body);
   assert.deepEqual(env.refunds.createRefundRequest(body), first);
   assert.equal(env.refundState.requests.length, 1);
-  rejects(() => env.refunds.createRefundRequest({ ...body, target: { kind: 'ALLOCATION', allocationId: env.source(order.id, 'ITEMS').allocationId } }), 'VALIDATION_ERROR');
+  rejects(() => env.refunds.createRefundRequest({ ...body, target: { kind: 'ALLOCATION', allocationId: env.source(order.id, 'ITEMS').allocationId } }), 'INVALID_INPUT');
   env.as(approver);
   const approved = env.refunds.approveRefund(first.id, { basis: 'ok', requestId: 'same-approve' });
   assert.deepEqual(env.refunds.approveRefund(first.id, { basis: 'ok', requestId: 'same-approve' }), approved);
@@ -404,9 +404,9 @@ test('W1 a repeated requestId returns the stored result; the same id for another
   const executed = env.refunds.executeRefund(first.id, { method: 'CASH', requestId: 'same-execute' });
   assert.deepEqual(env.refunds.executeRefund(first.id, { method: 'CASH', requestId: 'same-execute' }), executed);
   assert.equal(env.refundState.transactions.length, 1);
-  rejects(() => env.refunds.executeRefund(first.id, { method: 'CASH', requestId: '' }), 'VALIDATION_ERROR');
+  rejects(() => env.refunds.executeRefund(first.id, { method: 'CASH', requestId: '' }), 'INVALID_INPUT');
   const other = env.create(order.id, 'SURCHARGE', 1_000);
-  rejects(() => env.refunds.executeRefund(other.id, { method: 'CASH', requestId: 'same-execute' }), 'VALIDATION_ERROR');
+  rejects(() => env.refunds.executeRefund(other.id, { method: 'CASH', requestId: 'same-execute' }), 'INVALID_INPUT');
 });
 
 test('S5/S7 the drawer and the backlog follow the requests', () => {

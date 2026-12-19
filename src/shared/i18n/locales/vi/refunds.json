@@ -81,7 +81,7 @@
   },
   "apiErrors": {
     "generic": "Không thực hiện được. Vui lòng thử lại.",
-    "VALIDATION_ERROR": "Dữ liệu chưa hợp lệ. Kiểm tra lại các ô đã nhập.",
+    "INVALID_INPUT": "Dữ liệu chưa hợp lệ. Kiểm tra lại các ô đã nhập.",
     "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
     "SELF_APPROVAL_NOT_ALLOWED": "Người gửi không được tự duyệt.",
     "REFUND_REQUEST_NOT_FOUND": "Không tìm thấy yêu cầu hoàn.",

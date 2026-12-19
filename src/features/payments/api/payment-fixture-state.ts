@@ -168,11 +168,11 @@ export function createPaymentFixtureState(pos: PosFixtureState, options: Payment
    */
   const replayFor = (prefix: string, fail: (status: number, code: string) => Error) => (
     function replay<T>(kind: string, target: number, requestId: string | undefined, run: () => T): T {
-      if (typeof requestId !== 'string' || requestId === '') throw fail(400, 'VALIDATION_ERROR');
+      if (typeof requestId !== 'string' || requestId === '') throw fail(400, 'INVALID_INPUT');
       const key = `${prefix}:${kind}:${requestId}`;
       if (pos.processed.has(key)) {
         const stored = pos.processed.get(key) as { target: number; result: T };
-        if (stored.target !== target) throw fail(409, 'VALIDATION_ERROR');
+        if (stored.target !== target) throw fail(409, 'INVALID_INPUT');
         return structuredClone(stored.result);
       }
       const result = run();

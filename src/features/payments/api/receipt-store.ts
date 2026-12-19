@@ -51,7 +51,7 @@ export function createReceiptStore(state: PaymentFixtureState, payments: Pick<Pa
       return replay('receipt', paymentId, requestId, () => {
         const payment = state.findPayment(paymentId);
         if (payment?.orderId == null) throw new PaymentError(404, 'PAYMENT_NOT_FOUND');
-        if (!receiptChannelSchema.safeParse(channel).success) throw new PaymentError(400, 'VALIDATION_ERROR');
+        if (!receiptChannelSchema.safeParse(channel).success) throw new PaymentError(400, 'INVALID_INPUT');
         if (payment.status !== 'CONFIRMED') throw new PaymentError(409, 'RECEIPT_NOT_ALLOWED');
         if (channel === 'EMAIL' && !validEmail(email)) throw new PaymentError(400, 'INVALID_EMAIL');
         // Writes start here.

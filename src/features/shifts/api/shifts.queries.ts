@@ -34,7 +34,7 @@ export function latestClosedShiftQueryOptions() {
 
 const knownErrorCodes = new Set([
   'SHIFT_NOT_OPEN', 'SHIFT_ALREADY_OPEN', 'SHIFT_HANDOVER_CHANGED', 'SHIFT_ALREADY_CLOSED', 'SHIFT_TOTALS_CHANGED', 'BACKLOG_NOT_CONFIRMED',
-  'SHIFT_CLOSE_FAILED', 'EXPLANATION_REQUIRED', 'VALIDATION_ERROR', 'FORBIDDEN',
+  'SHIFT_CLOSE_FAILED', 'EXPLANATION_REQUIRED', 'INVALID_INPUT', 'FORBIDDEN',
 ]);
 
 /** Every error code that has its own message (the i18n test checks both languages). */

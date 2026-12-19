@@ -161,7 +161,7 @@
     "PRINT_NOT_RECORDED": "Không ghi nhận được lần in.",
     "EMAIL_DELIVERY_FAILED": "Không gửi được email biên lai.",
     "INVALID_EMAIL": "Nhập địa chỉ email hợp lệ (tối đa 100 ký tự).",
-    "VALIDATION_ERROR": "Dữ liệu gửi lên không hợp lệ.",
+    "INVALID_INPUT": "Dữ liệu gửi lên không hợp lệ.",
     "FORBIDDEN": "Bạn không có quyền thu tiền."
   },
   "receipt": {

@@ -139,7 +139,7 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
   function create(input: StaffBookingInput, channel: FixtureBooking['channel']): FixtureBooking {
     expireHolds();
     const parsed = bookingContactSchema({ channel, maxGuests: 255 }).safeParse({ ...input, email: input.email ?? '' });
-    if (!parsed.success) throw new RoomBookingError(400, 'VALIDATION_ERROR');
+    if (!parsed.success) throw new RoomBookingError(400, 'INVALID_INPUT');
     const room = roomById(input.roomId);
     if (!room || room.status !== 'ACTIVE') throw new RoomBookingError(409, 'ROOM_UNAVAILABLE');
     const start = new Date(input.start);

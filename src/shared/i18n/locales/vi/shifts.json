@@ -116,7 +116,7 @@
     "BACKLOG_NOT_CONFIRMED": "Danh sách tồn vừa thay đổi. Kiểm tra và xác nhận lại.",
     "SHIFT_CLOSE_FAILED": "Chưa lưu được. Ca vẫn đang mở.",
     "EXPLANATION_REQUIRED": "Nhập giải trình cho khoản chênh lệch.",
-    "VALIDATION_ERROR": "Thông tin chưa hợp lệ. Kiểm tra lại số tiền.",
+    "INVALID_INPUT": "Thông tin chưa hợp lệ. Kiểm tra lại số tiền.",
     "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
     "generic": "Có lỗi xảy ra. Vui lòng thử lại."
   },

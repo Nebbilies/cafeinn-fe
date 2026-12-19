@@ -24,8 +24,8 @@ test('X2 the reason is mandatory, 1–255 characters after trimming; no shift is
   const coffee = order.items[0];
   const before = dump(env);
   for (const reason of ['', '   ', 'x'.repeat(256)]) {
-    rejects(() => env.orders.cancelOrderItem(order.id, coffee.id, { quantity: 1, reason, requestId: env.id() }), 'VALIDATION_ERROR');
-    rejects(() => env.orders.cancelOrder(order.id, { reason, requestId: env.id() }), 'VALIDATION_ERROR');
+    rejects(() => env.orders.cancelOrderItem(order.id, coffee.id, { quantity: 1, reason, requestId: env.id() }), 'INVALID_INPUT');
+    rejects(() => env.orders.cancelOrder(order.id, { reason, requestId: env.id() }), 'INVALID_INPUT');
   }
   assert.equal(dump(env), before);
   env.pos.shift.close({ countedCash: 0, explanation: null });
@@ -67,7 +67,7 @@ test('X4 the quantity is a whole number up to the unprepared remainder; prepared
   env.preparation.prepareItems(order.id, { operationId: env.id(), lines: [{ orderItemId: coffee.id, quantity: 1 }] });
   const before = dump(env);
   for (const quantity of [0, -1, 1.5, Number.NaN]) {
-    rejects(() => env.orders.cancelOrderItem(order.id, coffee.id, { quantity, reason: 'Nhập nhầm', requestId: env.id() }), 'VALIDATION_ERROR');
+    rejects(() => env.orders.cancelOrderItem(order.id, coffee.id, { quantity, reason: 'Nhập nhầm', requestId: env.id() }), 'INVALID_INPUT');
   }
   rejects(() => env.orders.cancelOrderItem(order.id, coffee.id, { quantity: 2, reason: 'Nhập nhầm', requestId: env.id() }), 'CANCEL_QUANTITY_EXCEEDED', { orderItemId: coffee.id, remainingQuantity: 1 });
   assert.equal(dump(env), before);
@@ -185,11 +185,11 @@ test('W1 a repeated requestId returns the stored result; the same id for another
   assert.deepEqual(again, first);
   assert.equal(lineOf(env, coffee.id).cancelledQuantity, 1);
   assert.equal(env.pos.cancellations.length, 1);
-  rejects(() => env.orders.cancelOrderItem(order.id, order.items[1].id, { quantity: 1, reason: 'Nhập nhầm', requestId: 'cancel-a' }), 'VALIDATION_ERROR');
-  rejects(() => env.orders.cancelOrderItem(order.id, coffee.id, { quantity: 1, reason: 'Nhập nhầm', requestId: '' }), 'VALIDATION_ERROR');
+  rejects(() => env.orders.cancelOrderItem(order.id, order.items[1].id, { quantity: 1, reason: 'Nhập nhầm', requestId: 'cancel-a' }), 'INVALID_INPUT');
+  rejects(() => env.orders.cancelOrderItem(order.id, coffee.id, { quantity: 1, reason: 'Nhập nhầm', requestId: '' }), 'INVALID_INPUT');
   const other = env.tableOrder(2);
   const cancelled = env.orders.cancelOrder(other.id, { reason: 'Nhập nhầm', requestId: 'cancel-b' });
   assert.deepEqual(env.orders.cancelOrder(other.id, { reason: 'Nhập nhầm', requestId: 'cancel-b' }), cancelled);
-  rejects(() => env.orders.cancelOrder(order.id, { reason: 'Nhập nhầm', requestId: 'cancel-b' }), 'VALIDATION_ERROR');
+  rejects(() => env.orders.cancelOrder(order.id, { reason: 'Nhập nhầm', requestId: 'cancel-b' }), 'INVALID_INPUT');
   assert.equal(env.orders.getOrder(order.id).status, 'OPEN');
 });

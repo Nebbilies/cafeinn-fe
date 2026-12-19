@@ -1053,7 +1053,7 @@
       "BOOKING_NOT_CANCELLABLE": "This booking can no longer be cancelled.",
       "BOOKING_NOT_FOUND": "Booking not found.",
       "LOOKUP_EXPIRED": "The lookup session has expired. Verify your email again.",
-      "VALIDATION_ERROR": "Some details are invalid. Check and try again.",
+      "INVALID_INPUT": "Some details are invalid. Check and try again.",
       "remainingAttempts_one": "{{count}} attempt left.",
       "remainingAttempts_other": "{{count}} attempts left.",
       "CHECK_IN_NOT_ALLOWED": "This booking can no longer be checked in: wrong status or outside the check-in window.",
@@ -1333,7 +1333,7 @@
       "PREPARATION_OPERATION_CONFLICT": "The operation ID does not match the earlier request.",
       "PREPARATION_SETTINGS_INVALID": "The preparation wait threshold is invalid.",
       "PREPARATION_ORDER_NOT_FOUND": "The order is not in the preparation queue.",
-      "VALIDATION_ERROR": "Some data is not valid.",
+      "INVALID_INPUT": "Some data is not valid.",
       "FORBIDDEN": "You do not have permission to do this."
     },
     "cancel": {

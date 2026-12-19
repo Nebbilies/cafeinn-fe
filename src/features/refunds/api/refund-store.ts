@@ -19,12 +19,12 @@ const isWhole = (value: unknown, min: number): value is number => Number.isSafeI
 /** 1–255 characters after trimming (F1, F7). */
 function text(value: unknown, max = maxTextLength): string {
   const trimmed = typeof value === 'string' ? value.trim() : '';
-  if (trimmed === '' || trimmed.length > max) throw new RefundError(400, 'VALIDATION_ERROR');
+  if (trimmed === '' || trimmed.length > max) throw new RefundError(400, 'INVALID_INPUT');
   return trimmed;
 }
 
 function page<T>(items: T[], { page: number, pageSize }: { page: number; pageSize: number }) {
-  if (!isWhole(number, 1) || !isWhole(pageSize, 1) || pageSize > maxPageSize) throw new RefundError(400, 'VALIDATION_ERROR');
+  if (!isWhole(number, 1) || !isWhole(pageSize, 1) || pageSize > maxPageSize) throw new RefundError(400, 'INVALID_INPUT');
   const start = (number - 1) * pageSize;
   return {
     items: items.slice(start, start + pageSize),
@@ -132,13 +132,13 @@ export function createRefundStore(refunds: RefundFixtureState) {
 
   /** F5: chosen units must still be available; their unit prices give the amount, which cannot be edited. */
   function validItems(orderId: number, items: unknown, amount: number): RefundItem[] {
-    if (!Array.isArray(items)) throw new RefundError(400, 'VALIDATION_ERROR');
+    if (!Array.isArray(items)) throw new RefundError(400, 'INVALID_INPUT');
     const seen = new Set<number>();
     let total = 0;
     const valid = items.map((raw: RefundItem) => {
       const { orderItemId, preparedQuantity, unpreparedQuantity } = raw ?? {};
       if (!isWhole(preparedQuantity, 0) || !isWhole(unpreparedQuantity, 0) || preparedQuantity + unpreparedQuantity === 0 || seen.has(orderItemId)) {
-        throw new RefundError(400, 'VALIDATION_ERROR');
+        throw new RefundError(400, 'INVALID_INPUT');
       }
       seen.add(orderItemId);
       const line = pos.linesOf(orderId).find((item) => item.id === orderItemId);
@@ -146,7 +146,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
       total += (preparedQuantity + unpreparedQuantity) * line.unitPrice;
       return { orderItemId, preparedQuantity, unpreparedQuantity };
     });
-    if (valid.length > 0 && total !== amount) throw new RefundError(400, 'VALIDATION_ERROR');
+    if (valid.length > 0 && total !== amount) throw new RefundError(400, 'INVALID_INPUT');
     for (const item of valid) {
       const available = refunds.availableUnits(item.orderItemId);
       if (item.preparedQuantity > available.prepared || item.unpreparedQuantity > available.unprepared) throw new RefundError(409, 'REFUND_ITEMS_UNAVAILABLE');
@@ -160,8 +160,8 @@ export function createRefundStore(refunds: RefundFixtureState) {
     const allocationId = target.kind === 'ALLOCATION' ? target.allocationId : -1;
     const allocation = payments.allocations.find((item) => item.id === allocationId);
     if (!allocation || payments.findPayment(allocation.paymentId)?.status !== 'CONFIRMED') throw new RefundError(404, 'PAYMENT_NOT_FOUND');
-    if (!isWhole(amount, 1)) throw new RefundError(400, 'VALIDATION_ERROR');
-    if (allocation.source !== 'ITEMS' && (!Array.isArray(items) || items.length > 0)) throw new RefundError(400, 'VALIDATION_ERROR');
+    if (!isWhole(amount, 1)) throw new RefundError(400, 'INVALID_INPUT');
+    if (allocation.source !== 'ITEMS' && (!Array.isArray(items) || items.length > 0)) throw new RefundError(400, 'INVALID_INPUT');
     const valid = validItems(allocation.orderId, items, amount);
     const { refundable } = refunds.allocationAmounts(allocation);
     if (amount > refundable) throw new RefundError(409, 'REFUND_AMOUNT_EXCEEDED', { refundable });
@@ -176,10 +176,10 @@ export function createRefundStore(refunds: RefundFixtureState) {
     if (payment.status !== 'NEEDS_RECONCILIATION' || payment.resolvedAt !== null || !refundableReasons.has(payment.reconciliationReason ?? '')) {
       throw new RefundError(409, 'REFUND_NOT_ALLOWED');
     }
-    if (!Array.isArray(items) || items.length > 0) throw new RefundError(400, 'VALIDATION_ERROR');
+    if (!Array.isArray(items) || items.length > 0) throw new RefundError(400, 'INVALID_INPUT');
     const { collected, refundable } = refunds.collectionAmounts(payment);
     if (refundable === 0) throw new RefundError(409, 'REFUND_AMOUNT_EXCEEDED', { refundable });
-    if (amount !== collected) throw new RefundError(400, 'VALIDATION_ERROR');
+    if (amount !== collected) throw new RefundError(400, 'INVALID_INPUT');
     return newRequest({ target, paymentId: payment.id, orderId: payment.orderId, source: 'COLLECTION', amount, items: [], reason });
   }
 
@@ -243,7 +243,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
 
     /** GET /refund-requests: newest first; the sales list puts requests that need action first (D32). */
     getRefundRequests({ scope, status, search, page: number, pageSize }: RefundListCriteria): RefundRequestPage {
-      if (!filters.has(status) || (scope !== 'approve' && scope !== 'sales')) throw new RefundError(400, 'VALIDATION_ERROR');
+      if (!filters.has(status) || (scope !== 'approve' && scope !== 'sales')) throw new RefundError(400, 'INVALID_INPUT');
       const query = (search ?? '').trim().toUpperCase();
       const matches = (request: FixtureRefundRequest) => {
         if (query && !refundCode(request.id).includes(query) && !(request.orderId !== null && orderCode(request.orderId).includes(query))) return false;
@@ -275,7 +275,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
         const reason = text(input.reason);
         if (target?.kind === 'ALLOCATION') return toDto(allocationRequest(input, reason));
         if (target?.kind === 'COLLECTION') return toDto(collectionRequest(input, reason));
-        throw new RefundError(400, 'VALIDATION_ERROR');
+        throw new RefundError(400, 'INVALID_INPUT');
       });
     },
 
@@ -308,7 +308,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
     executeRefund(id: number, { method, requestId }: ExecuteRefundInput): RefundRequest {
       return replay('execute', id, requestId, () => {
         const request = findRequest(id);
-        if (method !== 'CASH' && method !== 'BANK_TRANSFER') throw new RefundError(400, 'VALIDATION_ERROR');
+        if (method !== 'CASH' && method !== 'BANK_TRANSFER') throw new RefundError(400, 'INVALID_INPUT');
         if (request.status === 'COMPLETED') throw changed(request, 'REFUND_ALREADY_COMPLETED');
         if (refunds.pendingTransaction(request)) throw changed(request, 'REFUND_IN_PROGRESS');
         if (request.status !== 'APPROVED' && request.status !== 'FAILED') throw changed(request);
@@ -335,7 +335,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
       return replay('result', id, input?.requestId, () => {
         const request = findRequest(id);
         const { outcome } = input;
-        if (outcome !== 'SUCCEEDED' && outcome !== 'REFUSED' && outcome !== 'UNKNOWN') throw new RefundError(400, 'VALIDATION_ERROR');
+        if (outcome !== 'SUCCEEDED' && outcome !== 'REFUSED' && outcome !== 'UNKNOWN') throw new RefundError(400, 'INVALID_INPUT');
         const reference = outcome === 'SUCCEEDED' ? text(input.bankReference, maxBankReferenceLength) : null;
         if (request.status === 'COMPLETED') {
           if (outcome === 'SUCCEEDED' && refunds.completedTransaction(request)?.bankReference === reference) return toDto(request);

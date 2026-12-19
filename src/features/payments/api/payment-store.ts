@@ -104,7 +104,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
   /** P1 and P4: the order can be collected and the client saw the amount due now. */
   function assertCollectable(orderId: number, expectedAmount: unknown): PaymentSummary {
     const summary = summaryOf(orderId);
-    if (!isMoney(expectedAmount)) throw new PaymentError(400, 'VALIDATION_ERROR');
+    if (!isMoney(expectedAmount)) throw new PaymentError(400, 'INVALID_INPUT');
     const [blocker] = summary.blockers;
     if (blocker) throw new PaymentError(409, blocker);
     if (expectedAmount !== summary.amounts.due) throw new PaymentError(409, 'AMOUNT_CHANGED', { summary });
@@ -121,7 +121,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
     payCash(orderId: number, { expectedAmount, cashReceived, requestId }: { expectedAmount: number; cashReceived: number; requestId: string }): PaymentResult {
       return replay('cash', orderId, requestId, () => {
         const summary = assertCollectable(orderId, expectedAmount);
-        if (!isMoney(cashReceived)) throw new PaymentError(400, 'VALIDATION_ERROR');
+        if (!isMoney(cashReceived)) throw new PaymentError(400, 'INVALID_INPUT');
         const due = summary.amounts.due;
         if (cashReceived < due) throw new PaymentError(409, 'CASH_INSUFFICIENT', { due });
         // Writes start here.

@@ -115,7 +115,7 @@ test('staff can book without email; the same rules still apply', () => {
   assert.equal(booking.channel, 'STAFF_ASSISTED');
   assert.equal(booking.email, null);
   rejects(() => store.createStaffBooking({ roomId: 2, start: at('11:00'), end: at('12:00'), guestCount: 2, contactName: 'Lê Hoài Nam', phone: '093 345 6789', email: null }), 'GUEST_OVERLAP');
-  rejects(() => store.createStaffBooking({ roomId: 1, start: at('10:00'), end: at('12:00'), guestCount: 4, contactName: '', phone: '123', email: null }), 'VALIDATION_ERROR');
+  rejects(() => store.createStaffBooking({ roomId: 1, start: at('10:00'), end: at('12:00'), guestCount: 4, contactName: '', phone: '123', email: null }), 'INVALID_INPUT');
 });
 
 test('guest lookup shows only that email, newest first, with cancellation until 6 hours before start', () => {

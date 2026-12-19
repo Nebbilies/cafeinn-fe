@@ -124,12 +124,12 @@ export function createOrderStore(pos: PosFixtureState) {
 
   /** R4: 1–99 units of an available item, with an optional note of at most 255 characters. */
   function validateLines(lines: NewOrderLine[]): NewOrderLine[] {
-    if (!Array.isArray(lines) || lines.length === 0) throw new OrderError(400, 'VALIDATION_ERROR');
+    if (!Array.isArray(lines) || lines.length === 0) throw new OrderError(400, 'INVALID_INPUT');
     return lines.map((line) => {
       const notes = typeof line.notes === 'string' && line.notes.trim() !== '' ? line.notes.trim() : null;
       if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > policy.maxLineQuantity
         || (notes !== null && notes.length > policy.maxNoteLength)) {
-        throw new OrderError(400, 'VALIDATION_ERROR');
+        throw new OrderError(400, 'INVALID_INPUT');
       }
       const item = menuItems.find((candidate) => candidate.id === line.menuItemId);
       if (item?.status !== 'AVAILABLE') throw new OrderError(409, 'MENU_ITEM_UNAVAILABLE', { menuItemId: line.menuItemId });
@@ -163,7 +163,7 @@ export function createOrderStore(pos: PosFixtureState) {
       const rental = pos.findRental(context.rentalId);
       if (!rental || rentalStatus(rental) !== 'IN_USE') throw new OrderError(409, 'RENTAL_NOT_IN_USE');
     } else if (context.serviceType !== 'TAKEAWAY') {
-      throw new OrderError(400, 'VALIDATION_ERROR');
+      throw new OrderError(400, 'INVALID_INPUT');
     }
   }
 
@@ -197,11 +197,11 @@ export function createOrderStore(pos: PosFixtureState) {
    * `target` is given, the same id sent for another target is refused instead (BL-062 W1).
    */
   function replay<T>(kind: string, requestId: string | undefined, run: () => T, target: string | null = null): T {
-    if (typeof requestId !== 'string' || requestId === '') throw new OrderError(400, 'VALIDATION_ERROR');
+    if (typeof requestId !== 'string' || requestId === '') throw new OrderError(400, 'INVALID_INPUT');
     const key = `${kind}:${requestId}`;
     if (pos.processed.has(key)) {
       const stored = pos.processed.get(key) as { target: string | null; result: T };
-      if (stored.target !== target) throw new OrderError(409, 'VALIDATION_ERROR');
+      if (stored.target !== target) throw new OrderError(409, 'INVALID_INPUT');
       return structuredClone(stored.result);
     }
     const result = run();
@@ -212,7 +212,7 @@ export function createOrderStore(pos: PosFixtureState) {
   /** X2: 1–255 characters after trimming. */
   function cancelReason(reason: unknown): string {
     const trimmed = typeof reason === 'string' ? reason.trim() : '';
-    if (trimmed === '' || trimmed.length > policy.maxNoteLength) throw new OrderError(400, 'VALIDATION_ERROR');
+    if (trimmed === '' || trimmed.length > policy.maxNoteLength) throw new OrderError(400, 'INVALID_INPUT');
     return trimmed;
   }
 
@@ -366,7 +366,7 @@ export function createOrderStore(pos: PosFixtureState) {
         const line = pos.linesOf(order.id).find((item) => item.id === itemId);
         if (!line) throw new OrderError(404, 'ORDER_ITEM_NOT_FOUND');
         const text = cancelReason(reason);
-        if (!Number.isInteger(quantity) || quantity < 1) throw new OrderError(400, 'VALIDATION_ERROR');
+        if (!Number.isInteger(quantity) || quantity < 1) throw new OrderError(400, 'INVALID_INPUT');
         const remainingQuantity = pos.remainingOf(line);
         if (quantity > remainingQuantity) throw new OrderError(409, 'CANCEL_QUANTITY_EXCEEDED', { orderItemId: line.id, remainingQuantity });
         // Writes start here.

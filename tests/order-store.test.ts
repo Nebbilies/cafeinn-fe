@@ -145,10 +145,10 @@ test('R4 unavailable or unknown items reject the whole confirmation; invalid qua
     rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa'), line(name)], requestId: id() }), 'MENU_ITEM_UNAVAILABLE', { menuItemId: itemId(name) });
   }
   rejects(() => orders.placeOrder({ context, lines: [{ menuItemId: 999, quantity: 1, notes: null }], requestId: id() }), 'MENU_ITEM_UNAVAILABLE', { menuItemId: 999 });
-  for (const quantity of [0, -1, 1.5, 100]) rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa', quantity)], requestId: id() }), 'VALIDATION_ERROR');
-  rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa', 1, 'x'.repeat(256))], requestId: id() }), 'VALIDATION_ERROR');
-  rejects(() => orders.placeOrder({ context, lines: [], requestId: id() }), 'VALIDATION_ERROR');
-  rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa')], requestId: '' }), 'VALIDATION_ERROR');
+  for (const quantity of [0, -1, 1.5, 100]) rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa', quantity)], requestId: id() }), 'INVALID_INPUT');
+  rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa', 1, 'x'.repeat(256))], requestId: id() }), 'INVALID_INPUT');
+  rejects(() => orders.placeOrder({ context, lines: [], requestId: id() }), 'INVALID_INPUT');
+  rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa')], requestId: '' }), 'INVALID_INPUT');
   assert.equal(dump(env), before);
 });
 

@@ -107,7 +107,7 @@ test('refund error codes have their own text key; anything else is generic', () 
   assert.equal(queries.refundErrorKey(new RefundError(409, 'REFUND_AMOUNT_EXCEEDED', { refundable: 0 })), 'apiErrors.REFUND_AMOUNT_EXCEEDED');
   assert.equal(queries.refundErrorKey(new ApiError(500, 'BOOM')), 'apiErrors.generic');
   assert.equal(queries.refundErrorKey(new Error('network')), 'apiErrors.generic');
-  for (const code of ['SELF_APPROVAL_NOT_ALLOWED', 'REFUND_STATE_CHANGED', 'INSUFFICIENT_DRAWER_CASH', 'BANK_REFERENCE_USED', 'SHIFT_NOT_OPEN', 'VALIDATION_ERROR']) {
+  for (const code of ['SELF_APPROVAL_NOT_ALLOWED', 'REFUND_STATE_CHANGED', 'INSUFFICIENT_DRAWER_CASH', 'BANK_REFERENCE_USED', 'SHIFT_NOT_OPEN', 'INVALID_INPUT']) {
     assert.ok(queries.refundErrorCodes.includes(code), code);
   }
   assert.deepEqual(queries.refundStaleData('REFUND_ITEMS_UNAVAILABLE'), ['sources', 'summary']);

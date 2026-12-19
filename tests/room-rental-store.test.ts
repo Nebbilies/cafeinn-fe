@@ -82,8 +82,8 @@ test('check-in snapshots the room, starts billing now and marks the booking chec
 
 test('check-in accepts more guests than booked up to the room capacity', () => {
   const { rentals } = setup('14:00', { bookings: [heldBooking()] });
-  rejects(() => rentals.checkIn(1, { guestCount: 0 }), 'VALIDATION_ERROR');
-  rejects(() => rentals.checkIn(1, { guestCount: 1.5 }), 'VALIDATION_ERROR');
+  rejects(() => rentals.checkIn(1, { guestCount: 0 }), 'INVALID_INPUT');
+  rejects(() => rentals.checkIn(1, { guestCount: 1.5 }), 'INVALID_INPUT');
   rejects(() => rentals.checkIn(1, { guestCount: 7 }), 'CAPACITY_EXCEEDED'); // P01 holds 6
   assert.equal(rentals.checkIn(1, { guestCount: 6 }).guestCount, 6);
 });
@@ -132,9 +132,9 @@ test('a held booking cannot be checked in while its room is occupied, not ready,
 
 test('walk-in needs a name and phone, creates no booking and starts in the current cell', () => {
   const { bookings, rentals } = setup('10:10');
-  rejects(() => rentals.walkIn({ ...walkIn, contactName: ' ', expectedCheckoutAt: at('11:00') }), 'VALIDATION_ERROR');
-  rejects(() => rentals.walkIn({ ...walkIn, phone: '123', expectedCheckoutAt: at('11:00') }), 'VALIDATION_ERROR');
-  rejects(() => rentals.walkIn({ ...walkIn, guestCount: 0, expectedCheckoutAt: at('11:00') }), 'VALIDATION_ERROR');
+  rejects(() => rentals.walkIn({ ...walkIn, contactName: ' ', expectedCheckoutAt: at('11:00') }), 'INVALID_INPUT');
+  rejects(() => rentals.walkIn({ ...walkIn, phone: '123', expectedCheckoutAt: at('11:00') }), 'INVALID_INPUT');
+  rejects(() => rentals.walkIn({ ...walkIn, guestCount: 0, expectedCheckoutAt: at('11:00') }), 'INVALID_INPUT');
   const rental = rentals.walkIn({ ...walkIn, expectedCheckoutAt: at('10:30') }); // shorter than the minimum: billing applies it
   assert.doesNotThrow(() => roomRentalSchema.parse(rental));
   assert.deepEqual([rental.booking, rental.checkInType, rental.status], [null, 'WALK_IN', 'IN_USE']);
@@ -318,7 +318,7 @@ test('E11 transfer ends the old rental without minimum and starts a new one on t
   for (const [roomId, reason] of [[2, 'CAPACITY_EXCEEDED'], [3, 'ROOM_UNAVAILABLE'], [4, 'ROOM_NOT_READY'], [8, 'ROOM_OCCUPIED'], [9, 'SLOT_CONFLICT'], [99, 'ROOM_UNAVAILABLE']] as const) {
     rejectsWith(() => rentals.moveRental(rental.id, { roomId }), 'MOVE_TARGET_UNAVAILABLE', { reason });
   }
-  rejects(() => rentals.moveRental(rental.id, { roomId: 1 }), 'VALIDATION_ERROR');
+  rejects(() => rentals.moveRental(rental.id, { roomId: 1 }), 'INVALID_INPUT');
 
   const { from, to } = rentals.moveRental(rental.id, { roomId: 6 });
   assert.deepEqual([from.status, from.endReason, from.checkedOutAt, from.movedToRentalId], ['CHECKED_OUT', 'MOVED', at('14:20'), to.id]);

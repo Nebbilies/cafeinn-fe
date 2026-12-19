@@ -81,7 +81,7 @@
   },
   "apiErrors": {
     "generic": "That did not work. Please try again.",
-    "VALIDATION_ERROR": "Some data is not valid. Check the fields.",
+    "INVALID_INPUT": "Some data is not valid. Check the fields.",
     "FORBIDDEN": "You are not allowed to do this.",
     "SELF_APPROVAL_NOT_ALLOWED": "The requester cannot decide their own request.",
     "REFUND_REQUEST_NOT_FOUND": "The refund request was not found.",
