@@ -19,7 +19,7 @@ type Mode = { staff: true; create: (input: StaffIntent) => Promise<Receipt>; loo
 };
 type Proof = Challenge & { intent: OnlineIntent };
 type CreationResult = { receipt: Receipt; access?: Access };
-type Result = { proof: Proof } | (CreationResult & { reference: string });
+type Result = { proof: Proof } | CreationResult;
 
 export function BookingForm({ programId, available, mode, onDone, attemptKey }: {
   attemptKey: string; programId: number; available: boolean; mode: Mode; onDone?: () => void;
@@ -39,12 +39,16 @@ export function BookingForm({ programId, available, mode, onDone, attemptKey }: 
   async function create(request: () => Promise<CreationResult>) {
     const reference = crypto.randomUUID();
     beginAttempt(attemptKey, reference);
-    try { return { ...await request(), reference }; }
+    let result: CreationResult;
+    try { result = await request(); }
     catch (error) {
       if (ambiguousWrite(error)) throw new ApiError(0, 'CREATE_UNKNOWN');
       finishAttempt(attemptKey, reference);
       throw error;
     }
+    finishAttempt(attemptKey, reference);
+    refreshBookings(client);
+    return result;
   }
   const [cooldown, setCooldown] = useState(0);
   const canRequest = useDeadline(cooldown);
@@ -84,10 +88,8 @@ export function BookingForm({ programId, available, mode, onDone, attemptKey }: 
         mutation.reset();
         if ('proof' in result) { setProof(result.proof); setCooldown(Date.now() + 60_000); return; }
         setReceipt(result.receipt);
-        finishAttempt(attemptKey, result.reference);
         setProof(null);
         if (!mode.staff && result.access) mode.grant({ ...result.access, email: input.email.trim().toLowerCase() });
-        refreshBookings(client);
       },
       onError: error => {
         const key = error instanceof ApiError ? error.code : 'generic';
