@@ -3,7 +3,7 @@
 import { Anchor, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { formatRefundTime, sourceKindKey } from '../refund-view';
+import { formatRefundTime, sourceView } from '../refund-view';
 import type { RefundRequest } from '../schemas/refund.schema';
 import { RefundStatusBadge } from './refund-status-badge';
 import classes from './refunds.module.css';
@@ -30,7 +30,7 @@ export function RefundRequestTable({ items, onOpen }: { items: RefundRequest[]; 
                 <Anchor component="button" type="button" fw={600} aria-label={t('list.open', { code: request.code })} onClick={() => onOpen(request.id)}>{request.code}</Anchor>
               </Table.Td>
               <Table.Td>{request.order?.code ?? <Text span size="sm" c="dimmed">{t('list.noOrder')}</Text>}</Table.Td>
-              <Table.Td>{t(sourceKindKey(request.source.kind))}<Text size="xs" c="dimmed">{request.source.label}</Text></Table.Td>
+              <Table.Td><SourceCell source={request.source} /></Table.Td>
               <Table.Td className={classes.money}>{formatMoney(request.amount)}</Table.Td>
               <Table.Td>{request.requestedBy.name}</Table.Td>
               <Table.Td>{formatRefundTime(request.requestedAt)}</Table.Td>
@@ -41,4 +41,10 @@ export function RefundRequestTable({ items, onOpen }: { items: RefundRequest[]; 
       </Table>
     </Table.ScrollContainer>
   );
+}
+
+function SourceCell({ source }: { source: RefundRequest['source'] }) {
+  const { t } = useTranslation('refunds');
+  const { key, detail } = sourceView(source);
+  return <>{key === null ? detail : t(key)}{key !== null && detail && <Text size="xs" c="dimmed">{detail}</Text>}</>;
 }

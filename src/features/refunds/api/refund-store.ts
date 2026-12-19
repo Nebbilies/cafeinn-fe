@@ -42,20 +42,21 @@ export function createRefundStore(refunds: RefundFixtureState) {
   const replay = payments.replayFor('refund', (status, code) => new RefundError(status, code));
   const actor = (): FixtureAccount => { const { id, name } = room.account(); return { id, name }; };
 
+  /** Only a name (surcharge, room): the text of the kind comes from the translations, in the user's language. */
   function sourceLabel(request: Pick<FixtureRefundRequest, 'source' | 'target' | 'paymentId'>): string {
-    if (request.source === 'COLLECTION') return payments.toDto(payments.findPayment(request.paymentId)!).code;
+    if (request.source === 'COLLECTION') return '';
     const allocation = request.target.kind === 'ALLOCATION' ? payments.allocations.find((item) => item.id === (request.target as { allocationId: number }).allocationId) : undefined;
-    return allocation ? allocationLabel(allocation.source, allocation.sourceId) : request.source;
+    return allocation ? allocationLabel(allocation.source, allocation.sourceId) : '';
   }
 
   function allocationLabel(kind: RefundSource['kind'], sourceId: number | null): string {
-    if (kind === 'SURCHARGE') return pos.surcharges.find((item) => item.id === sourceId)?.label ?? 'Phụ thu';
+    if (kind === 'SURCHARGE') return pos.surcharges.find((item) => item.id === sourceId)?.label ?? '';
     if (kind === 'ROOM_CHARGE') {
       const rental = room.rentals.find((item) => item.id === sourceId);
       const roomOf = rental && room.roomById(rental.roomId);
-      return roomOf ? `${roomOf.code} · ${roomOf.name}` : 'Tiền phòng';
+      return roomOf ? `${roomOf.code} · ${roomOf.name}` : '';
     }
-    return 'Tiền món';
+    return '';
   }
 
   /** The actions the signed-in person may take now; the requester never decides (F6). */

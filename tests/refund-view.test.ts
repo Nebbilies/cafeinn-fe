@@ -106,3 +106,13 @@ test('F12 a successful transfer needs a bank reference of 1–50 characters', ()
 test('times show as Vietnam clock time with the date', () => {
   assert.equal(view.formatRefundTime('2026-12-16T03:05:00.000Z'), '10:05 16/12/2026');
 });
+
+test('source text comes from the kind; the server label only adds a name for a surcharge or a room charge', () => {
+  assert.deepEqual(view.sourceView({ kind: 'ITEMS', label: 'Tiền món' }), { key: 'sources.ITEMS', detail: null });
+  assert.deepEqual(view.sourceView({ kind: 'COLLECTION', label: 'GD008' }), { key: 'sources.COLLECTION', detail: null });
+  assert.deepEqual(view.sourceView({ kind: 'SURCHARGE', label: 'Acoustic' }), { key: 'sources.SURCHARGE', detail: 'Acoustic' });
+  assert.deepEqual(view.sourceView({ kind: 'ROOM_CHARGE', label: 'P01 · Phòng Mộc' }), { key: 'sources.ROOM_CHARGE', detail: 'P01 · Phòng Mộc' });
+  assert.deepEqual(view.sourceView({ kind: 'ROOM_CHARGE', label: '  ' }), { key: 'sources.ROOM_CHARGE', detail: null });
+  // A kind this build has no text for falls back to the server's label.
+  assert.deepEqual(view.sourceView({ kind: 'GIFT' as never, label: 'Quà tặng' }), { key: null, detail: 'Quà tặng' });
+});

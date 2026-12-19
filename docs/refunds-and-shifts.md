@@ -1209,7 +1209,6 @@ Not checked:
 - The receipt after a refund was not opened again, so "receipt unchanged" rests on the unit tests.
 - Refunds and cancellation with the live preparation switch (`NEXT_PUBLIC_LIVE_PREPARATION=true`), see [Risks and limits](#risks-and-limits).
 - Printing on paper, a screen reader and an accessibility audit.
-- A source label such as "Tiền món" comes from the fixture's `source.label` and stays Vietnamese in English; the backend text will decide it.
 
 ### Deviations (BL-062 and integration)
 

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { formatRefundTime, netAmount, refundStatusView, sourceKindKey } from '../refund-view';
+import { formatRefundTime, netAmount, refundStatusView, sourceText } from '../refund-view';
 import type { RefundRequest } from '../schemas/refund.schema';
 import { RefundStatusBadge } from './refund-status-badge';
 import classes from './refunds.module.css';
@@ -21,7 +21,7 @@ export function RefundRequestDetail({ request }: { request: RefundRequest }) {
     [t('detail.collection'), request.payment.code],
     [t('detail.method'), t(`methods.${request.payment.method}`)],
     [t('detail.shift'), request.payment.shift.code],
-    [t('detail.source'), `${t(sourceKindKey(request.source.kind))}: ${request.source.label}`],
+    [t('detail.source'), sourceText(request.source, t)],
     [t('detail.sourceCollected'), formatMoney(sourceAmounts.collected)],
     [t('detail.sourceRefunded'), formatMoney(sourceAmounts.refunded)],
     [t('detail.sourceHeld'), formatMoney(sourceAmounts.held)],

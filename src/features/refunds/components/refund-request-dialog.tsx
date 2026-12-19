@@ -14,7 +14,7 @@ import { refundErrorKey } from '../api/refunds.queries';
 import { useCreateRefund } from '../hooks/use-refund-mutations';
 import { useRefundSources } from '../hooks/use-refund-sources';
 import {
-  chosenItems, collectionAmount, collectionRequestState, formMode, refundEntryState, refundStatusView, requestState, sourceKindKey,
+  chosenItems, collectionAmount, collectionRequestState, formMode, refundEntryState, refundStatusView, requestState, sourceText,
   type FormMode, type ItemChoice, type RequestState,
 } from '../refund-view';
 import type { CreateRefundInput, RefundRequest, RefundSource } from '../schemas/refund.schema';
@@ -230,7 +230,7 @@ function Created({ request, onClose }: { request: RefundRequest; onClose: () => 
         <Text fw={600}>{t('request.created', { code: request.code, amount: formatMoney(request.amount) })}</Text>
         <Badge color={status.color} variant="light" tt="none">{t(status.key)}</Badge>
       </Group>
-      <Text size="sm" c="dimmed">{t(sourceKindKey(request.source.kind))} · {request.source.label}</Text>
+      <Text size="sm" c="dimmed">{sourceText(request.source, t)}</Text>
       <Group justify="flex-end" gap="sm">
         <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('close')}</Button>
         <Button component={Link} href={salesRefundsPath(request.id)} size="sm">{t('request.viewSent')}</Button>

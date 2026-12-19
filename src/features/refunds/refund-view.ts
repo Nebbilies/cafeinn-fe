@@ -23,6 +23,24 @@ export function refundStatusView({ status, processing }: Pick<RefundRequest, 'st
 
 export const sourceKindKey = (kind: RefundSourceKind | 'COLLECTION') => `sources.${kind}`;
 
+const translatedSourceKinds: readonly string[] = ['ITEMS', 'SURCHARGE', 'ROOM_CHARGE', 'COLLECTION'];
+
+/**
+ * What to show for a refund source: the text comes from its kind, in the user's language. The server's
+ * label adds only a name (a surcharge, a room) and is the whole text for a kind with no translation.
+ */
+export function sourceView(source: { kind: RefundSourceKind | 'COLLECTION'; label: string }): { key: string | null; detail: string | null } {
+  const label = source.label.trim() || null;
+  if (!translatedSourceKinds.includes(source.kind)) return { key: null, detail: label };
+  return { key: sourceKindKey(source.kind), detail: source.kind === 'SURCHARGE' || source.kind === 'ROOM_CHARGE' ? label : null };
+}
+
+/** One line of text for a source, in the language of `t`: "Phụ thu · Acoustic". */
+export function sourceText(source: { kind: RefundSourceKind | 'COLLECTION'; label: string }, t: (key: string) => string): string {
+  const { key, detail } = sourceView(source);
+  return [key === null ? null : t(key), detail].filter(Boolean).join(' · ');
+}
+
 export type ItemChoice = Pick<RefundItem, 'orderItemId' | 'preparedQuantity' | 'unpreparedQuantity'>;
 
 /** F5: the amount of the chosen units, from their unit prices; the field cannot be edited. */
