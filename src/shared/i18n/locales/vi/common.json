@@ -319,7 +319,7 @@
       "done": "Phòng {{code}} đã tạm ngừng hoạt động.",
       "callTitle": "Gọi cho các khách không có email",
       "wasCancelled": "đã hủy lịch",
-      "wasMoved": "đã chuyển sang phòng số {{id}}"
+      "wasMoved": "đã chuyển sang phòng {{room}}"
     }
   },
   "foundations": {

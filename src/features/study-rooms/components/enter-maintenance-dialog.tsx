@@ -7,7 +7,7 @@ import type { StudyRoom } from '../types/study-room.types.ts';
 import type { EnterMaintenanceResult, MaintenanceImpact } from '../schemas/study-room.schema.ts';
 import { emptyStudyRoomCriteria } from '../study-room-list.ts';
 import {
-  cancelChoice, choicesAfterReload, formatStayWindow, maintenanceDraftState, resolutionsOf, transferChoice,
+  cancelChoice, choicesAfterReload, formatStayWindow, maintenanceDraftState, resolutionsOf, targetRoomLabel, transferChoice,
   type MaintenanceChoice, type MaintenanceChoices,
 } from '../maintenance-view.ts';
 import { studyRoomErrorCode, studyRoomErrorKey } from '../api/study-rooms.queries';
@@ -52,7 +52,7 @@ function EnterMaintenanceBody({ room, onClose, onEntered }: { room: StudyRoom; o
   const [result, setResult] = useState<EnterMaintenanceResult | null>(null);
   const targets = useStudyRooms(targetCriteria, (impact.data?.bookings.length ?? 0) > 0);
 
-  if (result) return <ManualContacts room={room} result={result} onDone={() => { onEntered(); }} />;
+  if (result) return <ManualContacts room={room} result={result} rooms={targets.data?.items} onDone={() => { onEntered(); }} />;
 
   if (impact.isPending) return <Group justify="center" p="lg"><Loader size="sm" /></Group>;
   if (!impact.data) {
@@ -159,7 +159,7 @@ function RentalsBlock({ impact }: { impact: MaintenanceImpact }) {
   );
 }
 
-function ManualContacts({ room, result, onDone }: { room: StudyRoom; result: EnterMaintenanceResult; onDone: () => void }) {
+function ManualContacts({ room, result, rooms, onDone }: { room: StudyRoom; result: EnterMaintenanceResult; rooms: readonly { id: number; code: string; name: string }[] | undefined; onDone: () => void }) {
   const { t } = useTranslation();
   return (
     <Stack gap="md">
@@ -169,7 +169,7 @@ function ManualContacts({ room, result, onDone }: { room: StudyRoom; result: Ent
           <Text size="sm" fw={600}>{t('studyRooms.maintenance.callTitle')}</Text>
           {result.manualContacts.map((contact) => (
             <Text key={contact.bookingId} size="sm">
-              {contact.contactName} · {contact.phone} · {contact.action === 'CANCEL' ? t('studyRooms.maintenance.wasCancelled') : t('studyRooms.maintenance.wasMoved', { id: contact.targetRoomId })}
+              {contact.contactName} · {contact.phone} · {contact.action === 'CANCEL' ? t('studyRooms.maintenance.wasCancelled') : t('studyRooms.maintenance.wasMoved', { room: targetRoomLabel(contact.targetRoomId, rooms) })}
             </Text>
           ))}
         </Stack>

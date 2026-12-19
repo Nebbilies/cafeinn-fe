@@ -54,3 +54,12 @@ export function formatStayWindow(start: string, end: string) {
   const to = stayParts(end);
   return from.day === to.day ? `${from.day} ${from.clock}–${to.clock}` : `${from.day} ${from.clock} – ${to.day} ${to.clock}`;
 }
+
+/**
+ * "P04 · Phòng Gió" for the room a booking moved to. The server answers with the room id only, so the
+ * name comes from the target list the Admin chose from; an id missing from it is shown as the id.
+ */
+export function targetRoomLabel(roomId: number, rooms: readonly { id: number; code: string; name: string }[] | undefined): string {
+  const room = rooms?.find((item) => item.id === roomId);
+  return room ? `${room.code} · ${room.name}` : String(roomId);
+}

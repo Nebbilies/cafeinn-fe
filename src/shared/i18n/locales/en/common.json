@@ -322,7 +322,7 @@
       "done": "Room {{code}} is out of service.",
       "callTitle": "Call the guests without an email",
       "wasCancelled": "booking cancelled",
-      "wasMoved": "moved to room no. {{id}}"
+      "wasMoved": "moved to room {{room}}"
     }
   },
   "foundations": {
