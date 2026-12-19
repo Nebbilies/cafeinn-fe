@@ -9,17 +9,20 @@ import {
   type Interval, type LocalDate,
 } from '../room-schedule.ts';
 import {
-  bookingContactSchema, normalizePhone,
+  bookingContactSchema, normalizePhone, roomBookingStatuses,
   type BookingAction, type BookingLookup, type EmailVerification, type OnlineBookingResult,
-  type BusyInterval, type RoomAvailability, type RoomBooking, type RoomBookingPage, type RoomSchedule,
+  type BusyInterval, type CreatedRoomBooking, type GuestBooking, type RoomAvailability, type RoomBooking, type RoomBookingPage, type RoomSchedule,
 } from '../schemas/room-booking.schema.ts';
 import type { MoveTargetReason, ReadyBlocker } from '../schemas/room-rental.schema.ts';
 import type {
   AvailabilityCriteria, OnlineBookingInput, RoomBookingListCriteria, StaffBookingInput, VerificationPurpose,
 } from '../types/room-booking.types.ts';
+import { roomBookingSorts } from '../types/room-booking.types.ts';
 import {
   bookingCode, createFixtureState, minuteMs, rentalStatus, type FixtureState, type FixtureStateOptions,
 } from './room-fixture-state.ts';
+
+const bookingEstimateNote = 'Advisory estimate only: the room minimum duration is the billing floor, and the final price is locked when the guest checks in.';
 
 const roomCodeCollator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 
@@ -70,13 +73,39 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
     return [
       ...(state.checkInBlocker(booking) === null ? ['CHECK_IN' as const] : []),
       'CANCEL',
-      ...(time() >= start ? ['MARK_NO_SHOW' as const] : []),
+      // B11: only once the hold grace has run out; the sweep then releases the room by itself.
+      ...(time() >= start + policy.holdExpiryMinutes * minuteMs ? ['MARK_NO_SHOW' as const] : []),
     ];
   }
 
-  function toDto(booking: FixtureBooking, audience: Audience): RoomBooking {
+  /** The staff booking of `GET /bookings`: flat room fields, no price (B2). */
+  function toDto(booking: FixtureBooking): RoomBooking {
     const room = roomById(booking.roomId)!;
-    const rental = audience === 'staff' ? state.latestRental(booking.id) : undefined;
+    const rental = state.latestRental(booking.id);
+    return {
+      id: booking.id,
+      bookingCode: bookingCode(booking.id),
+      roomId: room.id,
+      roomCode: room.code,
+      roomName: room.name,
+      contactName: booking.contactName,
+      phone: booking.phone,
+      email: booking.email,
+      channel: booking.channel,
+      guestCount: booking.guestCount,
+      status: booking.status,
+      allowedActions: allowedActions(booking, 'staff'),
+      expectedCheckinAt: booking.start,
+      expectedCheckoutAt: booking.end,
+      createdAt: booking.createdAt ?? new Date(Date.parse(booking.start) - 24 * 60 * minuteMs).toISOString(),
+      checkInBlocker: state.checkInBlocker(booking),
+      rental: rental ? { id: rental.id, status: rentalStatus(rental) } : null,
+    };
+  }
+
+  /** The guest booking keeps its proposed shape until the guest flow follows the backend (BL-056, guest part). */
+  function toGuestDto(booking: FixtureBooking): GuestBooking {
+    const room = roomById(booking.roomId)!;
     const minutes = (Date.parse(booking.end) - Date.parse(booking.start)) / minuteMs;
     return {
       id: booking.id,
@@ -92,10 +121,20 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
       status: booking.status,
       estimatedAmount: estimatePrice(room.hourlyRate, minutes),
       hourlyRate: room.hourlyRate,
-      allowedActions: allowedActions(booking, audience),
-      checkInBlocker: audience === 'staff' ? state.checkInBlocker(booking) : null,
-      rental: rental ? { id: rental.id, status: rentalStatus(rental) } : null,
+      allowedActions: allowedActions(booking, 'guest'),
+      checkInBlocker: null,
+      rental: null,
     };
+  }
+
+  /** The advisory estimate of a stay (B4): the room minimum is the billing floor and the price is locked at check-in. */
+  function estimateOf(roomId: number, start: string, end: string) {
+    const room = roomById(roomId)!;
+    const billing = billRental({
+      checkedInAt: start, checkedOutAt: end, endReason: 'CHECKED_OUT',
+      snapshot: { hourlyRate: room.hourlyRate, minimumDurationMinutes: room.minimumDurationMinutes, roundingBlockMinutes: policy.roundingBlockMinutes },
+    });
+    return { amount: billing.amount, billableMinutes: billing.billableMinutes, roundingMinutes: policy.roundingBlockMinutes, minimumDurationMinutes: room.minimumDurationMinutes, estimated: true as const };
   }
 
   const dayInterval = (date: LocalDate): Interval => ({ start: toInstant(date, 0), end: toInstant(date, 24 * 60) });
@@ -154,13 +193,7 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
         const available = !occupied.some((interval) => intervalsOverlap(cell, interval)) && (audience === 'staff' || Date.parse(cell.start) >= time());
         return { startTime: slot.label, endTime: formatTime(slot.endMinutes), startsAt: cell.start, endsAt: cell.end, available };
       });
-      const estimate = range === null ? null : (() => {
-        const billing = billRental({
-          checkedInAt: range.startsAt, checkedOutAt: range.endsAt, endReason: 'CHECKED_OUT',
-          snapshot: { hourlyRate: room.hourlyRate, minimumDurationMinutes: room.minimumDurationMinutes, roundingBlockMinutes: policy.roundingBlockMinutes },
-        });
-        return { amount: billing.amount, billableMinutes: billing.billableMinutes, roundingMinutes: policy.roundingBlockMinutes, minimumDurationMinutes: room.minimumDurationMinutes, estimated: true as const };
-      })();
+      const estimate = range === null ? null : estimateOf(room.id, range.startsAt, range.endsAt);
       return {
         id: room.id, code: room.code, name: room.name, capacity: room.capacity, hourlyRate: room.hourlyRate,
         minimumDurationMinutes: room.minimumDurationMinutes, amenities: room.amenities, roundingMinutes: policy.roundingBlockMinutes,
@@ -192,13 +225,15 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
     return () => codes.delete(key);
   }
 
-  /** Re-checks room, time and both conflict rules, then holds the room (one "transaction"). */
-  function create(input: StaffBookingInput, channel: FixtureBooking['channel']): FixtureBooking {
+  /**
+   * Re-checks room, time and both conflict rules, then holds the room (one "transaction"). Online bookings must
+   * start in the future inside the booking window; staff may record a stay that already started (B6).
+   * A stay shorter than the room minimum is allowed: billing uses the minimum (B10).
+   */
+  function create(input: Omit<StaffBookingInput, 'date' | 'startTime' | 'endTime'> & { start: string; end: string }, channel: FixtureBooking['channel']): FixtureBooking {
     expireHolds();
     const parsed = bookingContactSchema({ channel, maxGuests: 255 }).safeParse({ ...input, email: input.email ?? '' });
-    if (!parsed.success) throw new RoomBookingError(400, 'INVALID_INPUT');
-    const room = roomById(input.roomId);
-    if (!room || room.status !== 'ACTIVE') throw new RoomBookingError(409, 'ROOM_UNAVAILABLE');
+    if (!parsed.success) throw invalid();
     const start = new Date(input.start);
     const end = new Date(input.end);
     const date = vietnamDate(start);
@@ -207,22 +242,22 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
     const open = parseTime(policy.opensAt);
     const close = parseTime(policy.closesAt);
     const aligned = (minutes: number) => (minutes - open) % policy.slotMinutes === 0;
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || !(startMinutes < endMinutes) || startMinutes < open || endMinutes > close
-      || !aligned(startMinutes) || !aligned(endMinutes) || start.getTime() < time() || !isDateInWindow(date, window())) {
-      throw new RoomBookingError(400, 'INVALID_TIME_RANGE');
-    }
-    if (input.guestCount > room.capacity) throw new RoomBookingError(400, 'CAPACITY_EXCEEDED');
-    if (endMinutes - startMinutes < room.minimumDurationMinutes) throw new RoomBookingError(400, 'BELOW_MINIMUM_DURATION');
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || !(startMinutes < endMinutes) || startMinutes < open || endMinutes > close || !aligned(startMinutes) || !aligned(endMinutes)) throw invalid();
+    if (channel === 'ONLINE' && (start.getTime() < time() || !isDateInWindow(date, window()))) throw invalid();
+    const room = rooms.find((item) => item.id === input.roomId);
+    if (!room) throw new RoomBookingError(404, 'ROOM_NOT_FOUND');
+    if (room.status !== 'ACTIVE') throw new RoomBookingError(422, 'ROOM_UNAVAILABLE');
+    if (input.guestCount > room.capacity) throw new RoomBookingError(409, 'ROOM_CAPACITY_EXCEEDED');
     const interval = { start: start.toISOString(), end: end.toISOString() };
-    if (state.occupiedIntervals(room.id).some((busy) => intervalsOverlap(busy, interval))) throw new RoomBookingError(409, 'SLOT_CONFLICT');
+    if (state.occupiedIntervals(room.id).some((busy) => intervalsOverlap(busy, interval))) throw new RoomBookingError(409, 'BOOKING_SLOT_TAKEN');
     const phone = normalizePhone(parsed.data.phone);
     const email = parsed.data.email;
     if (activeBookings().some((booking) => intervalsOverlap(booking, interval) && (normalizePhone(booking.phone) === phone || sameEmail(booking.email, email)))) {
-      throw new RoomBookingError(409, 'GUEST_OVERLAP');
+      throw new RoomBookingError(409, 'CUSTOMER_BOOKING_CONFLICT');
     }
     const booking: FixtureBooking = {
       id: state.takeBookingId(), roomId: room.id, contactName: parsed.data.contactName, phone: parsed.data.phone, email, channel,
-      guestCount: parsed.data.guestCount, ...interval, status: 'HELD',
+      guestCount: parsed.data.guestCount, ...interval, status: 'HELD', createdAt: new Date(time()).toISOString(),
     };
     bookings.push(booking);
     return booking;
@@ -262,11 +297,17 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
       const consume = verify(input.email, 'ROOM_BOOKING', input.verificationCode);
       const booking = create(input, 'ONLINE');
       consume();
-      return { booking: toDto(booking, 'guest'), confirmationEmailSent: !input.email.includes(failingEmailMarker) };
+      return { booking: toGuestDto(booking), confirmationEmailSent: !input.email.includes(failingEmailMarker) };
     },
 
-    createStaffBooking(input: StaffBookingInput): RoomBooking {
-      return toDto(create(input, 'STAFF_ASSISTED'), 'staff');
+    /** POST /bookings */
+    createStaffBooking(input: StaffBookingInput): CreatedRoomBooking {
+      const { date, startTime, endTime, ...rest } = input;
+      const start = parseTime(startTime);
+      const end = parseTime(endTime);
+      if (!isLocalDate(date) || !Number.isFinite(start) || !Number.isFinite(end)) throw invalid();
+      const booking = create({ ...rest, start: toInstant(date, start), end: toInstant(date, end) }, 'STAFF_ASSISTED');
+      return { ...toDto(booking), estimate: estimateOf(booking.roomId, booking.start, booking.end), estimateNote: bookingEstimateNote };
     },
 
     lookupBookings(email: string, verificationCode: string): BookingLookup {
@@ -281,41 +322,51 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
         bookings: bookings
           .filter((booking) => sameEmail(booking.email, email))
           .sort((a, b) => Date.parse(b.start) - Date.parse(a.start) || b.id - a.id)
-          .map((booking) => toDto(booking, 'guest')),
+          .map((booking) => toGuestDto(booking)),
       };
     },
 
-    cancelAsGuest(bookingId: number, token: string): RoomBooking {
+    cancelAsGuest(bookingId: number, token: string): GuestBooking {
       const email = lookupEmail(token);
       expireHolds();
       const booking = bookings.find((item) => item.id === bookingId && sameEmail(item.email, email));
       if (!booking) throw new RoomBookingError(404, 'BOOKING_NOT_FOUND');
       if (!allowedActions(booking, 'guest').includes('CANCEL')) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
       booking.status = 'CANCELLED';
-      return toDto(booking, 'guest');
+      return toGuestDto(booking);
     },
 
+    /** GET /bookings?page&pageSize&search&status&roomId&sort (B13, B14) */
     listBookings(criteria: RoomBookingListCriteria): RoomBookingPage {
+      const whole = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+      if (!whole(criteria.page, 1, 2_000_000) || !whole(criteria.pageSize, 1, 50) || typeof criteria.search !== 'string' || criteria.search.trim().length > 100
+        || !(roomBookingSorts as readonly string[]).includes(criteria.sort) || (criteria.status !== null && !(roomBookingStatuses as readonly string[]).includes(criteria.status))
+        || (criteria.roomId !== null && !whole(criteria.roomId, 1, 2_147_483_647))) throw invalid();
       expireHolds();
-      return queryRoomBookings(bookings.map((booking) => toDto(booking, 'staff')), criteria);
+      return queryRoomBookings(bookings.map(toDto), criteria);
     },
 
     getBooking(id: number): RoomBooking {
-      return toDto(staffBooking(id), 'staff');
+      return toDto(staffBooking(id));
     },
 
-    cancelAsStaff(id: number): RoomBooking {
+    /** POST /bookings/:id/cancel: the reason is mandatory (B7); a booking that is already cancelled answers as it is. */
+    cancelAsStaff(id: number, input: { reason: string }): RoomBooking {
+      const reason = typeof input?.reason === 'string' ? input.reason.trim() : '';
+      if (reason.length < 1 || reason.length > 255) throw invalid();
       const booking = staffBooking(id);
+      if (booking.status === 'CANCELLED') return toDto(booking);
       if (!allowedActions(booking, 'staff').includes('CANCEL')) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
       booking.status = 'CANCELLED';
-      return toDto(booking, 'staff');
+      booking.cancelReason = reason;
+      return toDto(booking);
     },
 
     markNoShow(id: number): RoomBooking {
       const booking = staffBooking(id);
       if (!allowedActions(booking, 'staff').includes('MARK_NO_SHOW')) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
       booking.status = 'NO_SHOW';
-      return toDto(booking, 'staff');
+      return toDto(booking);
     },
   };
 }

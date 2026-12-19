@@ -1,11 +1,11 @@
 import {
-  roomBookingPageSchema, roomBookingSchema, roomScheduleSchema,
-  type RoomBooking, type RoomBookingPage, type RoomSchedule,
+  createdRoomBookingSchema, roomBookingPageSchema, roomBookingSchema, roomScheduleSchema,
+  type CreatedRoomBooking, type RoomBooking, type RoomBookingPage, type RoomSchedule,
 } from '../schemas/room-booking.schema.ts';
 import type { AvailabilityCriteria, RoomBookingListCriteria, StaffBookingInput } from '../types/room-booking.types.ts';
 import { simulateRequest } from './fixture-backend.ts';
 
-// Staff endpoints (proposed contract, permission `sales.manage`). Backed by the fixture store
+// Staff endpoints (permission `rooms.manage` or `sales.manage`). Backed by the fixture store
 // until the backend exists; replace each body with a `staffRequest` call.
 
 /** GET /rooms/availability?date&guestCount&page&pageSize[&startTime&endTime] (rooms.manage or sales.manage) */
@@ -13,27 +13,27 @@ export async function getRoomSchedule(criteria: AvailabilityCriteria, signal?: A
   return roomScheduleSchema.parse(await simulateRequest((backend) => backend.getSchedule(criteria), signal));
 }
 
-/** GET /room-bookings?page&pageSize&search&status&roomId&sort */
+/** GET /bookings?page&pageSize&search&status&roomId&sort (B13: `sort` is always sent; B14: `search` trimmed, ≤ 100 characters) */
 export async function listRoomBookings(criteria: RoomBookingListCriteria, signal?: AbortSignal): Promise<RoomBookingPage> {
   return roomBookingPageSchema.parse(await simulateRequest((backend) => backend.listBookings(criteria), signal));
 }
 
-/** GET /room-bookings/:id */
+/** GET /bookings/:id */
 export async function getRoomBooking(id: number, signal?: AbortSignal): Promise<RoomBooking> {
   return roomBookingSchema.parse(await simulateRequest((backend) => backend.getBooking(id), signal));
 }
 
-/** POST /room-bookings (staff-assisted, no verification code) */
-export async function createStaffBooking(body: StaffBookingInput): Promise<RoomBooking> {
-  return roomBookingSchema.parse(await simulateRequest((backend) => backend.createStaffBooking(body)));
+/** POST /bookings { roomId, date, startTime, endTime, guestCount, contactName, phone, email? } (B6); answers with the advisory estimate (B4). */
+export async function createStaffBooking(body: StaffBookingInput): Promise<CreatedRoomBooking> {
+  return createdRoomBookingSchema.parse(await simulateRequest((backend) => backend.createStaffBooking(body)));
 }
 
-/** POST /room-bookings/:id/cancel */
-export async function cancelRoomBooking(id: number): Promise<RoomBooking> {
-  return roomBookingSchema.parse(await simulateRequest((backend) => backend.cancelAsStaff(id)));
+/** POST /bookings/:id/cancel { reason } (B7) */
+export async function cancelRoomBooking(id: number, body: { reason: string }): Promise<RoomBooking> {
+  return roomBookingSchema.parse(await simulateRequest((backend) => backend.cancelAsStaff(id, body)));
 }
 
-/** POST /room-bookings/:id/no-show */
+/** POST /bookings/:id/no-show */
 export async function markRoomBookingNoShow(id: number): Promise<RoomBooking> {
   return roomBookingSchema.parse(await simulateRequest((backend) => backend.markNoShow(id)));
 }

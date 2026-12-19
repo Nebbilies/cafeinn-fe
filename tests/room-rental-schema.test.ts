@@ -45,8 +45,10 @@ const checkedOut = {
 
 const booking = {
   id: 15,
-  code: 'DP015',
-  room: { id: 2, code: 'P02', name: 'Phòng Sen' },
+  bookingCode: 'DP015',
+  roomId: 2,
+  roomCode: 'P02',
+  roomName: 'Phòng Sen',
   contactName: 'Nguyễn Lan',
   phone: '092 222 3333',
   email: null,
@@ -55,8 +57,7 @@ const booking = {
   expectedCheckinAt: '2026-12-05T07:00:00.000Z',
   expectedCheckoutAt: '2026-12-05T09:00:00.000Z',
   status: 'HELD',
-  estimatedAmount: 160_000,
-  hourlyRate: 80_000,
+  createdAt: '2026-12-04T07:00:00.000Z',
   allowedActions: ['CANCEL'],
   checkInBlocker: 'ROOM_NOT_READY',
   rental: null,
@@ -93,13 +94,16 @@ test('move options, checkout preview and move result parse', () => {
   assert.ok(moveResultSchema.safeParse({ from: checkedOut, to: { ...rental, id: 8 } }).success);
 });
 
-test('bookings carry the check-in blocker and rental summary, and need both fields', () => {
+test('bookings carry the check-in blocker and rental summary as fixture-only optional fields (B2)', () => {
   assert.deepEqual(roomBookingSchema.parse(booking), booking);
   const checkedIn = { ...booking, status: 'CHECKED_IN', allowedActions: [], checkInBlocker: null, rental: { id: 7, status: 'IN_USE' } };
   assert.deepEqual(roomBookingSchema.parse(checkedIn), checkedIn);
   assert.ok(roomBookingSchema.safeParse({ ...booking, allowedActions: ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW'], checkInBlocker: null }).success);
-  assert.equal(roomBookingSchema.safeParse(omit(booking, 'checkInBlocker')).success, false);
-  assert.equal(roomBookingSchema.safeParse(omit(booking, 'rental')).success, false);
+  // The backend sends neither field yet, so a live booking parses without them.
+  assert.ok(roomBookingSchema.safeParse(omit(omit(booking, 'checkInBlocker'), 'rental')).success);
+  assert.equal(roomBookingSchema.safeParse(omit(booking, 'bookingCode')).success, false);
+  assert.equal(roomBookingSchema.safeParse(omit(booking, 'createdAt')).success, false);
+  assert.equal(roomBookingSchema.safeParse({ ...booking, bookingCode: '15' }).success, false);
   assert.equal(roomBookingSchema.safeParse({ ...booking, checkInBlocker: 'LATE' }).success, false);
 });
 

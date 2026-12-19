@@ -5,11 +5,11 @@ import { Paper, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
-import type { RoomBooking } from '../../schemas/room-booking.schema';
+import type { GuestBooking } from '../../schemas/room-booking.schema';
 import classes from '../room-booking.module.css';
 
 /** Guest booking card (Figma State/KH06Room): room, date, time, code, status, estimate. */
-export function BookingCard({ booking, children }: { booking: RoomBooking; children?: ReactNode }) {
+export function BookingCard({ booking, children }: { booking: GuestBooking; children?: ReactNode }) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const rows: [string, string][] = [

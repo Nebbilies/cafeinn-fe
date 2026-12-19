@@ -1032,8 +1032,7 @@
       "continue": "Continue",
       "errors": {
         "UNAVAILABLE_CELL": "This cell cannot be selected. Choose a free cell.",
-        "RANGE_UNAVAILABLE": "The range includes busy, maintenance or past time. Choose again.",
-        "BELOW_MINIMUM_DURATION": "The range is shorter than the room's minimum duration. Choose a longer range."
+        "RANGE_UNAVAILABLE": "The range includes busy, maintenance or past time. Choose again."
       }
     },
     "duration": {
@@ -1089,7 +1088,12 @@
     "cancel": {
       "title": "Cancel booking?",
       "confirm": "Confirm cancellation",
-      "action": "Cancel booking"
+      "action": "Cancel booking",
+      "reason": "Reason for cancelling",
+      "quickReasons": {
+        "customerCancelled": "Guest called to cancel",
+        "bookedByMistake": "Booked by mistake"
+      }
     },
     "status": {
       "HELD": "Booked",
@@ -1106,10 +1110,8 @@
       "generic": "Something went wrong. Try again later.",
       "ROOM_UNAVAILABLE": "The room is under maintenance or no longer accepts bookings. Choose another room.",
       "SLOT_CONFLICT": "Someone just booked this time. Choose another time.",
-      "GUEST_OVERLAP": "This guest already has a booking at this time.",
       "CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
       "INVALID_TIME_RANGE": "The time is invalid or has passed. Choose again.",
-      "BELOW_MINIMUM_DURATION": "The time is shorter than the minimum duration for this room.",
       "OTP_INVALID": "The verification code is incorrect.",
       "OTP_EXPIRED": "The verification code has expired. Send a new code.",
       "OTP_ATTEMPTS_EXCEEDED": "Too many incorrect attempts. Send a new code.",
@@ -1129,7 +1131,12 @@
       "MOVE_TARGET_UNAVAILABLE": "The new room can no longer take the guests. Choose another room.",
       "ROOM_NOT_READY_TO_CONFIRM": "The room cannot be confirmed ready yet.",
       "CHECKOUT_FAILED": "The checkout could not be recorded. Try again.",
-      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to create the order for the room charge."
+      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to create the order for the room charge.",
+      "ROOM_NOT_FOUND": "This room was not found.",
+      "BOOKING_SLOT_TAKEN": "Someone just booked this time. Choose another time.",
+      "CUSTOMER_BOOKING_CONFLICT": "This guest already has a booking at this time.",
+      "ROOM_CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
+      "BOOKING_CONFLICT": "The system is busy, try again."
     },
     "staff": {
       "scheduleTitle": "Study room schedule",
@@ -1190,7 +1197,6 @@
         "OUTSIDE_WINDOW": "This date is outside the booking period.",
         "PAST": "This time has already started or passed.",
         "UNAVAILABLE": "This time was just booked or the room is under maintenance.",
-        "BELOW_MINIMUM_DURATION": "The time is shorter than the minimum duration for this room.",
         "CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
         "NOT_FOUND": "No room matches the selected guest count."
       }
@@ -1318,7 +1324,9 @@
         "toast": "Checked out · {{room}}"
       },
       "readyToast": "Room {{room}} is ready"
-    }
+    },
+    "bookedEstimateToast": "Room booked · {{code}} · Estimate {{amount}}, the price is locked at check-in",
+    "belowMinimumNotice": "This time is shorter than the room minimum of {{minutes}} minutes: the room charge uses the minimum."
   },
   "customer": {
     "nav": {

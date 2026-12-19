@@ -5,7 +5,7 @@ import { Alert, Button, Group, Modal, NumberInput, Stack, TextInput } from '@man
 import { useTranslation } from 'react-i18next';
 import type { StudyRoom, StudyRoomInput } from '../types/study-room.types.ts';
 import { validateStudyRoomForm, type StudyRoomFormErrors, type StudyRoomFormField } from '../schemas/study-room.schema.ts';
-import { useSingleFlight } from '../hooks/use-single-flight';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
 
 type StudyRoomFormModalProps = {
   opened: boolean;

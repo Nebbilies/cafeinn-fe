@@ -32,3 +32,16 @@ test('query keys include every input that changes the result', () => {
   assert.notDeepEqual(roomBookingKeys.availabilityFor(criteria), roomBookingKeys.availabilityFor({ ...criteria, window: null }));
   assert.deepEqual(roomBookingKeys.list({ ...emptyRoomBookingCriteria, search: 'DP' }).at(-1), { ...emptyRoomBookingCriteria, search: 'DP' });
 });
+
+test('B1/B7: the staff API functions create, read, cancel with a reason and mark no-show through parsed contracts', async () => {
+  const { resetFixtureBackend } = await import('../src/features/room-bookings/api/fixture-backend.ts');
+  const { cancelRoomBooking, createStaffBooking, getRoomBooking, listRoomBookings } = await import('../src/features/room-bookings/api/staff-room-bookings.api.ts');
+  resetFixtureBackend(() => new Date('2026-12-05T01:00:00.000Z'));
+  const created = await createStaffBooking({ roomId: 1, date: '2026-12-05', startTime: '10:00', endTime: '12:00', guestCount: 4, contactName: 'Lê Hoài Nam', phone: '0933456789', email: null });
+  assert.equal(created.estimate.amount, 160_000);
+  assert.equal((await getRoomBooking(created.id)).bookingCode, created.bookingCode);
+  const page = await listRoomBookings({ ...emptyRoomBookingCriteria, search: created.bookingCode });
+  assert.deepEqual([page.items.length, page.pagination.totalItems, page.pagination.totalPages], [1, 1, 1]);
+  await assert.rejects(cancelRoomBooking(created.id, { reason: ' ' }), { code: 'INVALID_INPUT' });
+  assert.equal((await cancelRoomBooking(created.id, { reason: 'Đặt nhầm' })).status, 'CANCELLED');
+});

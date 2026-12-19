@@ -7,7 +7,7 @@ import { estimatePrice, formatLocalDate, formatTimeRange, type LocalDate } from 
 import classes from './room-booking.module.css';
 
 export type BookingSlot = {
-  room: { id: number; code: string; name: string; capacity: number; hourlyRate: number };
+  room: { id: number; code: string; name: string; capacity: number; hourlyRate: number; minimumDurationMinutes?: number };
   date: LocalDate;
   start: string;
   end: string;
@@ -20,6 +20,8 @@ export type BookingSlot = {
 export function BookingSlotSummary({ slot, showCapacity = false }: { slot: BookingSlot; showCapacity?: boolean }) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
+  // B10/D45: allowed, but billing uses the room minimum.
+  const short = slot.room.minimumDurationMinutes !== undefined && slot.minutes < slot.room.minimumDurationMinutes;
   const rows: [string, string][] = [
     [t('roomBookings.fields.date'), formatLocalDate(slot.date)],
     [t('roomBookings.fields.time'), formatTimeRange(slot.start, slot.end)],
@@ -27,7 +29,7 @@ export function BookingSlotSummary({ slot, showCapacity = false }: { slot: Booki
       [t('roomBookings.fields.capacity'), t('roomBookings.fields.capacityValue', { count: slot.room.capacity })],
       [t('roomBookings.fields.referenceRate'), t('roomBookings.fields.perHour', { amount: formatMoney(slot.room.hourlyRate) })],
     ] as [string, string][] : []),
-    [t('roomBookings.fields.estimate'), formatMoney(slot.estimate?.amount ?? estimatePrice(slot.room.hourlyRate, slot.minutes))],
+    [t('roomBookings.fields.estimate'), formatMoney(slot.estimate?.amount ?? estimatePrice(slot.room.hourlyRate, Math.max(slot.minutes, slot.room.minimumDurationMinutes ?? 0)))],
   ];
   return (
     <>
@@ -35,6 +37,7 @@ export function BookingSlotSummary({ slot, showCapacity = false }: { slot: Booki
       <dl className={classes.fields}>
         {rows.map(([label, value]) => <div key={label} className={classes.field}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
+      {short && <Text size="sm" className={classes.warning} role="status">{t('roomBookings.belowMinimumNotice', { minutes: slot.room.minimumDurationMinutes })}</Text>}
     </>
   );
 }

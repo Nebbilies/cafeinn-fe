@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import type { StudyRoom } from '../types/study-room.types.ts';
 import { splitMinutes } from '../study-room-list.ts';
-import { useSingleFlight } from '../hooks/use-single-flight';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import classes from './study-rooms.module.css';
 

@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { useDebouncedValue } from '@mantine/hooks';
 import Link from 'next/link';
 import { Button, Menu, Paper, Select, Table, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
-import { ListPagination } from '@/shared/ui/list-pagination';
+import { ListPagination, summarizeListPage } from '@/shared/ui/list-pagination';
 import tableStyles from '@/shared/ui/data-table.module.css';
 import { PortalPageHeader } from '@/features/portal';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
@@ -32,21 +33,26 @@ export function RoomBookingsListPage() {
   const { t } = useTranslation();
   const now = useNow(60_000);
   const [criteria, setCriteria] = useState<RoomBookingListCriteria>(emptyRoomBookingCriteria);
+  // B14: the request carries the trimmed text (≤ 100 characters) once typing pauses; the input shows what was typed.
+  const [search, setSearch] = useState('');
+  const [debouncedSearch] = useDebouncedValue(search, 300);
+  const request: RoomBookingListCriteria = { ...criteria, search: debouncedSearch.trim() };
   const [detail, setDetail] = useState<RoomBooking | null>(null);
   const [actionsFor, setActionsFor] = useState<number | null>(null);
   const [rentalFor, setRentalFor] = useState<number | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
-  const list = useRoomBookingList(criteria);
+  const list = useRoomBookingList(request);
   // Room filter options come from the schedule endpoint until a room list endpoint is agreed.
   const rooms = useRoomSchedule({ date: vietnamDate(now), guestCount: 1, page: 1, pageSize: 50 }).data?.items ?? [];
   const update = (change: Partial<RoomBookingListCriteria>) => setCriteria((current) => ({ ...current, page: 1, ...change }));
+  const changeSearch = (value: string) => { setSearch(value); setCriteria((current) => ({ ...current, page: 1 })); };
 
   const page = list.data?.pagination;
   const items = list.data?.items ?? [];
-  const summary = page
-    ? { page: page.page, pageCount: page.pageCount, total: page.total, start: page.total ? (page.page - 1) * page.pageSize + 1 : 0, end: Math.min(page.page * page.pageSize, page.total) }
-    : { page: 1, pageCount: 1, total: 0, start: 0, end: 0 };
+  const summary = page ? summarizeListPage(page, items.length) : { page: 1, pageCount: 1, total: 0, start: 0, end: 0 };
+  // A page past the end (rows were removed meanwhile) returns the last page instead of an empty one.
+  if (page && page.totalPages > 0 && criteria.page > page.totalPages) setCriteria((current) => ({ ...current, page: page.totalPages }));
 
   const openBooking = (booking: RoomBooking) => {
     if (booking.status === 'HELD') setActionsFor(booking.id);
@@ -103,10 +109,11 @@ export function RoomBookingsListPage() {
               className={classes.search}
               size="sm"
               type="search"
-              value={criteria.search}
+              value={search}
+              maxLength={100}
               placeholder={t('roomBookings.list.search')}
               aria-label={t('roomBookings.list.search')}
-              onChange={(event) => update({ search: event.currentTarget.value })}
+              onChange={(event) => changeSearch(event.currentTarget.value)}
             />
           </div>
 
@@ -137,8 +144,8 @@ export function RoomBookingsListPage() {
                   <Table.Tr><Table.Td colSpan={7} className={classes.empty}>{t('roomBookings.list.empty')}</Table.Td></Table.Tr>
                 ) : items.map((booking) => (
                   <Table.Tr key={booking.id}>
-                    <Table.Td className={classes.colCode}>{booking.code}</Table.Td>
-                    <Table.Td className={classes.colRoom}><div className={classes.cellText}>{booking.room.code} · {shortRoomName(booking.room.name)}</div></Table.Td>
+                    <Table.Td className={classes.colCode}>{booking.bookingCode}</Table.Td>
+                    <Table.Td className={classes.colRoom}><div className={classes.cellText}>{booking.roomCode} · {shortRoomName(booking.roomName)}</div></Table.Td>
                     <Table.Td className={classes.colTime}>
                       {formatLocalDate(vietnamDate(new Date(booking.expectedCheckinAt)))}
                       <span className={classes.secondary}>{formatTimeRange(booking.expectedCheckinAt, booking.expectedCheckoutAt)}</span>
@@ -150,7 +157,7 @@ export function RoomBookingsListPage() {
                     <Table.Td className={classes.colGuests}>{booking.guestCount}</Table.Td>
                     <Table.Td className={classes.colStatus}>{t(bookingStatusKey(booking))}</Table.Td>
                     <Table.Td className={classes.colActions}>
-                      <Button variant="default" size="sm" px={8} leftSection={<CafeIcon name="eye" />} onClick={() => openBooking(booking)} aria-label={t('roomBookings.list.detailFor', { code: booking.code })}>
+                      <Button variant="default" size="sm" px={8} leftSection={<CafeIcon name="eye" />} onClick={() => openBooking(booking)} aria-label={t('roomBookings.list.detailFor', { code: booking.bookingCode })}>
                         {t('roomBookings.list.detail')}
                       </Button>
                     </Table.Td>
@@ -176,7 +183,7 @@ export function RoomBookingsListPage() {
         onClose={() => setActionsFor(null)}
         onDone={(action, booking) => {
           setActionsFor(null);
-          setToast({ id: Date.now(), text: t(action === 'cancelled' ? 'roomBookings.cancelledToast' : 'roomBookings.noShowToast', { code: booking.code }) });
+          setToast({ id: Date.now(), text: t(action === 'cancelled' ? 'roomBookings.cancelledToast' : 'roomBookings.noShowToast', { code: booking.bookingCode }) });
         }}
         onCheckedIn={(rental) => {
           setActionsFor(null);

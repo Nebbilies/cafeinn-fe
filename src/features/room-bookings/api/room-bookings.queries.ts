@@ -55,7 +55,10 @@ export function roomBookingDetailQueryOptions(id: number) {
 }
 
 const knownErrorCodes = new Set([
-  'ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'GUEST_OVERLAP', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE', 'BELOW_MINIMUM_DURATION',
+  // Backend codes of bookings (B8, B9)
+  'ROOM_UNAVAILABLE', 'ROOM_NOT_FOUND', 'BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED', 'BOOKING_CONFLICT',
+  // The rental flow (BL-057) keeps its own fixture codes until it is integrated
+  'SLOT_CONFLICT', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE',
   'OTP_INVALID', 'OTP_EXPIRED', 'OTP_ATTEMPTS_EXCEEDED', 'EMAIL_SEND_FAILED', 'BOOKING_NOT_CANCELLABLE', 'BOOKING_NOT_FOUND',
   'LOOKUP_EXPIRED', 'INVALID_INPUT',
   // BL-057 rentals
@@ -69,7 +72,7 @@ const knownErrorCodes = new Set([
 export const rentalDataErrorCodes = new Set(['SLOT_CONFLICT', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_IN_USE', 'MOVE_TARGET_UNAVAILABLE', 'CHECK_IN_NOT_ALLOWED']);
 
 /** Errors that mean the chosen slot is no longer bookable: the guest must pick again. */
-export const slotErrorCodes = new Set(['ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'GUEST_OVERLAP', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE', 'BELOW_MINIMUM_DURATION']);
+export const slotErrorCodes = new Set(['ROOM_UNAVAILABLE', 'ROOM_NOT_FOUND', 'BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED']);
 
 /** Translation key for an API error; unknown errors fall back to a generic message. */
 export function roomBookingErrorKey(error: unknown): string {

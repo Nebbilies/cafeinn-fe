@@ -5,7 +5,17 @@ export type VerificationPurpose = 'ROOM_BOOKING' | 'BOOKING_LOOKUP';
 type BookingSlot = { roomId: number; start: string; end: string; guestCount: number };
 
 export type OnlineBookingInput = BookingSlot & { contactName: string; phone: string; email: string; verificationCode: string };
-export type StaffBookingInput = BookingSlot & { contactName: string; phone: string; email: string | null };
+/** Body of `POST /bookings` (B6): the Vietnam date and the `HH:MM` boundaries of the selection. */
+export type StaffBookingInput = {
+  roomId: number;
+  date: string;
+  startTime: string;
+  endTime: string;
+  guestCount: number;
+  contactName: string;
+  phone: string;
+  email: string | null;
+};
 
 /**
  * Request of both availability calendars (V1, V2): the day, the party, the page of rooms and an optional
@@ -42,7 +52,10 @@ export type RoomBookingPolicy = {
   slotMinutes: number;
   bookingHorizonDays: number;
   guestCancelDeadlineMinutes: number;
+  /** A hold stops blocking its room this long after the booked start; `MARK_NO_SHOW` is offered from then (B11). */
   holdExpiryMinutes: number;
+  /** The expiry sweep runs on this cadence, so the release lags the grace by up to this long. */
+  holdSweepSeconds: number;
   otpValidityMinutes: number;
   otpMaxAttempts: number;
   lookupTokenMinutes: number;

@@ -1023,8 +1023,7 @@
       "continue": "Tiếp tục",
       "errors": {
         "UNAVAILABLE_CELL": "Ô này không thể chọn. Hãy chọn một ô trống.",
-        "RANGE_UNAVAILABLE": "Khung giờ có ô đã bận, bảo trì hoặc đã qua. Hãy chọn lại.",
-        "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng. Hãy chọn dài hơn."
+        "RANGE_UNAVAILABLE": "Khung giờ có ô đã bận, bảo trì hoặc đã qua. Hãy chọn lại."
       }
     },
     "duration": {
@@ -1078,7 +1077,12 @@
     "cancel": {
       "title": "Hủy đặt phòng?",
       "confirm": "Xác nhận hủy",
-      "action": "Hủy đặt phòng"
+      "action": "Hủy đặt phòng",
+      "reason": "Lý do hủy",
+      "quickReasons": {
+        "customerCancelled": "Khách báo hủy",
+        "bookedByMistake": "Đặt nhầm"
+      }
     },
     "status": {
       "HELD": "Đã đặt",
@@ -1095,10 +1099,8 @@
       "generic": "Không thực hiện được. Thử lại sau.",
       "ROOM_UNAVAILABLE": "Phòng đang bảo trì hoặc không còn nhận đặt. Chọn phòng khác.",
       "SLOT_CONFLICT": "Khung giờ vừa có người đặt. Chọn khung giờ khác.",
-      "GUEST_OVERLAP": "Khách đã có lượt đặt trùng khung giờ này.",
       "CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
       "INVALID_TIME_RANGE": "Khung giờ không hợp lệ hoặc đã qua. Chọn lại.",
-      "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng.",
       "OTP_INVALID": "Mã xác thực không đúng.",
       "OTP_EXPIRED": "Mã xác thực đã hết hạn. Gửi lại mã.",
       "OTP_ATTEMPTS_EXCEEDED": "Nhập sai quá số lần cho phép. Gửi lại mã mới.",
@@ -1117,7 +1119,12 @@
       "MOVE_TARGET_UNAVAILABLE": "Phòng mới không còn nhận được khách. Chọn phòng khác.",
       "ROOM_NOT_READY_TO_CONFIRM": "Chưa thể xác nhận phòng sẵn sàng.",
       "CHECKOUT_FAILED": "Không ghi được việc trả phòng. Thử lại.",
-      "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Cần mở ca để tạo đơn cho tiền phòng."
+      "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Cần mở ca để tạo đơn cho tiền phòng.",
+      "ROOM_NOT_FOUND": "Không tìm thấy phòng này.",
+      "BOOKING_SLOT_TAKEN": "Khung giờ vừa có người đặt. Chọn khung giờ khác.",
+      "CUSTOMER_BOOKING_CONFLICT": "Khách đã có lượt đặt trùng khung giờ này.",
+      "ROOM_CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
+      "BOOKING_CONFLICT": "Hệ thống đang bận, thử lại."
     },
     "staff": {
       "scheduleTitle": "Lịch phòng học",
@@ -1178,7 +1185,6 @@
         "OUTSIDE_WINDOW": "Ngày này nằm ngoài thời gian nhận đặt phòng.",
         "PAST": "Khung giờ này đã bắt đầu hoặc đã qua.",
         "UNAVAILABLE": "Khung giờ này vừa có người đặt hoặc phòng đang bảo trì.",
-        "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng.",
         "CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
         "NOT_FOUND": "Không tìm thấy phòng phù hợp với số người đã chọn."
       }
@@ -1306,7 +1312,9 @@
         "toast": "Đã trả phòng · {{room}}"
       },
       "readyToast": "Phòng {{room}} đã sẵn sàng"
-    }
+    },
+    "bookedEstimateToast": "Đã đặt phòng · {{code}} · Tạm tính {{amount}}, giá chốt khi nhận phòng",
+    "belowMinimumNotice": "Khung giờ ngắn hơn thời lượng tối thiểu {{minutes}} phút của phòng: tiền phòng tính theo thời lượng tối thiểu."
   },
   "customer": {
     "nav": {

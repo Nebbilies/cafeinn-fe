@@ -1,6 +1,6 @@
 import {
-  bookingLookupSchema, emailVerificationSchema, onlineBookingResultSchema, roomAvailabilitySchema, roomBookingSchema,
-  type BookingLookup, type EmailVerification, type OnlineBookingResult, type RoomAvailability, type RoomBooking,
+  bookingLookupSchema, emailVerificationSchema, onlineBookingResultSchema, roomAvailabilitySchema, guestBookingSchema,
+  type BookingLookup, type EmailVerification, type OnlineBookingResult, type GuestBooking, type RoomAvailability,
 } from '../schemas/room-booking.schema.ts';
 import type { AvailabilityCriteria, OnlineBookingInput, VerificationPurpose } from '../types/room-booking.types.ts';
 import { simulateRequest } from './fixture-backend.ts';
@@ -29,6 +29,6 @@ export async function lookupBookings(body: { email: string; verificationCode: st
 }
 
 /** POST /public/room-bookings/:id/cancel (lookup token) */
-export async function cancelGuestBooking(body: { bookingId: number; token: string }): Promise<RoomBooking> {
-  return roomBookingSchema.parse(await simulateRequest((backend) => backend.cancelAsGuest(body.bookingId, body.token)));
+export async function cancelGuestBooking(body: { bookingId: number; token: string }): Promise<GuestBooking> {
+  return guestBookingSchema.parse(await simulateRequest((backend) => backend.cancelAsGuest(body.bookingId, body.token)));
 }

@@ -57,7 +57,7 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
   const data = availability.data?.date === date ? availability.data : undefined;
   const room = data?.items.find((item) => String(item.id) === roomId);
   const check = data && room
-    ? validateRequestedSlot({ room, date, startTime, endTime, guests, hours: data, window: data.bookingWindow, now, minimumDurationMinutes: room.minimumDurationMinutes })
+    ? validateRequestedSlot({ room, date, startTime, endTime, guests, hours: data, window: data.bookingWindow, now })
     : data ? { ok: false as const, reason: 'NOT_FOUND' as const } : null;
   const slot: BookingSlot | null = check?.ok && room ? { room, date, start: check.start, end: check.end, minutes: check.minutes, estimate: room.estimate } : null;
 
@@ -84,7 +84,7 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
         },
         onError: (error) => {
           const errorCode = apiErrorCode(error);
-          if (errorCode && slotErrorCodes.has(errorCode)) router.push(roomsHref(date, guests, errorCode));
+          if (errorCode && (slotErrorCodes.has(errorCode) || errorCode === 'INVALID_INPUT')) router.push(roomsHref(date, guests, errorCode));
         },
       },
     );

@@ -143,7 +143,7 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
     /** Lazy hold expiry: an unattended hold becomes NO_SHOW after the grace period. */
     expireHolds() {
       for (const booking of bookings) {
-        if (booking.status === 'HELD' && time() >= Date.parse(booking.start) + policy.holdExpiryMinutes * minuteMs) booking.status = 'NO_SHOW';
+        if (booking.status === 'HELD' && time() >= Date.parse(booking.start) + policy.holdExpiryMinutes * minuteMs + policy.holdSweepSeconds * 1000) booking.status = 'NO_SHOW';
       }
     },
 

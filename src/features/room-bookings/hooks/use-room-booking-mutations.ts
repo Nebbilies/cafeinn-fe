@@ -62,7 +62,10 @@ export function useCreateStaffBooking() {
 
 export function useCancelRoomBooking() {
   const client = useQueryClient();
-  return useMutation({ mutationFn: cancelRoomBooking, onSuccess: (booking) => refreshBookings(client, booking) });
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => cancelRoomBooking(id, { reason }),
+    onSuccess: (booking) => refreshBookings(client, booking),
+  });
 }
 
 export function useMarkRoomBookingNoShow() {

@@ -87,7 +87,36 @@ export const roomScheduleSchema = z.object({
   ...availabilityEnvelopeFields,
 });
 
+/**
+ * Staff booking (`GET /bookings`, `GET /bookings/:id`): flat room fields and the derived code, no price (B2).
+ * `checkInBlocker` and `rental` exist only in the fixture (BL-057); the backend does not send them yet.
+ */
 export const roomBookingSchema = z.object({
+  id: z.number().int(),
+  bookingCode: z.string().regex(/^DP\d{3,}$/),
+  roomId: z.number().int(),
+  roomCode: z.string(),
+  roomName: z.string(),
+  contactName: z.string(),
+  phone: z.string(),
+  email: z.string().nullable(),
+  channel: bookingChannelSchema,
+  guestCount: z.number().int().positive(),
+  status: roomBookingStatusSchema,
+  /** `CANCEL` and `MARK_NO_SHOW` from the backend; the fixture adds `CHECK_IN` (BL-057). The client never derives eligibility (B3). */
+  allowedActions: z.array(bookingActionSchema),
+  expectedCheckinAt: isoInstant,
+  expectedCheckoutAt: isoInstant,
+  createdAt: isoInstant,
+  checkInBlocker: checkInBlockerSchema.nullable().optional(),
+  rental: z.object({ id: z.number().int(), status: roomRentalStatusSchema }).nullable().optional(),
+});
+
+/** `POST /bookings` answers with the booking and the advisory estimate; the price is locked at check-in (B4). */
+export const createdRoomBookingSchema = roomBookingSchema.extend({ estimate: roomEstimateSchema, estimateNote: z.string() });
+
+/** The guest booking keeps its proposed shape until the guest flow is aligned with the backend (BL-056, guest part). */
+export const guestBookingSchema = z.object({
   id: z.number().int(),
   code: z.string(),
   room: z.object({ id: z.number().int(), code: z.string(), name: z.string() }),
@@ -109,12 +138,9 @@ export const roomBookingSchema = z.object({
 });
 
 export const emailVerificationSchema = z.object({ maskedEmail: z.string(), expiresAt: isoInstant });
-export const onlineBookingResultSchema = z.object({ booking: roomBookingSchema, confirmationEmailSent: z.boolean() });
-export const bookingLookupSchema = z.object({ token: z.string(), expiresAt: isoInstant, bookings: z.array(roomBookingSchema) });
-export const roomBookingPageSchema = z.object({
-  items: z.array(roomBookingSchema),
-  pagination: z.object({ page: z.number().int(), pageSize: z.number().int(), total: z.number().int(), pageCount: z.number().int() }),
-});
+export const onlineBookingResultSchema = z.object({ booking: guestBookingSchema, confirmationEmailSent: z.boolean() });
+export const bookingLookupSchema = z.object({ token: z.string(), expiresAt: isoInstant, bookings: z.array(guestBookingSchema) });
+export const roomBookingPageSchema = z.object({ items: z.array(roomBookingSchema), pagination: paginationSchema });
 
 export type RoomAvailability = z.infer<typeof roomAvailabilitySchema>;
 export type RoomAvailabilityRoom = RoomAvailability['items'][number];
@@ -124,6 +150,8 @@ export type BusyInterval = z.infer<typeof busyIntervalSchema>;
 export type AvailabilityCell = z.infer<typeof availabilityCellSchema>;
 export type RoomEstimate = z.infer<typeof roomEstimateSchema>;
 export type RoomBooking = z.infer<typeof roomBookingSchema>;
+export type CreatedRoomBooking = z.infer<typeof createdRoomBookingSchema>;
+export type GuestBooking = z.infer<typeof guestBookingSchema>;
 export type RoomBookingStatus = z.infer<typeof roomBookingStatusSchema>;
 export type BookingAction = z.infer<typeof bookingActionSchema>;
 export type BookingChannel = z.infer<typeof bookingChannelSchema>;

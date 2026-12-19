@@ -13,7 +13,7 @@ import {
 import { studyRoomErrorCode, studyRoomErrorKey } from '../api/study-rooms.queries';
 import { useMaintenanceImpact, useStudyRooms } from '../hooks/use-study-rooms';
 import { useEnterMaintenance } from '../hooks/use-study-room-mutations';
-import { useSingleFlight } from '../hooks/use-single-flight';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
 
 // Rooms a held booking can move to: active rooms; the server checks capacity and the slot.
 const targetCriteria = { ...emptyStudyRoomCriteria, status: 'ACTIVE' as const, pageSize: 50 };

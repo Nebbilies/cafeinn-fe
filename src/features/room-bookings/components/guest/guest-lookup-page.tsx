@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { apiErrorCode, remainingAttempts, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useCancelGuestBooking, useLookupBookings, useRequestEmailVerification } from '../../hooks/use-room-booking-mutations';
-import { lookupEmailSchema, type BookingLookup, type EmailVerification, type RoomBooking } from '../../schemas/room-booking.schema';
+import { lookupEmailSchema, type BookingLookup, type EmailVerification, type GuestBooking } from '../../schemas/room-booking.schema';
 import { CancelBookingDialog } from '../cancel-booking-dialog';
 import { BookingCard } from './booking-card';
 import { guestRoomsPath } from './guest-rooms-page';
@@ -30,7 +30,7 @@ export function GuestLookupPage() {
   const [verifying, setVerifying] = useState(false);
   const [resent, setResent] = useState(false);
   const [found, setFound] = useState<BookingLookup | null>(null);
-  const [cancelling, setCancelling] = useState<RoomBooking | null>(null);
+  const [cancelling, setCancelling] = useState<GuestBooking | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
 
@@ -64,18 +64,18 @@ export function GuestLookupPage() {
   };
 
   const confirmCancel = () => {
-    if (!cancelling || !found) return;
-    cancel.mutate({ bookingId: cancelling.id, token: found.token }, {
-      onSuccess: (updated) => {
+    if (!cancelling || !found) return undefined;
+    return cancel.mutateAsync({ bookingId: cancelling.id, token: found.token }).then(
+      (updated) => {
         setFound((current) => current && { ...current, bookings: current.bookings.map((item) => (item.id === updated.id ? updated : item)) });
         setCancelling(null);
         cancel.reset();
         setToast({ id: Date.now(), text: t('roomBookings.cancelledToast', { code: updated.code }) });
       },
-      onError: (error) => {
+      (error) => {
         if (apiErrorCode(error) === 'LOOKUP_EXPIRED') restart(roomBookingErrorKey(error));
       },
-    });
+    );
   };
 
   const attempts = remainingAttempts(lookup.error);

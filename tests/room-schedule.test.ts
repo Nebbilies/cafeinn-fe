@@ -86,7 +86,7 @@ test('derives free, busy and past cells from the server cells', () => {
 test('selects a range with a start tap and an end tap in the same room', () => {
   const early = new Date(toInstant('2026-12-05', parseTime('07:00')));
   const cells = cellStatesOf(serverCells(room.busy, '2026-12-05', early), early);
-  const context = { cells, minimumDurationMinutes: 60, slotMinutes: 30 };
+  const context = { cells };
   const anchored = selectCell(emptySelection, { roomId: 1, index: 2 }, context);
   assert.deepEqual(anchored, { anchor: { roomId: 1, index: 2 }, selection: null, error: null });
   const done = selectCell(anchored, { roomId: 1, index: 5 }, context);
@@ -106,15 +106,16 @@ test('selects a range with a start tap and an end tap in the same room', () => {
   assert.deepEqual(selectCell(anchored, { roomId: 2, index: 3 }, { ...context }).anchor, { roomId: 2, index: 3 });
 });
 
-test('rejects selections over unavailable cells or below the minimum duration', () => {
+test('rejects selections over unavailable cells; a short range is allowed (B10)', () => {
   const lateNow = new Date(toInstant('2026-12-05', parseTime('08:10')));
   const cells = cellStatesOf(serverCells(room.busy, '2026-12-05', lateNow), lateNow);
-  const context = { cells, minimumDurationMinutes: 60, slotMinutes: 30 };
+  const context = { cells };
   assert.deepEqual(selectCell(emptySelection, { roomId: 1, index: 0 }, context), { anchor: null, selection: null, error: 'UNAVAILABLE_CELL' });
   assert.deepEqual(selectCell(emptySelection, { roomId: 1, index: 6 }, context).error, 'UNAVAILABLE_CELL');
   const anchored = selectCell(emptySelection, { roomId: 1, index: 4 }, context);
   assert.deepEqual(selectCell(anchored, { roomId: 1, index: 8 }, context), { anchor: null, selection: null, error: 'RANGE_UNAVAILABLE' });
-  assert.deepEqual(selectCell(anchored, { roomId: 1, index: 4 }, context), { anchor: null, selection: null, error: 'BELOW_MINIMUM_DURATION' });
+  // B10: a booking shorter than the room minimum is allowed; the dialog warns that billing uses the minimum.
+  assert.deepEqual(selectCell(anchored, { roomId: 1, index: 4 }, context).selection, { roomId: 1, startIndex: 4, endIndex: 4 });
   assert.deepEqual(selectCell(anchored, { roomId: 1, index: 5 }, context).selection, { roomId: 1, startIndex: 4, endIndex: 5 });
 });
 
@@ -135,11 +136,11 @@ test('hides rooms below the guest count and caps guests at the largest room list
 test('validates a requested slot from the URL against hours, horizon, duration and availability', () => {
   const now = new Date(toInstant('2026-12-05', parseTime('08:10')));
   const window = bookingWindow('2026-12-05', 7);
-  const base = { room: { capacity: room.capacity, slots: serverCells(room.busy, '2026-12-05', now) }, date: '2026-12-05', startTime: '08:30', endTime: '09:30', guests: 4, hours, window, now, minimumDurationMinutes: 60 };
+  const base = { room: { capacity: room.capacity, slots: serverCells(room.busy, '2026-12-05', now) }, date: '2026-12-05', startTime: '08:30', endTime: '09:30', guests: 4, hours, window, now };
   assert.deepEqual(validateRequestedSlot(base), { ok: true, start: toInstant('2026-12-05', parseTime('08:30')), end: toInstant('2026-12-05', parseTime('09:30')), minutes: 60 });
   assert.deepEqual(validateRequestedSlot({ ...base, startTime: '08:00' }), { ok: false, reason: 'PAST' });
   assert.deepEqual(validateRequestedSlot({ ...base, startTime: '09:30', endTime: '10:30' }), { ok: false, reason: 'UNAVAILABLE' });
-  assert.deepEqual(validateRequestedSlot({ ...base, endTime: '09:00' }), { ok: false, reason: 'BELOW_MINIMUM_DURATION' });
+  assert.deepEqual(validateRequestedSlot({ ...base, endTime: '09:00' }), { ok: true, start: toInstant('2026-12-05', parseTime('08:30')), end: toInstant('2026-12-05', parseTime('09:00')), minutes: 30 }); // B10
   assert.deepEqual(validateRequestedSlot({ ...base, endTime: '23:30' }), { ok: false, reason: 'INVALID_TIME_RANGE' });
   assert.deepEqual(validateRequestedSlot({ ...base, startTime: '08:45' }), { ok: false, reason: 'INVALID_TIME_RANGE' });
   assert.deepEqual(validateRequestedSlot({ ...base, date: '2026-12-12' }), { ok: false, reason: 'OUTSIDE_WINDOW' });
@@ -166,10 +167,10 @@ test('the current cell is selectable only with the walk-in option and only when 
   assert.ok(!cellStatesOf(serverCells(room.busy, '2026-12-04', now, 'staff'), now, { allowCurrentCell: true }).includes('current'));
 });
 
-test('a selection may start, never end or pass through, at the current cell; the minimum is relaxed', () => {
+test('a selection may start, never end or pass through, at the current cell; the walk-in is billed with the minimum', () => {
   const now = new Date(toInstant('2026-12-05', parseTime('08:10')));
   const cells = cellStatesOf(serverCells(room.busy, '2026-12-05', now, 'staff'), now, { allowCurrentCell: true });
-  const context = { cells, minimumDurationMinutes: 60, slotMinutes: 30 };
+  const context = { cells };
   const anchored = selectCell(emptySelection, { roomId: 1, index: 2 }, context);
   assert.deepEqual(anchored.anchor, { roomId: 1, index: 2 });
   assert.deepEqual(selectCell(anchored, { roomId: 1, index: 2 }, context).selection, { roomId: 1, startIndex: 2, endIndex: 2, walkInOnly: true }); // 30 min < 60
@@ -178,6 +179,6 @@ test('a selection may start, never end or pass through, at the current cell; the
   assert.deepEqual(reversed.selection, { roomId: 1, startIndex: 2, endIndex: 4, walkInOnly: true });
   assert.equal(selectCell(anchored, { roomId: 1, index: 6 }, context).error, 'RANGE_UNAVAILABLE'); // 10:00 is busy
   const future = selectCell(selectCell(emptySelection, { roomId: 1, index: 3 }, context), { roomId: 1, index: 3 }, context);
-  assert.deepEqual([future.selection, future.error], [null, 'BELOW_MINIMUM_DURATION']); // future starts keep the minimum
+  assert.deepEqual([future.selection, future.error], [{ roomId: 1, startIndex: 3, endIndex: 3 }, null]); // B10: a future start may be short too
   assert.deepEqual(selectCell(selectCell(emptySelection, { roomId: 1, index: 3 }, context), { roomId: 1, index: 4 }, context).selection, { roomId: 1, startIndex: 3, endIndex: 4 });
 });

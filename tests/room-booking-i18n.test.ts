@@ -93,3 +93,20 @@ test('study rooms: vi and en define the same keys and every sort, status and err
     }
   }
 });
+
+test('B7–B10: booking error codes follow the backend, the cancel reason and the short-booking notice have texts in both languages', () => {
+  for (const code of ['BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED', 'ROOM_NOT_FOUND', 'ROOM_UNAVAILABLE', 'BOOKING_CONFLICT', 'BOOKING_NOT_FOUND', 'BOOKING_NOT_CANCELLABLE', 'INVALID_INPUT']) {
+    assert.equal(apiErrorKey(code), `roomBookings.apiErrors.${code}`);
+    for (const tree of [vi, en]) assert.ok(has(tree, `roomBookings.apiErrors.${code}`), code);
+  }
+  // Gone from the bookings flow (the rental flow keeps SLOT_CONFLICT and its own codes).
+  for (const code of ['GUEST_OVERLAP', 'BELOW_MINIMUM_DURATION']) {
+    assert.equal(apiErrorKey(code), 'roomBookings.apiErrors.generic');
+    for (const tree of [vi, en]) assert.ok(!has(tree, `roomBookings.apiErrors.${code}`), code);
+  }
+  for (const key of ['roomBookings.cancel.reason', 'roomBookings.cancel.quickReasons.customerCancelled', 'roomBookings.cancel.quickReasons.bookedByMistake', 'roomBookings.bookedEstimateToast', 'roomBookings.belowMinimumNotice', 'roomBookings.grid.pages']) {
+    for (const tree of [vi, en]) assert.ok(has(tree, key), key);
+  }
+  assert.equal((vi.roomBookings as Tree).cancel && ((vi.roomBookings as Tree).cancel as Tree).quickReasons && (((vi.roomBookings as Tree).cancel as Tree).quickReasons as Tree).customerCancelled, 'Khách báo hủy');
+  assert.equal((((vi.roomBookings as Tree).cancel as Tree).quickReasons as Tree).bookedByMistake, 'Đặt nhầm');
+});

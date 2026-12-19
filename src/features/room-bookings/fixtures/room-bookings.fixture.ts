@@ -16,6 +16,7 @@ export const roomBookingFixturePolicy: RoomBookingPolicy = {
   bookingHorizonDays: 7,
   guestCancelDeadlineMinutes: 360,
   holdExpiryMinutes: 45,
+  holdSweepSeconds: 30,
   otpValidityMinutes: 10,
   otpMaxAttempts: 5,
   lookupTokenMinutes: 15,
@@ -39,6 +40,8 @@ export type FixtureBooking = {
   channel: BookingChannel; guestCount: number; start: string; end: string; status: RoomBookingStatus;
   /** Why staff cancelled it (B7), or maintenance did (L7); unset for older records. */
   cancelReason?: string;
+  /** Unset for seed records, which read as created a day before their start. */
+  createdAt?: string;
 };
 
 /**

@@ -102,10 +102,7 @@ export function GuestRoomsPage() {
             now={now}
             selection={grid.selection}
             label={t('roomBookings.grid.label', { date: formatLocalDate(date) })}
-            onCellSelect={(cell, cells) => {
-              const target = data.items.find((item) => item.id === cell.roomId);
-              grid.select(cell, { cells, minimumDurationMinutes: target?.minimumDurationMinutes ?? data.slotMinutes, slotMinutes: data.slotMinutes });
-            }}
+            onCellSelect={(cell, cells) => grid.select(cell, { cells })}
           />
           <RoomPageControls pagination={data.pagination} onPageChange={setRoomPage} />
           <RoomGridLegend variant="guest" />

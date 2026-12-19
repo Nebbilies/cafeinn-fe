@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
 import { parsePositiveId } from '@/shared/utils/url-id';
 import { PortalPageHeader } from '@/features/portal';
 import { apiErrorCode, rentalDataErrorCodes, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
@@ -64,6 +65,7 @@ export function RoomSchedulePage() {
   const grid = useGridSelection(`${date}:${guests}`);
   const [roomPage, setRoomPage] = useRoomPage(`${date}:${guests}`);
   const schedule = useRoomSchedule({ date, guestCount: guests, page: roomPage, pageSize: 50 });
+  const singleFlight = useSingleFlight();
   const createBooking = useCreateStaffBooking();
   const walkIn = useWalkInRoomRental();
   const closeToast = useCallback(() => setToast(null), []);
@@ -130,27 +132,27 @@ export function RoomSchedulePage() {
 
   const submitBooking = (contact: BookingContact) => {
     if (!range || !selectedRoom) return;
-    createBooking.mutate(
-      { roomId: selectedRoom.id, start: range.start, end: range.end, ...contact },
-      {
-        onSuccess: (booking) => {
+    // A second click in the same tick is ignored until the request has finished.
+    void singleFlight(() => createBooking.mutateAsync({ roomId: selectedRoom.id, date, startTime: range.startTime, endTime: range.endTime, ...contact }).then(
+      (booking) => {
+        setDialog(null);
+        grid.clear();
+        createBooking.reset();
+        // B4: the price is advisory and locked at check-in.
+        setToast({ id: Date.now(), text: t('roomBookings.bookedEstimateToast', { code: booking.bookingCode, amount: formatMoney(booking.estimate.amount) }) });
+      },
+      (error) => {
+        const code = apiErrorCode(error);
+        if (code && slotErrorCodes.has(code) && code !== 'ROOM_CAPACITY_EXCEEDED') {
+          // The slot is gone: back to the refreshed grid with the reason.
           setDialog(null);
           grid.clear();
+          setPageError(roomBookingErrorKey(error));
           createBooking.reset();
-          setToast({ id: Date.now(), text: t('roomBookings.bookedToast', { code: booking.code }) });
-        },
-        onError: (error) => {
-          const code = apiErrorCode(error);
-          if (code && slotErrorCodes.has(code) && code !== 'CAPACITY_EXCEEDED') {
-            // The slot is gone: back to the refreshed grid with the reason.
-            setDialog(null);
-            grid.clear();
-            setPageError(roomBookingErrorKey(error));
-            createBooking.reset();
-          }
-        },
+        }
+        // Other errors (including BOOKING_CONFLICT, B9) keep the dialog open; the user retries by hand.
       },
-    );
+    ));
   };
 
   const submitWalkIn = (contact: BookingContact) => {
@@ -227,8 +229,7 @@ export function RoomSchedulePage() {
               label={t('roomBookings.grid.label', { date: formatLocalDate(date) })}
               onCellSelect={(cell, cells) => {
                 setPageError(null);
-                const room = data.items.find((item) => item.id === cell.roomId);
-                grid.select(cell, { cells, minimumDurationMinutes: room?.minimumDurationMinutes ?? data.slotMinutes, slotMinutes: data.slotMinutes });
+                grid.select(cell, { cells });
               }}
             />
           )}
@@ -269,7 +270,7 @@ export function RoomSchedulePage() {
         onClose={() => setActionsFor(null)}
         onDone={(action, booking) => {
           setActionsFor(null);
-          setToast({ id: Date.now(), text: t(action === 'cancelled' ? 'roomBookings.cancelledToast' : 'roomBookings.noShowToast', { code: booking.code }) });
+          setToast({ id: Date.now(), text: t(action === 'cancelled' ? 'roomBookings.cancelledToast' : 'roomBookings.noShowToast', { code: booking.bookingCode }) });
         }}
         onCheckedIn={(rental) => {
           setActionsFor(null);

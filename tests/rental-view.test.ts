@@ -27,9 +27,9 @@ const moved: Rental = { ...checkedOut, endReason: 'MOVED', movedToRentalId: 8, r
 const completed: Rental = { ...paid, status: 'COMPLETED', allowedActions: [] };
 
 const held: Booking = {
-  id: 15, code: 'DP015', room: { id: 2, code: 'P02', name: 'Phòng Lá' }, contactName: 'Nguyễn Lan', phone: '092 222 3333', email: null,
+  id: 15, bookingCode: 'DP015', roomId: 2, roomCode: 'P02', roomName: 'Phòng Lá', contactName: 'Nguyễn Lan', phone: '092 222 3333', email: null,
   channel: 'STAFF_ASSISTED', guestCount: 3, expectedCheckinAt: '2026-12-05T02:30:00.000Z', expectedCheckoutAt: '2026-12-05T04:30:00.000Z',
-  status: 'HELD', estimatedAmount: 120_000, hourlyRate: 60_000, allowedActions: ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW'], checkInBlocker: null, rental: null,
+  status: 'HELD', createdAt: '2026-12-04T02:30:00.000Z', allowedActions: ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW'], checkInBlocker: null, rental: null,
 };
 
 const ids = (buttons: Array<{ id: string; disabled: boolean; reasonKey: string | null }>) => buttons.map(({ id, disabled, reasonKey }) => [id, disabled, reasonKey]);

@@ -102,9 +102,9 @@ export function isDateInWindow(date: LocalDate, window: BookingWindow): boolean 
 export type CellRef = { roomId: number; index: number };
 /** `walkInOnly`: the range starts at the current cell, so only a walk-in check-in can use it (R6). */
 export type Selection = { roomId: number; startIndex: number; endIndex: number; walkInOnly?: true };
-export type SelectionError = 'UNAVAILABLE_CELL' | 'RANGE_UNAVAILABLE' | 'BELOW_MINIMUM_DURATION';
+export type SelectionError = 'UNAVAILABLE_CELL' | 'RANGE_UNAVAILABLE';
 export type SelectionState = { anchor: CellRef | null; selection: Selection | null; error: SelectionError | null };
-export type SelectionContext = { cells: readonly CellState[]; minimumDurationMinutes: number; slotMinutes: number };
+export type SelectionContext = { cells: readonly CellState[] };
 
 export const emptySelection: SelectionState = { anchor: null, selection: null, error: null };
 
@@ -128,9 +128,8 @@ export function selectCell(state: SelectionState, cell: CellRef, context: Select
   for (let index = startIndex; index <= endIndex; index += 1) {
     if (context.cells[index] !== 'free' && !(walkIn && index === startIndex)) return rejected('RANGE_UNAVAILABLE');
   }
-  // A walk-in is billed with the minimum instead (R6); bookings keep the minimum duration.
+  // A walk-in is billed with the minimum (R6). A booking may be shorter than the room minimum too (B10).
   if (walkIn) return { anchor: null, selection: { roomId: cell.roomId, startIndex, endIndex, walkInOnly: true }, error: null };
-  if ((endIndex - startIndex + 1) * context.slotMinutes < context.minimumDurationMinutes) return rejected('BELOW_MINIMUM_DURATION');
   return { anchor: null, selection: { roomId: cell.roomId, startIndex, endIndex }, error: null };
 }
 
@@ -168,7 +167,7 @@ export function maxGuestCount(rooms: readonly { capacity: number }[]): number {
 }
 
 export type RequestedSlotFailure =
-  | 'INVALID_TIME_RANGE' | 'OUTSIDE_WINDOW' | 'PAST' | 'UNAVAILABLE' | 'BELOW_MINIMUM_DURATION' | 'CAPACITY_EXCEEDED';
+  | 'INVALID_TIME_RANGE' | 'OUTSIDE_WINDOW' | 'PAST' | 'UNAVAILABLE' | 'CAPACITY_EXCEEDED';
 
 type RequestedSlot = {
   /** The room as the availability calendar returned it: its cells say what is available. */
@@ -180,7 +179,6 @@ type RequestedSlot = {
   hours: OpeningHours;
   window: BookingWindow;
   now: Date;
-  minimumDurationMinutes: number;
 };
 
 /** Checks a slot restored from the URL (KH08) before showing it as bookable. */
@@ -201,6 +199,5 @@ export function validateRequestedSlot(request: RequestedSlot):
   const interval = { start: toInstant(date, start), end: toInstant(date, end) };
   if (Date.parse(interval.start) < now.getTime()) return { ok: false, reason: 'PAST' };
   if (room.slots.some((cell) => intervalsOverlap(interval, { start: cell.startsAt, end: cell.endsAt }) && !cell.available)) return { ok: false, reason: 'UNAVAILABLE' };
-  if (end - start < request.minimumDurationMinutes) return { ok: false, reason: 'BELOW_MINIMUM_DURATION' };
   return { ok: true, ...interval, minutes: end - start };
 }
