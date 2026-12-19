@@ -5,17 +5,17 @@ import {
 import { billRental } from '../fixtures/room-rental-billing.ts';
 import { queryRoomBookings } from '../room-booking-list.ts';
 import {
-  bookingWindow, daySlots, formatTime, intervalsOverlap, isDateInWindow, isLocalDate, parseTime, toInstant, vietnamDate, vietnamMinutes, estimatePrice,
+  bookingWindow, daySlots, formatTime, intervalsOverlap, isDateInWindow, isLocalDate, parseTime, toInstant, vietnamDate, vietnamMinutes,
   type Interval, type LocalDate,
 } from '../room-schedule.ts';
 import {
   bookingContactSchema, normalizePhone, roomBookingStatuses,
-  type BookingAction, type BookingLookup, type EmailVerification, type OnlineBookingResult,
-  type BusyInterval, type CreatedRoomBooking, type GuestBooking, type RoomAvailability, type RoomBooking, type RoomBookingPage, type RoomSchedule,
+  type BookingAction, type BookingLookup, type EmailChallenge, type ManagementAccess, type OnlineBookingResult,
+  type BusyInterval, type CreatedRoomBooking, type GuestBooking, type OnlineBooking, type RoomAvailability, type RoomBooking, type RoomBookingPage, type RoomSchedule,
 } from '../schemas/room-booking.schema.ts';
 import type { MoveTargetReason, ReadyBlocker } from '../schemas/room-rental.schema.ts';
 import type {
-  AvailabilityCriteria, OnlineBookingInput, RoomBookingListCriteria, StaffBookingInput, VerificationPurpose,
+  AvailabilityCriteria, OnlineBookingInput, RoomBookingListCriteria, StaffBookingInput,
 } from '../types/room-booking.types.ts';
 import { roomBookingSorts } from '../types/room-booking.types.ts';
 import {
@@ -26,20 +26,18 @@ const bookingEstimateNote = 'Advisory estimate only: the room minimum duration i
 
 const roomCodeCollator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 
-type RoomBookingErrorDetails = { remainingAttempts?: number; reason?: MoveTargetReason; readyBlockers?: ReadyBlocker[] };
+type RoomBookingErrorDetails = { reason?: MoveTargetReason; readyBlockers?: ReadyBlocker[] };
 
 /**
- * API error carrying the stable code. `remainingAttempts` accompanies `OTP_INVALID`, `reason`
- * accompanies `MOVE_TARGET_UNAVAILABLE` and `readyBlockers` `ROOM_NOT_READY_TO_CONFIRM`.
+ * API error carrying the stable code. `reason` accompanies `MOVE_TARGET_UNAVAILABLE` and
+ * `readyBlockers` `ROOM_NOT_READY_TO_CONFIRM`.
  */
 export class RoomBookingError extends ApiError {
-  readonly remainingAttempts?: number;
   readonly reason?: MoveTargetReason;
   readonly readyBlockers?: ReadyBlocker[];
 
   constructor(status: number, code: string, details: RoomBookingErrorDetails = {}) {
     super(status, code);
-    this.remainingAttempts = details.remainingAttempts;
     this.reason = details.reason;
     this.readyBlockers = details.readyBlockers;
   }
@@ -48,10 +46,6 @@ export class RoomBookingError extends ApiError {
 type Audience = 'guest' | 'staff';
 
 const sameEmail = (a: string | null, b: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
-const maskEmail = (email: string) => {
-  const [local, domain] = email.trim().split('@');
-  return `${local.slice(0, 1)}***@${domain}`;
-};
 
 /**
  * In-memory stand-in for the booking backend. It applies the specification's rules so the UI
@@ -60,16 +54,19 @@ const maskEmail = (email: string) => {
 export function createRoomBookingStore(options: FixtureStateOptions | FixtureState) {
   const state = 'expireHolds' in options ? options : createFixtureState(options);
   const { rooms, policy, bookings, rentals, time, today, roomById, activeBookings, expireHolds } = state;
-  const codes = new Map<string, { code: string; expiresAt: number; attempts: number }>();
-  const lookups = new Map<string, { email: string; expiresAt: number }>();
+  // One row per issued challenge; the code travels by email in the real system and is `fixtureVerificationCode` here.
+  const challenges = new Map<string, { email: string; code: string; expiresAt: number; attempts: number; used: boolean }>();
+  const lastIssued = new Map<string, number>();
+  const tokens = new Map<string, { email: string; expiresAt: number }>();
+  let nextChallenge = 1;
   let nextToken = 1;
 
   const window = () => bookingWindow(today(), policy.bookingHorizonDays);
 
-  function allowedActions(booking: FixtureBooking, audience: Audience): BookingAction[] {
+  /** The staff actions the server would accept now (B3, B11). */
+  function allowedActions(booking: FixtureBooking): BookingAction[] {
     if (booking.status !== 'HELD') return [];
     const start = Date.parse(booking.start);
-    if (audience === 'guest') return time() <= start - policy.guestCancelDeadlineMinutes * minuteMs ? ['CANCEL'] : [];
     return [
       ...(state.checkInBlocker(booking) === null ? ['CHECK_IN' as const] : []),
       'CANCEL',
@@ -94,37 +91,37 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
       channel: booking.channel,
       guestCount: booking.guestCount,
       status: booking.status,
-      allowedActions: allowedActions(booking, 'staff'),
+      allowedActions: allowedActions(booking),
       expectedCheckinAt: booking.start,
       expectedCheckoutAt: booking.end,
-      createdAt: booking.createdAt ?? new Date(Date.parse(booking.start) - 24 * 60 * minuteMs).toISOString(),
+      createdAt: createdAt(booking),
       checkInBlocker: state.checkInBlocker(booking),
       rental: rental ? { id: rental.id, status: rentalStatus(rental) } : null,
     };
   }
 
-  /** The guest booking keeps its proposed shape until the guest flow follows the backend (BL-056, guest part). */
+  const createdAt = (booking: FixtureBooking) => booking.createdAt ?? new Date(Date.parse(booking.start) - 24 * 60 * minuteMs).toISOString();
+  const cancellationDeadline = (booking: FixtureBooking) => Date.parse(booking.start) - policy.guestCancelDeadlineMinutes * minuteMs;
+
+  /** What a guest sees (K6): no id, contact or actions. */
   function toGuestDto(booking: FixtureBooking): GuestBooking {
     const room = roomById(booking.roomId)!;
-    const minutes = (Date.parse(booking.end) - Date.parse(booking.start)) / minuteMs;
     return {
-      id: booking.id,
-      code: bookingCode(booking.id),
-      room: { id: room.id, code: room.code, name: room.name },
-      contactName: booking.contactName,
-      phone: booking.phone,
-      email: booking.email,
-      channel: booking.channel,
+      bookingCode: bookingCode(booking.id),
+      roomId: room.id,
+      roomCode: room.code,
+      roomName: room.name,
       guestCount: booking.guestCount,
+      status: booking.status,
       expectedCheckinAt: booking.start,
       expectedCheckoutAt: booking.end,
-      status: booking.status,
-      estimatedAmount: estimatePrice(room.hourlyRate, minutes),
-      hourlyRate: room.hourlyRate,
-      allowedActions: allowedActions(booking, 'guest'),
-      checkInBlocker: null,
-      rental: null,
+      cancellationDeadlineAt: new Date(cancellationDeadline(booking)).toISOString(),
+      createdAt: createdAt(booking),
     };
+  }
+
+  function toReceipt(booking: FixtureBooking): OnlineBooking {
+    return { ...toGuestDto(booking), id: booking.id, channel: booking.channel, estimate: estimateOf(booking.roomId, booking.start, booking.end), estimateNote: bookingEstimateNote };
   }
 
   /** The advisory estimate of a stay (B4): the room minimum is the billing floor and the price is locked at check-in. */
@@ -211,18 +208,17 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
     };
   }
 
-  function verify(email: string, purpose: VerificationPurpose, code: string) {
-    const key = `${purpose}:${email.trim().toLowerCase()}`;
-    const entry = codes.get(key);
-    if (!entry || time() >= entry.expiresAt) throw new RoomBookingError(400, 'OTP_EXPIRED');
-    if (entry.attempts >= policy.otpMaxAttempts) throw new RoomBookingError(400, 'OTP_ATTEMPTS_EXCEEDED');
+  /** Checks a challenge and its code (K1). The row is consumed only by the caller, once its write succeeded (K2). */
+  function verify(email: string, challenge: string, code: string) {
+    const entry = challenges.get(challenge);
+    if (!entry || entry.used || !sameEmail(entry.email, email)) throw new RoomBookingError(400, 'VERIFICATION_INVALID');
+    if (time() >= entry.expiresAt) throw new RoomBookingError(400, 'VERIFICATION_EXPIRED');
+    if (entry.attempts >= policy.otpMaxAttempts) throw new RoomBookingError(400, 'VERIFICATION_INVALID');
     if (code.trim() !== entry.code) {
       entry.attempts += 1;
-      const remainingAttempts = policy.otpMaxAttempts - entry.attempts;
-      if (remainingAttempts <= 0) throw new RoomBookingError(400, 'OTP_ATTEMPTS_EXCEEDED');
-      throw new RoomBookingError(400, 'OTP_INVALID', { remainingAttempts });
+      throw new RoomBookingError(400, 'VERIFICATION_INVALID');
     }
-    return () => codes.delete(key);
+    return () => { entry.used = true; };
   }
 
   /**
@@ -270,10 +266,10 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
     return booking;
   }
 
-  function lookupEmail(token: string) {
-    const lookup = lookups.get(token);
-    if (!lookup || time() >= lookup.expiresAt) throw new RoomBookingError(401, 'LOOKUP_EXPIRED');
-    return lookup.email;
+  function tokenEmail(token: string) {
+    const entry = tokens.get(token);
+    if (!entry || time() >= entry.expiresAt) throw new RoomBookingError(401, 'BOOKING_ACCESS_REQUIRED');
+    return entry.email;
   }
 
   return {
@@ -287,17 +283,74 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
       return availabilityPage(criteria, 'staff') as RoomSchedule;
     },
 
-    requestVerification(email: string, purpose: VerificationPurpose): EmailVerification {
+    /** POST /public/room-bookings/verification { email } → 202 (K1, K7) */
+    requestVerification(email: string): EmailChallenge {
+      const address = email.trim().toLowerCase();
+      if (!bookingContactSchema({ channel: 'ONLINE', maxGuests: 255 }).shape.email.safeParse(address).success) throw invalid();
+      const last = lastIssued.get(address);
+      if (last !== undefined && time() < last + policy.verificationCooldownSeconds * 1000) throw new RoomBookingError(429, 'RATE_LIMITED');
+      lastIssued.set(address, time());
+      const id = nextChallenge++;
       const expiresAt = time() + policy.otpValidityMinutes * minuteMs;
-      codes.set(`${purpose}:${email.trim().toLowerCase()}`, { code: fixtureVerificationCode, expiresAt, attempts: 0 });
-      return { maskedEmail: maskEmail(email), expiresAt: new Date(expiresAt).toISOString() };
+      const challenge = `${id}.${id.toString(16).padStart(64, '0')}`;
+      challenges.set(challenge, { email: address, code: fixtureVerificationCode, expiresAt, attempts: 0, used: false });
+      return {
+        challenge,
+        expiresAt: new Date(expiresAt).toISOString(),
+        conditions: { holdGraceMinutes: policy.holdExpiryMinutes, cancellationDeadlineMinutes: policy.guestCancelDeadlineMinutes },
+      };
     },
 
+    /** POST /public/room-bookings → 201 { booking, deliveryStatus }: verifies, holds the room and consumes the code atomically (K2, K3). */
     createOnlineBooking(input: OnlineBookingInput): OnlineBookingResult {
-      const consume = verify(input.email, 'ROOM_BOOKING', input.verificationCode);
-      const booking = create(input, 'ONLINE');
+      const { challenge, code, date, startTime, endTime, ...rest } = input;
+      const start = parseTime(startTime);
+      const end = parseTime(endTime);
+      if (!isLocalDate(date) || !Number.isFinite(start) || !Number.isFinite(end)) throw invalid();
+      const consume = verify(input.email, challenge, code);
+      const booking = create({ ...rest, start: toInstant(date, start), end: toInstant(date, end) }, 'ONLINE');
       consume();
-      return { booking: toGuestDto(booking), confirmationEmailSent: !input.email.includes(failingEmailMarker) };
+      return { booking: toReceipt(booking), deliveryStatus: input.email.includes(failingEmailMarker) ? 'FAILED' : 'SENT' };
+    },
+
+    /** POST /public/room-bookings/management { email, challenge, code } → { accessToken, expiresAt } (K4) */
+    exchangeManagementToken(input: { email: string; challenge: string; code: string }): ManagementAccess {
+      verify(input.email, input.challenge, input.code)();
+      const accessToken = `management-${nextToken++}`;
+      const expiresAt = time() + policy.lookupTokenMinutes * minuteMs;
+      tokens.set(accessToken, { email: input.email.trim().toLowerCase(), expiresAt });
+      return { accessToken, expiresAt: new Date(expiresAt).toISOString() };
+    },
+
+    /** POST /public/room-bookings/lookup (Bearer): the bookings of the verified address, oldest start first. */
+    lookupBookings(accessToken: string): BookingLookup {
+      const email = tokenEmail(accessToken);
+      expireHolds();
+      return {
+        email,
+        bookings: bookings
+          .filter((booking) => sameEmail(booking.email, email))
+          .sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || a.id - b.id)
+          .map(toGuestDto),
+      };
+    },
+
+    /** POST /public/room-bookings/cancel { bookingCode } (Bearer): strictly before the deadline (K5); a repeat returns the stored result. */
+    cancelAsGuest(selector: { bookingCode?: string; bookingId?: number }, accessToken: string): GuestBooking {
+      const email = tokenEmail(accessToken);
+      const { bookingCode: codeValue, bookingId } = selector ?? {};
+      if ((codeValue === undefined) === (bookingId === undefined)) throw invalid();
+      const id = codeValue !== undefined
+        ? (/^DP\d{3,}$/.test(codeValue) && bookingCode(Number(codeValue.slice(2))) === codeValue ? Number(codeValue.slice(2)) : null)
+        : (Number.isInteger(bookingId) && bookingId! >= 1 ? bookingId! : null);
+      if (id === null) throw invalid();
+      expireHolds();
+      const booking = bookings.find((item) => item.id === id && sameEmail(item.email, email));
+      if (!booking) throw new RoomBookingError(404, 'BOOKING_NOT_FOUND');
+      if (booking.status === 'CANCELLED') return toGuestDto(booking);
+      if (booking.status !== 'HELD' || time() >= cancellationDeadline(booking)) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
+      booking.status = 'CANCELLED';
+      return toGuestDto(booking);
     },
 
     /** POST /bookings */
@@ -308,32 +361,6 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
       if (!isLocalDate(date) || !Number.isFinite(start) || !Number.isFinite(end)) throw invalid();
       const booking = create({ ...rest, start: toInstant(date, start), end: toInstant(date, end) }, 'STAFF_ASSISTED');
       return { ...toDto(booking), estimate: estimateOf(booking.roomId, booking.start, booking.end), estimateNote: bookingEstimateNote };
-    },
-
-    lookupBookings(email: string, verificationCode: string): BookingLookup {
-      verify(email, 'BOOKING_LOOKUP', verificationCode)();
-      expireHolds();
-      const token = `lookup-${nextToken++}`;
-      const expiresAt = time() + policy.lookupTokenMinutes * minuteMs;
-      lookups.set(token, { email, expiresAt });
-      return {
-        token,
-        expiresAt: new Date(expiresAt).toISOString(),
-        bookings: bookings
-          .filter((booking) => sameEmail(booking.email, email))
-          .sort((a, b) => Date.parse(b.start) - Date.parse(a.start) || b.id - a.id)
-          .map((booking) => toGuestDto(booking)),
-      };
-    },
-
-    cancelAsGuest(bookingId: number, token: string): GuestBooking {
-      const email = lookupEmail(token);
-      expireHolds();
-      const booking = bookings.find((item) => item.id === bookingId && sameEmail(item.email, email));
-      if (!booking) throw new RoomBookingError(404, 'BOOKING_NOT_FOUND');
-      if (!allowedActions(booking, 'guest').includes('CANCEL')) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
-      booking.status = 'CANCELLED';
-      return toGuestDto(booking);
     },
 
     /** GET /bookings?page&pageSize&search&status&roomId&sort (B13, B14) */
@@ -356,7 +383,7 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
       if (reason.length < 1 || reason.length > 255) throw invalid();
       const booking = staffBooking(id);
       if (booking.status === 'CANCELLED') return toDto(booking);
-      if (!allowedActions(booking, 'staff').includes('CANCEL')) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
+      if (!allowedActions(booking).includes('CANCEL')) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
       booking.status = 'CANCELLED';
       booking.cancelReason = reason;
       return toDto(booking);
@@ -364,7 +391,7 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
 
     markNoShow(id: number): RoomBooking {
       const booking = staffBooking(id);
-      if (!allowedActions(booking, 'staff').includes('MARK_NO_SHOW')) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
+      if (!allowedActions(booking).includes('MARK_NO_SHOW')) throw new RoomBookingError(409, 'BOOKING_NOT_CANCELLABLE');
       booking.status = 'NO_SHOW';
       return toDto(booking);
     },

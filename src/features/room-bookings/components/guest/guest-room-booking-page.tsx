@@ -6,12 +6,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
-import { apiErrorCode, remainingAttempts, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { apiErrorCode, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
 import { useNow } from '../../hooks/use-now';
 import { useRoomAvailability } from '../../hooks/use-room-availability';
-import { useCreateOnlineBooking, useRequestEmailVerification } from '../../hooks/use-room-booking-mutations';
+import { useCreateOnlineBooking, useRequestBookingChallenge } from '../../hooks/use-room-booking-mutations';
 import { isLocalDate, isRequestableWindow, validateRequestedSlot, vietnamDate } from '../../room-schedule';
-import type { BookingContactValues, EmailVerification, OnlineBookingResult } from '../../schemas/room-booking.schema';
+import type { BookingContactValues, EmailChallenge, OnlineBookingResult } from '../../schemas/room-booking.schema';
 import { BookingContactForm, type BookingContact } from '../booking-contact-form';
 import { BookingSlotSummary, type BookingSlot } from '../booking-slot-summary';
 import { BookingCard } from './booking-card';
@@ -42,12 +43,14 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
   const availability = useRoomAvailability({ date, guestCount: guests, page: 1, pageSize: 50, window: requestedWindow });
   // The server also rejects a range off the half-hour grid or outside opening hours: show the invalid-link state.
   const rejectedRange = requestedWindow !== null && apiErrorCode(availability.error) === 'INVALID_INPUT';
-  const requestCode = useRequestEmailVerification();
+  const requestCode = useRequestBookingChallenge();
+  const singleFlight = useSingleFlight();
   const createBooking = useCreateOnlineBooking();
   const [step, setStep] = useState<Step>('review');
   const [contact, setContact] = useState<BookingContact | null>(null);
   const [formValues, setFormValues] = useState<BookingContactValues | null>(null);
-  const [verification, setVerification] = useState<EmailVerification | null>(null);
+  // K1: the challenge lives in component state only, never in storage or the URL.
+  const [verification, setVerification] = useState<(EmailChallenge & { email: string; issuedAt: number }) | null>(null);
   const [resent, setResent] = useState(false);
   const [result, setResult] = useState<OnlineBookingResult | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
@@ -61,8 +64,8 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
     : data ? { ok: false as const, reason: 'NOT_FOUND' as const } : null;
   const slot: BookingSlot | null = check?.ok && room ? { room, date, start: check.start, end: check.end, minutes: check.minutes, estimate: room.estimate } : null;
 
-  const sendCode = (email: string, onSent: (sent: EmailVerification) => void) =>
-    requestCode.mutate({ email, purpose: 'ROOM_BOOKING' }, { onSuccess: onSent });
+  const sendCode = (email: string, onSent: (sent: EmailChallenge & { email: string; issuedAt: number }) => void) =>
+    requestCode.mutate({ email }, { onSuccess: (sent) => onSent({ ...sent, email, issuedAt: Date.now() }) });
 
   const submitContact = (value: BookingContact, values: BookingContactValues) => {
     saveContactDraft(values);
@@ -73,34 +76,35 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
   };
 
   const verify = (code: string) => {
-    if (!slot || !contact) return;
-    createBooking.mutate(
-      { roomId: slot.room.id, start: slot.start, end: slot.end, guestCount: contact.guestCount, contactName: contact.contactName, phone: contact.phone, email: contact.email ?? '', verificationCode: code },
-      {
-        onSuccess: (booking) => {
-          setResult(booking);
-          setStep('review');
-          setToast({ id: Date.now(), text: t('roomBookings.bookedToast', { code: booking.booking.code }) });
-        },
-        onError: (error) => {
-          const errorCode = apiErrorCode(error);
-          if (errorCode && (slotErrorCodes.has(errorCode) || errorCode === 'INVALID_INPUT')) router.push(roomsHref(date, guests, errorCode));
-        },
+    if (!slot || !contact || !verification) return;
+    // A second click in the same tick is ignored until the request has finished (K2: the code is consumed once).
+    void singleFlight(() => createBooking.mutateAsync({
+      roomId: slot.room.id, date, startTime, endTime, guestCount: contact.guestCount, contactName: contact.contactName,
+      phone: contact.phone, email: contact.email ?? '', challenge: verification.challenge, code,
+    }).then(
+      (booking) => {
+        setResult(booking);
+        setVerification(null);
+        setStep('review');
+        setToast({ id: Date.now(), text: t('roomBookings.bookedToast', { code: booking.booking.bookingCode }) });
       },
-    );
+      (error) => {
+        const errorCode = apiErrorCode(error);
+        if (errorCode && (slotErrorCodes.has(errorCode) || errorCode === 'INVALID_INPUT')) router.push(roomsHref(date, guests, errorCode));
+      },
+    ));
   };
 
-  const attempts = remainingAttempts(createBooking.error);
   const verifyError = createBooking.error
-    ? [t(roomBookingErrorKey(createBooking.error)), attempts !== null ? t('roomBookings.apiErrors.remainingAttempts', { count: attempts }) : ''].filter(Boolean).join(' ')
+    ? t(roomBookingErrorKey(createBooking.error))
     : requestCode.error && step === 'verify' ? t(roomBookingErrorKey(requestCode.error)) : null;
 
   if (result) {
     return (
       <div className={classes.page}>
-        <Text component="h1" className={classes.pageTitle}>{t('roomBookings.guest.bookedTitle', { code: result.booking.code })}</Text>
-        {!result.confirmationEmailSent && (
-          <Text size="sm" className={classes.warning} role="status">{t('roomBookings.guest.emailFailed', { code: result.booking.code })}</Text>
+        <Text component="h1" className={classes.pageTitle}>{t('roomBookings.guest.bookedTitle', { code: result.booking.bookingCode })}</Text>
+        {result.deliveryStatus === 'FAILED' && (
+          <Text size="sm" className={classes.warning} role="status">{t('roomBookings.guest.emailFailed', { code: result.booking.bookingCode })}</Text>
         )}
         <BookingCard booking={result.booking}>
           <Stack gap="sm">
@@ -160,10 +164,12 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
       </Modal>
       {verification && (
         <VerificationDialog
-          key={verification.expiresAt}
+          key={verification.challenge}
           opened={step === 'verify'}
           title={t('roomBookings.verify.bookingTitle')}
-          maskedEmail={verification.maskedEmail}
+          email={verification.email}
+          conditions={verification.conditions}
+          resendAvailableAt={verification.issuedAt + 60_000}
           verifying={createBooking.isPending}
           resending={requestCode.isPending}
           error={verifyError}

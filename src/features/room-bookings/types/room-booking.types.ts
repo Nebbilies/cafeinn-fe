@@ -1,10 +1,18 @@
 import type { RoomBookingStatus } from '../schemas/room-booking.schema.ts';
 
-export type VerificationPurpose = 'ROOM_BOOKING' | 'BOOKING_LOOKUP';
-
-type BookingSlot = { roomId: number; start: string; end: string; guestCount: number };
-
-export type OnlineBookingInput = BookingSlot & { contactName: string; phone: string; email: string; verificationCode: string };
+/** Body of `POST /public/room-bookings`: the staff body plus the verified email, the challenge and its code (K1, K2). */
+export type OnlineBookingInput = {
+  roomId: number;
+  date: string;
+  startTime: string;
+  endTime: string;
+  guestCount: number;
+  contactName: string;
+  phone: string;
+  email: string;
+  challenge: string;
+  code: string;
+};
 /** Body of `POST /bookings` (B6): the Vietnam date and the `HH:MM` boundaries of the selection. */
 export type StaffBookingInput = {
   roomId: number;
@@ -56,6 +64,8 @@ export type RoomBookingPolicy = {
   holdExpiryMinutes: number;
   /** The expiry sweep runs on this cadence, so the release lags the grace by up to this long. */
   holdSweepSeconds: number;
+  /** One verification code per address per this many seconds (K1); 0 turns the limit off in tests. */
+  verificationCooldownSeconds: number;
   otpValidityMinutes: number;
   otpMaxAttempts: number;
   lookupTokenMinutes: number;

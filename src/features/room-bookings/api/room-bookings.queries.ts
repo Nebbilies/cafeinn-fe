@@ -59,8 +59,9 @@ const knownErrorCodes = new Set([
   'ROOM_UNAVAILABLE', 'ROOM_NOT_FOUND', 'BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED', 'BOOKING_CONFLICT',
   // The rental flow (BL-057) keeps its own fixture codes until it is integrated
   'SLOT_CONFLICT', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE',
-  'OTP_INVALID', 'OTP_EXPIRED', 'OTP_ATTEMPTS_EXCEEDED', 'EMAIL_SEND_FAILED', 'BOOKING_NOT_CANCELLABLE', 'BOOKING_NOT_FOUND',
-  'LOOKUP_EXPIRED', 'INVALID_INPUT',
+  // Guest verification and management (K1–K8)
+  'VERIFICATION_INVALID', 'VERIFICATION_EXPIRED', 'BOOKING_ACCESS_REQUIRED', 'RATE_LIMITED', 'ORIGIN_REJECTED',
+  'ROOM_BOOKING_VERIFICATION_UNAVAILABLE', 'EMAIL_SEND_FAILED', 'BOOKING_NOT_CANCELLABLE', 'BOOKING_NOT_FOUND', 'INVALID_INPUT',
   // BL-057 rentals
   'CHECK_IN_NOT_ALLOWED', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_FOUND', 'RENTAL_NOT_IN_USE', 'INVALID_EXTENSION',
   'MOVE_TARGET_UNAVAILABLE', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED',
@@ -100,10 +101,4 @@ export function errorReadyBlockers(error: unknown): ReadyBlocker[] {
   if (!(error instanceof ApiError) || !('readyBlockers' in error)) return [];
   const parsed = readyBlockerSchema.array().safeParse(error.readyBlockers);
   return parsed.success ? parsed.data : [];
-}
-
-/** Attempts left after a wrong verification code, when the error reports it. */
-export function remainingAttempts(error: unknown): number | null {
-  if (!(error instanceof ApiError) || !('remainingAttempts' in error)) return null;
-  return typeof error.remainingAttempts === 'number' ? error.remainingAttempts : null;
 }

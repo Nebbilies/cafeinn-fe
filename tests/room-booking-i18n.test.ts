@@ -110,3 +110,14 @@ test('B7–B10: booking error codes follow the backend, the cancel reason and th
   assert.equal((vi.roomBookings as Tree).cancel && ((vi.roomBookings as Tree).cancel as Tree).quickReasons && (((vi.roomBookings as Tree).cancel as Tree).quickReasons as Tree).customerCancelled, 'Khách báo hủy');
   assert.equal((((vi.roomBookings as Tree).cancel as Tree).quickReasons as Tree).bookedByMistake, 'Đặt nhầm');
 });
+
+test('K1–K8: the guest verification codes, the resend countdown and the policy notice have texts in both languages', () => {
+  for (const code of ['VERIFICATION_INVALID', 'VERIFICATION_EXPIRED', 'BOOKING_ACCESS_REQUIRED', 'RATE_LIMITED', 'ORIGIN_REJECTED', 'ROOM_BOOKING_VERIFICATION_UNAVAILABLE', 'EMAIL_SEND_FAILED']) {
+    assert.equal(apiErrorKey(code), `roomBookings.apiErrors.${code}`);
+    for (const tree of [vi, en]) assert.ok(has(tree, `roomBookings.apiErrors.${code}`), code);
+  }
+  for (const code of ['OTP_INVALID', 'OTP_EXPIRED', 'OTP_ATTEMPTS_EXCEEDED', 'LOOKUP_EXPIRED', 'remainingAttempts']) {
+    for (const tree of [vi, en]) assert.ok(!has(tree, `roomBookings.apiErrors.${code}`) && !has(tree, `roomBookings.apiErrors.${code}_one`), code);
+  }
+  for (const key of ['roomBookings.verify.conditions', 'roomBookings.verify.resendIn', 'roomBookings.fields.cancelBy']) for (const tree of [vi, en]) assert.ok(has(tree, key), key);
+});

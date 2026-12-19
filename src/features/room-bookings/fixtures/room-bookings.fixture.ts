@@ -17,6 +17,7 @@ export const roomBookingFixturePolicy: RoomBookingPolicy = {
   guestCancelDeadlineMinutes: 360,
   holdExpiryMinutes: 45,
   holdSweepSeconds: 30,
+  verificationCooldownSeconds: 60,
   otpValidityMinutes: 10,
   otpMaxAttempts: 5,
   lookupTokenMinutes: 15,

@@ -115,31 +115,41 @@ export const roomBookingSchema = z.object({
 /** `POST /bookings` answers with the booking and the advisory estimate; the price is locked at check-in (B4). */
 export const createdRoomBookingSchema = roomBookingSchema.extend({ estimate: roomEstimateSchema, estimateNote: z.string() });
 
-/** The guest booking keeps its proposed shape until the guest flow is aligned with the backend (BL-056, guest part). */
-export const guestBookingSchema = z.object({
-  id: z.number().int(),
-  code: z.string(),
-  room: z.object({ id: z.number().int(), code: z.string(), name: z.string() }),
-  contactName: z.string(),
-  phone: z.string(),
-  email: z.string().nullable(),
-  channel: bookingChannelSchema,
+/**
+ * What a guest sees of a booking (K6): the derived code, room, stay and the instant self-cancellation closes.
+ * No id, contact or staff actions, and the schema is strict so a response that grows them fails parsing.
+ */
+export const guestBookingSchema = z.strictObject({
+  bookingCode: z.string().regex(/^DP\d{3,}$/),
+  roomId: z.number().int(),
+  roomCode: z.string(),
+  roomName: z.string(),
   guestCount: z.number().int().positive(),
+  status: roomBookingStatusSchema,
   expectedCheckinAt: isoInstant,
   expectedCheckoutAt: isoInstant,
-  status: roomBookingStatusSchema,
-  estimatedAmount: z.number().int().nonnegative(),
-  hourlyRate: z.number().int().nonnegative(),
-  allowedActions: z.array(bookingActionSchema),
-  /** Why `CHECK_IN` is missing from a held booking (R4a); null otherwise. */
-  checkInBlocker: checkInBlockerSchema.nullable(),
-  /** The booking's latest rental, once checked in. */
-  rental: z.object({ id: z.number().int(), status: roomRentalStatusSchema }).nullable(),
+  cancellationDeadlineAt: isoInstant,
+  createdAt: isoInstant,
 });
 
-export const emailVerificationSchema = z.object({ maskedEmail: z.string(), expiresAt: isoInstant });
-export const onlineBookingResultSchema = z.object({ booking: guestBookingSchema, confirmationEmailSent: z.boolean() });
-export const bookingLookupSchema = z.object({ token: z.string(), expiresAt: isoInstant, bookings: z.array(guestBookingSchema) });
+/** Receipt of one online booking: the guest shape plus the id, channel and the advisory estimate. */
+export const onlineBookingSchema = guestBookingSchema.extend({
+  id: z.number().int(),
+  channel: bookingChannelSchema,
+  estimate: roomEstimateSchema,
+  estimateNote: z.string(),
+}).strict();
+
+/** `POST /public/room-bookings/verification` (202): the signed challenge and the booking policy it applies (K1, K7). */
+export const emailChallengeSchema = z.object({
+  challenge: z.string().regex(/^[1-9]\d*\.[a-f0-9]{64}$/),
+  expiresAt: isoInstant,
+  conditions: z.object({ holdGraceMinutes: z.number().int().nonnegative(), cancellationDeadlineMinutes: z.number().int().nonnegative() }),
+});
+export const onlineBookingResultSchema = z.object({ booking: onlineBookingSchema, deliveryStatus: z.enum(['SENT', 'FAILED']) });
+/** `POST /public/room-bookings/management`: the short-lived bearer token of a verified email (K4). */
+export const managementAccessSchema = z.object({ accessToken: z.string().min(1), expiresAt: isoInstant });
+export const bookingLookupSchema = z.object({ email: z.string(), bookings: z.array(guestBookingSchema) });
 export const roomBookingPageSchema = z.object({ items: z.array(roomBookingSchema), pagination: paginationSchema });
 
 export type RoomAvailability = z.infer<typeof roomAvailabilitySchema>;
@@ -155,7 +165,9 @@ export type GuestBooking = z.infer<typeof guestBookingSchema>;
 export type RoomBookingStatus = z.infer<typeof roomBookingStatusSchema>;
 export type BookingAction = z.infer<typeof bookingActionSchema>;
 export type BookingChannel = z.infer<typeof bookingChannelSchema>;
-export type EmailVerification = z.infer<typeof emailVerificationSchema>;
+export type EmailChallenge = z.infer<typeof emailChallengeSchema>;
+export type ManagementAccess = z.infer<typeof managementAccessSchema>;
+export type OnlineBooking = z.infer<typeof onlineBookingSchema>;
 export type OnlineBookingResult = z.infer<typeof onlineBookingResultSchema>;
 export type BookingLookup = z.infer<typeof bookingLookupSchema>;
 export type RoomBookingPage = z.infer<typeof roomBookingPageSchema>;

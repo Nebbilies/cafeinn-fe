@@ -7,14 +7,15 @@ const { createRoomBookingStore, RoomBookingError } = await import('../src/featur
 const { createFixtureSeed, fixtureRooms, roomBookingFixturePolicy } = await import('../src/features/room-bookings/fixtures/room-bookings.fixture.ts');
 const { parseTime, toInstant } = await import('../src/features/room-bookings/room-schedule.ts');
 const { emptyRoomBookingCriteria } = await import('../src/features/room-bookings/room-booking-list.ts');
-const { roomAvailabilitySchema, roomScheduleSchema } = await import('../src/features/room-bookings/schemas/room-booking.schema.ts');
+const { bookingLookupSchema, emailChallengeSchema, guestBookingSchema, managementAccessSchema, onlineBookingResultSchema, roomAvailabilitySchema, roomScheduleSchema } = await import('../src/features/room-bookings/schemas/room-booking.schema.ts');
 
 const today = '2026-12-05';
 const at = (time: string, date = today) => toInstant(date, parseTime(time));
 
 function setup(time = '08:00') {
   const clock = { value: new Date(at(time)) };
-  const store = createRoomBookingStore({ now: () => clock.value, rooms: fixtureRooms(), seed: { bookings: [], rentals: [] } });
+  // The one-code-per-minute cooldown has its own test; the others ask for codes freely.
+  const store = createRoomBookingStore({ now: () => clock.value, rooms: fixtureRooms(), seed: { bookings: [], rentals: [] }, policy: { ...roomBookingFixturePolicy, verificationCooldownSeconds: 0 } });
   const advance = (minutes: number) => { clock.value = new Date(clock.value.getTime() + minutes * 60_000); };
   return { store, clock, advance };
 }
@@ -25,28 +26,39 @@ const staffInput = (overrides: Record<string, unknown> = {}) => (
 
 const contact = { contactName: 'Nguyễn Minh Anh', phone: '090 123 4567', email: 'minhanh@example.com' };
 
+const { vietnamDate, formatTime, vietnamMinutes } = await import('../src/features/room-bookings/room-schedule.ts');
+
+/** Asks for a challenge and creates the booking with the fixture code; `start`/`end` instants keep older call sites short. */
 function bookOnline(store: ReturnType<typeof setup>['store'], overrides: Record<string, unknown> = {}) {
-  const input = { roomId: 1, start: at('10:00'), end: at('12:00'), guestCount: 4, ...contact, verificationCode: '123456', ...overrides };
-  store.requestVerification(input.email as string, 'ROOM_BOOKING');
-  return store.createOnlineBooking(input as never);
+  const { start = at('10:00'), end = at('12:00'), ...rest } = overrides as { start?: string; end?: string };
+  const input = {
+    roomId: 1, date: vietnamDate(new Date(start)), startTime: formatTime(vietnamMinutes(new Date(start))), endTime: formatTime(vietnamMinutes(new Date(end))),
+    guestCount: 4, ...contact, code: '123456', ...rest,
+  } as { email: string; challenge?: string };
+  const { challenge } = store.requestVerification(input.email);
+  return store.createOnlineBooking({ challenge, ...input } as never);
 }
 
 function rejects(action: () => unknown, code: string) {
   assert.throws(action, (error: unknown) => error instanceof RoomBookingError && error.code === code);
 }
 
-test('online booking verifies the code, holds the room and returns a DP code with the estimate', () => {
+test('K1/K2/K3: an online booking verifies a challenge and code, holds the room and answers with a receipt', () => {
   const { store } = setup();
-  const verification = store.requestVerification('minhanh@example.com', 'ROOM_BOOKING');
-  assert.equal(verification.maskedEmail, 'm***@example.com');
-  assert.equal(verification.expiresAt, at('08:10'));
-  const { booking, confirmationEmailSent } = store.createOnlineBooking({ roomId: 1, start: at('10:00'), end: at('12:00'), guestCount: 4, ...contact, verificationCode: '123456' });
-  assert.equal(confirmationEmailSent, true);
-  assert.equal(booking.code, 'DP001');
-  assert.equal(booking.status, 'HELD');
-  assert.equal(booking.channel, 'ONLINE');
-  assert.equal(booking.estimatedAmount, 160_000);
-  assert.deepEqual(booking.room, { id: 1, code: 'P01', name: 'Phòng Mộc' });
+  const challenge = store.requestVerification('minhanh@example.com');
+  assert.match(challenge.challenge, /^[1-9]\d*\.[a-f0-9]{64}$/);
+  assert.equal(challenge.expiresAt, at('08:10'));
+  assert.deepEqual(challenge.conditions, { holdGraceMinutes: 45, cancellationDeadlineMinutes: 360 }); // K7
+  assert.doesNotThrow(() => emailChallengeSchema.parse(challenge));
+  const { booking, deliveryStatus } = store.createOnlineBooking({ roomId: 1, date: today, startTime: '10:00', endTime: '12:00', guestCount: 4, ...contact, challenge: challenge.challenge, code: '123456' });
+  assert.equal(deliveryStatus, 'SENT');
+  assert.doesNotThrow(() => onlineBookingResultSchema.parse({ booking, deliveryStatus }));
+  assert.deepEqual([booking.bookingCode, booking.status, booking.channel, booking.roomId, booking.roomCode, booking.roomName], ['DP001', 'HELD', 'ONLINE', 1, 'P01', 'Phòng Mộc']);
+  assert.deepEqual([booking.expectedCheckinAt, booking.expectedCheckoutAt, booking.cancellationDeadlineAt, booking.createdAt], [at('10:00'), at('12:00'), at('04:00'), at('08:00')]);
+  assert.equal(booking.estimate.amount, 160_000);
+  // K6: nothing about the representative reaches a guest response.
+  const text = JSON.stringify(booking);
+  assert.ok(!text.includes('Nguyễn') && !text.includes('090') && !text.includes('example.com') && !('allowedActions' in booking) && !('contactName' in booking));
 });
 
 test('rejects room conflicts but accepts adjacent bookings', () => {
@@ -54,7 +66,7 @@ test('rejects room conflicts but accepts adjacent bookings', () => {
   bookOnline(store);
   rejects(() => bookOnline(store, { start: at('11:30'), end: at('12:30'), phone: '0911111111', email: 'other@example.com' }), 'BOOKING_SLOT_TAKEN');
   const adjacent = bookOnline(store, { start: at('12:00'), end: at('13:00'), phone: '0911111111', email: 'other@example.com' });
-  assert.equal(adjacent.booking.code, 'DP002');
+  assert.equal(adjacent.booking.bookingCode, 'DP002');
 });
 
 test('rejects overlapping bookings for the same guest by phone or by email, in any room', () => {
@@ -62,7 +74,7 @@ test('rejects overlapping bookings for the same guest by phone or by email, in a
   bookOnline(store);
   rejects(() => bookOnline(store, { roomId: 2, guestCount: 2, phone: '090.123.4567', email: 'new@example.com' }), 'CUSTOMER_BOOKING_CONFLICT');
   rejects(() => bookOnline(store, { roomId: 2, guestCount: 2, phone: '0999999999', email: 'MINHANH@example.com' }), 'CUSTOMER_BOOKING_CONFLICT');
-  assert.equal(bookOnline(store, { roomId: 2, guestCount: 2, phone: '0999999999', email: 'new@example.com' }).booking.room.code, 'P02');
+  assert.equal(bookOnline(store, { roomId: 2, guestCount: 2, phone: '0999999999', email: 'new@example.com' }).booking.roomCode, 'P02');
 });
 
 test('enforces maintenance, capacity, opening hours, past time and the 7-day horizon with the backend codes (B8)', () => {
@@ -76,26 +88,40 @@ test('enforces maintenance, capacity, opening hours, past time and the 7-day hor
   assert.equal(bookOnline(store, { start: at('10:00', '2026-12-11'), end: at('12:00', '2026-12-11') }).booking.status, 'HELD');
 });
 
-test('verification codes expire after 10 minutes and are invalidated after 5 wrong attempts', () => {
+test('K1/K2: a code is valid 10 minutes, allows 5 wrong attempts and is consumed by the booking', () => {
   const { store, advance } = setup();
-  store.requestVerification('minhanh@example.com', 'ROOM_BOOKING');
-  const input = { roomId: 1, start: at('10:00'), end: at('12:00'), guestCount: 4, ...contact, verificationCode: '000000' };
-  assert.throws(() => store.createOnlineBooking(input), (error: InstanceType<typeof RoomBookingError>) => error.code === 'OTP_INVALID' && error.remainingAttempts === 4);
-  for (let attempt = 0; attempt < 3; attempt += 1) assert.throws(() => store.createOnlineBooking(input));
-  rejects(() => store.createOnlineBooking(input), 'OTP_ATTEMPTS_EXCEEDED');
-  rejects(() => store.createOnlineBooking({ ...input, verificationCode: '123456' }), 'OTP_ATTEMPTS_EXCEEDED');
-  store.requestVerification('minhanh@example.com', 'ROOM_BOOKING');
+  const { challenge } = store.requestVerification('minhanh@example.com');
+  const input = { roomId: 1, date: today, startTime: '10:00', endTime: '12:00', guestCount: 4, ...contact, challenge, code: '000000' };
+  for (let attempt = 0; attempt < 5; attempt += 1) rejects(() => store.createOnlineBooking(input), 'VERIFICATION_INVALID');
+  rejects(() => store.createOnlineBooking({ ...input, code: '123456' }), 'VERIFICATION_INVALID'); // exhausted: even the right code is refused
+  const fresh = store.requestVerification('minhanh@example.com').challenge;
   advance(11);
-  rejects(() => store.createOnlineBooking({ ...input, verificationCode: '123456' }), 'OTP_EXPIRED');
-  // A code for the lookup purpose cannot confirm a booking.
-  store.requestVerification('minhanh@example.com', 'BOOKING_LOOKUP');
-  rejects(() => store.createOnlineBooking({ ...input, verificationCode: '123456' }), 'OTP_EXPIRED');
+  rejects(() => store.createOnlineBooking({ ...input, challenge: fresh, code: '123456' }), 'VERIFICATION_EXPIRED');
+  // A challenge for another address, or one nobody issued, never verifies.
+  const other = store.requestVerification('other@example.com').challenge;
+  rejects(() => store.createOnlineBooking({ ...input, challenge: other, code: '123456' }), 'VERIFICATION_INVALID');
+  rejects(() => store.createOnlineBooking({ ...input, challenge: `9.${'0'.repeat(64)}`, code: '123456' }), 'VERIFICATION_INVALID');
+  // A used code is gone; a refused booking leaves the code usable.
+  const ok = store.requestVerification('minhanh@example.com').challenge;
+  rejects(() => store.createOnlineBooking({ ...input, challenge: ok, code: '123456', guestCount: 7 }), 'ROOM_CAPACITY_EXCEEDED');
+  assert.equal(store.createOnlineBooking({ ...input, challenge: ok, code: '123456' }).booking.status, 'HELD');
+  rejects(() => store.createOnlineBooking({ ...input, challenge: ok, code: '123456', roomId: 2, guestCount: 2, phone: '0999999999' }), 'VERIFICATION_INVALID');
+});
+
+test('K1: a new code can be requested once per minute per address (RATE_LIMITED), without touching the older one', () => {
+  const clock = { value: new Date(at('08:00')) };
+  const store = createRoomBookingStore({ now: () => clock.value, rooms: fixtureRooms(), seed: { bookings: [], rentals: [] } });
+  store.requestVerification('minhanh@example.com');
+  assert.throws(() => store.requestVerification('MinhAnh@example.com'), (error: InstanceType<typeof RoomBookingError>) => error.status === 429 && error.code === 'RATE_LIMITED');
+  store.requestVerification('other@example.com'); // another address is not limited
+  clock.value = new Date(at('08:01'));
+  assert.ok(store.requestVerification('minhanh@example.com').challenge);
 });
 
 test('a failed confirmation email keeps the booking', () => {
   const { store } = setup();
   const result = bookOnline(store, { email: 'fail-email@example.com' });
-  assert.equal(result.confirmationEmailSent, false);
+  assert.equal(result.deliveryStatus, 'FAILED');
   assert.equal(store.getBooking(result.booking.id).status, 'HELD');
 });
 
@@ -108,26 +134,55 @@ test('staff can book without email; the same rules still apply', () => {
   rejects(() => store.createStaffBooking({ ...staffInput(), contactName: '', phone: '123' }), 'INVALID_INPUT');
 });
 
-test('guest lookup shows only that email, newest first, with cancellation until 6 hours before start', () => {
+test('K4/K5: a management token lists only that email, oldest first, and cancels strictly before the deadline', () => {
   const { store, advance } = setup('08:00');
   bookOnline(store, { start: at('15:00'), end: at('17:00') }); // DP001, deadline 09:00
   bookOnline(store, { start: at('10:00', '2026-12-06'), end: at('12:00', '2026-12-06') }); // DP002
   bookOnline(store, { roomId: 2, guestCount: 2, phone: '0999999999', email: 'someone@example.com' }); // DP003
-  store.requestVerification('MinhAnh@example.com', 'BOOKING_LOOKUP');
-  rejects(() => store.lookupBookings('minhanh@example.com', '111111'), 'OTP_INVALID');
-  const lookup = store.lookupBookings('minhanh@example.com', '123456');
-  assert.deepEqual(lookup.bookings.map((booking) => booking.code), ['DP002', 'DP001']);
-  assert.deepEqual(lookup.bookings[1].allowedActions, ['CANCEL']);
-  advance(61); // 09:01: past the deadline for DP001; the first token has expired
-  rejects(() => store.cancelAsGuest(2, lookup.token), 'LOOKUP_EXPIRED');
-  store.requestVerification('minhanh@example.com', 'BOOKING_LOOKUP');
-  const later = store.lookupBookings('minhanh@example.com', '123456');
-  assert.deepEqual(later.bookings.find((booking) => booking.code === 'DP001')?.allowedActions, []);
-  rejects(() => store.cancelAsGuest(1, later.token), 'BOOKING_NOT_CANCELLABLE');
-  rejects(() => store.cancelAsGuest(3, later.token), 'BOOKING_NOT_FOUND');
-  const cancelled = store.cancelAsGuest(2, later.token);
+  const access = (email = 'MinhAnh@example.com') => {
+    const { challenge } = store.requestVerification(email);
+    return store.exchangeManagementToken({ email, challenge, code: '123456' });
+  };
+  rejects(() => store.exchangeManagementToken({ email: 'minhanh@example.com', challenge: store.requestVerification('minhanh@example.com').challenge, code: '111111' }), 'VERIFICATION_INVALID');
+  const first = access();
+  assert.doesNotThrow(() => managementAccessSchema.parse(first));
+  assert.equal(first.expiresAt, at('08:15')); // 15 minutes
+  const lookup = store.lookupBookings(first.accessToken);
+  assert.doesNotThrow(() => bookingLookupSchema.parse(lookup));
+  assert.equal(lookup.email, 'minhanh@example.com');
+  assert.deepEqual(lookup.bookings.map((booking) => booking.bookingCode), ['DP001', 'DP002']);
+  assert.ok(lookup.bookings.every((booking) => !('contactName' in booking) && !('phone' in booking) && !('id' in booking) && !('allowedActions' in booking)));
+  assert.deepEqual(lookup.bookings.map((booking) => booking.cancellationDeadlineAt), [at('09:00'), at('04:00', '2026-12-06')]);
+  rejects(() => store.lookupBookings('nope'), 'BOOKING_ACCESS_REQUIRED');
+  advance(61); // 09:01: DP001 is past its deadline; the first token has expired (K4)
+  rejects(() => store.lookupBookings(first.accessToken), 'BOOKING_ACCESS_REQUIRED');
+  rejects(() => store.cancelAsGuest({ bookingCode: 'DP002' }, first.accessToken), 'BOOKING_ACCESS_REQUIRED');
+  const later = access();
+  rejects(() => store.cancelAsGuest({ bookingCode: 'DP001' }, later.accessToken), 'BOOKING_NOT_CANCELLABLE');
+  rejects(() => store.cancelAsGuest({ bookingCode: 'DP003' }, later.accessToken), 'BOOKING_NOT_FOUND'); // another address: indistinguishable from a missing one
+  rejects(() => store.cancelAsGuest({ bookingCode: 'DP999' }, later.accessToken), 'BOOKING_NOT_FOUND');
+  for (const bad of [{ bookingCode: 'DP02' }, { bookingCode: 'dp002' }, {}, { bookingCode: 'DP002', bookingId: 2 }]) rejects(() => store.cancelAsGuest(bad as never, later.accessToken), 'INVALID_INPUT');
+  const cancelled = store.cancelAsGuest({ bookingCode: 'DP002' }, later.accessToken);
   assert.equal(cancelled.status, 'CANCELLED');
-  assert.deepEqual(cancelled.allowedActions, []);
+  assert.doesNotThrow(() => guestBookingSchema.parse(cancelled));
+  assert.equal(store.cancelAsGuest({ bookingCode: 'DP002' }, later.accessToken).status, 'CANCELLED'); // a repeat returns the same result
+  assert.equal(store.getBooking(2).status, 'CANCELLED');
+});
+
+test('K5: the deadline is strict: cancelling at it is refused, just before it succeeds', () => {
+  const { store, clock } = setup('08:00');
+  bookOnline(store, { start: at('15:00'), end: at('17:00') }); // DP001: deadline 09:00
+  bookOnline(store, { roomId: 2, guestCount: 2, phone: '0922223333', start: at('17:00'), end: at('19:00') }); // DP002: deadline 11:00, same address
+  const token = () => {
+    const { challenge } = store.requestVerification(contact.email);
+    return store.exchangeManagementToken({ email: contact.email, challenge, code: '123456' }).accessToken;
+  };
+  clock.value = new Date(at('08:59'));
+  assert.equal(store.cancelAsGuest({ bookingCode: 'DP001' }, token()).status, 'CANCELLED');
+  clock.value = new Date(at('11:00'));
+  rejects(() => store.cancelAsGuest({ bookingCode: 'DP002' }, token()), 'BOOKING_NOT_CANCELLABLE'); // at the deadline, not before it
+  clock.value = new Date(at('18:00')); // after the start the hold has lapsed or is running: nothing left to cancel online
+  rejects(() => store.cancelAsGuest({ bookingId: 2 }, token()), 'BOOKING_NOT_CANCELLABLE');
 });
 
 test('staff can cancel any held booking with a reason and mark no-show once the hold grace has passed (B7, B11)', () => {
@@ -182,8 +237,8 @@ test('the staff list searches, filters and paginates', () => {
 
 test('the fixture policy keeps every temporary business value in one object', () => {
   assert.deepEqual(
-    [roomBookingFixturePolicy.bookingHorizonDays, roomBookingFixturePolicy.guestCancelDeadlineMinutes, roomBookingFixturePolicy.holdExpiryMinutes, roomBookingFixturePolicy.otpValidityMinutes, roomBookingFixturePolicy.otpMaxAttempts],
-    [7, 360, 45, 10, 5],
+    [roomBookingFixturePolicy.bookingHorizonDays, roomBookingFixturePolicy.guestCancelDeadlineMinutes, roomBookingFixturePolicy.holdExpiryMinutes, roomBookingFixturePolicy.otpValidityMinutes, roomBookingFixturePolicy.otpMaxAttempts, roomBookingFixturePolicy.verificationCooldownSeconds],
+    [7, 360, 45, 10, 5, 60],
   );
 });
 
