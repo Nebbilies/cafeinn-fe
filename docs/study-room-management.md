@@ -1,6 +1,6 @@
 # Study room management (BL-054)
 
-Status: UI implemented with local fixture data on 2026-11-23. No API calls are made; changes live in React state and reset on reload.
+Status: UI implemented with local fixture data on 2026-11-23. *Since 2026-12-19 the screen calls the backend behind `NEXT_PUBLIC_LIVE_ROOMS` (default off, fixture): server pagination and search, a room code and minimum duration, delete reasons and the enter-maintenance flow with a resolution for each held booking. See [Cancellation, refunds and cashier shifts](refunds-and-shifts.md), L1–L9. With the switch off, no API calls are made and changes reset on reload. The live checks were not run (see its verification).*
 
 ## Scope
 

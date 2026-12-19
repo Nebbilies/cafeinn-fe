@@ -70,3 +70,58 @@ test('every literal roomBookings key used in the feature components resolves to 
   assert.deepEqual([...used].filter((key) => !has(vi, key)), [], 'missing or not a text in vi');
   assert.deepEqual([...used].filter((key) => !has(en, key)), [], 'missing or not a text in en');
 });
+
+test('study rooms: vi and en define the same keys and every sort, status and error code has a text', async () => {
+  const { studyRoomSorts, sortLabelKey, studyRoomSortOptions } = await import('../src/features/study-rooms/study-room-list.ts');
+  const viKeys = leafKeys(vi.studyRooms as Tree, 'studyRooms.');
+  const enKeys = leafKeys(en.studyRooms as Tree, 'studyRooms.');
+  assert.deepEqual([...viKeys].filter((key) => !enKeys.has(key)), []);
+  assert.deepEqual([...enKeys].filter((key) => !viKeys.has(key)), []);
+  for (const tree of [vi, en]) {
+    for (const sort of studyRoomSortOptions(false)) assert.ok(has(tree, `studyRooms.sortOptions.${sortLabelKey(sort)}`), sort);
+    assert.ok(studyRoomSorts.length >= studyRoomSortOptions(false).length);
+    for (const status of ['ACTIVE', 'MAINTENANCE']) assert.ok(has(tree, `studyRooms.status.${status}`), status);
+    for (const code of ['generic', 'ROOM_CODE_EXISTS', 'ROOM_NOT_FOUND', 'ROOM_IN_USE', 'ROOM_HAS_FUTURE_BOOKING', 'ROOM_HAS_OUTSTANDING_CHARGE', 'ROOM_HAS_RENTAL_HISTORY', 'INVALID_INPUT', 'FORBIDDEN', 'RATE_LIMITED',
+      'ROOM_ALREADY_IN_MAINTENANCE', 'ROOM_NOT_IN_MAINTENANCE', 'ROOM_MAINTENANCE_PLAN_CHANGED', 'BOOKING_NOT_RESOLVABLE', 'ROOM_CAPACITY_EXCEEDED', 'BOOKING_SLOT_TAKEN', 'ROOM_UNAVAILABLE', 'BOOKING_POLICY_INVALID']) {
+      assert.ok(has(tree, `studyRooms.apiErrors.${code}`), code);
+    }
+    for (const reason of ['RENTAL_ACTIVE', 'CHOICE_MISSING', 'TARGET_MISSING', 'REASON_MISSING', 'REASON_TOO_LONG']) assert.ok(has(tree, `studyRooms.maintenance.blocked.${reason}`), reason);
+    for (const key of ['enter', 'title', 'intro', 'transfer', 'cancel', 'targetRoom', 'reason', 'confirm', 'done', 'callTitle', 'wasCancelled', 'wasMoved', 'quickReasons.broken', 'quickReasons.repair']) assert.ok(has(tree, `studyRooms.maintenance.${key}`), key);
+    for (const field of ['code', 'name', 'capacity', 'hourlyRate', 'minimumDuration', 'amenities']) assert.ok(has(tree, `studyRooms.fields.${field}`), field);
+    for (const error of ['codeRequired', 'codeTooLong', 'nameRequired', 'nameTooLong', 'capacityInvalid', 'hourlyRateInvalid', 'minimumDurationInvalid', 'amenitiesTooLong']) {
+      assert.ok(has(tree, `studyRooms.errors.${error}`), error);
+    }
+  }
+});
+
+test('B7–B10: booking error codes follow the backend, the cancel reason and the short-booking notice have texts in both languages', () => {
+  for (const code of ['BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED', 'ROOM_NOT_FOUND', 'ROOM_UNAVAILABLE', 'BOOKING_CONFLICT', 'BOOKING_NOT_FOUND', 'BOOKING_NOT_CANCELLABLE', 'INVALID_INPUT']) {
+    assert.equal(apiErrorKey(code), `roomBookings.apiErrors.${code}`);
+    for (const tree of [vi, en]) assert.ok(has(tree, `roomBookings.apiErrors.${code}`), code);
+  }
+  // Gone from the bookings flow (the rental flow keeps SLOT_CONFLICT and its own codes).
+  for (const code of ['GUEST_OVERLAP', 'BELOW_MINIMUM_DURATION']) {
+    assert.equal(apiErrorKey(code), 'roomBookings.apiErrors.generic');
+    for (const tree of [vi, en]) assert.ok(!has(tree, `roomBookings.apiErrors.${code}`), code);
+  }
+  for (const key of ['roomBookings.cancel.reason', 'roomBookings.cancel.quickReasons.customerCancelled', 'roomBookings.cancel.quickReasons.bookedByMistake', 'roomBookings.bookedEstimateToast', 'roomBookings.belowMinimumNotice', 'roomBookings.grid.pages']) {
+    for (const tree of [vi, en]) assert.ok(has(tree, key), key);
+  }
+  assert.equal((vi.roomBookings as Tree).cancel && ((vi.roomBookings as Tree).cancel as Tree).quickReasons && (((vi.roomBookings as Tree).cancel as Tree).quickReasons as Tree).customerCancelled, 'Khách báo hủy');
+  assert.equal((((vi.roomBookings as Tree).cancel as Tree).quickReasons as Tree).bookedByMistake, 'Đặt nhầm');
+});
+
+test('K1–K8: the guest verification codes, the resend countdown and the policy notice have texts in both languages', () => {
+  for (const code of ['VERIFICATION_INVALID', 'VERIFICATION_EXPIRED', 'BOOKING_ACCESS_REQUIRED', 'RATE_LIMITED', 'ORIGIN_REJECTED', 'ROOM_BOOKING_VERIFICATION_UNAVAILABLE', 'EMAIL_SEND_FAILED']) {
+    assert.equal(apiErrorKey(code), `roomBookings.apiErrors.${code}`);
+    for (const tree of [vi, en]) assert.ok(has(tree, `roomBookings.apiErrors.${code}`), code);
+  }
+  for (const code of ['OTP_INVALID', 'OTP_EXPIRED', 'OTP_ATTEMPTS_EXCEEDED', 'LOOKUP_EXPIRED', 'remainingAttempts']) {
+    for (const tree of [vi, en]) assert.ok(!has(tree, `roomBookings.apiErrors.${code}`) && !has(tree, `roomBookings.apiErrors.${code}_one`), code);
+  }
+  for (const key of ['roomBookings.verify.conditions', 'roomBookings.verify.resendIn', 'roomBookings.fields.cancelBy']) for (const tree of [vi, en]) assert.ok(has(tree, key), key);
+});
+
+test('the "check-in not available yet" note exists in both languages', () => {
+  for (const tree of [vi, en]) assert.ok(has(tree, 'roomBookings.staff.checkInUnavailable'));
+});

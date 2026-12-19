@@ -38,7 +38,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
   function summaryOf(orderId: number): PaymentSummary {
     const order = orders.getOrder(orderId);
     const stored = pos.findOrder(orderId)!;
-    const unresolved = state.paymentsOf(orderId).filter((payment) => payment.status === 'NEEDS_RECONCILIATION');
+    const unresolved = state.paymentsOf(orderId).filter((payment) => payment.status === 'NEEDS_RECONCILIATION' && payment.resolvedAt === null);
     // B3: a pending QR is always the active one; otherwise a collection a recheck can settle comes
     // before the others, so a late transfer recorded afterwards never hides a 4a collection.
     const active = latest(orderId, (payment) => payment.status === 'PENDING')
@@ -85,6 +85,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
       shift: shift ? { id: shift.id, code: shiftCode(shift.id) } : null,
       allowedActions: blockers.length === 0 ? ['PAY_CASH', 'PAY_QR'] : [],
       blockers,
+      refunds: state.refunds.requestsOf(orderId),
     };
   }
 
@@ -103,7 +104,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
   /** P1 and P4: the order can be collected and the client saw the amount due now. */
   function assertCollectable(orderId: number, expectedAmount: unknown): PaymentSummary {
     const summary = summaryOf(orderId);
-    if (!isMoney(expectedAmount)) throw new PaymentError(400, 'VALIDATION_ERROR');
+    if (!isMoney(expectedAmount)) throw new PaymentError(400, 'INVALID_INPUT');
     const [blocker] = summary.blockers;
     if (blocker) throw new PaymentError(409, blocker);
     if (expectedAmount !== summary.amounts.due) throw new PaymentError(409, 'AMOUNT_CHANGED', { summary });
@@ -120,7 +121,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
     payCash(orderId: number, { expectedAmount, cashReceived, requestId }: { expectedAmount: number; cashReceived: number; requestId: string }): PaymentResult {
       return replay('cash', orderId, requestId, () => {
         const summary = assertCollectable(orderId, expectedAmount);
-        if (!isMoney(cashReceived)) throw new PaymentError(400, 'VALIDATION_ERROR');
+        if (!isMoney(cashReceived)) throw new PaymentError(400, 'INVALID_INPUT');
         const due = summary.amounts.due;
         if (cashReceived < due) throw new PaymentError(409, 'CASH_INSUFFICIENT', { due });
         // Writes start here.
@@ -178,7 +179,7 @@ export function createPaymentStore(state: PaymentFixtureState) {
     recheckPayment(id: number, { requestId }: { requestId: string }): PaymentResult {
       return replay('recheck', id, requestId, () => {
         const payment = findPayment(id);
-        if (payment.status !== 'NEEDS_RECONCILIATION' || !recheckable.has(payment.reconciliationReason ?? '')) {
+        if (payment.status !== 'NEEDS_RECONCILIATION' || payment.resolvedAt !== null || !recheckable.has(payment.reconciliationReason ?? '')) {
           throw new PaymentError(409, 'PAYMENT_NOT_RECHECKABLE');
         }
         const order = orders.getOrder(payment.orderId!);

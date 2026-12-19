@@ -112,7 +112,7 @@ test('BH10 "Tiền món" and readiness follow the lines placed through the order
   const out = rentals.checkOut(1);
   assert.deepEqual([out.order?.id, out.order?.roomCharge, out.order?.total], [order.id, 160_000, 230_000]);
   assert.deepEqual(out.readyBlockers, ['ORDER_UNPAID', 'ITEMS_PENDING']);
-  assert.deepEqual(orders.getOrder(order.id).amounts, { items: 70_000, surcharges: 0, roomCharge: 160_000, total: 230_000, paid: 0, due: 230_000 });
+  assert.deepEqual(orders.getOrder(order.id).amounts, { items: 70_000, surcharges: 0, roomCharge: 160_000, total: 230_000, paid: 0, due: 230_000, refunded: 0 });
 });
 
 test('D14 the checkout preview matches the order checkout will use: a paid order adds nothing', () => {

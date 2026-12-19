@@ -4,9 +4,11 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import {
-  daySlots, formatTime, minutesIntoDay, parseTime, roomCellStates,
-  type CellRef, type CellState, type LocalDate, type OpeningHours, type RoomStatus, type SelectionState,
+  daySlots, formatTime, minutesIntoDay, parseTime,
+  type CellRef, type CellState, type LocalDate, type OpeningHours, type SelectionState,
 } from '../room-schedule';
+import { cellStatesOf } from '../room-availability-view';
+import type { AvailabilityCell } from '../schemas/room-booking.schema';
 import classes from './room-grid.module.css';
 
 export type GridBlockTone = 'busy' | 'held' | 'in-use' | 'awaiting';
@@ -15,12 +17,14 @@ export type GridBlock = {
   start: string;
   end: string;
   label: string;
+  secondaryLabel?: string;
   tone: GridBlockTone;
   /** Accessible description; blocks with `onClick` become buttons (staff booking blocks). */
   description?: string;
   onClick?: () => void;
 };
-export type GridRoom = { id: number; code: string; name: string; capacity: number; status: RoomStatus; blocks: GridBlock[] };
+/** A room of the availability page: its half-hour cells decide what can be selected; blocks only label stays on top. */
+export type GridRoom = { id: number; code: string; name: string; capacity: number; slots: AvailabilityCell[]; blocks: GridBlock[] };
 
 type RoomGridProps = {
   variant: 'guest' | 'staff';
@@ -53,7 +57,7 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, a
   const { cell, labels, axisEvery } = geometry[variant];
   const [focus, setFocus] = useState<{ row: number; index: number }>({ row: 0, index: 0 });
   const gridRef = useRef<HTMLDivElement>(null);
-  const cellsByRoom = rooms.map((room) => roomCellStates({ status: room.status, busy: room.blocks }, date, slots, now, { allowCurrentCell }));
+  const cellsByRoom = rooms.map((room) => cellStatesOf(room.slots, now, { allowCurrentCell }));
   const current = { row: Math.min(focus.row, Math.max(0, rooms.length - 1)), index: Math.min(focus.index, slots.length - 1) };
 
   const isSelected = (roomId: number, index: number) => {
@@ -90,8 +94,8 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, a
         <div className={classes.cornerHeader}>{t('roomBookings.grid.room')}</div>
         {rooms.map((room) => (
           <div key={room.id} className={classes.roomLabel}>
-            <span className={classes.roomName}>{room.code} · {shortRoomName(room.name)}</span>
-            <span className={classes.roomCapacity}>{t('roomBookings.guests', { count: room.capacity })}</span>
+            <span className={classes.roomName}>{shortRoomName(room.name)}</span>
+            <span className={classes.roomCapacity}><strong>{room.code}</strong>{t('roomBookings.guests', { count: room.capacity })}</span>
           </div>
         ))}
       </div>
@@ -122,7 +126,7 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, a
                         data-cell={`${row}:${index}`}
                         tabIndex={current.row === row && current.index === index ? 0 : -1}
                         aria-pressed={selected}
-                        aria-label={`${room.code} · ${slot.label}–${formatTime(slot.endMinutes)} · ${stateLabel}`}
+                        aria-label={`${room.code}, ${slot.label}–${formatTime(slot.endMinutes)}, ${stateLabel}`}
                         onFocus={() => setFocus({ row, index })}
                         onKeyDown={(event) => moveFocus(event, row, index)}
                         onClick={() => onCellSelect({ roomId: room.id, index }, cells)}
@@ -130,17 +134,17 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, a
                     );
                   })}
                 </div>
-                {room.status === 'MAINTENANCE' ? (
-                  <div className={classes.maintenance} aria-hidden="true">{t('roomBookings.grid.maintenance')}</div>
-                ) : room.blocks.map((block) => {
+                {room.blocks.map((block) => {
                   const position = blockStyle(block);
                   if (!position) return null;
                   return block.onClick ? (
                     <UnstyledButton key={block.key} className={classes.block} data-tone={block.tone} style={position} onClick={block.onClick} aria-label={block.description ?? block.label} title={block.description}>
-                      {block.label}
+                      {block.label}{block.secondaryLabel && <small className={classes.blockState}>{block.secondaryLabel}</small>}
                     </UnstyledButton>
                   ) : (
-                    <div key={block.key} className={classes.block} data-tone={block.tone} style={position} aria-hidden="true" title={block.description}>{block.label}</div>
+                    <div key={block.key} className={classes.block} data-tone={block.tone} style={position} aria-hidden="true" title={block.description}>
+                      {block.label}{block.secondaryLabel && <small className={classes.blockState}>{block.secondaryLabel}</small>}
+                    </div>
                   );
                 })}
               </div>
@@ -153,8 +157,8 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, a
 }
 
 const legendItems = {
-  guest: ['free', 'busy', 'maintenance', 'selected'],
-  staff: ['free', 'held', 'in-use', 'awaiting', 'maintenance'],
+  guest: ['free', 'busy', 'selected'],
+  staff: ['free', 'held', 'in-use', 'awaiting'],
 } as const;
 
 export function RoomGridLegend({ variant }: { variant: 'guest' | 'staff' }) {

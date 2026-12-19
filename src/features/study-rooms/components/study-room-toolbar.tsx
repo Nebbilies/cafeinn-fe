@@ -4,7 +4,7 @@ import { Button, Menu, Popover, Select, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { studyRoomStatuses } from '../types/study-room.types.ts';
-import { countActiveFilters, studyRoomSorts, type StudyRoomFilters, type StudyRoomSort } from '../study-room-list.ts';
+import { countActiveFilters, sortLabelKey, type StudyRoomCriteria, type StudyRoomSort } from '../study-room-list.ts';
 import classes from './study-rooms.module.css';
 
 type StudyRoomToolbarProps = {
@@ -12,14 +12,17 @@ type StudyRoomToolbarProps = {
   onSearchChange: (value: string) => void;
   sort: StudyRoomSort;
   onSortChange: (value: StudyRoomSort) => void;
-  filters: StudyRoomFilters;
-  onFiltersChange: (value: StudyRoomFilters) => void;
-  capacityOptions: number[];
+  filters: Pick<StudyRoomCriteria, 'capacity' | 'status'>;
+  onFiltersChange: (value: Pick<StudyRoomCriteria, 'capacity' | 'status'>) => void;
+  /** Sorts on offer; the backend has no capacity sort, so live mode leaves it out (D44). */
+  sortOptions: readonly StudyRoomSort[];
+  /** Capacity filter options; null hides the filter (D44). */
+  capacityOptions: number[] | null;
 };
 
 const allValue = 'all';
 
-export function StudyRoomToolbar({ search, onSearchChange, sort, onSortChange, filters, onFiltersChange, capacityOptions }: StudyRoomToolbarProps) {
+export function StudyRoomToolbar({ search, onSearchChange, sort, onSortChange, filters, onFiltersChange, sortOptions, capacityOptions }: StudyRoomToolbarProps) {
   const { t } = useTranslation();
   const activeFilters = countActiveFilters(filters);
   const capacityLabel = filters.capacity === null ? t('studyRooms.all') : String(filters.capacity);
@@ -32,9 +35,9 @@ export function StudyRoomToolbar({ search, onSearchChange, sort, onSortChange, f
           <Button variant="default" size="sm" rightSection={<CafeIcon name="chevron-down" />}>{t('studyRooms.sort')}</Button>
         </Menu.Target>
         <Menu.Dropdown>
-          {studyRoomSorts.map((option) => (
+          {sortOptions.map((option) => (
             <Menu.Item key={option} onClick={() => onSortChange(option)} aria-current={option === sort || undefined} fw={option === sort ? 600 : undefined}>
-              {t(`studyRooms.sortOptions.${option}`)}
+              {t(`studyRooms.sortOptions.${sortLabelKey(option)}`)}
             </Menu.Item>
           ))}
         </Menu.Dropdown>
@@ -48,16 +51,20 @@ export function StudyRoomToolbar({ search, onSearchChange, sort, onSortChange, f
         </Popover.Target>
         <Popover.Dropdown>
           <div className={classes.filterPanel}>
-            <Text size="sm" c="dimmed">{t('studyRooms.filterSummary', { capacity: capacityLabel, status: statusLabel })}</Text>
-            <Select
-              size="sm"
-              label={t('studyRooms.columns.capacity')}
-              allowDeselect={false}
-              comboboxProps={{ withinPortal: false }}
-              value={filters.capacity === null ? allValue : String(filters.capacity)}
-              data={[{ value: allValue, label: t('studyRooms.all') }, ...capacityOptions.map((value) => ({ value: String(value), label: String(value) }))]}
-              onChange={(value) => onFiltersChange({ ...filters, capacity: !value || value === allValue ? null : Number(value) })}
-            />
+            <Text size="sm" c="dimmed">
+              {capacityOptions ? t('studyRooms.filterSummary', { capacity: capacityLabel, status: statusLabel }) : t('studyRooms.filterSummaryStatus', { status: statusLabel })}
+            </Text>
+            {capacityOptions && (
+              <Select
+                size="sm"
+                label={t('studyRooms.columns.capacity')}
+                allowDeselect={false}
+                comboboxProps={{ withinPortal: false }}
+                value={filters.capacity === null ? allValue : String(filters.capacity)}
+                data={[{ value: allValue, label: t('studyRooms.all') }, ...capacityOptions.map((value) => ({ value: String(value), label: String(value) }))]}
+                onChange={(value) => onFiltersChange({ ...filters, capacity: !value || value === allValue ? null : Number(value) })}
+              />
+            )}
             <Select
               size="sm"
               label={t('studyRooms.columns.status')}

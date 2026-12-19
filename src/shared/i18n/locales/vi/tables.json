@@ -75,7 +75,7 @@
     "areaOptions": "Không tải được danh sách khu vực.",
     "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
     "UNAUTHENTICATED": "Phiên đã hết hạn. Vui lòng đăng nhập lại.",
-    "VALIDATION_ERROR": "Kiểm tra lại dữ liệu đã nhập.",
+    "INVALID_INPUT": "Kiểm tra lại dữ liệu đã nhập.",
     "AREA_NAME_EXISTS": "Tên khu vực đã tồn tại.",
     "TABLE_CODE_EXISTS": "Mã bàn đã tồn tại.",
     "AREA_UNAVAILABLE": "Chọn một khu vực đang hoạt động.",

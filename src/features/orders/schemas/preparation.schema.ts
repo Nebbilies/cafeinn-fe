@@ -18,6 +18,8 @@ export const preparationOrderSummarySchema = z.object({
   status: orderStatusSchema,
   pendingUnits: count,
   preparedUnits: count,
+  /** F19: units on hold for a refund, out of `pendingUnits`. The live preparation API does not send it. */
+  refundHeldUnits: count.default(0),
   /** R17: send time of the oldest line still to prepare; null when nothing is pending. */
   oldestPendingAt: isoInstant.nullable(),
   deadlineAt: isoInstant.nullable(),

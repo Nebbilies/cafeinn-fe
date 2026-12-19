@@ -49,7 +49,7 @@ export function RoomDateControls({ date, range, guests, maxGuests, size, onDateC
         </ActionIcon>
       </Group>
       <Group gap={8} wrap="nowrap" className={classes.guestStepper}>
-        <Text size="sm" className={classes.guestCount} aria-live="polite">{t('roomBookings.guests', { count: guests })}</Text>
+        <Text size="sm" className={classes.guestCount} aria-live="polite"><CafeIcon name="users" />{t('roomBookings.guests', { count: guests })}</Text>
         <ActionIcon variant="default" size={control} aria-label={t('roomBookings.controls.fewerGuests')} disabled={guests <= 1} onClick={() => onGuestsChange(guests - 1)}>
           <CafeIcon name="minus" />
         </ActionIcon>

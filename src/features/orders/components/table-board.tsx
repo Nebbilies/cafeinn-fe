@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Paper, Select, Table, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { PortalPageHeader } from '@/features/portal';
+import { RefundRequestsLink } from '@/features/refunds';
 import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
@@ -51,6 +52,7 @@ export function TableBoard() {
     <>
       <PortalPageHeader title={t('sales.title')} context={t('sales.context')} actions={
         <>
+          <RefundRequestsLink />
           <Button component={Link} href={withTableBoardFilters('/portal/sales?choose=1', boardContext)} variant="default" size="sm">{t('sales.chooseContext')}</Button>
           <Button component={Link} href={withTableBoardFilters('/portal/sales?new=takeaway', boardContext)} size="sm" leftSection={<CafeIcon name="plus" />}>{t('sales.newTakeaway')}</Button>
         </>

@@ -2,32 +2,40 @@ import { bookingCode, orderCode, rentalStatus, type FixtureOrder } from '../../r
 import { currentShiftDto } from '../../shifts/fixture.ts';
 import type { FixtureOrderLine, FixtureTable } from '../fixtures/pos.fixture.ts';
 import type {
-  CurrentShift, NewOrderLine, Order, OrderContext, OrderItem, PlaceOrderResult, PosMenu, PosTable, ServiceContexts,
+  CancelBlocker, CancelItemInput, CancelOrderInput, CurrentShift, NewOrderLine, Order, OrderContext, OrderItem, PlaceOrderResult, PosMenu, PosTable, ServiceContexts,
   TableBlocker, TableOrders, TableRelease,
 } from '../schemas/order.schema.ts';
 import { OrderError } from './order-error.ts';
 import type { PosFixtureState } from './pos-fixture-state.ts';
 
-/** Line status derived from the counts (no stored status, no delivery state). */
-export function lineStatus(line: Pick<FixtureOrderLine, 'quantity' | 'preparedQuantity' | 'cancelledQuantity'>): OrderItem['status'] {
+type RefundUnits = { held: number; refunded: number };
+const noRefundUnits: RefundUnits = { held: 0, refunded: 0 };
+
+/** Line status derived from the counts (no stored status, no delivery state). F19: held or refunded once nothing is left and nothing was prepared. */
+export function lineStatus(line: Pick<FixtureOrderLine, 'quantity' | 'preparedQuantity' | 'cancelledQuantity'>, units: RefundUnits = noRefundUnits): OrderItem['status'] {
   if (line.cancelledQuantity === line.quantity) return 'CANCELLED';
-  return line.quantity - line.preparedQuantity - line.cancelledQuantity > 0 ? 'PENDING' : 'PREPARED';
+  if (line.quantity - line.preparedQuantity - line.cancelledQuantity - units.held - units.refunded > 0) return 'PENDING';
+  if (line.preparedQuantity > 0) return 'PREPARED';
+  return units.held > 0 ? 'REFUND_HELD' : 'REFUNDED';
 }
 
-export function orderItemDto(line: FixtureOrderLine): OrderItem {
+/** A line as the API returns it; `units` comes from the POS state's refund slot (F19). */
+export function orderItemDto(line: FixtureOrderLine, units: RefundUnits = noRefundUnits): OrderItem {
   return {
     id: line.id,
     menuItem: { id: line.menuItemId, name: line.name },
     quantity: line.quantity,
     preparedQuantity: line.preparedQuantity,
     cancelledQuantity: line.cancelledQuantity,
-    remainingQuantity: line.quantity - line.preparedQuantity - line.cancelledQuantity,
+    remainingQuantity: line.quantity - line.preparedQuantity - line.cancelledQuantity - units.held - units.refunded,
+    refundHeldQuantity: units.held,
+    refundedQuantity: units.refunded,
     minQuantity: line.preparedQuantity + line.cancelledQuantity,
     unitPrice: line.unitPrice,
     amount: (line.quantity - line.cancelledQuantity) * line.unitPrice,
     notes: line.notes,
     createdAt: line.createdAt,
-    status: lineStatus(line),
+    status: lineStatus(line, units),
   };
 }
 
@@ -39,7 +47,7 @@ export function createOrderStore(pos: PosFixtureState) {
   const { room, policy, menuItems, tables, areas } = pos;
 
   function toOrderDto(order: FixtureOrder): Order {
-    const items = pos.linesOf(order.id).map(orderItemDto);
+    const items = pos.linesOf(order.id).map((line) => orderItemDto(line, pos.refunds.unitsOf(line.id)));
     const surcharges = pos.surcharges.filter((item) => item.orderId === order.id)
       .map(({ id, label, unitPrice, quantity }) => ({ id, label, unitPrice, quantity, amount: unitPrice * quantity }));
     const roomCharge = room.rentals.filter((rental) => order.rentalIds.includes(rental.id)).reduce((sum, rental) => sum + (rental.billing?.amount ?? 0), 0);
@@ -52,6 +60,8 @@ export function createOrderStore(pos: PosFixtureState) {
     const due = Math.max(0, total - order.paidAmount);
     // P17 (BL-060): no line changes while a payment is in flight; BH05 stays reachable.
     const changeable = order.status === 'OPEN' && room.payment.lockOf(order.id) === null;
+    const cancelBlockers = cancelBlockersOf(order);
+    const refunds = order.status === 'PAID' ? room.payment.refundsOf(order.id) : { refunded: 0, refundable: 0 };
     return {
       id: order.id,
       code: orderCode(order.id),
@@ -68,17 +78,31 @@ export function createOrderStore(pos: PosFixtureState) {
       shiftId: order.shiftId ?? null,
       items,
       surcharges,
-      amounts: { items: itemsAmount, surcharges: surchargeAmount, roomCharge, total, paid: order.paidAmount, due },
+      amounts: { items: itemsAmount, surcharges: surchargeAmount, roomCharge, total, paid: order.paidAmount, due, refunded: refunds.refunded },
       preparation: {
         pendingUnits: items.reduce((sum, item) => sum + item.remainingQuantity, 0),
         preparedUnits: items.reduce((sum, item) => sum + item.preparedQuantity, 0),
         cancelledUnits: items.reduce((sum, item) => sum + item.cancelledQuantity, 0),
       },
       allowedActions: [
-        ...(changeable ? ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] : []),
+        ...(changeable ? ['ADD_ITEMS' as const] : []),
+        ...(changeable && items.some((item) => item.remainingQuantity > 0) ? ['CANCEL_ITEMS' as const] : []),
+        ...(order.status === 'OPEN' && cancelBlockers.length === 0 ? ['CANCEL_ORDER' as const] : []),
         ...(order.status === 'OPEN' && due > 0 ? ['PAY' as const] : []),
+        ...(refunds.refundable > 0 ? ['REQUEST_REFUND' as const] : []),
       ],
+      cancelBlockers,
     };
+  }
+
+  /** X3/X6: why an open order cannot be cancelled as a whole; empty for an order that is not open. */
+  function cancelBlockersOf(order: FixtureOrder): CancelBlocker[] {
+    if (order.status !== 'OPEN') return [];
+    const blockers: CancelBlocker[] = [];
+    if (pos.linesOf(order.id).some((line) => line.preparedQuantity > 0)) blockers.push('ITEMS_PREPARED');
+    if (order.rentalIds.length > 0 || pos.surcharges.some((item) => item.orderId === order.id)) blockers.push('OTHER_CHARGES');
+    if (room.payment.lockOf(order.id) !== null) blockers.push('PAYMENT_IN_PROGRESS');
+    return blockers;
   }
 
   function findOrder(id: number) {
@@ -100,12 +124,12 @@ export function createOrderStore(pos: PosFixtureState) {
 
   /** R4: 1–99 units of an available item, with an optional note of at most 255 characters. */
   function validateLines(lines: NewOrderLine[]): NewOrderLine[] {
-    if (!Array.isArray(lines) || lines.length === 0) throw new OrderError(400, 'VALIDATION_ERROR');
+    if (!Array.isArray(lines) || lines.length === 0) throw new OrderError(400, 'INVALID_INPUT');
     return lines.map((line) => {
       const notes = typeof line.notes === 'string' && line.notes.trim() !== '' ? line.notes.trim() : null;
       if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > policy.maxLineQuantity
         || (notes !== null && notes.length > policy.maxNoteLength)) {
-        throw new OrderError(400, 'VALIDATION_ERROR');
+        throw new OrderError(400, 'INVALID_INPUT');
       }
       const item = menuItems.find((candidate) => candidate.id === line.menuItemId);
       if (item?.status !== 'AVAILABLE') throw new OrderError(409, 'MENU_ITEM_UNAVAILABLE', { menuItemId: line.menuItemId });
@@ -139,7 +163,7 @@ export function createOrderStore(pos: PosFixtureState) {
       const rental = pos.findRental(context.rentalId);
       if (!rental || rentalStatus(rental) !== 'IN_USE') throw new OrderError(409, 'RENTAL_NOT_IN_USE');
     } else if (context.serviceType !== 'TAKEAWAY') {
-      throw new OrderError(400, 'VALIDATION_ERROR');
+      throw new OrderError(400, 'INVALID_INPUT');
     }
   }
 
@@ -169,15 +193,45 @@ export function createOrderStore(pos: PosFixtureState) {
 
   /**
    * A repeated request id returns a copy of the response the first request produced (G5), not the
-   * order as it is now: a later change by another request must not show up in the replay.
+   * order as it is now: a later change by another request must not show up in the replay. When a
+   * `target` is given, the same id sent for another target is refused instead (BL-062 W1).
    */
-  function replay<T>(kind: string, requestId: string | undefined, run: () => T): T {
-    if (typeof requestId !== 'string' || requestId === '') throw new OrderError(400, 'VALIDATION_ERROR');
+  function replay<T>(kind: string, requestId: string | undefined, run: () => T, target: string | null = null): T {
+    if (typeof requestId !== 'string' || requestId === '') throw new OrderError(400, 'INVALID_INPUT');
     const key = `${kind}:${requestId}`;
-    if (pos.processed.has(key)) return structuredClone(pos.processed.get(key) as T);
+    if (pos.processed.has(key)) {
+      const stored = pos.processed.get(key) as { target: string | null; result: T };
+      if (stored.target !== target) throw new OrderError(409, 'INVALID_INPUT');
+      return structuredClone(stored.result);
+    }
     const result = run();
-    pos.processed.set(key, structuredClone(result));
+    pos.processed.set(key, { target, result: structuredClone(result) });
     return result;
+  }
+
+  /** X2: 1–255 characters after trimming. */
+  function cancelReason(reason: unknown): string {
+    const trimmed = typeof reason === 'string' ? reason.trim() : '';
+    if (trimmed === '' || trimmed.length > policy.maxNoteLength) throw new OrderError(400, 'INVALID_INPUT');
+    return trimmed;
+  }
+
+  /** X3: only an open order without a payment in flight; a paid part goes to the refund flow (X9). */
+  function assertCancellable(order: FixtureOrder) {
+    if (order.status === 'PAID') throw new OrderError(409, 'ORDER_ALREADY_PAID');
+    if (order.status === 'CANCELLED') throw new OrderError(409, 'ORDER_CANCELLED');
+    assertNotLocked(order);
+  }
+
+  /** X5: the line keeps its quantity; the cancelled count, summary and record change in one step. */
+  function cancelUnits(order: FixtureOrder, units: { line: FixtureOrderLine; quantity: number }[], reason: string) {
+    const actor = room.account();
+    const at = room.nowIso();
+    for (const { line, quantity } of units) {
+      line.cancelledQuantity += quantity;
+      pos.cancellations.push({ orderId: order.id, orderItemId: line.id, quantity, reason, actor: { id: actor.id, name: actor.name }, at });
+    }
+    pos.syncOrderSummary(order);
   }
 
   const orderRef = (order: FixtureOrder) => ({ id: order.id, code: orderCode(order.id) });
@@ -304,26 +358,39 @@ export function createOrderStore(pos: PosFixtureState) {
       });
     },
 
-    /** R8a: lower a sent line to `quantity`, never below its prepared and cancelled units. */
-    changeOrderItem(orderId: number, itemId: number, { quantity, requestId }: { quantity: number; requestId: string }): Order {
-      return replay('change', requestId, () => {
+    /** POST /orders/:id/items/:itemId/cancel (X1–X5, X7): no shift needed, no money moves (D30). */
+    cancelOrderItem(orderId: number, itemId: number, { quantity, reason, requestId }: CancelItemInput): Order {
+      return replay('cancel-item', requestId, () => {
         const order = findOrder(orderId);
-        assertShiftOpen();
-        if (order.status !== 'OPEN') throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED');
-        assertNotLocked(order);
+        assertCancellable(order);
         const line = pos.linesOf(order.id).find((item) => item.id === itemId);
         if (!line) throw new OrderError(404, 'ORDER_ITEM_NOT_FOUND');
-        if (!Number.isInteger(quantity) || quantity < 0) throw new OrderError(400, 'VALIDATION_ERROR');
-        const minQuantity = line.preparedQuantity + line.cancelledQuantity;
-        if (quantity >= line.quantity || quantity < minQuantity) throw new OrderError(409, 'ORDER_CHANGE_NOT_ALLOWED', { minQuantity });
+        const text = cancelReason(reason);
+        if (!Number.isInteger(quantity) || quantity < 1) throw new OrderError(400, 'INVALID_INPUT');
+        const remainingQuantity = pos.remainingOf(line);
+        if (quantity > remainingQuantity) throw new OrderError(409, 'CANCEL_QUANTITY_EXCEEDED', { orderItemId: line.id, remainingQuantity });
         // Writes start here.
-        const before = line.quantity;
-        if (quantity === 0) pos.deleteLine(line);
-        else line.quantity = quantity;
-        pos.syncOrderSummary(order);
-        pos.record('ORDER_ITEMS_CHANGED', order.id, { changes: [{ orderItemId: line.id, before, after: quantity }] });
+        cancelUnits(order, [{ line, quantity }], text);
+        pos.record('ORDER_ITEMS_CANCELLED', order.id, { orderItemId: line.id, quantity, reason: text });
         return toOrderDto(order);
-      });
+      }, `${orderId}:${itemId}`);
+    },
+
+    /** POST /orders/:id/cancel (X6): every remaining unit, one reason; the table or rental stays (X8). */
+    cancelOrder(orderId: number, { reason, requestId }: CancelOrderInput): Order {
+      return replay('cancel-order', requestId, () => {
+        const order = findOrder(orderId);
+        assertCancellable(order);
+        const text = cancelReason(reason);
+        const cancelBlockers = cancelBlockersOf(order);
+        if (cancelBlockers.length > 0) throw new OrderError(409, 'ORDER_NOT_CANCELLABLE', { cancelBlockers });
+        // Writes start here.
+        const units = pos.linesOf(order.id).map((line) => ({ line, quantity: pos.remainingOf(line) })).filter((unit) => unit.quantity > 0);
+        cancelUnits(order, units, text);
+        order.status = 'CANCELLED';
+        pos.record('ORDER_CANCELLED', order.id, { reason: text, units: units.map(({ line, quantity }) => ({ orderItemId: line.id, quantity })) });
+        return toOrderDto(order);
+      }, String(orderId));
     },
   };
 }

@@ -1,7 +1,9 @@
 import type { RoomBooking, RoomBookingPage } from './schemas/room-booking.schema.ts';
 import type { RoomBookingListCriteria } from './types/room-booking.types.ts';
-import { normalizeSearchText, paginate } from '../../shared/utils/list-query.ts';
+import { normalizeSearchText } from '../../shared/utils/list-query.ts';
 import { normalizePhone } from './schemas/room-booking.schema.ts';
+
+export const bookingCode = (id: number) => `DP${String(id).padStart(3, '0')}`;
 
 export const emptyRoomBookingCriteria: RoomBookingListCriteria = {
   page: 1, pageSize: 10, search: '', status: null, roomId: null, sort: 'start-desc',
@@ -10,7 +12,7 @@ export const emptyRoomBookingCriteria: RoomBookingListCriteria = {
 function matchesSearch(booking: RoomBooking, query: string) {
   if (!query) return true;
   const digits = normalizePhone(query);
-  const text = normalizeSearchText([booking.code, booking.room.code, booking.room.name, booking.contactName].join(' '));
+  const text = normalizeSearchText([booking.bookingCode, booking.roomCode, booking.roomName, booking.contactName].join(' '));
   return text.includes(normalizeSearchText(query)) || (/^\d{3,}$/.test(digits) && normalizePhone(booking.phone).includes(digits));
 }
 
@@ -19,13 +21,17 @@ export function queryRoomBookings(bookings: readonly RoomBooking[], criteria: Ro
   const query = criteria.search.trim();
   const filtered = bookings.filter((booking) => (
     (!criteria.status || booking.status === criteria.status)
-    && (criteria.roomId === null || booking.room.id === criteria.roomId)
+    && (criteria.roomId === null || booking.roomId === criteria.roomId)
     && matchesSearch(booking, query)
   ));
   const direction = criteria.sort.endsWith('-desc') ? -1 : 1;
   const sorted = filtered.sort((a, b) => direction * (criteria.sort.startsWith('code')
     ? a.id - b.id
     : Date.parse(a.expectedCheckinAt) - Date.parse(b.expectedCheckinAt) || a.id - b.id));
-  const slice = paginate(sorted, criteria.page, criteria.pageSize);
-  return { items: slice.items, pagination: { page: slice.page, pageSize: criteria.pageSize, total: slice.total, pageCount: slice.pageCount } };
+  // As on the backend: a page past the end is empty and keeps the requested number, with the filtered totals.
+  const offset = (criteria.page - 1) * criteria.pageSize;
+  return {
+    items: sorted.slice(offset, offset + criteria.pageSize),
+    pagination: { page: criteria.page, pageSize: criteria.pageSize, totalItems: sorted.length, totalPages: Math.ceil(sorted.length / criteria.pageSize) },
+  };
 }
