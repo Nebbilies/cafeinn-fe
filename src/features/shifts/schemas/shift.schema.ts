@@ -31,7 +31,7 @@ export const backlogEntrySchema = z.discriminatedUnion('kind', [
     kind: z.literal('PAYMENT'),
     state: z.enum(['PENDING', 'ORDER_UPDATE_FAILED', 'AMOUNT_MISMATCH', 'REFERENCE_MISMATCH', 'SOURCE_INVALID', 'LATE_PAYMENT', 'NO_OPEN_SHIFT']),
   }),
-  backlogFields.extend({ kind: z.literal('REFUND'), state: z.enum(['PENDING_APPROVAL', 'APPROVED', 'FAILED']) }),
+  backlogFields.extend({ kind: z.literal('REFUND'), state: z.enum(['PENDING_APPROVAL', 'APPROVED', 'PROCESSING', 'FAILED']) }),
 ]);
 
 /** The drawer of one shift (S5, S6). Transfers are shown but never counted in `expected`. */

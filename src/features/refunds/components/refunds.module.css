@@ -1,6 +1,6 @@
 .facts {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
   margin: 0;
 }
@@ -17,6 +17,21 @@
   margin: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.facts dt, .facts dd { overflow-wrap: anywhere; }
+.requestHeading { padding-bottom: var(--mantine-spacing-sm); }
+.heroAmount { margin: 0; text-align: end; }
+.heroAmount dt { font-size: var(--mantine-font-size-sm); color: var(--mantine-color-dimmed); }
+.heroAmount dd { margin: 0; font-size: var(--mantine-font-size-xl); font-weight: 650; font-variant-numeric: tabular-nums; }
+.detailGroup { border-top: 1px solid var(--mantine-color-default-border); padding-top: var(--mantine-spacing-sm); }
+.dialogFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding-block: var(--mantine-spacing-xs);
+  background: var(--cafe-background-surface);
 }
 
 .amounts {

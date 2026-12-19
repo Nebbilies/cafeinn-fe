@@ -12,12 +12,12 @@ export type RefundStatusView = { key: string; color: string; noteKey: string | n
 
 /** D15/D20: "Chờ xử lý" is a refund in progress or refused by the bank, never a rejection. */
 export function refundStatusView({ status, processing }: Pick<RefundRequest, 'status' | 'processing'>): RefundStatusView {
-  if (processing) return { key: 'status.PROCESSING', color: 'var(--cafe-status-warning)', noteKey: status === 'FAILED' ? 'status.notes.FAILED' : 'status.notes.PENDING' };
+  if (processing) return { key: 'status.PROCESSING', color: 'warning', noteKey: status === 'FAILED' ? 'status.notes.FAILED' : 'status.notes.PENDING' };
   switch (status) {
-    case 'PENDING_APPROVAL': return { key: 'status.PENDING_APPROVAL', color: 'var(--cafe-status-warning)', noteKey: null };
-    case 'APPROVED': return { key: 'status.APPROVED', color: 'var(--cafe-status-info)', noteKey: null };
-    case 'COMPLETED': return { key: 'status.COMPLETED', color: 'var(--cafe-status-success)', noteKey: null };
-    default: return { key: 'status.REJECTED', color: 'var(--cafe-status-error)', noteKey: null };
+    case 'PENDING_APPROVAL': return { key: 'status.PENDING_APPROVAL', color: 'warning', noteKey: null };
+    case 'APPROVED': return { key: 'status.APPROVED', color: 'info', noteKey: null };
+    case 'COMPLETED': return { key: 'status.COMPLETED', color: 'success', noteKey: null };
+    default: return { key: 'status.REJECTED', color: 'error', noteKey: null };
   }
 }
 

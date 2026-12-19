@@ -4,7 +4,7 @@ import { shiftCode } from '../../shifts/fixture.ts';
 import { paymentFixturePolicy, type PaymentFixturePolicy } from '../fixtures/payment.fixture.ts';
 import { PaymentError } from './payment-error.ts';
 import type {
-  Payment, PaymentMethod, PaymentRefund, PaymentRefundStatus, PaymentStatus, Receipt, ReceiptChannel, ReconciliationReason,
+  Payment, PaymentMethod, PaymentRefund, PaymentStatus, Receipt, ReceiptChannel, ReconciliationReason,
 } from '../schemas/payment.schema.ts';
 
 /** GIAO_DICH. `orderId` is kept for a pending or 4a collection too, which the ERD cannot store (G14). */
@@ -36,11 +36,11 @@ export type FixtureRefundResolvers = {
   /** The order's refund requests, oldest first (BH06, D10). */
   requestsOf: (orderId: number) => PaymentRefund[];
   /** The latest request on a collection that is not rejected (BH05Reconcile). */
-  requestOf: (paymentId: number) => { id: number; code: string; status: PaymentRefundStatus } | null;
+  requestOf: (paymentId: number) => Payment['refundRequest'];
   /** Completed refunds a shift paid, by method (S5): cash leaves its drawer. */
   refundedBy: (shiftId: number) => { cash: number; transfer: number };
   /** Requests neither completed nor rejected (S7 backlog). */
-  open: () => { id: number; code: string; orderId: number | null; amount: number; status: 'PENDING_APPROVAL' | 'APPROVED' | 'FAILED' }[];
+  open: () => { id: number; code: string; orderId: number | null; amount: number; status: 'PENDING_APPROVAL' | 'APPROVED' | 'PROCESSING' | 'FAILED' }[];
 };
 
 /** PHAN_BO_THU: the part of a confirmed collection that pays one source of the order. */

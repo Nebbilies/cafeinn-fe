@@ -46,7 +46,7 @@ export function VerificationDialog({ opened, title, email, conditions = null, re
   };
 
   return (
-    <Modal opened={opened} onClose={onBack} size={440} centered title={title} closeButtonProps={{ 'aria-label': t('roomBookings.close') }}>
+    <Modal opened={opened} onClose={onBack} size={440} centered title={title} closeOnEscape={!verifying} closeOnClickOutside={!verifying} closeButtonProps={{ 'aria-label': t('roomBookings.close'), disabled: verifying }}>
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
           <Text size="sm" c="dimmed">{t('roomBookings.verify.sentTo', { email })}</Text>
@@ -66,7 +66,7 @@ export function VerificationDialog({ opened, title, email, conditions = null, re
           {error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{error}</Text>}
           {notice && !error && <Text size="sm" c="dimmed" role="status">{notice}</Text>}
           <Group gap="sm">
-            <Button variant="default" size="md" onClick={onBack}>{t('roomBookings.verify.back')}</Button>
+            <Button variant="default" size="md" disabled={verifying} onClick={onBack}>{t('roomBookings.verify.back')}</Button>
             <Button variant="default" size="md" loading={resending} disabled={verifying || waitSeconds > 0} onClick={() => { setCode(''); onResend(); }}>
               {waitSeconds > 0 ? t('roomBookings.verify.resendIn', { seconds: waitSeconds }) : t('roomBookings.verify.resend')}
             </Button>

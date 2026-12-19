@@ -44,11 +44,11 @@ function BacklogRow({ entry }: { entry: BacklogEntry }) {
       <div className={classes.entryText}>
         {href ? <Anchor component={Link} href={href} size="sm" fw={600}>{entry.code}</Anchor> : <Text span size="sm" fw={600}>{entry.code}</Text>}
         {location && <span>{location}</span>}
-        {entry.kind === 'RENTAL' ? (
+        {entry.kind === 'RENTAL' || entry.kind === 'REFUND' || entry.kind === 'PAYMENT' ? (
           <Badge
             size="sm"
             variant="light"
-            color={entry.state === 'IN_USE' ? 'var(--cafe-status-info)' : 'var(--cafe-status-warning)'}
+            color={entry.state === 'IN_USE' || entry.state === 'APPROVED' ? 'info' : 'warning'}
             className={classes.roomStatus}
             classNames={{ label: classes.roomStatusLabel }}
           >

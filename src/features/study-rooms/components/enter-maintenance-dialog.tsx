@@ -14,6 +14,8 @@ import { studyRoomErrorCode, studyRoomErrorKey } from '../api/study-rooms.querie
 import { useMaintenanceImpact, useStudyRooms } from '../hooks/use-study-rooms';
 import { useEnterMaintenance } from '../hooks/use-study-room-mutations';
 import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
+import { bookingCode } from '@/features/room-bookings';
 
 // Rooms a held booking can move to: active rooms; the server checks capacity and the slot.
 const targetCriteria = { ...emptyStudyRoomCriteria, status: 'ACTIVE' as const, pageSize: 50 };
@@ -97,8 +99,15 @@ function EnterMaintenanceBody({ room, onClose, onEntered }: { room: StudyRoom; o
           <Paper key={booking.id} withBorder p="sm" radius="md">
             <Stack gap="xs">
               <Group justify="space-between" gap="xs">
-                <Text size="sm" fw={600}>{booking.contactName}</Text>
-                <Text size="sm" c="dimmed">{formatStayWindow(booking.expectedCheckinAt, booking.expectedCheckoutAt)} · {t('studyRooms.maintenance.guests', { count: booking.guestCount })}</Text>
+                <Group gap="xs">
+                  <Text size="sm" fw={600}>{bookingCode(booking.id)}</Text>
+                  <Text size="sm">{booking.contactName}</Text>
+                </Group>
+                <Group gap="xs" c="dimmed">
+                  <CafeIcon name="clock" />
+                  <Text size="sm">{formatStayWindow(booking.expectedCheckinAt, booking.expectedCheckoutAt)}</Text>
+                  <Text size="sm">{t('studyRooms.maintenance.guests', { count: booking.guestCount })}</Text>
+                </Group>
               </Group>
               {booking.manualContactPhone && <Text size="xs" c="dimmed">{t('studyRooms.maintenance.noEmail', { phone: booking.manualContactPhone })}</Text>}
               <SegmentedControl
@@ -115,7 +124,7 @@ function EnterMaintenanceBody({ room, onClose, onEntered }: { room: StudyRoom; o
                   placeholder={t('studyRooms.maintenance.targetPlaceholder')}
                   comboboxProps={{ withinPortal: false }}
                   value={choice.targetRoomId === null ? null : String(choice.targetRoomId)}
-                  data={(targets.data?.items ?? []).filter((item) => item.id !== room.id).map((item) => ({ value: String(item.id), label: `${item.code} · ${item.name}` }))}
+                  data={(targets.data?.items ?? []).filter((item) => item.id !== room.id).map((item) => ({ value: String(item.id), label: `${item.name} (${item.code})` }))}
                   onChange={(value) => setChoice(booking.id, transferChoice(value === null ? null : Number(value)))}
                 />
               )}

@@ -92,7 +92,7 @@ export const paymentSchema = z.object({
   shift: shiftRef,
   createdAt: isoInstant,
   /** The latest refund request on this collection that is not rejected (BH05Reconcile, F20). */
-  refundRequest: z.object({ id, code: z.string(), status: paymentRefundStatusSchema }).nullable(),
+  refundRequest: z.object({ id, code: z.string(), status: paymentRefundStatusSchema, processing: z.boolean().optional() }).nullable(),
   /** Set when a full refund resolved a collection in reconciliation (F20). */
   resolvedAt: isoInstant.nullable(),
 }).refine(

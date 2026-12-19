@@ -3,6 +3,7 @@
 import { Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { estimateSelection, formatLocalDate, formatTimeRange, type LocalDate } from '../room-schedule';
 import classes from './room-booking.module.css';
 
@@ -33,9 +34,17 @@ export function BookingSlotSummary({ slot, showCapacity = false }: { slot: Booki
   ];
   return (
     <>
-      <Text component="h2" fz="xl" fw={600}>{slot.room.code} · {slot.room.name}</Text>
+      <div>
+        <Text component="h2" fz="xl" fw={600}>{slot.room.name}</Text>
+        <Text size="sm" c="dimmed">{slot.room.code}</Text>
+      </div>
       <dl className={classes.fields}>
-        {rows.map(([label, value]) => <div key={label} className={classes.field}><dt>{label}</dt><dd>{value}</dd></div>)}
+        {rows.map(([label, value], index) => (
+          <div key={label} className={classes.field}>
+            <dt className={classes.fieldLabel}>{index < 2 && <CafeIcon name={index === 0 ? 'calendar' : 'clock'} />}{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
       </dl>
       {short && <Text size="sm" className={classes.warning} role="status">{t('roomBookings.belowMinimumNotice', { minutes: slot.room.minimumDurationMinutes })}</Text>}
     </>

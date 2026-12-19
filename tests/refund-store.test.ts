@@ -312,15 +312,22 @@ test('F20 a collection in reconciliation is refunded only in full; completing it
   assert.equal(dump(env), before);
   const request = env.refunds.createRefundRequest({ target: { kind: 'COLLECTION', paymentId: mismatch.id }, amount: 100_000, items: [], reason: 'Sai số tiền', requestId: env.id() });
   assert.deepEqual([request.source.kind, request.order?.id, request.amount], ['COLLECTION', order.id, 100_000]);
-  assert.deepEqual(env.payments.getPayment(mismatch.id).payment.refundRequest, { id: request.id, code: request.code, status: 'PENDING_APPROVAL' });
+  assert.deepEqual(env.payments.getPayment(mismatch.id).payment.refundRequest, { id: request.id, code: request.code, status: 'PENDING_APPROVAL', processing: false });
   assert.equal(env.refunds.getUnresolvedCollections({ page: 1, pageSize: 20 }).items[0].refundable, false);
   rejects(() => env.refunds.createRefundRequest({ target: { kind: 'COLLECTION', paymentId: mismatch.id }, amount: 100_000, items: [], reason: 'Lần hai', requestId: env.id() }), 'REFUND_AMOUNT_EXCEEDED', { refundable: 0 });
   env.approve(request.id);
+  assert.equal(env.payments.getPayment(mismatch.id).payment.refundRequest?.processing, false);
   env.execute(request.id, 'BANK_TRANSFER');
+  const pending = env.refunds.getUnresolvedCollections({ page: 1, pageSize: 20 }).items[0].payment.refundRequest;
+  assert.deepEqual(pending, { id: request.id, code: request.code, status: 'APPROVED', processing: true });
+  assert.equal(env.state.refunds.open().find((item) => item.id === request.id)?.status, 'PROCESSING');
+  env.refunds.recordRefundResult(request.id, { outcome: 'UNKNOWN', requestId: env.id() });
+  assert.deepEqual(env.payments.getPayment(mismatch.id).payment.refundRequest, pending);
   env.refunds.recordRefundResult(request.id, { outcome: 'SUCCEEDED', bankReference: 'FT-BACK-1', requestId: env.id() });
   const summary = env.payments.getPaymentSummary(order.id);
   assert.deepEqual([summary.paymentState, summary.unresolvedPayments.length, summary.allowedActions], ['UNPAID', 0, ['PAY_CASH', 'PAY_QR']]);
   assert.ok(env.payments.getPayment(mismatch.id).payment.resolvedAt);
+  assert.equal(env.payments.getPayment(mismatch.id).payment.refundRequest?.processing, false);
   assert.equal(env.orders.getOrder(order.id).amounts.paid, 0); // no effect on revenue
   assert.deepEqual(env.refunds.getUnresolvedCollections({ page: 1, pageSize: 20 }).items.map((item) => item.reason), ['REFERENCE_MISMATCH']);
   assert.ok(env.pos.shift.current);

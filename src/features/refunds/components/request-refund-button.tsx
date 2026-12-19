@@ -1,12 +1,13 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Badge, Button, Group, Text, type ButtonProps } from '@mantine/core';
+import { Button, Group, Text, type ButtonProps } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import type { Payment } from '@/features/payments/schemas/payment.schema';
-import { refundEntryState, refundStatusView } from '../refund-view';
+import { refundEntryState } from '../refund-view';
+import { RefundStatusBadge } from './refund-status-badge';
 import { RefundRequestDialog, type RefundDialogTarget } from './refund-request-dialog';
 
 /**
@@ -38,11 +39,11 @@ export function RequestRefundButton({ target, size = 'sm', variant = 'default' }
 export function CollectionRefundAction({ payment, orderId }: { payment: Payment; orderId: number | null }) {
   const { t } = useTranslation('refunds');
   if (payment.refundRequest) {
-    const status = refundStatusView({ status: payment.refundRequest.status, processing: payment.refundRequest.status === 'FAILED' });
+    const request = payment.refundRequest;
     return (
       <Group gap="xs" role="status">
-        <Text size="sm">{t('request.existing', { code: payment.refundRequest.code })}</Text>
-        <Badge color={status.color} variant="light" tt="none">{t(status.key)}</Badge>
+        <Text size="sm">{t('request.existing', { code: request.code })}</Text>
+        <RefundStatusBadge request={{ ...request, processing: request.processing ?? request.status === 'FAILED' }} />
       </Group>
     );
   }

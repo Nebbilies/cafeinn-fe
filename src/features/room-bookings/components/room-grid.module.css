@@ -20,7 +20,7 @@
   border-top: 1px solid var(--cafe-border-default);
 }
 .roomName { overflow: hidden; font-size: var(--mantine-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
-.roomCapacity { font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
+.roomCapacity { display: flex; flex-wrap: wrap; column-gap: .5rem; font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
 
 .viewport { flex: 1; min-width: 0; overflow-x: auto; border-left: 1px solid var(--cafe-border-default); overscroll-behavior-x: contain; }
 .timeline { width: calc(var(--grid-cell) * var(--grid-slots)); min-width: 100%; }
@@ -68,6 +68,8 @@
   pointer-events: none;
 }
 .block { text-align: center; border-right: 1px solid var(--cafe-border-default); }
+.block:has(.blockState) { line-height: 1.25; align-content: center; }
+.blockState { display: block; overflow: hidden; color: var(--cafe-text-dimmed); text-overflow: ellipsis; }
 .block[data-tone='busy'], .block[data-tone='held'] { background: var(--cafe-background-primary-light); color: var(--cafe-text-primary); }
 .block[data-tone='in-use'] { background: var(--cafe-background-body); color: var(--cafe-text-default); }
 .block[data-tone='awaiting'] { background: var(--cafe-background-filled); color: var(--cafe-text-dimmed); }

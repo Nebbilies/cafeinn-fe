@@ -62,12 +62,12 @@ export function GuestLookupPage() {
   const verify = (code: string) => {
     if (!verification) return;
     void singleFlight(() => exchange.mutateAsync({ email: email.trim(), challenge: verification.challenge, code })
-      .then(({ accessToken }) => lookup.mutateAsync({ accessToken }).then((result) => {
+      .then(({ accessToken }) => {
         setAccess(accessToken);
-        setFound(result);
         setVerifying(false);
         setVerification(null);
-      }))
+        return loadBookings(accessToken);
+      })
       .catch(() => undefined));
   };
 
@@ -76,10 +76,22 @@ export function GuestLookupPage() {
     setAccess(null);
     setCancelling(null);
     setVerification(null);
+    setVerifying(false);
+    requestCode.reset();
     cancel.reset();
     exchange.reset();
     lookup.reset();
     setPageError(errorKey);
+  };
+
+  const loadBookings = (accessToken: string) => lookup.mutateAsync({ accessToken }).then(
+    setFound,
+    (error) => {
+      if (apiErrorCode(error) === 'BOOKING_ACCESS_REQUIRED') restart(roomBookingErrorKey(error));
+    },
+  );
+  const retryLookup = () => {
+    if (access) void singleFlight(() => loadBookings(access));
   };
 
   const confirmCancel = () => {
@@ -98,21 +110,30 @@ export function GuestLookupPage() {
         else if (code === 'BOOKING_NOT_CANCELLABLE' || code === 'BOOKING_NOT_FOUND') {
           setCancelling(null);
           cancel.reset();
-          lookup.mutate({ accessToken: access }, { onSuccess: setFound, onError: () => restart('roomBookings.apiErrors.BOOKING_ACCESS_REQUIRED') });
           setToast({ id: Date.now(), text: t(roomBookingErrorKey(error)) });
+          return loadBookings(access);
         }
       },
     );
   };
 
   const verifyError = exchange.error ? t(roomBookingErrorKey(exchange.error))
-    : lookup.error && verifying ? t(roomBookingErrorKey(lookup.error))
-      : requestCode.error && verifying ? t(roomBookingErrorKey(requestCode.error)) : null;
+    : requestCode.error && verifying ? t(roomBookingErrorKey(requestCode.error)) : null;
 
   return (
     <div className={classes.page}>
       <Text component="h1" className={classes.pageTitle}>{t('roomBookings.lookup.title')}</Text>
-      {!found ? (
+      {access && <Text size="sm" c="dimmed">{t('roomBookings.lookup.resultFor', { email: email.trim() })}</Text>}
+      {access && lookup.isPending && <Text size="sm" role="status">{t('roomBookings.lookup.loading')}</Text>}
+      {access && lookup.error && (
+        <Stack gap="xs" align="flex-start">
+          <Text size="sm" c="var(--cafe-status-error)" role="alert">
+            {t(apiErrorCode(lookup.error) === 'RATE_LIMITED' ? roomBookingErrorKey(lookup.error) : 'roomBookings.lookup.loadError')}
+          </Text>
+          <Button variant="default" onClick={retryLookup}>{t('roomBookings.grid.retry')}</Button>
+        </Stack>
+      )}
+      {!access ? (
         <>
           <Text size="sm" c="dimmed">{t('roomBookings.lookup.description')}</Text>
           {pageError && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(pageError)}</Text>}
@@ -136,9 +157,8 @@ export function GuestLookupPage() {
             </form>
           </Paper>
         </>
-      ) : (
+      ) : found && (
         <>
-          <Text size="sm" c="dimmed">{t('roomBookings.lookup.resultFor', { email: email.trim() })}</Text>
           {found.bookings.length === 0 ? (
             <div className={classes.stateBox}>
               <Text size="sm">{t('roomBookings.lookup.empty')}</Text>
@@ -147,15 +167,15 @@ export function GuestLookupPage() {
           ) : found.bookings.map((booking) => (
             <BookingCard key={booking.bookingCode} booking={booking}>
               {booking.status === 'HELD' && Date.parse(booking.cancellationDeadlineAt) > now.getTime() ? (
-                <Button variant="default" size="sm" w={240} maw="100%" onClick={() => { cancel.reset(); setCancelling(booking); }}>{t('roomBookings.cancel.action')}</Button>
+                <Button variant="default" size="sm" w={240} maw="100%" disabled={lookup.isPending} onClick={() => { cancel.reset(); setCancelling(booking); }}>{t('roomBookings.cancel.action')}</Button>
               ) : booking.status === 'HELD' ? (
                 <Text size="sm" c="dimmed">{t('roomBookings.lookup.cancelClosed')}</Text>
               ) : null}
             </BookingCard>
           ))}
-          <Button variant="default" size="md" onClick={() => restart(null)}>{t('roomBookings.lookup.another')}</Button>
         </>
       )}
+      {access && <Button variant="default" size="md" w="fit-content" disabled={lookup.isPending} onClick={() => restart(null)}>{t('roomBookings.lookup.another')}</Button>}
 
       {verification && (
         <VerificationDialog
@@ -165,7 +185,7 @@ export function GuestLookupPage() {
           email={email.trim()}
           conditions={verification.conditions}
           resendAvailableAt={verification.issuedAt + 60_000}
-          verifying={exchange.isPending || lookup.isPending}
+          verifying={exchange.isPending}
           resending={requestCode.isPending}
           error={verifyError}
           notice={resent ? t('roomBookings.verify.resent') : null}

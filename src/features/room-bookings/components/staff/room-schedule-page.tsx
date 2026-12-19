@@ -18,6 +18,7 @@ import { useNow } from '../../hooks/use-now';
 import { useCreateStaffBooking } from '../../hooks/use-room-booking-mutations';
 import { useWalkInRoomRental } from '../../hooks/use-room-rental-mutations';
 import { useRoomPage } from '../../hooks/use-room-page';
+import { useRoomSlot } from '../../hooks/use-room-availability';
 import { useRoomSchedule } from '../../hooks/use-room-schedule';
 import { cellStatesOf, contactsOf } from '../../room-availability-view';
 import {
@@ -83,19 +84,23 @@ export function RoomSchedulePage() {
   const range = grid.selection.selection && data ? selectionRange(grid.selection.selection, date, slots) : null;
   const stale = Boolean(range && data && !isSelectionStillFree(grid.selection, selectedRoom && cellStatesOf(selectedRoom.slots, now, { allowCurrentCell: true })));
   const inWindow = data ? isDateInWindow(date, data.bookingWindow) : false;
-  // A range that starts at the current cell is for walk-in check-in only (D2, D12).
-  const walkInOnly = grid.selection.selection?.walkInOnly === true;
-  const canBook = Boolean(range && selectedRoom && !stale && inWindow && !walkInOnly);
+  // Live staff bookings can start in the current cell (B6). Fixtures reserve it for walk-in.
+  const walkInOnly = !liveRoomsEnabled && grid.selection.selection?.walkInOnly === true;
+  const window = range && !stale && inWindow && !walkInOnly
+    ? { startTime: range.startTime, endTime: range.endTime } : null;
+  const quote = useRoomSlot({ audience: 'staff', date, guestCount: guests, roomId: selectedRoom?.id ?? 0, window });
+  const estimate = window && !quote.isError ? quote.data?.room.estimate : undefined;
+  const canBook = Boolean(estimate && !stale);
   const canWalkIn = Boolean(range && selectedRoom && !stale && walkInOnly);
 
   const errorKey = grid.selection.error
     ? `roomBookings.selection.errors.${grid.selection.error}`
-    : stale ? 'roomBookings.selection.errors.RANGE_UNAVAILABLE'
+    : stale || (window && quote.data === null) ? 'roomBookings.selection.errors.RANGE_UNAVAILABLE'
       : range && data && !inWindow ? 'roomBookings.staff.outsideWindow'
-        : pageError;
+        : window && quote.isError ? 'roomBookings.selection.priceError' : pageError;
 
   const slot: BookingSlot | null = dialog && range && selectedRoom
-    ? { room: selectedRoom, date, ...range, ...(dialog === 'walkIn' && walkInStart ? { start: walkInStart, minutes: walkInEstimateMinutes(range.minutes, selectedRoom.minimumDurationMinutes) } : {}) }
+    ? { room: selectedRoom, date, ...range, estimate, ...(dialog === 'walkIn' && walkInStart ? { start: walkInStart, minutes: walkInEstimateMinutes(range.minutes, selectedRoom.minimumDurationMinutes) } : {}) }
     : null;
 
   const changeDate = (value: LocalDate) => { setDate(value); setPageError(null); };
@@ -116,8 +121,8 @@ export function RoomSchedulePage() {
       };
     }
     const status = block.status === 'IN_USE' ? t('roomBookings.legend.in-use') : t('roomBookings.legend.awaiting');
-    // BH08: "DP001 · Đang dùng" for a booked rental, "Đang dùng" for a walk-in, "Chờ sẵn sàng" after checkout.
-    const label = block.status === 'IN_USE' && block.bookingCode ? `${block.bookingCode} · ${status}` : status;
+    const bookingCode = block.status === 'IN_USE' ? block.bookingCode : undefined;
+    const label = bookingCode ?? status;
     const rentalId = block.rentalId;
     return {
       key: rentalId === undefined ? `${block.kind}-${index}-${block.startsAt}` : `rental-${rentalId}`,
@@ -125,7 +130,8 @@ export function RoomSchedulePage() {
       end: block.endsAt,
       tone: block.status === 'IN_USE' ? 'in-use' : 'awaiting',
       label,
-      description: [label, block.contactName, time].filter(Boolean).join(' · '),
+      secondaryLabel: bookingCode ? status : undefined,
+      description: [bookingCode, status, block.contactName, time].filter(Boolean).join(', '),
       onClick: rentalId === undefined ? undefined : () => { createBooking.reset(); walkIn.reset(); setRentalFor(rentalId); },
     };
   };
@@ -239,19 +245,12 @@ export function RoomSchedulePage() {
           {data && <ContactsPanel contacts={contactsOf(data.items)} />}
         </Paper>
         <SelectionSummary
-          title={range && selectedRoom ? `${selectedRoom.code} · ${selectedRoom.name} · ${range.startTime}–${range.endTime}` : null}
-          detail={range && selectedRoom
-            ? [
-              t('roomBookings.selection.detail', {
-                duration: formatDuration(range.minutes),
-                price: formatMoney(estimateSelection(selectedRoom, range.minutes).amount),
-              }),
-              ...(estimateSelection(selectedRoom, range.minutes).belowMinimum
-                ? [t('roomBookings.selection.minimumCharge', { duration: formatDuration(selectedRoom.minimumDurationMinutes) })]
-                : []),
-              ...(walkInOnly && !liveRoomsEnabled ? [t('roomBookings.rental.walkIn.onlyWalkIn')] : []),
-            ].join(' · ')
-            : null}
+          selection={range && selectedRoom ? { ...range, room: selectedRoom } : null}
+          amount={walkInOnly && range && selectedRoom ? estimateSelection(selectedRoom, range.minutes).amount : estimate?.amount}
+          pricePending={Boolean(window && quote.isPending)}
+          retryPrice={window && quote.isError && <Button variant="subtle" size="compact-sm" onClick={() => void quote.refetch()}>{t('roomBookings.grid.retry')}</Button>}
+          note={walkInOnly ? t('roomBookings.rental.walkIn.onlyWalkIn') : range && selectedRoom && range.minutes < selectedRoom.minimumDurationMinutes
+            ? t('roomBookings.selection.minimumCharge', { duration: formatDuration(selectedRoom.minimumDurationMinutes) }) : undefined}
           errorKey={errorKey}
           actions={<Button variant="default" size="sm" onClick={grid.clear}>{t('roomBookings.selection.clear')}</Button>}
         />

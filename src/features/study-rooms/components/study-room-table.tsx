@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Table } from '@mantine/core';
+import { Badge, Button, Table } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import type { StudyRoom } from '../types/study-room.types.ts';
@@ -43,10 +43,10 @@ export function StudyRoomTable({ rooms, loading = false, onDetail, onEdit, onDel
           ) : rooms.map((room) => (
             <Table.Tr key={room.id}>
               <Table.Td className={classes.code}>{room.code}</Table.Td>
-              <Table.Td className={classes.name}><div className={classes.nameText} title={room.name}>{room.name}</div></Table.Td>
+              <Table.Td className={classes.name}><div className={classes.nameText} title={room.name}><strong>{room.name}</strong></div></Table.Td>
               <Table.Td className={classes.capacity}>{room.capacity}</Table.Td>
               <Table.Td className={classes.rate}>{formatMoney(room.hourlyRate)}</Table.Td>
-              <Table.Td className={classes.status}>{t(`studyRooms.status.${room.status}`)}</Table.Td>
+              <Table.Td className={classes.status}><Badge variant="light" color={room.status === 'ACTIVE' ? 'success' : 'warning'} size="sm" tt="none">{t(`studyRooms.status.${room.status}`)}</Badge></Table.Td>
               <Table.Td className={classes.actions}>
                 <div className={classes.rowActions}>
                   <Button variant="default" size="sm" classNames={rowButtonClassNames} px={8} leftSection={<CafeIcon name="eye" />} onClick={() => onDetail(room)} aria-label={t('studyRooms.rowAction', { action: t('studyRooms.actions.detail'), name: room.name })}>

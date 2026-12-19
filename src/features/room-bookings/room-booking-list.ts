@@ -3,6 +3,8 @@ import type { RoomBookingListCriteria } from './types/room-booking.types.ts';
 import { normalizeSearchText } from '../../shared/utils/list-query.ts';
 import { normalizePhone } from './schemas/room-booking.schema.ts';
 
+export const bookingCode = (id: number) => `DP${String(id).padStart(3, '0')}`;
+
 export const emptyRoomBookingCriteria: RoomBookingListCriteria = {
   page: 1, pageSize: 10, search: '', status: null, roomId: null, sort: 'start-desc',
 };

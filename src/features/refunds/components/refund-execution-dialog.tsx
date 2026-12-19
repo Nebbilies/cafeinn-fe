@@ -50,7 +50,7 @@ function ExecutionBody({ id, onClose, onDone }: { id: number; onClose: () => voi
       {note && <Text size="sm" role="status">{note}</Text>}
       {actions.includes('EXECUTE') && <Execute request={request} onDone={(text, done) => { onDone(text); setNote(done.status === 'COMPLETED' ? text : t('execution.transferStarted')); }} />}
       {actions.includes('RECORD_RESULT') && <RefundResultForm request={request} onDone={(text) => { onDone(text); setNote(text); }} />}
-      <Group justify="flex-end">
+      <Group justify="flex-end" className={classes.dialogFooter}>
         <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('close')}</Button>
       </Group>
     </Stack>

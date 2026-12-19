@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { formatRefundTime, netAmount, refundStatusView, sourceText } from '../refund-view';
+import { formatRefundTime, netAmount, refundStatusView, sourceView } from '../refund-view';
 import type { RefundRequest } from '../schemas/refund.schema';
 import { RefundStatusBadge } from './refund-status-badge';
 import classes from './refunds.module.css';
@@ -15,46 +15,54 @@ export function RefundRequestDetail({ request }: { request: RefundRequest }) {
   const formatMoney = useFormatMoney();
   const status = refundStatusView(request);
   const { refund, decision, sourceAmounts } = request;
-  type Row = [string, ReactNode];
-  const rows: Row[] = [
+  const source = sourceView(request.source);
+  const collection: Row[] = [
     [t('detail.order'), request.order?.code ?? t('list.noOrder')],
     [t('detail.collection'), request.payment.code],
     [t('detail.method'), t(`methods.${request.payment.method}`)],
     [t('detail.shift'), request.payment.shift.code],
-    [t('detail.source'), sourceText(request.source, t)],
+    [t('detail.source'), source.key ? <>{t(source.key)}{source.detail && <Text size="xs" c="dimmed">{source.detail}</Text>}</> : source.detail],
     [t('detail.sourceCollected'), formatMoney(sourceAmounts.collected)],
     [t('detail.sourceRefunded'), formatMoney(sourceAmounts.refunded)],
     [t('detail.sourceHeld'), formatMoney(sourceAmounts.held)],
-    [t('detail.amount'), <strong key="amount">{formatMoney(request.amount)}</strong>],
+  ];
+  const requested: Row[] = [
     [t('detail.reason'), request.reason],
     [t('detail.requestedBy'), request.requestedBy.name],
     [t('detail.requestedAt'), formatRefundTime(request.requestedAt)],
   ];
+  const outcome: Row[] = [];
   if (decision) {
-    rows.push([t('detail.decidedBy'), decision.by.name], [t('detail.basis'), decision.basis], [t('detail.decidedAt'), formatRefundTime(decision.at)]);
+    outcome.push([t('detail.decidedBy'), decision.by.name], [t('detail.basis'), decision.basis], [t('detail.decidedAt'), formatRefundTime(decision.at)]);
   }
   if (refund) {
-    rows.push([t('detail.refundMethod'), t(`methods.${refund.method}`)], [t('detail.refundShift'), refund.shift.code]);
-    if (refund.completedAt) rows.push([t('detail.refundTime'), formatRefundTime(refund.completedAt)]);
-    if (refund.bankReference) rows.push([t('detail.bankReference'), refund.bankReference]);
+    outcome.push([t('detail.refundMethod'), t(`methods.${refund.method}`)], [t('detail.refundShift'), refund.shift.code]);
+    if (refund.completedAt) outcome.push([t('detail.refundTime'), formatRefundTime(refund.completedAt)]);
+    if (refund.bankReference) outcome.push([t('detail.bankReference'), refund.bankReference]);
   }
   if (request.status === 'COMPLETED') {
-    rows.push(
+    outcome.push(
       [t('detail.original'), formatMoney(request.payment.amount)],
       [t('detail.refunded'), formatMoney(request.amount)],
       [t('detail.net'), formatMoney(netAmount(request.payment.amount, request.amount))],
     );
   }
   return (
-    <Stack gap="sm">
-      <Group gap="sm">
-        <Text fw={600}>{t('detail.title', { code: request.code })}</Text>
-        <RefundStatusBadge request={request} />
+    <Stack gap="md">
+      <Group justify="space-between" gap="sm" align="flex-start" className={classes.requestHeading}>
+        <Stack gap={4} align="flex-start">
+          <Text component="h2" fw={600}>{t('detail.title', { code: request.code })}</Text>
+          <RefundStatusBadge request={request} />
+        </Stack>
+        <dl className={classes.heroAmount}>
+          <dt>{t('detail.amount')}</dt>
+          <dd>{formatMoney(request.amount)}</dd>
+        </dl>
       </Group>
-      {status.noteKey && <Text size="sm" c="dimmed">{t(status.noteKey)}</Text>}
-      <dl className={classes.facts}>
-        {rows.map(([label, value]) => <div key={label} className={classes.factRow}><dt>{label}</dt><dd>{value}</dd></div>)}
-      </dl>
+      {status.noteKey && <Text size="sm" c="dimmed" role="status">{t(status.noteKey)}</Text>}
+      <DetailGroup title={t('detail.collection')} rows={collection} />
+      <DetailGroup title={t('detail.requestGroup')} rows={requested} />
+      {outcome.length > 0 && <DetailGroup title={t('detail.outcomeGroup')} rows={outcome} />}
       {request.items.length > 0 && (
         <Stack gap={2}>
           <Text size="sm" fw={600}>{t('detail.items')}</Text>
@@ -63,6 +71,19 @@ export function RefundRequestDetail({ request }: { request: RefundRequest }) {
           ))}
         </Stack>
       )}
+    </Stack>
+  );
+}
+
+type Row = [string, ReactNode];
+
+function DetailGroup({ title, rows }: { title: string; rows: Row[] }) {
+  return (
+    <Stack component="section" gap="xs" className={classes.detailGroup}>
+      <Text component="h3" size="sm" fw={600}>{title}</Text>
+      <dl className={classes.facts}>
+        {rows.map(([label, value]) => <div key={label} className={classes.factRow}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
     </Stack>
   );
 }

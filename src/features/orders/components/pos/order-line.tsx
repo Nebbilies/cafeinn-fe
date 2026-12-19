@@ -29,9 +29,10 @@ export function SentLine({ order, item, onCancel }: SentLineProps) {
       </div>
       {item.notes && <span className={classes.lineMeta}>{item.notes}</span>}
       <div className={classes.lineRow}>
-        <span className={classes.lineMeta}>
-          {t('orders.pos.cart.sentQuantity', { count: item.quantity, price: formatMoney(item.unitPrice) })} · {t(status.key, status.values)}
-        </span>
+        <Group gap="xs">
+          <span className={classes.lineMeta}>{t('orders.pos.cart.sentQuantity', { count: item.quantity, price: formatMoney(item.unitPrice) })}</span>
+          <Text span size="xs" fw={600}>{t(status.key, status.values)}</Text>
+        </Group>
         {actions && (
           <Group gap={4} wrap="nowrap">
             <ActionIcon

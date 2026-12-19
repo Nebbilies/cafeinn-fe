@@ -42,6 +42,7 @@
 .row[data-detail] { padding-inline-start: .75rem; font-size: var(--mantine-font-size-xs); }
 .row[data-strong] { font-size: var(--mantine-font-size-md); font-weight: 600; }
 .row[data-strong] dt { color: var(--cafe-text-default); }
+.cashFocus .row[data-strong] dd { font-size: var(--mantine-font-size-lg); }
 
 .backlog { display: flex; flex-direction: column; gap: .25rem; }
 .backlogGroup { border-bottom: 1px solid var(--cafe-border-default); }

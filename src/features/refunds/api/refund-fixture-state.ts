@@ -149,14 +149,15 @@ export function createRefundFixtureState(payments: PaymentFixtureState) {
   payments.refunds.requestsOf = (orderId) => requests.filter((request) => request.orderId === orderId).map(paymentRefundOf);
   payments.refunds.requestOf = (paymentId) => {
     const latest = onCollection(paymentId).findLast((request) => request.status !== 'REJECTED');
-    return latest ? { id: latest.id, code: refundCode(latest.id), status: latest.status } : null;
+    return latest ? { id: latest.id, code: refundCode(latest.id), status: latest.status, processing: processing(latest) } : null;
   };
   payments.refunds.refundedBy = (shiftId) => transactions.reduce((total, item) => {
     if (item.shiftId !== shiftId || item.status !== 'SUCCEEDED') return total;
     return item.method === 'CASH' ? { ...total, cash: total.cash + item.amount } : { ...total, transfer: total.transfer + item.amount };
   }, { cash: 0, transfer: 0 });
   payments.refunds.open = () => requests.filter((request) => heldStatuses.has(request.status)).map((request) => ({
-    id: request.id, code: refundCode(request.id), orderId: request.orderId, amount: request.amount, status: request.status as 'PENDING_APPROVAL' | 'APPROVED' | 'FAILED',
+    id: request.id, code: refundCode(request.id), orderId: request.orderId, amount: request.amount,
+    status: request.status === 'APPROVED' && processing(request) ? 'PROCESSING' : request.status as 'PENDING_APPROVAL' | 'APPROVED' | 'FAILED',
   }));
 
   return {

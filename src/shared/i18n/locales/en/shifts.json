@@ -103,6 +103,7 @@
       "REFUND": {
         "PENDING_APPROVAL": "Waiting for approval",
         "APPROVED": "Approved, not refunded",
+        "PROCESSING": "Waiting for result",
         "FAILED": "Refund not successful"
       }
     }

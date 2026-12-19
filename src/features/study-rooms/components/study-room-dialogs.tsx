@@ -45,19 +45,24 @@ export function StudyRoomDetailModal({ room, onClose, onEdit, onMaintenance, onR
     });
   };
   const rows = room ? [
-    [t('studyRooms.columns.code'), room.code],
-    [t('studyRooms.columns.name'), room.name],
     [t('studyRooms.columns.capacity'), String(room.capacity)],
     [t('studyRooms.columns.hourlyRate'), formatMoney(room.hourlyRate)],
     [t('studyRooms.fields.minimumDuration'), formatMinutes(room.minimumDurationMinutes)],
     [t('studyRooms.fields.amenities'), room.amenities || '—'],
-    [t('studyRooms.columns.status'), t(`studyRooms.status.${room.status}`)],
   ] : [];
 
   return (
     <Modal opened={Boolean(room)} onClose={onClose} size={640} centered title={t('studyRooms.detailTitle')} closeButtonProps={{ 'aria-label': t('studyRooms.close') }}>
       <Stack gap="lg">
-        {room?.status === 'MAINTENANCE' && <Badge variant="light" color="warning" size="md" w="fit-content">{t('studyRooms.maintenanceStatusNote')}</Badge>}
+        {room && (
+          <Group justify="space-between" gap="xs" align="flex-start">
+            <div>
+              <Text component="h2" fz="xl" fw={600}>{room.name}</Text>
+              <Text size="sm" c="dimmed">{room.code}</Text>
+            </div>
+            <Badge variant="light" color={room.status === 'ACTIVE' ? 'success' : 'warning'} size="md" tt="none">{t(`studyRooms.status.${room.status}`)}</Badge>
+          </Group>
+        )}
         <dl className={classes.detailList}>
           {rows.map(([label, value]) => (
             <div key={label} className={classes.detailRow}><dt>{label}</dt><dd>{value}</dd></div>

@@ -19,6 +19,7 @@ import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedu
 import { roomBookingStatuses, type RoomBooking } from '../../schemas/room-booking.schema';
 import { roomBookingPageSizes, roomBookingSorts, type RoomBookingListCriteria } from '../../types/room-booking.types';
 import { shortRoomName } from '../room-grid';
+import { BookingStatusBadge } from '../booking-status-badge';
 import { BookingActionsDialog } from './booking-actions-dialog';
 import { bookingStatusKey, rentalActionToast } from '../../rental-view';
 import { BookingDetailDialog } from './booking-detail-dialog';
@@ -145,7 +146,7 @@ export function RoomBookingsListPage() {
                 ) : items.map((booking) => (
                   <Table.Tr key={booking.id}>
                     <Table.Td className={classes.colCode}>{booking.bookingCode}</Table.Td>
-                    <Table.Td className={classes.colRoom}><div className={classes.cellText}>{booking.roomCode} · {shortRoomName(booking.roomName)}</div></Table.Td>
+                    <Table.Td className={classes.colRoom}><div className={classes.cellText}>{shortRoomName(booking.roomName)}</div><span className={classes.secondary}>{booking.roomCode}</span></Table.Td>
                     <Table.Td className={classes.colTime}>
                       {formatLocalDate(vietnamDate(new Date(booking.expectedCheckinAt)))}
                       <span className={classes.secondary}>{formatTimeRange(booking.expectedCheckinAt, booking.expectedCheckoutAt)}</span>
@@ -155,7 +156,7 @@ export function RoomBookingsListPage() {
                       <span className={classes.secondary}>{booking.phone}</span>
                     </Table.Td>
                     <Table.Td className={classes.colGuests}>{booking.guestCount}</Table.Td>
-                    <Table.Td className={classes.colStatus}>{t(bookingStatusKey(booking))}</Table.Td>
+                    <Table.Td className={classes.colStatus}><BookingStatusBadge status={booking.status} label={t(bookingStatusKey(booking))} /></Table.Td>
                     <Table.Td className={classes.colActions}>
                       <Button variant="default" size="sm" px={8} leftSection={<CafeIcon name="eye" />} onClick={() => openBooking(booking)} aria-label={t('roomBookings.list.detailFor', { code: booking.bookingCode })}>
                         {t('roomBookings.list.detail')}

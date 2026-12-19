@@ -36,8 +36,11 @@ export function SalesRefundsPage() {
           <UnresolvedPanel />
         </Tabs.Panel>
       </Tabs>
-      <RefundExecutionDialog requestId={filters.request} onClose={() => navigate({ ...filters, request: null }, { tab: tab === 'unresolved' ? 'unresolved' : null })} onDone={show} />
-      <FeedbackToast message={toast} onClose={() => setToast(null)} />
+      <RefundExecutionDialog requestId={filters.request} onClose={() => {
+        navigate({ ...filters, request: null }, { tab: tab === 'unresolved' ? 'unresolved' : null });
+        setToast(null);
+      }} onDone={show} />
+      <FeedbackToast message={filters.request === null ? toast : null} onClose={() => setToast(null)} />
     </>
   );
 }

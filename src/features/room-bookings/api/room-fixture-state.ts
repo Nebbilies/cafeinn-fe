@@ -2,6 +2,7 @@ import {
   roomBookingFixturePolicy, type FixtureBooking, type FixtureOrder, type FixtureRental, type FixtureRoom,
 } from '../fixtures/room-bookings.fixture.ts';
 import { intervalsOverlap, toInstant, vietnamDate, vietnamMinutes, type Interval } from '../room-schedule.ts';
+import { bookingCode } from '../room-booking-list.ts';
 import type { CheckInBlocker, RoomRentalStatus } from '../schemas/room-rental.schema.ts';
 import type { RoomBookingPolicy } from '../types/room-booking.types.ts';
 
@@ -24,7 +25,7 @@ export const demoAccount: FixtureAccount = { id: 1, name: 'Lê Thu Trang' };
 export type RoomBlocker = 'ROOM_UNAVAILABLE' | 'ROOM_OCCUPIED' | 'ROOM_NOT_READY';
 
 export const minuteMs = 60_000;
-export const bookingCode = (id: number) => `DP${String(id).padStart(3, '0')}`;
+export { bookingCode };
 export const orderCode = (id: number) => `DH${String(id).padStart(3, '0')}`;
 
 /** Payment state of an order as the order and rental DTOs show it (BL-060, docs/payment-and-receipts.md). */

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Group, Loader, Pagination, Paper, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { refundErrorKey } from '../api/refunds.queries';
 import { useRefundRequests } from '../hooks/use-refund-requests';
 import type { RefundFilters } from '../refund-view';
@@ -42,7 +43,7 @@ export function RefundList({ scope, filters, onChange }: { scope: RefundScope; f
             data={refundFilterSchema.options.map((value) => ({ value, label: t(`list.filters.${value}`) }))}
             onChange={(value) => { const status = refundFilterSchema.safeParse(value); if (status.success) onChange({ ...filters, status: status.data, page: 1 }); }} />
           <form onSubmit={(event) => { event.preventDefault(); onChange({ ...filters, search: search.trim(), page: 1 }); }}>
-            <TextInput label={t('list.search')} size="sm" maxLength={20} value={search} onChange={(event) => setSearch(event.currentTarget.value)}
+            <TextInput label={t('list.search')} leftSection={<CafeIcon name="search" />} size="sm" maxLength={20} value={search} onChange={(event) => setSearch(event.currentTarget.value)}
               onBlur={() => { if (search.trim() !== filters.search) onChange({ ...filters, search: search.trim(), page: 1 }); }} />
           </form>
         </Group>

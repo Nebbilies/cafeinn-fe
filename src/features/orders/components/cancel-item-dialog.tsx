@@ -99,7 +99,7 @@ function CancelItemForm({ order, item, initialQuantity, context, onClose, onCanc
 
   return (
     <Stack gap="md">
-      <Text fw={600}>{item.menuItem.name}</Text>
+      <Text component="h2" fz="lg" fw={600}>{item.menuItem.name}</Text>
       <dl className={classes.detailList}>
         {(['quantity', 'preparedQuantity', 'cancelledQuantity', 'remainingQuantity'] as const).map((field) => (
           <div key={field} className={classes.detailRow}>
@@ -130,7 +130,7 @@ function CancelItemForm({ order, item, initialQuantity, context, onClose, onCanc
       {error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{error}</Text>}
       <Group justify="flex-end" gap="sm">
         <Button variant="default" size="sm" disabled={running} onClick={onClose} data-autofocus>{t('orders.cancel.back')}</Button>
-        <Button size="sm" color="var(--cafe-status-error)" disabled={max === 0} loading={running} onClick={submit}>{t('orders.cancel.confirm')}</Button>
+        <Button size="sm" color="error" disabled={max === 0} loading={running} onClick={submit}>{t('orders.cancel.confirm')}</Button>
       </Group>
     </Stack>
   );

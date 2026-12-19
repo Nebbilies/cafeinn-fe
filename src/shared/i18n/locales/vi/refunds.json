@@ -138,6 +138,8 @@
   },
   "detail": {
     "title": "Yêu cầu {{code}}",
+    "requestGroup": "Nội dung yêu cầu",
+    "outcomeGroup": "Kết quả xử lý",
     "order": "Đơn",
     "collection": "Khoản thu",
     "method": "Phương thức thu",

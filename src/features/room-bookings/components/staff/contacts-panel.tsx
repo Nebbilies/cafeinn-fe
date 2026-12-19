@@ -18,7 +18,7 @@ export function ContactsPanel({ contacts }: { contacts: StayContact[] }) {
         <ul className={classes.contactList}>
           {contacts.map((contact) => (
             <li key={contact.key} className={classes.contactRow}>
-              <span>{contact.bookingCode ? `${contact.bookingCode} · ` : ""}{contact.roomName}</span>
+              <span>{contact.bookingCode && <strong>{contact.bookingCode}</strong>}<span className={classes.secondary}>{contact.roomName}</span></span>
               <span>{formatTimeRange(contact.startsAt, contact.endsAt)}</span>
               <span>{contact.contactName}</span>
               <a href={`tel:${contact.phone.replace(/[\s.]/g, '')}`} className={classes.phone}>{contact.phone}</a>

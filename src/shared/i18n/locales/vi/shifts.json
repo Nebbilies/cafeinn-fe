@@ -103,6 +103,7 @@
       "REFUND": {
         "PENDING_APPROVAL": "Chờ duyệt",
         "APPROVED": "Đã duyệt, chưa hoàn",
+        "PROCESSING": "Chờ xử lý",
         "FAILED": "Hoàn chưa thành công"
       }
     }

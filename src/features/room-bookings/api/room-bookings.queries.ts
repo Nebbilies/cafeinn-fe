@@ -7,6 +7,14 @@ import type { AvailabilityCriteria, RoomBookingListCriteria } from '../types/roo
 import { getRoomAvailability } from './public-room-bookings.api.ts';
 import { getRoomBooking, getRoomSchedule, listRoomBookings } from './staff-room-bookings.api.ts';
 
+type RoomSlotCriteria = {
+  audience: 'guest' | 'staff';
+  date: string;
+  guestCount: number;
+  roomId: number;
+  window: NonNullable<AvailabilityCriteria['window']> | null;
+};
+
 export const roomBookingKeys = {
   availability: ['public', 'room-availability'] as const,
   availabilityFor: (criteria: AvailabilityCriteria) => [...roomBookingKeys.availability, criteria] as const,
@@ -33,6 +41,28 @@ export function roomScheduleQueryOptions(criteria: AvailabilityCriteria) {
     queryKey: roomBookingKeys.scheduleFor(criteria),
     queryFn: ({ signal }) => getRoomSchedule(criteria, signal),
     ...scheduleCache,
+  });
+}
+
+export function roomSlotQueryOptions({ audience, date, guestCount, roomId, window }: RoomSlotCriteria) {
+  const getPage = audience === 'guest' ? getRoomAvailability : getRoomSchedule;
+  const rootKey = audience === 'guest' ? roomBookingKeys.availability : roomBookingKeys.schedule;
+
+  return queryOptions({
+    queryKey: [...rootKey, 'slot', { date, guestCount, roomId, window }] as const,
+    enabled: roomId > 0 && window !== null,
+    staleTime: scheduleCache.staleTime,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      // A time filter removes busy rooms, so a room's calendar page can change.
+      for (let page = 1; ; page += 1) {
+        signal.throwIfAborted();
+        const data = await getPage({ date, guestCount, window, page, pageSize: 50 }, signal);
+        const room = data.items.find((item) => item.id === roomId);
+        if (room) return { data, room };
+        if (page >= data.pagination.totalPages) return null;
+      }
+    },
   });
 }
 

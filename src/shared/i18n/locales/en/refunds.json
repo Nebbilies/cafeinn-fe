@@ -138,6 +138,8 @@
   },
   "detail": {
     "title": "Request {{code}}",
+    "requestGroup": "Request details",
+    "outcomeGroup": "Outcome",
     "order": "Order",
     "collection": "Collection",
     "method": "Collection method",

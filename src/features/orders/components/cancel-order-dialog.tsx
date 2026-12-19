@@ -75,7 +75,7 @@ function CancelOrderForm({ order, context, onClose, onCancelled }: {
 
   return (
     <Stack gap="md">
-      <Text fw={600}>{order.code}</Text>
+      <Text component="h2" fz="lg" fw={600}>{order.code}</Text>
       {remaining.length > 0 ? (
         <Stack gap={4}>
           <Text size="sm">{t('orders.cancel.orderList')}</Text>
@@ -90,7 +90,7 @@ function CancelOrderForm({ order, context, onClose, onCancelled }: {
       {error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{error}</Text>}
       <Group justify="flex-end" gap="sm">
         <Button variant="default" size="sm" disabled={running} onClick={onClose} data-autofocus>{t('orders.cancel.back')}</Button>
-        <Button size="sm" color="var(--cafe-status-error)" disabled={state.disabled} loading={running} onClick={submit}>{t('orders.cancel.confirm')}</Button>
+        <Button size="sm" color="error" disabled={state.disabled} loading={running} onClick={submit}>{t('orders.cancel.confirm')}</Button>
       </Group>
     </Stack>
   );

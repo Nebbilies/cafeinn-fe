@@ -17,6 +17,7 @@ export type GridBlock = {
   start: string;
   end: string;
   label: string;
+  secondaryLabel?: string;
   tone: GridBlockTone;
   /** Accessible description; blocks with `onClick` become buttons (staff booking blocks). */
   description?: string;
@@ -93,8 +94,8 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, a
         <div className={classes.cornerHeader}>{t('roomBookings.grid.room')}</div>
         {rooms.map((room) => (
           <div key={room.id} className={classes.roomLabel}>
-            <span className={classes.roomName}>{room.code} · {shortRoomName(room.name)}</span>
-            <span className={classes.roomCapacity}>{t('roomBookings.guests', { count: room.capacity })}</span>
+            <span className={classes.roomName}>{shortRoomName(room.name)}</span>
+            <span className={classes.roomCapacity}><strong>{room.code}</strong>{t('roomBookings.guests', { count: room.capacity })}</span>
           </div>
         ))}
       </div>
@@ -125,7 +126,7 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, a
                         data-cell={`${row}:${index}`}
                         tabIndex={current.row === row && current.index === index ? 0 : -1}
                         aria-pressed={selected}
-                        aria-label={`${room.code} · ${slot.label}–${formatTime(slot.endMinutes)} · ${stateLabel}`}
+                        aria-label={`${room.code}, ${slot.label}–${formatTime(slot.endMinutes)}, ${stateLabel}`}
                         onFocus={() => setFocus({ row, index })}
                         onKeyDown={(event) => moveFocus(event, row, index)}
                         onClick={() => onCellSelect({ roomId: room.id, index }, cells)}
@@ -138,10 +139,12 @@ export function RoomGrid({ variant, date, hours, rooms, now, selection, label, a
                   if (!position) return null;
                   return block.onClick ? (
                     <UnstyledButton key={block.key} className={classes.block} data-tone={block.tone} style={position} onClick={block.onClick} aria-label={block.description ?? block.label} title={block.description}>
-                      {block.label}
+                      {block.label}{block.secondaryLabel && <small className={classes.blockState}>{block.secondaryLabel}</small>}
                     </UnstyledButton>
                   ) : (
-                    <div key={block.key} className={classes.block} data-tone={block.tone} style={position} aria-hidden="true" title={block.description}>{block.label}</div>
+                    <div key={block.key} className={classes.block} data-tone={block.tone} style={position} aria-hidden="true" title={block.description}>
+                      {block.label}{block.secondaryLabel && <small className={classes.blockState}>{block.secondaryLabel}</small>}
+                    </div>
                   );
                 })}
               </div>
