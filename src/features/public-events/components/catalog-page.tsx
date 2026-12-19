@@ -85,10 +85,7 @@ export function CatalogPage() {
   return (
     <Container size="lg" py="xl">
       <Stack gap="lg">
-        <Group justify="space-between">
-          <Title>{t('title')}</Title>
-          <Button component={Link} href="/booking-lookup" variant="light">{t('bookings:lookup')}</Button>
-        </Group>
+        <Title>{t('title')}</Title>
         <EventFilters applied={{ search, fromDate, toDate }}
           onChange={criteria => changePage({ ...filters, ...criteria, page: 1 })} />
         {result.isPending && <Text role="status">{t('loading')}</Text>}
