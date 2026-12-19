@@ -11,7 +11,7 @@ type NavItem = { key: 'menu' | 'events' | 'rooms' | 'contact'; icon: CafeIconNam
 
 const start: NavItem[] = [
   { key: 'menu', icon: 'menu-book', href: '/menu' },
-  { key: 'events', icon: 'calendar', href: null },
+  { key: 'events', icon: 'calendar', href: '/events' },
 ];
 const end: NavItem[] = [
   { key: 'rooms', icon: 'room', href: '/rooms' },
