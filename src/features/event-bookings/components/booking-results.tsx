@@ -3,12 +3,14 @@ import { useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { listPageSizes, ListPagination, summarizeListPage } from '@/shared/ui/list-pagination';
 import { ambiguousWrite, refreshBookings } from '../api/booking-queries';
 import type { BookingPage, Receipt } from '../schemas/booking.schema';
 import { finishAttempt, isResending, subscribeAttempts, withResendAttempt } from '../api/pending-attempt';
 import { usePendingAttempt } from '../hooks/use-pending-attempt';
 import { BookingSummary } from './booking-summary';
+import classes from './event-bookings.module.css';
 
 type Props = {
   scope: QueryKey; staffId?: number;
@@ -28,15 +30,14 @@ function BookingRow({ row, staffId, select }: {
   const previous = usePendingAttempt(key);
   const sending = useSyncExternalStore(subscribeAttempts, () => isResending(key), () => false);
   const eligible = ['HELD', 'PARTIALLY_ARRIVED'].includes(row.status) && row.deliveryStatus !== 'NO_EMAIL';
-  return <Stack gap="xs">
-    <BookingSummary booking={row} deliveryStatus={row.deliveryStatus} showDelivery={!previous} />
-    {previous && !sending && <Text role="status">{t('resendUnknown')}</Text>}
-    <Group>
-      {row.canCancel && <Button variant="light" onClick={() => select({ kind: 'cancel', code })}>{t('cancel')}</Button>}
+  return <BookingSummary booking={row} deliveryStatus={row.deliveryStatus} showDelivery={!previous}>
+    {previous && !sending && <Alert role="status" color="warning" icon={<CafeIcon name="info" />}>{t('resendUnknown')}</Alert>}
+    {(row.canCancel || eligible) && <Group gap="xs">
+      {row.canCancel && <Button variant="subtle" color="error" onClick={() => select({ kind: 'cancel', code })}>{t('cancel')}</Button>}
       {eligible && <Button variant="light" loading={sending} onClick={() => select({ kind: 'resend', code, key, previous, attemptId: crypto.randomUUID() })}>
         {t(previous && !sending ? 'separateResend' : 'resend')}</Button>}
-    </Group>
-  </Stack>;
+    </Group>}
+  </BookingSummary>;
 }
 export function BookingResults({ scope, staffId, list, cancel, resend }: Props) {
   const { t } = useTranslation('bookings');
@@ -49,6 +50,7 @@ export function BookingResults({ scope, staffId, list, cancel, resend }: Props) 
   const result = useQuery({ queryKey: [...scope, page, pageSize], queryFn: ({ signal }) => list(page, pageSize, signal),
     retry: false, gcTime: 0, staleTime: 0, refetchInterval: 30_000, refetchOnWindowFocus: true });
   const data = result.data;
+  const pagination = data && summarizeListPage(data.pagination, data.items.length);
   if (data && page > Math.max(1, data.pagination.totalPages)) setPage(Math.max(1, data.pagination.totalPages));
   const mutate = useMutation({
     retry: false, gcTime: 0, networkMode: 'always',
@@ -100,15 +102,20 @@ export function BookingResults({ scope, staffId, list, cancel, resend }: Props) 
     {data && !result.isError && <>
       {!data.items.length && <Text>{t('empty')}</Text>}
       {data.items.map(row => <BookingRow key={row.bookingCode} row={row} staffId={staffId} select={select} />)}
-      <ListPagination label={t('lookup')} summary={summarizeListPage(data.pagination, data.items.length)} pageSize={pageSize}
-        pageSizes={listPageSizes} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1); }} />
+      {pagination && pagination.total > listPageSizes[0] && <ListPagination label={t('lookup')} summary={pagination} pageSize={pageSize}
+        pageSizes={listPageSizes} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1); }} />}
+      {pagination && pagination.total > 0 && pagination.total <= listPageSizes[0] &&
+        <Text size="sm" c="dimmed" aria-live="polite">{t('common:shared.pagination.summary', pagination)}</Text>}
     </>}
-    <Modal opened={!!action} centered title={t(action?.kind ?? 'cancel')} onClose={() => { if (!mutate.isPending) setAction(null); }}>
-      {action && <Stack><Text>{action.code}</Text>
+    <Modal opened={!!action} centered title={t(action?.kind === 'resend' ? 'resend' : 'cancel')}
+      closeButtonProps={{ 'aria-label': t('common:auth.closeDialog'), disabled: mutate.isPending }}
+      onClose={() => { if (!mutate.isPending) setAction(null); }}>
+      {action && <Stack><Text fw={600} className={classes.bookingCode}>{action.code}</Text>
         {action.kind === 'resend' && <Text>{t(action.previous ? 'separateResendNote' : 'resendNote')}</Text>}
         {!!staffId && action.kind === 'cancel' && <Textarea required maxLength={255} label={t('reason')} value={reason}
           onChange={event => setReason(event.currentTarget.value)} />}
-        <Button loading={mutate.isPending} disabled={!!staffId && action.kind === 'cancel' && !reason.trim()} onClick={confirm}>{t('confirm')}</Button>
+        <Button className={classes.primaryAction} color={action.kind === 'cancel' ? 'error' : undefined}
+          loading={mutate.isPending} disabled={!!staffId && action.kind === 'cancel' && !reason.trim()} onClick={confirm}>{t('confirm')}</Button>
       </Stack>}
     </Modal>
   </Stack>;

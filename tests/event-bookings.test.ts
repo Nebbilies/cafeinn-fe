@@ -62,9 +62,23 @@ test('lookup preserves server decisions, previous arrivals and optional delivery
       assert.equal(parsed.canCancel, false);
       assert.equal(parsed.deliveryStatus, deliveryStatus);
       assert.equal(parsed.status, status);
+      assert.equal(parsed.cancelledByEvent, false);
     }
   }
   assert.equal(staffPage.safeParse({ items: [row], pagination }).success, false);
+});
+
+test('guest and staff lookups retain the cancellation cause without changing the booking status', () => {
+  const cancelled = { ...row, status: 'CANCELLED', cancelledByEvent: true };
+  const [guest] = guestPage.parse({ items: [cancelled], pagination }).items;
+  const [staff] = staffPage.parse({
+    items: [{ ...cancelled, bookingId: 123, contactName: 'Guest', email: null, phone: null, notes: null }],
+    pagination,
+  }).items;
+  assert.equal(guest.status, 'CANCELLED');
+  assert.equal(guest.cancelledByEvent, true);
+  assert.equal(staff.cancelledByEvent, true);
+  assert.equal(guestPage.safeParse({ items: [{ ...cancelled, cancelledByEvent: 'false' }], pagination }).success, false);
 });
 test('public create and verified lookup remain independent of staff cookies', async t => {
   const calls: RequestInit[] = [];

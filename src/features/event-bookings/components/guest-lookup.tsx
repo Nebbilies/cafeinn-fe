@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Alert, Anchor, Button, Container, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Container, Group, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
@@ -12,6 +12,8 @@ import type { Access, Challenge } from '../schemas/booking.schema';
 import { BookingResults } from './booking-results';
 import { useGuestAccess } from './guest-access';
 import { useDeadline, VerificationCode } from './verification-code';
+import { BookingFacts } from './booking-facts';
+import classes from './event-bookings.module.css';
 
 function VerifyEmail({ onAccess }: { onAccess: (access: Access & { email: string }) => void }) {
   const { t } = useTranslation('bookings');
@@ -39,13 +41,13 @@ function VerifyEmail({ onAccess }: { onAccess: (access: Access & { email: string
   return <Stack>
     {mutation.isError && <Alert role="alert" color="warning">{t(['errors.' + (mutation.error instanceof ApiError ? mutation.error.code : 'generic'), 'errors.generic'])}</Alert>}
     {proof ? <>
-      <Text>{email}</Text>
+      <BookingFacts facts={[{ label: t('email'), value: email }]} />
       <VerificationCode key={proof.challenge} proof={proof} busy={mutation.isPending} cooldown={cooldown}
         verify={submit} resend={() => submit()} edit={() => { setProof(null); mutation.reset(); }} />
     </> : <form onSubmit={event => { event.preventDefault(); if (ready) submit(); }}><Stack>
       <TextInput label={t('email')} value={email} required maxLength={100} type="email" autoComplete="email" disabled={mutation.isPending}
         onChange={event => setEmail(event.currentTarget.value)} />
-      <Button type="submit" loading={mutation.isPending} disabled={!ready}>{t('requestCode')}</Button>
+      <Button type="submit" className={classes.primaryAction} loading={mutation.isPending} disabled={!ready}>{t('requestCode')}</Button>
       {!ready && <Text>{t('cooldown')}</Text>}
     </Stack></form>}
   </Stack>;
@@ -60,7 +62,7 @@ export function GuestLookup() {
     <Title>{t('lookup')}</Title>
     {access.expired && <Alert role="status">{t('errors.BOOKING_ACCESS_REQUIRED')}</Alert>}
     {grant && api ? <>
-      <Button variant="subtle" onClick={() => access.replace(null)}>{t('changeEmail')}</Button>
+      <Group justify="flex-end"><Button variant="subtle" onClick={() => access.replace(null)}>{t('changeEmail')}</Button></Group>
       <BookingResults key={grant.scope} scope={[...guestBookingKey, grant.scope]}
         list={(page, size, signal) => access.run(grant, () => api.list(page, size, signal))}
         cancel={code => access.run(grant, () => api.cancel(code))} resend={code => access.run(grant, () => api.resend(code))} />
