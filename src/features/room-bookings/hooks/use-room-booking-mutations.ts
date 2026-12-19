@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { invalidateMaintenanceImpacts } from '../../study-rooms/index';
 import { apiErrorCode, roomBookingKeys, slotErrorCodes } from '../api/room-bookings.queries';
 import {
   cancelGuestBooking, createOnlineBooking, lookupBookings, requestEmailVerification,
@@ -17,6 +18,8 @@ async function refreshBookings(client: QueryClient, booking?: RoomBooking) {
     client.invalidateQueries({ queryKey: roomBookingKeys.availability }),
     client.invalidateQueries({ queryKey: roomBookingKeys.schedule }),
     client.invalidateQueries({ queryKey: roomBookingKeys.bookings }),
+    // Which bookings hold a room decides the maintenance preview.
+    invalidateMaintenanceImpacts(client),
   ]);
 }
 

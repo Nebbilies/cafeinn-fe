@@ -78,3 +78,48 @@ export function validateStudyRoomForm(values: Record<StudyRoomFormField, unknown
   }
   return { data: null, errors };
 }
+
+const instant = z.iso.datetime();
+
+/** `GET /rooms/:id/maintenance-impact`: what entering maintenance would affect. */
+export const maintenanceImpactSchema = z.object({
+  room: z.object({ id: z.int().positive(), code: z.string(), name: z.string(), status: z.enum(['ACTIVE', 'MAINTENANCE']) }),
+  /** Held bookings that still hold the room; each needs one resolution. */
+  bookings: z.array(z.object({
+    id: z.int().positive(),
+    contactName: z.string(),
+    guestCount: z.int().min(1).max(255),
+    /** The phone to call; present only for a booking without an email. */
+    manualContactPhone: z.string().nullable(),
+    expectedCheckinAt: instant,
+    expectedCheckoutAt: instant,
+  })),
+  /** Rentals in progress; any of them blocks the action. */
+  rentals: z.array(z.object({
+    id: z.int().positive(), contactName: z.string(), guestCount: z.int().min(1).max(255), checkedInAt: instant, expectedCheckoutAt: instant,
+  })),
+});
+export type MaintenanceImpact = z.infer<typeof maintenanceImpactSchema>;
+
+export const maxResolutionReasonLength = 255;
+const bookingId = z.int().positive();
+
+export const maintenanceResolutionSchema = z.discriminatedUnion('action', [
+  z.object({ bookingId, action: z.literal('TRANSFER'), targetRoomId: z.int().positive() }).strict(),
+  z.object({ bookingId, action: z.literal('CANCEL'), reason: z.string().trim().min(1).max(maxResolutionReasonLength) }).strict(),
+]);
+export type MaintenanceResolution = z.input<typeof maintenanceResolutionSchema>;
+
+/** Body of `POST /rooms/:id/enter-maintenance`: one resolution per held booking, none twice. */
+export const enterMaintenanceBodySchema = z.object({ resolutions: z.array(maintenanceResolutionSchema) }).strict()
+  .refine(({ resolutions }) => new Set(resolutions.map((item) => item.bookingId)).size === resolutions.length);
+export type EnterMaintenanceBody = z.input<typeof enterMaintenanceBodySchema>;
+
+/** Answer of enter-maintenance: guests to call, because they have no email. */
+export const enterMaintenanceResultSchema = z.object({
+  manualContacts: z.array(z.discriminatedUnion('action', [
+    z.object({ bookingId, contactName: z.string(), phone: z.string(), action: z.literal('CANCEL') }),
+    z.object({ bookingId, contactName: z.string(), phone: z.string(), action: z.literal('TRANSFER'), targetRoomId: z.int().positive() }),
+  ])),
+});
+export type EnterMaintenanceResult = z.infer<typeof enterMaintenanceResultSchema>;

@@ -1,7 +1,8 @@
 import { simulateRequest } from '../../room-bookings/index.ts';
 import {
-  studyRoomPageSchema, studyRoomSchema,
-  type CreateStudyRoomBody, type PatchStudyRoomBody, type StudyRoom, type StudyRoomPage,
+  enterMaintenanceResultSchema, maintenanceImpactSchema, studyRoomPageSchema, studyRoomSchema,
+  type CreateStudyRoomBody, type EnterMaintenanceBody, type EnterMaintenanceResult, type MaintenanceImpact, type PatchStudyRoomBody,
+  type StudyRoom, type StudyRoomPage,
 } from '../schemas/study-room.schema.ts';
 import type { StudyRoomCriteria } from '../study-room-list.ts';
 
@@ -39,3 +40,18 @@ export async function deleteStudyRoom(id: number, signal?: AbortSignal): Promise
   await simulateRequest((backend) => backend.deleteStudyRoom(id), signal);
 }
 
+
+/** GET /rooms/:id/maintenance-impact: held bookings that need a resolution and rentals that block (L6). */
+export async function getMaintenanceImpact(id: number, signal?: AbortSignal): Promise<MaintenanceImpact> {
+  return maintenanceImpactSchema.parse(await simulateRequest((backend) => backend.getMaintenanceImpact(id), signal));
+}
+
+/** POST /rooms/:id/enter-maintenance with one resolution per held booking → 200 `{ manualContacts }`; needs `rooms.manage`. */
+export async function enterMaintenance(id: number, body: EnterMaintenanceBody, signal?: AbortSignal): Promise<EnterMaintenanceResult> {
+  return enterMaintenanceResultSchema.parse(await simulateRequest((backend) => backend.enterMaintenance(id, body), signal));
+}
+
+/** POST /rooms/:id/exit-maintenance → 204; needs `rooms.manage`. */
+export async function exitMaintenance(id: number, signal?: AbortSignal): Promise<void> {
+  await simulateRequest((backend) => void backend.exitMaintenance(id), signal);
+}

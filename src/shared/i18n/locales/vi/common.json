@@ -251,9 +251,6 @@
     "createTitle": "Thêm phòng",
     "editTitle": "Sửa phòng học",
     "detailTitle": "Chi tiết bản ghi",
-    "maintenanceTitle": "Phòng tạm ngừng hoạt động",
-    "needsAction": "Cần xử lý",
-    "maintenanceNotice": "{{code}} tạm ngừng nhận đặt. Kiểm tra lịch bị ảnh hưởng trước khi mở lại.",
     "reopen": "Đánh dấu hoạt động lại",
     "deleteTitle": "Xóa bản ghi?",
     "deleteNotice": "Phòng bị xóa khỏi danh sách và lịch; mã phòng vẫn được giữ lại. Phòng đã có lịch sử thuê, lịch đặt sắp tới hoặc tiền chưa thanh toán sẽ không xóa được.",
@@ -274,7 +271,15 @@
       "ROOM_IN_USE": "Phòng đang có khách thuê nên không thể xóa.",
       "ROOM_HAS_FUTURE_BOOKING": "Phòng còn lịch đặt chưa diễn ra nên không thể xóa.",
       "ROOM_HAS_OUTSTANDING_CHARGE": "Phòng còn tiền thuê chưa thanh toán nên không thể xóa.",
-      "ROOM_HAS_RENTAL_HISTORY": "Phòng đã có lịch sử thuê nên không thể xóa."
+      "ROOM_HAS_RENTAL_HISTORY": "Phòng đã có lịch sử thuê nên không thể xóa.",
+      "ROOM_ALREADY_IN_MAINTENANCE": "Phòng đã tạm ngừng hoạt động.",
+      "ROOM_NOT_IN_MAINTENANCE": "Phòng không ở trạng thái tạm ngừng. Danh sách đã được tải lại.",
+      "ROOM_MAINTENANCE_PLAN_CHANGED": "Các lịch đặt của phòng vừa thay đổi. Kiểm tra lại cách xử lý rồi xác nhận lại.",
+      "BOOKING_NOT_RESOLVABLE": "Một lịch đặt không còn xử lý được. Kiểm tra lại rồi xác nhận lại.",
+      "ROOM_CAPACITY_EXCEEDED": "Một phòng nhận không đủ sức chứa cho khách.",
+      "BOOKING_SLOT_TAKEN": "Một phòng nhận đã có lịch trong khung giờ đó.",
+      "ROOM_UNAVAILABLE": "Một phòng nhận không còn nhận đặt.",
+      "BOOKING_POLICY_INVALID": "Cấu hình đặt phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên hệ thống."
     },
     "duration": {
       "minutes": "{{count}} phút",
@@ -283,7 +288,39 @@
     },
     "loading": "Đang tải danh sách phòng…",
     "retry": "Thử lại",
-    "maintenanceStatusNote": "Phòng đang tạm ngừng hoạt động."
+    "maintenanceStatusNote": "Phòng đang tạm ngừng hoạt động.",
+    "maintenance": {
+      "enter": "Tạm ngừng hoạt động",
+      "title": "Tạm ngừng hoạt động",
+      "intro": "Phòng {{code}} sẽ ngừng nhận đặt ngay khi xác nhận. Mỗi lịch đặt đang giữ phòng cần được chuyển sang phòng khác hoặc hủy.",
+      "noBookings": "Không có lịch đặt nào đang giữ phòng này.",
+      "guests": "{{count}} khách",
+      "noEmail": "Khách không có email. Hãy gọi {{phone}} sau khi xác nhận.",
+      "choiceLabel": "Xử lý lịch của {{name}}",
+      "transfer": "Chuyển phòng",
+      "cancel": "Hủy",
+      "targetRoom": "Phòng nhận",
+      "targetPlaceholder": "Chọn phòng",
+      "reason": "Lý do hủy",
+      "quickReasons": {
+        "broken": "Phòng hỏng",
+        "repair": "Phòng đang sửa chữa"
+      },
+      "rentalsTitle": "Phòng đang có khách thuê",
+      "rentalsHint": "Hãy hoàn tất lượt thuê trước khi tạm ngừng phòng.",
+      "blocked": {
+        "RENTAL_ACTIVE": "Không thể tạm ngừng khi phòng đang có khách thuê.",
+        "CHOICE_MISSING": "Chọn cách xử lý cho từng lịch đặt.",
+        "TARGET_MISSING": "Chọn phòng nhận cho lịch cần chuyển.",
+        "REASON_MISSING": "Nhập lý do cho lịch cần hủy.",
+        "REASON_TOO_LONG": "Lý do tối đa 255 ký tự."
+      },
+      "confirm": "Xác nhận tạm ngừng",
+      "done": "Phòng {{code}} đã tạm ngừng hoạt động.",
+      "callTitle": "Gọi cho các khách không có email",
+      "wasCancelled": "đã hủy lịch",
+      "wasMoved": "đã chuyển sang phòng số {{id}}"
+    }
   },
   "foundations": {
     "colorScheme": "Giao diện",

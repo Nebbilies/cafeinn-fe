@@ -251,9 +251,6 @@
     "createTitle": "Add room",
     "editTitle": "Edit study room",
     "detailTitle": "Record details",
-    "maintenanceTitle": "Room temporarily unavailable",
-    "needsAction": "Needs action",
-    "maintenanceNotice": "{{code}} is not accepting bookings. Check affected bookings before reopening.",
     "reopen": "Mark as active again",
     "deleteTitle": "Delete record?",
     "deleteNotice": "The room leaves the list and the calendar; its code stays reserved. A room with rental history, an upcoming booking or an unpaid charge cannot be deleted.",
@@ -274,7 +271,15 @@
       "ROOM_IN_USE": "A guest is using the room, so it cannot be deleted.",
       "ROOM_HAS_FUTURE_BOOKING": "The room has a booking that has not happened yet, so it cannot be deleted.",
       "ROOM_HAS_OUTSTANDING_CHARGE": "The room has an unpaid rental charge, so it cannot be deleted.",
-      "ROOM_HAS_RENTAL_HISTORY": "The room has rental history, so it cannot be deleted."
+      "ROOM_HAS_RENTAL_HISTORY": "The room has rental history, so it cannot be deleted.",
+      "ROOM_ALREADY_IN_MAINTENANCE": "The room is already out of service.",
+      "ROOM_NOT_IN_MAINTENANCE": "The room is not out of service. The list was reloaded.",
+      "ROOM_MAINTENANCE_PLAN_CHANGED": "The bookings of this room just changed. Check your choices and confirm again.",
+      "BOOKING_NOT_RESOLVABLE": "A booking can no longer be resolved. Check again and confirm.",
+      "ROOM_CAPACITY_EXCEEDED": "A target room does not seat the guests.",
+      "BOOKING_SLOT_TAKEN": "A target room already has a booking in that time.",
+      "ROOM_UNAVAILABLE": "A target room no longer takes bookings.",
+      "BOOKING_POLICY_INVALID": "The booking settings of the system are invalid. Tell the system administrator."
     },
     "duration": {
       "minutes_one": "{{count}} minute",
@@ -285,7 +290,40 @@
     },
     "loading": "Loading study rooms…",
     "retry": "Try again",
-    "maintenanceStatusNote": "The room is out of service."
+    "maintenanceStatusNote": "The room is out of service.",
+    "maintenance": {
+      "enter": "Put out of service",
+      "title": "Put out of service",
+      "intro": "Room {{code}} stops taking bookings as soon as you confirm. Each booking that holds the room must move to another room or be cancelled.",
+      "noBookings": "No booking holds this room.",
+      "guests_one": "{{count}} guest",
+      "guests_other": "{{count}} guests",
+      "noEmail": "The guest has no email. Call {{phone}} after confirming.",
+      "choiceLabel": "Resolve the booking of {{name}}",
+      "transfer": "Move to another room",
+      "cancel": "Cancel",
+      "targetRoom": "Target room",
+      "targetPlaceholder": "Choose a room",
+      "reason": "Cancellation reason",
+      "quickReasons": {
+        "broken": "Room is broken",
+        "repair": "Room is being repaired"
+      },
+      "rentalsTitle": "A guest is renting the room",
+      "rentalsHint": "Finish the rental before putting the room out of service.",
+      "blocked": {
+        "RENTAL_ACTIVE": "The room cannot go out of service while a guest is renting it.",
+        "CHOICE_MISSING": "Choose what to do with every booking.",
+        "TARGET_MISSING": "Choose a target room for each booking to move.",
+        "REASON_MISSING": "Enter a reason for each booking to cancel.",
+        "REASON_TOO_LONG": "The reason can have at most 255 characters."
+      },
+      "confirm": "Confirm",
+      "done": "Room {{code}} is out of service.",
+      "callTitle": "Call the guests without an email",
+      "wasCancelled": "booking cancelled",
+      "wasMoved": "moved to room no. {{id}}"
+    }
   },
   "foundations": {
     "colorScheme": "Color scheme",

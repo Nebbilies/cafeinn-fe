@@ -66,3 +66,46 @@ test('backend error codes map to study-room texts; anything else is generic', ()
   assert.equal(studyRoomErrorKey(new ApiError(500, 'SOMETHING_ELSE')), 'studyRooms.apiErrors.generic');
   assert.equal(studyRoomErrorKey(new Error('boom')), 'studyRooms.apiErrors.generic');
 });
+
+test('maintenance functions parse the backend shapes and honor an AbortSignal', async () => {
+  const impact = await api.getMaintenanceImpact(1);
+  assert.equal(impact.room.code, 'P01');
+  assert.ok(Array.isArray(impact.bookings) && Array.isArray(impact.rentals));
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(api.getMaintenanceImpact(1, controller.signal), { name: 'AbortError' });
+  await assert.rejects(api.enterMaintenance(1, { resolutions: [] }, controller.signal), { name: 'AbortError' });
+  await assert.rejects(api.exitMaintenance(3, controller.signal), { name: 'AbortError' });
+  assert.deepEqual(await api.enterMaintenance(20, { resolutions: [] }), { manualContacts: [] }); // P20 has no held booking
+  assert.equal((await api.getStudyRoom(20)).status, 'MAINTENANCE');
+  assert.equal(await api.exitMaintenance(20), undefined); // 204 has no body
+  assert.equal((await api.getStudyRoom(20)).status, 'ACTIVE');
+});
+
+test('maintenance schemas reject drift in the impact and the answer', async () => {
+  const { maintenanceImpactSchema, enterMaintenanceResultSchema, enterMaintenanceBodySchema } = await import('../src/features/study-rooms/schemas/study-room.schema.ts');
+  const room = { id: 1, code: 'P01', name: 'Phòng Mộc', status: 'ACTIVE' };
+  const booking = { id: 4, contactName: 'An', guestCount: 2, manualContactPhone: null, expectedCheckinAt: '2026-12-05T07:00:00.000Z', expectedCheckoutAt: '2026-12-05T09:00:00.000Z' };
+  assert.doesNotThrow(() => maintenanceImpactSchema.parse({ room, bookings: [booking], rentals: [] }));
+  assert.equal(maintenanceImpactSchema.safeParse({ room, bookings: [{ ...booking, manualContactPhone: undefined }], rentals: [] }).success, false);
+  assert.equal(maintenanceImpactSchema.safeParse({ room, bookings: [] }).success, false);
+  assert.doesNotThrow(() => enterMaintenanceResultSchema.parse({ manualContacts: [{ bookingId: 4, contactName: 'An', phone: '090', action: 'TRANSFER', targetRoomId: 2 }] }));
+  assert.equal(enterMaintenanceResultSchema.safeParse({ manualContacts: [{ bookingId: 4, contactName: 'An', phone: '090', action: 'TRANSFER' }] }).success, false);
+  assert.equal(enterMaintenanceBodySchema.safeParse({ resolutions: [{ bookingId: 1, action: 'CANCEL', reason: 'x' }, { bookingId: 1, action: 'CANCEL', reason: 'y' }] }).success, false);
+  assert.equal(enterMaintenanceBodySchema.safeParse({ resolutions: [{ bookingId: 1, action: 'CANCEL' }] }).success, false);
+});
+
+test('the impact key is private, per room, and any booking write can invalidate it', async () => {
+  const { studyRoomKeys, isMaintenanceImpactKey } = await import('../src/features/study-rooms/api/study-room-keys.ts');
+  assert.deepEqual(studyRoomKeys.impact(3), ['private', 'study-rooms', 3, 'maintenance-impact']);
+  assert.equal(isMaintenanceImpactKey(studyRoomKeys.impact(3)), true);
+  assert.equal(isMaintenanceImpactKey(studyRoomKeys.list({ page: 1, pageSize: 10, search: '', status: null, capacity: null, sort: 'code.asc' })), false);
+  assert.equal(isMaintenanceImpactKey(['public', 'study-rooms', 3, 'maintenance-impact']), false);
+  assert.deepEqual(studyRoomKeys.all, ['private', 'study-rooms']);
+});
+
+test('maintenance error codes map to study-room texts', () => {
+  for (const code of ['ROOM_ALREADY_IN_MAINTENANCE', 'ROOM_NOT_IN_MAINTENANCE', 'ROOM_MAINTENANCE_PLAN_CHANGED', 'BOOKING_NOT_RESOLVABLE', 'ROOM_CAPACITY_EXCEEDED', 'BOOKING_SLOT_TAKEN', 'ROOM_UNAVAILABLE', 'BOOKING_POLICY_INVALID']) {
+    assert.equal(studyRoomErrorKey(new ApiError(409, code)), `studyRooms.apiErrors.${code}`, code);
+  }
+});

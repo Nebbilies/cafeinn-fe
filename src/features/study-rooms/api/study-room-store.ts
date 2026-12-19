@@ -2,10 +2,12 @@ import { z } from 'zod';
 import { ApiError } from '../../../shared/api/api-error.ts';
 import { normalizeSearchText } from '../../../shared/utils/list-query.ts';
 import type { FixtureState } from '../../room-bookings/fixture.ts';
-import { rentalStatus } from '../../room-bookings/fixture.ts';
+import { intervalsOverlap, rentalStatus } from '../../room-bookings/fixture.ts';
 import {
-  createStudyRoomSchema, patchStudyRoomSchema, studyRoomPageSchema, studyRoomSchema,
-  type CreateStudyRoomBody, type PatchStudyRoomBody, type StudyRoom, type StudyRoomPage,
+  createStudyRoomSchema, enterMaintenanceBodySchema, enterMaintenanceResultSchema, maintenanceImpactSchema, patchStudyRoomSchema,
+  studyRoomPageSchema, studyRoomSchema,
+  type CreateStudyRoomBody, type EnterMaintenanceBody, type EnterMaintenanceResult, type MaintenanceImpact, type PatchStudyRoomBody,
+  type StudyRoom, type StudyRoomPage,
 } from '../schemas/study-room.schema.ts';
 import { studyRoomSorts, type StudyRoomCriteria, type StudyRoomSort } from '../study-room-list.ts';
 
@@ -44,7 +46,7 @@ const invalid = () => new StudyRoomError(400, 'INVALID_INPUT');
  * `deletedRooms` the soft-deleted ones, whose codes stay reserved.
  */
 export function createStudyRoomStore(state: FixtureState) {
-  const { rooms, deletedRooms, rentals, orders, nowIso, time, heldBookings, expireHolds } = state;
+  const { rooms, deletedRooms, rentals, orders, policy, nowIso, time, heldBookings, expireHolds, occupiedIntervals } = state;
 
   const toDto = (room: (typeof rooms)[number]): StudyRoom => studyRoomSchema.parse({ ...room });
   const live = (id: number) => {
@@ -72,6 +74,15 @@ export function createStudyRoomStore(state: FixtureState) {
     if (unpaid) return 'ROOM_HAS_OUTSTANDING_CHARGE';
     return roomRentals.length > 0 ? 'ROOM_HAS_RENTAL_HISTORY' : null;
   }
+
+  /** Held bookings that still hold the room: checkout not passed and the hold grace after the start not over (L6). */
+  const holdingBookings = (roomId: number) => {
+    expireHolds();
+    return heldBookings()
+      .filter((booking) => booking.roomId === roomId && Date.parse(booking.end) > time() && Date.parse(booking.start) + policy.holdExpiryMinutes * 60_000 > time())
+      .sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || a.id - b.id);
+  };
+  const activeRentals = (roomId: number) => rentals.filter((rental) => rental.roomId === roomId && rentalStatus(rental) === 'IN_USE');
 
   return {
     /** GET /rooms?page&pageSize&search&status&sort (`capacity` is a fixture-only filter). */
@@ -122,6 +133,71 @@ export function createStudyRoomStore(state: FixtureState) {
       if (blocker) throw new StudyRoomError(409, blocker);
       rooms.splice(rooms.indexOf(room), 1);
       deletedRooms.push({ ...room, status: 'MAINTENANCE', updatedAt: nowIso() });
+    },
+
+    /** GET /rooms/:id/maintenance-impact */
+    getMaintenanceImpact(id: number): MaintenanceImpact {
+      const room = live(id);
+      return maintenanceImpactSchema.parse({
+        room: { id: room.id, code: room.code, name: room.name, status: room.status },
+        bookings: holdingBookings(id).map((booking) => ({
+          id: booking.id, contactName: booking.contactName, guestCount: booking.guestCount,
+          manualContactPhone: booking.email === null ? booking.phone : null,
+          expectedCheckinAt: booking.start, expectedCheckoutAt: booking.end,
+        })),
+        rentals: activeRentals(id).map((rental) => ({
+          id: rental.id, contactName: rental.contactName, guestCount: rental.guestCount,
+          checkedInAt: rental.checkedInAt, expectedCheckoutAt: rental.expectedCheckoutAt,
+        })),
+      });
+    },
+
+    /**
+     * POST /rooms/:id/enter-maintenance: closes the room and resolves each held booking that still holds it
+     * (transfer or cancel). Every check comes before the first write, so a refusal changes nothing (L7).
+     */
+    enterMaintenance(id: number, body: EnterMaintenanceBody): EnterMaintenanceResult {
+      const room = live(id);
+      const { resolutions } = parseBody(enterMaintenanceBodySchema, body);
+      if (room.status === 'MAINTENANCE') throw new StudyRoomError(409, 'ROOM_ALREADY_IN_MAINTENANCE');
+      if (activeRentals(id).length > 0) throw new StudyRoomError(409, 'ROOM_IN_USE');
+      const holding = holdingBookings(id);
+      const resolved = new Set(resolutions.map((item) => item.bookingId));
+      if (holding.length !== resolutions.length || holding.some((booking) => !resolved.has(booking.id))) {
+        throw new StudyRoomError(409, 'ROOM_MAINTENANCE_PLAN_CHANGED');
+      }
+      // Transfers planned so far also take their slots, so two bookings cannot land on one another.
+      const planned = new Map<number, { start: string; end: string }[]>();
+      for (const booking of holding) {
+        const resolution = resolutions.find((item) => item.bookingId === booking.id)!;
+        if (resolution.action !== 'TRANSFER') continue;
+        const target = rooms.find((item) => item.id === resolution.targetRoomId);
+        if (!target || target.id === id || target.status !== 'ACTIVE') throw new StudyRoomError(422, 'ROOM_UNAVAILABLE');
+        if (booking.guestCount > target.capacity) throw new StudyRoomError(409, 'ROOM_CAPACITY_EXCEEDED');
+        const taken = [...occupiedIntervals(target.id), ...(planned.get(target.id) ?? [])];
+        if (taken.some((interval) => intervalsOverlap(interval, booking))) throw new StudyRoomError(409, 'BOOKING_SLOT_TAKEN');
+        planned.set(target.id, [...(planned.get(target.id) ?? []), { start: booking.start, end: booking.end }]);
+      }
+      const manualContacts: EnterMaintenanceResult['manualContacts'] = [];
+      for (const booking of holding) {
+        const resolution = resolutions.find((item) => item.bookingId === booking.id)!;
+        if (resolution.action === 'TRANSFER') booking.roomId = resolution.targetRoomId;
+        else { booking.status = 'CANCELLED'; booking.cancelReason = resolution.reason; }
+        if (booking.email === null) {
+          const contact = { bookingId: booking.id, contactName: booking.contactName, phone: booking.phone };
+          manualContacts.push(resolution.action === 'TRANSFER' ? { ...contact, action: 'TRANSFER', targetRoomId: resolution.targetRoomId } : { ...contact, action: 'CANCEL' });
+        }
+      }
+      Object.assign(room, { status: 'MAINTENANCE', updatedAt: nowIso() });
+      return enterMaintenanceResultSchema.parse({ manualContacts });
+    },
+
+    /** POST /rooms/:id/exit-maintenance → 204 */
+    exitMaintenance(id: number): StudyRoom {
+      const room = live(id);
+      if (room.status !== 'MAINTENANCE') throw new StudyRoomError(409, 'ROOM_NOT_IN_MAINTENANCE');
+      Object.assign(room, { status: 'ACTIVE', updatedAt: nowIso() });
+      return toDto(room);
     },
   };
 }

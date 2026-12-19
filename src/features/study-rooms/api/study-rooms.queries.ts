@@ -1,13 +1,10 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/api/api-error.ts';
 import { nextStudyRoomCode, emptyStudyRoomCriteria, type StudyRoomCriteria } from '../study-room-list.ts';
-import { listStudyRooms } from './study-rooms.api.ts';
+import { studyRoomKeys } from './study-room-keys.ts';
+import { getMaintenanceImpact, listStudyRooms } from './study-rooms.api.ts';
 
-export const studyRoomKeys = {
-  all: ['private', 'study-rooms'] as const,
-  list: (criteria: StudyRoomCriteria) => [...studyRoomKeys.all, 'list', criteria] as const,
-  nextCode: ['private', 'study-rooms', 'next-code'] as const,
-};
+export { studyRoomKeys };
 
 export function studyRoomListQueryOptions(criteria: StudyRoomCriteria) {
   return queryOptions({
@@ -37,8 +34,20 @@ export function nextStudyRoomCodeQueryOptions() {
   });
 }
 
+/** Which bookings an entry into maintenance would affect; always read fresh, since bookings change. */
+export function maintenanceImpactQueryOptions(roomId: number) {
+  return queryOptions({
+    queryKey: studyRoomKeys.impact(roomId),
+    queryFn: ({ signal }) => getMaintenanceImpact(roomId, signal),
+    staleTime: 0,
+    retry: false,
+  });
+}
+
 const knownErrorCodes = new Set([
   'ROOM_CODE_EXISTS', 'ROOM_NOT_FOUND', 'ROOM_IN_USE', 'ROOM_HAS_FUTURE_BOOKING', 'ROOM_HAS_OUTSTANDING_CHARGE', 'ROOM_HAS_RENTAL_HISTORY',
+  'ROOM_ALREADY_IN_MAINTENANCE', 'ROOM_NOT_IN_MAINTENANCE', 'ROOM_MAINTENANCE_PLAN_CHANGED', 'BOOKING_NOT_RESOLVABLE', 'ROOM_CAPACITY_EXCEEDED',
+  'BOOKING_SLOT_TAKEN', 'ROOM_UNAVAILABLE', 'BOOKING_POLICY_INVALID',
   'INVALID_INPUT', 'FORBIDDEN', 'RATE_LIMITED',
 ]);
 

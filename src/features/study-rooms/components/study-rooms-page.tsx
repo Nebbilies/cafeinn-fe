@@ -14,18 +14,19 @@ import {
 } from '../study-room-list.ts';
 import { studyRoomErrorCode, studyRoomErrorKey } from '../api/study-rooms.queries';
 import { useNextStudyRoomCode, useStudyRooms } from '../hooks/use-study-rooms';
-import { useCreateStudyRoom, useDeleteStudyRoom, useUpdateStudyRoom } from '../hooks/use-study-room-mutations';
+import { useCreateStudyRoom, useDeleteStudyRoom, useExitMaintenance, useUpdateStudyRoom } from '../hooks/use-study-room-mutations';
 import { StudyRoomToolbar } from './study-room-toolbar';
 import { StudyRoomTable } from './study-room-table';
 import { ListPagination, summarizeListPage } from '@/shared/ui/list-pagination';
 import { StudyRoomFormModal } from './study-room-form-modal';
 import { StudyRoomDeleteModal, StudyRoomDetailModal } from './study-room-dialogs';
+import { EnterMaintenanceDialog } from './enter-maintenance-dialog';
 import { FeedbackToast } from '@/shared/ui/feedback-toast';
 import classes from './study-rooms.module.css';
 
 type Dialog =
   | { kind: 'create' }
-  | { kind: 'edit' | 'detail' | 'delete'; room: StudyRoom };
+  | { kind: 'edit' | 'detail' | 'delete' | 'maintenance'; room: StudyRoom };
 
 // The capacity filter and sort are fixture-only (D44); the HTTP switch of the rooms hides them.
 const capacityControls = true;
@@ -50,6 +51,7 @@ export function StudyRoomsPage() {
   const create = useCreateStudyRoom();
   const update = useUpdateStudyRoom();
   const remove = useDeleteStudyRoom();
+  const exit = useExitMaintenance();
 
   // L1: when totals shrink (a delete, a narrower search), return to the last page that exists. React allows
   // this adjustment during render, guarded so that it runs once.
@@ -89,6 +91,18 @@ export function StudyRoomsPage() {
     }
     closeDialog();
     notify(t('studyRooms.deleted'));
+  };
+
+  const reopenRoom = async (room: StudyRoom) => {
+    setWriteError(null);
+    try {
+      await exit.mutateAsync(room.id);
+    } catch (error) {
+      setWriteError(error);
+      throw error;
+    }
+    closeDialog();
+    notify(t('studyRooms.saved'));
   };
 
   const page = list.data;
@@ -147,7 +161,19 @@ export function StudyRoomsPage() {
         codeTaken={studyRoomErrorCode(writeError) === 'ROOM_CODE_EXISTS'}
         onClose={closeDialog}
       />
-      <StudyRoomDetailModal room={dialog?.kind === 'detail' ? dialog.room : undefined} onClose={closeDialog} onEdit={(room) => { setWriteError(null); setDialog({ kind: 'edit', room }); }} />
+      <StudyRoomDetailModal
+        room={dialog?.kind === 'detail' ? dialog.room : undefined}
+        onClose={closeDialog}
+        onEdit={(room) => { setWriteError(null); setDialog({ kind: 'edit', room }); }}
+        onMaintenance={(room) => { setWriteError(null); setDialog({ kind: 'maintenance', room }); }}
+        onReopen={reopenRoom}
+        errorKey={errorKey}
+      />
+      <EnterMaintenanceDialog
+        room={dialog?.kind === 'maintenance' ? dialog.room : undefined}
+        onClose={closeDialog}
+        onEntered={() => { closeDialog(); notify(t('studyRooms.saved')); }}
+      />
       <StudyRoomDeleteModal room={dialog?.kind === 'delete' ? dialog.room : undefined} onClose={closeDialog} onConfirm={deleteRoom} errorKey={errorKey} />
       <FeedbackToast message={toast} onClose={closeToast} />
     </>

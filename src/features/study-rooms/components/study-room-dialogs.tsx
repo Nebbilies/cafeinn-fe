@@ -22,10 +22,28 @@ function useFormatMinutes() {
   };
 }
 
-export function StudyRoomDetailModal({ room, onClose, onEdit }: RoomDialogProps & { onEdit: (room: StudyRoom) => void }) {
+type DetailModalProps = RoomDialogProps & {
+  onEdit: (room: StudyRoom) => void;
+  /** Opens the maintenance dialog of an active room (L6). */
+  onMaintenance: (room: StudyRoom) => void;
+  /** Reopens a room in maintenance (L9); rejects when the server refuses, shown through errorKey. */
+  onReopen: (room: StudyRoom) => Promise<void>;
+  errorKey: string | null;
+};
+
+export function StudyRoomDetailModal({ room, onClose, onEdit, onMaintenance, onReopen, errorKey }: DetailModalProps) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const formatMinutes = useFormatMinutes();
+  const singleFlight = useSingleFlight();
+  const [reopening, setReopening] = useState(false);
+  const reopen = () => {
+    if (!room) return;
+    void singleFlight(async () => {
+      setReopening(true);
+      try { await onReopen(room); } catch { /* The refusal is shown through errorKey. */ } finally { setReopening(false); }
+    });
+  };
   const rows = room ? [
     [t('studyRooms.columns.code'), room.code],
     [t('studyRooms.columns.name'), room.name],
@@ -45,7 +63,10 @@ export function StudyRoomDetailModal({ room, onClose, onEdit }: RoomDialogProps 
             <div key={label} className={classes.detailRow}><dt>{label}</dt><dd>{value}</dd></div>
           ))}
         </dl>
+        {errorKey && <Alert color="error" role="alert">{t(errorKey)}</Alert>}
         <Group justify="flex-end" gap="sm">
+          {room?.status === 'ACTIVE' && <Button variant="default" size="sm" onClick={() => onMaintenance(room)}>{t('studyRooms.maintenance.enter')}</Button>}
+          {room?.status === 'MAINTENANCE' && <Button variant="default" size="sm" loading={reopening} onClick={reopen}>{t('studyRooms.reopen')}</Button>}
           <Button variant="default" size="sm" leftSection={<CafeIcon name="pencil" />} onClick={() => room && onEdit(room)}>{t('studyRooms.actions.edit')}</Button>
           <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('studyRooms.close')}</Button>
         </Group>

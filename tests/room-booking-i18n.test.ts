@@ -81,9 +81,12 @@ test('study rooms: vi and en define the same keys and every sort, status and err
     for (const sort of studyRoomSortOptions(false)) assert.ok(has(tree, `studyRooms.sortOptions.${sortLabelKey(sort)}`), sort);
     assert.ok(studyRoomSorts.length >= studyRoomSortOptions(false).length);
     for (const status of ['ACTIVE', 'MAINTENANCE']) assert.ok(has(tree, `studyRooms.status.${status}`), status);
-    for (const code of ['generic', 'ROOM_CODE_EXISTS', 'ROOM_NOT_FOUND', 'ROOM_IN_USE', 'ROOM_HAS_FUTURE_BOOKING', 'ROOM_HAS_OUTSTANDING_CHARGE', 'ROOM_HAS_RENTAL_HISTORY', 'INVALID_INPUT', 'FORBIDDEN', 'RATE_LIMITED']) {
+    for (const code of ['generic', 'ROOM_CODE_EXISTS', 'ROOM_NOT_FOUND', 'ROOM_IN_USE', 'ROOM_HAS_FUTURE_BOOKING', 'ROOM_HAS_OUTSTANDING_CHARGE', 'ROOM_HAS_RENTAL_HISTORY', 'INVALID_INPUT', 'FORBIDDEN', 'RATE_LIMITED',
+      'ROOM_ALREADY_IN_MAINTENANCE', 'ROOM_NOT_IN_MAINTENANCE', 'ROOM_MAINTENANCE_PLAN_CHANGED', 'BOOKING_NOT_RESOLVABLE', 'ROOM_CAPACITY_EXCEEDED', 'BOOKING_SLOT_TAKEN', 'ROOM_UNAVAILABLE', 'BOOKING_POLICY_INVALID']) {
       assert.ok(has(tree, `studyRooms.apiErrors.${code}`), code);
     }
+    for (const reason of ['RENTAL_ACTIVE', 'CHOICE_MISSING', 'TARGET_MISSING', 'REASON_MISSING', 'REASON_TOO_LONG']) assert.ok(has(tree, `studyRooms.maintenance.blocked.${reason}`), reason);
+    for (const key of ['enter', 'title', 'intro', 'transfer', 'cancel', 'targetRoom', 'reason', 'confirm', 'done', 'callTitle', 'wasCancelled', 'wasMoved', 'quickReasons.broken', 'quickReasons.repair']) assert.ok(has(tree, `studyRooms.maintenance.${key}`), key);
     for (const field of ['code', 'name', 'capacity', 'hourlyRate', 'minimumDuration', 'amenities']) assert.ok(has(tree, `studyRooms.fields.${field}`), field);
     for (const error of ['codeRequired', 'codeTooLong', 'nameRequired', 'nameTooLong', 'capacityInvalid', 'hourlyRateInvalid', 'minimumDurationInvalid', 'amenitiesTooLong']) {
       assert.ok(has(tree, `studyRooms.errors.${error}`), error);

@@ -9,7 +9,7 @@ const { fixtureRooms } = await import('../src/features/room-bookings/fixtures/ro
 const { parseTime, toInstant } = await import('../src/features/room-bookings/room-schedule.ts');
 const { createStudyRoomStore, StudyRoomError } = await import('../src/features/study-rooms/api/study-room-store.ts');
 const { emptyStudyRoomCriteria } = await import('../src/features/study-rooms/study-room-list.ts');
-const { studyRoomPageSchema, studyRoomSchema } = await import('../src/features/study-rooms/schemas/study-room.schema.ts');
+const { enterMaintenanceResultSchema, maintenanceImpactSchema, studyRoomPageSchema, studyRoomSchema } = await import('../src/features/study-rooms/schemas/study-room.schema.ts');
 
 type Seed = Parameters<typeof createFixtureState>[0]['seed'];
 
@@ -182,4 +182,118 @@ test('L5: a deleted room leaves the list, the grid and new bookings but keeps it
   assert.ok(!bookings.getAvailability(today, 1).rooms.some((room: { id: number }) => room.id === 2));
   assert.ok(JSON.stringify(bookings.getBooking(1)).includes('"P02"'));
   assert.equal(state.deletedRooms[0].status, 'MAINTENANCE');
+});
+
+// ── Maintenance (L6–L9) ──────────────────────────────────────────────────────────────────────────────
+
+const held = (id: number, overrides: Partial<Seed['bookings'][number]> = {}) => booking({ id, roomId: 1, ...overrides });
+const cancelFor = (bookingId: number, reason = 'Phòng sửa chữa') => ({ bookingId, action: 'CANCEL' as const, reason });
+const transferTo = (bookingId: number, targetRoomId: number) => ({ bookingId, action: 'TRANSFER' as const, targetRoomId });
+
+test('L6: the impact lists bookings that still hold the room and active rentals, with the phone only without an email', () => {
+  const { store } = setup({
+    bookings: [
+      held(1, { email: 'khach@example.com' }),
+      held(2, { start: at('09:00'), end: at('10:00'), email: null, phone: '091 000 1111' }),
+      held(3, { status: 'CANCELLED' }),
+      held(4, { start: at('06:00'), end: at('07:30') }), // checkout has passed
+      held(5, { start: at('07:00'), end: at('12:00') }), // hold grace (45 min) ended at 07:45
+      held(6, { roomId: 2 }), // another room
+    ],
+    rentals: [rental({ id: 1, roomId: 1 }), rental({ id: 2, roomId: 2 })],
+  });
+  const impact = store.getMaintenanceImpact(1);
+  assert.doesNotThrow(() => maintenanceImpactSchema.parse(impact));
+  assert.deepEqual(impact.room, { id: 1, code: 'P01', name: 'Phòng Mộc', status: 'ACTIVE' });
+  assert.deepEqual(impact.bookings.map((item) => [item.id, item.manualContactPhone]), [[2, '091 000 1111'], [1, null]]); // by start time
+  assert.deepEqual(impact.bookings[1], { id: 1, contactName: 'Nguyễn Minh Anh', guestCount: 2, manualContactPhone: null, expectedCheckinAt: at('14:00'), expectedCheckoutAt: at('16:00') });
+  assert.deepEqual(impact.rentals, [{ id: 1, contactName: 'Trần Quốc Bảo', guestCount: 2, checkedInAt: at('07:30'), expectedCheckoutAt: at('12:00') }]);
+  rejects(() => store.getMaintenanceImpact(99), 'ROOM_NOT_FOUND');
+});
+
+test('L6: an active rental blocks entering maintenance and nothing changes', () => {
+  const { store, state } = setup({ rentals: [rental({ id: 1, roomId: 1 })] });
+  const before = dump(state);
+  rejects(() => store.enterMaintenance(1, { resolutions: [] }), 'ROOM_IN_USE');
+  assert.equal(dump(state), before);
+});
+
+test('L7: a room without held bookings enters maintenance with an empty plan', () => {
+  const { store } = setup();
+  assert.deepEqual(store.enterMaintenance(1, { resolutions: [] }), { manualContacts: [] });
+  assert.equal(store.getStudyRoom(1).status, 'MAINTENANCE');
+  rejects(() => store.enterMaintenance(1, { resolutions: [] }), 'ROOM_ALREADY_IN_MAINTENANCE');
+  rejects(() => store.enterMaintenance(99, { resolutions: [] }), 'ROOM_NOT_FOUND');
+});
+
+test('L7: a missing or extra resolution is ROOM_MAINTENANCE_PLAN_CHANGED, a malformed plan INVALID_INPUT, both unchanged', () => {
+  const { store, state } = setup({ bookings: [held(1), held(2, { start: at('17:00'), end: at('18:00') })] });
+  const before = dump(state);
+  rejects(() => store.enterMaintenance(1, { resolutions: [cancelFor(1)] }), 'ROOM_MAINTENANCE_PLAN_CHANGED');
+  rejects(() => store.enterMaintenance(1, { resolutions: [cancelFor(1), cancelFor(2), cancelFor(3)] }), 'ROOM_MAINTENANCE_PLAN_CHANGED');
+  rejects(() => store.enterMaintenance(1, { resolutions: [cancelFor(1), cancelFor(1)] }), 'INVALID_INPUT');
+  rejects(() => store.enterMaintenance(1, { resolutions: [cancelFor(1, ' '), cancelFor(2)] }), 'INVALID_INPUT');
+  rejects(() => store.enterMaintenance(1, { resolutions: [cancelFor(1, 'x'.repeat(256)), cancelFor(2)] }), 'INVALID_INPUT');
+  rejects(() => store.enterMaintenance(1, { resolutions: [{ bookingId: 1, action: 'MOVE' }, cancelFor(2)] } as never), 'INVALID_INPUT');
+  rejects(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 0), cancelFor(2)] }), 'INVALID_INPUT');
+  assert.equal(dump(state), before);
+});
+
+test('L7: a transfer to a busy, small, closed, deleted or missing room names its reason, unchanged', () => {
+  const { store, state } = setup({
+    bookings: [held(1, { guestCount: 5 }), held(2, { roomId: 4, guestCount: 2 })], // P04 is busy 14:00–16:00 too
+  });
+  store.deleteStudyRoom(7);
+  const before = dump(state);
+  rejects(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 2)] }), 'ROOM_CAPACITY_EXCEEDED'); // P02 seats 4
+  rejects(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 4)] }), 'BOOKING_SLOT_TAKEN');
+  rejects(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 3)] }), 'ROOM_UNAVAILABLE'); // P03 is in maintenance
+  rejects(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 7)] }), 'ROOM_UNAVAILABLE'); // deleted
+  rejects(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 99)] }), 'ROOM_UNAVAILABLE');
+  rejects(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 1)] }), 'ROOM_UNAVAILABLE'); // the room itself
+  assert.equal(dump(state), before);
+});
+
+test('L7: two transfers into one room cannot overlap each other', () => {
+  const { store, state } = setup({ bookings: [held(1), held(2, { start: at('15:00'), end: at('17:00') })] });
+  const before = dump(state);
+  rejects(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 5), transferTo(2, 5)] }), 'BOOKING_SLOT_TAKEN');
+  assert.equal(dump(state), before);
+  assert.doesNotThrow(() => store.enterMaintenance(1, { resolutions: [transferTo(1, 5), transferTo(2, 6)] }));
+});
+
+test('L7: success transfers and cancels the held bookings in the same step as the status change', () => {
+  const { store, state } = setup({ bookings: [held(1), held(2, { start: at('17:00'), end: at('18:00') })] });
+  store.enterMaintenance(1, { resolutions: [transferTo(1, 5), cancelFor(2, '  Hỏng điều hòa ')] });
+  assert.equal(store.getStudyRoom(1).status, 'MAINTENANCE');
+  assert.equal(state.bookings.find((item) => item.id === 1)?.roomId, 5);
+  assert.equal(state.bookings.find((item) => item.id === 1)?.status, 'HELD');
+  assert.equal(state.bookings.find((item) => item.id === 2)?.status, 'CANCELLED');
+  assert.equal(state.bookings.find((item) => item.id === 2)?.cancelReason, 'Hỏng điều hòa');
+  assert.deepEqual(store.getMaintenanceImpact(1).bookings, []);
+});
+
+test('L8: only bookings without an email are listed for a call, with what happened to them', () => {
+  const { store } = setup({
+    bookings: [held(1, { email: null, phone: '090 000 0001', contactName: 'An' }), held(2, { email: 'b@example.com', start: at('17:00'), end: at('18:00') }), held(3, { email: null, phone: '090 000 0003', contactName: 'Cường', start: at('19:00'), end: at('20:00') })],
+  });
+  const result = store.enterMaintenance(1, { resolutions: [transferTo(1, 5), cancelFor(2), cancelFor(3)] });
+  assert.doesNotThrow(() => enterMaintenanceResultSchema.parse(result));
+  assert.deepEqual(result.manualContacts, [
+    { bookingId: 1, contactName: 'An', phone: '090 000 0001', action: 'TRANSFER', targetRoomId: 5 },
+    { bookingId: 3, contactName: 'Cường', phone: '090 000 0003', action: 'CANCEL' },
+  ]);
+});
+
+test('L9: exit returns a room in maintenance to active and refuses an active room', () => {
+  const { store, clock } = setup();
+  rejects(() => store.exitMaintenance(1), 'ROOM_NOT_IN_MAINTENANCE');
+  rejects(() => store.exitMaintenance(99), 'ROOM_NOT_FOUND');
+  const before = store.getStudyRoom(3);
+  assert.equal(before.status, 'MAINTENANCE');
+  clock.value = new Date(at('09:00'));
+  const after = store.exitMaintenance(3);
+  assert.equal(after.status, 'ACTIVE');
+  assert.notEqual(after.updatedAt, before.updatedAt);
+  rejects(() => store.exitMaintenance(3), 'ROOM_NOT_IN_MAINTENANCE');
 });

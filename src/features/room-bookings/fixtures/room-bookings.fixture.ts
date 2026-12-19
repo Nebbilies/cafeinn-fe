@@ -37,6 +37,8 @@ export type FixtureRoom = {
 export type FixtureBooking = {
   id: number; roomId: number; contactName: string; phone: string; email: string | null;
   channel: BookingChannel; guestCount: number; start: string; end: string; status: RoomBookingStatus;
+  /** Why staff cancelled it (B7), or maintenance did (L7); unset for older records. */
+  cancelReason?: string;
 };
 
 /**
