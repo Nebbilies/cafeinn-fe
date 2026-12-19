@@ -10,6 +10,7 @@ const {
   daySlots,
   emptySelection,
   estimatePrice,
+  estimateSelection,
   formatTime,
   intervalsOverlap,
   isDateInWindow,
@@ -181,4 +182,17 @@ test('a selection may start, never end or pass through, at the current cell; the
   const future = selectCell(selectCell(emptySelection, { roomId: 1, index: 3 }, context), { roomId: 1, index: 3 }, context);
   assert.deepEqual([future.selection, future.error], [{ roomId: 1, startIndex: 3, endIndex: 3 }, null]); // B10: a future start may be short too
   assert.deepEqual(selectCell(selectCell(emptySelection, { roomId: 1, index: 3 }, context), { roomId: 1, index: 4 }, context).selection, { roomId: 1, startIndex: 3, endIndex: 4 });
+});
+
+test('estimates a selection with the room minimum, or with the server estimate (B10, D45, V4)', () => {
+  const base = { hourlyRate: 100_000, minimumDurationMinutes: 60 };
+  // 30 minutes in a 60-minute room bills the minimum, not half.
+  assert.deepEqual(estimateSelection(base, 30), { amount: 100_000, belowMinimum: true });
+  assert.deepEqual(estimateSelection(base, 60), { amount: 100_000, belowMinimum: false });
+  assert.deepEqual(estimateSelection(base, 90), { amount: 150_000, belowMinimum: false });
+  // The server's price wins when the room carries one; the warning still follows the minutes.
+  assert.deepEqual(estimateSelection({ ...base, estimate: { amount: 120_000 } }, 30), { amount: 120_000, belowMinimum: true });
+  assert.deepEqual(estimateSelection({ ...base, estimate: null }, 30), { amount: 100_000, belowMinimum: true });
+  // A room without a minimum (older fixture shapes) bills the selected minutes.
+  assert.deepEqual(estimateSelection({ hourlyRate: 100_000 }, 30), { amount: 50_000, belowMinimum: false });
 });

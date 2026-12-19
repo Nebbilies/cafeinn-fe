@@ -1019,6 +1019,7 @@
       "none": "Chưa chọn khung giờ",
       "instruction": "Chọn ô bắt đầu và ô cuối trên cùng một phòng.",
       "detail": "{{duration}} · Giá dự kiến {{price}}",
+      "minimumCharge": "Tính tiền theo tối thiểu {{duration}}",
       "clear": "Bỏ chọn",
       "continue": "Tiếp tục",
       "errors": {

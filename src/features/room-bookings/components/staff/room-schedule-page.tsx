@@ -21,7 +21,7 @@ import { useRoomPage } from '../../hooks/use-room-page';
 import { useRoomSchedule } from '../../hooks/use-room-schedule';
 import { cellStatesOf, contactsOf } from '../../room-availability-view';
 import {
-  daySlots, estimatePrice, formatLocalDate, formatTimeRange, isDateInWindow, maxGuestCount, selectionRange, vietnamDate,
+  daySlots, estimateSelection, formatLocalDate, formatTimeRange, isDateInWindow, maxGuestCount, selectionRange, vietnamDate,
   type LocalDate,
 } from '../../room-schedule';
 import type { BusyInterval, RoomScheduleRoom } from '../../schemas/room-booking.schema';
@@ -244,8 +244,11 @@ export function RoomSchedulePage() {
             ? [
               t('roomBookings.selection.detail', {
                 duration: formatDuration(range.minutes),
-                price: formatMoney(estimatePrice(selectedRoom.hourlyRate, walkInOnly ? walkInEstimateMinutes(range.minutes, selectedRoom.minimumDurationMinutes) : range.minutes)),
+                price: formatMoney(estimateSelection(selectedRoom, range.minutes).amount),
               }),
+              ...(estimateSelection(selectedRoom, range.minutes).belowMinimum
+                ? [t('roomBookings.selection.minimumCharge', { duration: formatDuration(selectedRoom.minimumDurationMinutes) })]
+                : []),
               ...(walkInOnly && !liveRoomsEnabled ? [t('roomBookings.rental.walkIn.onlyWalkIn')] : []),
             ].join(' · ')
             : null}

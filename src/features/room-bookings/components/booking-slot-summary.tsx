@@ -3,7 +3,7 @@
 import { Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { estimatePrice, formatLocalDate, formatTimeRange, type LocalDate } from '../room-schedule';
+import { estimateSelection, formatLocalDate, formatTimeRange, type LocalDate } from '../room-schedule';
 import classes from './room-booking.module.css';
 
 export type BookingSlot = {
@@ -21,7 +21,7 @@ export function BookingSlotSummary({ slot, showCapacity = false }: { slot: Booki
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   // B10/D45: allowed, but billing uses the room minimum.
-  const short = slot.room.minimumDurationMinutes !== undefined && slot.minutes < slot.room.minimumDurationMinutes;
+  const { amount, belowMinimum: short } = estimateSelection({ ...slot.room, estimate: slot.estimate }, slot.minutes);
   const rows: [string, string][] = [
     [t('roomBookings.fields.date'), formatLocalDate(slot.date)],
     [t('roomBookings.fields.time'), formatTimeRange(slot.start, slot.end)],
@@ -29,7 +29,7 @@ export function BookingSlotSummary({ slot, showCapacity = false }: { slot: Booki
       [t('roomBookings.fields.capacity'), t('roomBookings.fields.capacityValue', { count: slot.room.capacity })],
       [t('roomBookings.fields.referenceRate'), t('roomBookings.fields.perHour', { amount: formatMoney(slot.room.hourlyRate) })],
     ] as [string, string][] : []),
-    [t('roomBookings.fields.estimate'), formatMoney(slot.estimate?.amount ?? estimatePrice(slot.room.hourlyRate, Math.max(slot.minutes, slot.room.minimumDurationMinutes ?? 0)))],
+    [t('roomBookings.fields.estimate'), formatMoney(amount)],
   ];
   return (
     <>

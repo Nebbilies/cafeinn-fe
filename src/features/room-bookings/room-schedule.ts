@@ -150,6 +150,22 @@ export function estimatePrice(hourlyRate: number, minutes: number): number {
   return Math.round((hourlyRate * minutes) / 60);
 }
 
+/**
+ * Advisory price of one selection, shared by every summary (B10, D45): the server's estimate when the
+ * room carries one (V4), otherwise the rate over the selected minutes, at least the room minimum.
+ * `belowMinimum` tells the summary to say that billing uses the minimum.
+ */
+export function estimateSelection(
+  room: { hourlyRate: number; minimumDurationMinutes?: number; estimate?: { amount: number } | null },
+  minutes: number,
+): { amount: number; belowMinimum: boolean } {
+  const minimum = room.minimumDurationMinutes ?? 0;
+  return {
+    amount: room.estimate?.amount ?? estimatePrice(room.hourlyRate, Math.max(minutes, minimum)),
+    belowMinimum: minutes < minimum,
+  };
+}
+
 /** True when both times are `HH:MM`, start before end, and the range has not started yet (what a guest request may send, V1). */
 export function isRequestableWindow(date: LocalDate, startTime: string, endTime: string, now: Date): boolean {
   if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) return false;

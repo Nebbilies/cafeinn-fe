@@ -12,7 +12,7 @@ import { useNow } from '../../hooks/use-now';
 import { useRoomAvailability } from '../../hooks/use-room-availability';
 import { useRoomPage } from '../../hooks/use-room-page';
 import {
-  daySlots, estimatePrice, formatLocalDate, isDateInWindow, isLocalDate, maxGuestCount, selectionRange, vietnamDate,
+  daySlots, estimateSelection, formatLocalDate, isDateInWindow, isLocalDate, maxGuestCount, selectionRange, vietnamDate,
   type LocalDate,
 } from '../../room-schedule';
 import { RoomDateControls } from '../room-date-controls';
@@ -58,6 +58,13 @@ export function GuestRoomsPage() {
   const inWindow = data ? isDateInWindow(date, data.bookingWindow) : true;
   const room = data?.items.find((item) => item.id === grid.selection.selection?.roomId);
   const range = grid.selection.selection && room ? selectionRange(grid.selection.selection, date, slots) : null;
+  const selectionDetail = (minutes: number, picked: NonNullable<typeof room>) => {
+    const { amount, belowMinimum } = estimateSelection(picked, minutes);
+    return [
+      t('roomBookings.selection.detail', { duration: formatDuration(minutes), price: formatMoney(amount) }),
+      ...(belowMinimum ? [t('roomBookings.selection.minimumCharge', { duration: formatDuration(picked.minimumDurationMinutes) })] : []),
+    ].join(' · ');
+  };
   const gridRooms: GridRoom[] = (data?.items ?? []).map((item) => ({ ...item, blocks: [] }));
 
   const navigate = (nextDate: LocalDate, nextGuests: number) => router.replace(roomsHref(nextDate, nextGuests), { scroll: false });
@@ -110,7 +117,7 @@ export function GuestRoomsPage() {
       )}
       <SelectionSummary
         title={range && room ? `${room.code} · ${room.name} · ${range.startTime}–${range.endTime}` : null}
-        detail={range && room ? t('roomBookings.selection.detail', { duration: formatDuration(range.minutes), price: formatMoney(estimatePrice(room.hourlyRate, range.minutes)) }) : null}
+        detail={range && room ? selectionDetail(range.minutes, room) : null}
         errorKey={errorKey}
         actions={range && room ? (
           <>
