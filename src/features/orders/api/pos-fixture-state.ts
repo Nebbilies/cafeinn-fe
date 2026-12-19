@@ -1,4 +1,4 @@
-import type { FixtureOrder, FixtureRental, FixtureState } from '../../room-bookings/fixture.ts';
+import type { FixtureAccount, FixtureOrder, FixtureRental, FixtureState } from '../../room-bookings/fixture.ts';
 import { createShiftFixtureState, type ShiftFixtureState } from '../../shifts/fixture.ts';
 import {
   fixtureAreas, fixtureMenuCategories, fixtureMenuItems, fixtureTables, posFixturePolicy,
@@ -16,10 +16,15 @@ export type PosFixtureOptions = {
 };
 
 export type PosAuditEntry = {
-  action: 'ORDER_CREATED' | 'ORDER_ITEMS_CHANGED' | 'ITEM_PREPARED' | 'TABLE_RELEASED';
+  action: 'ORDER_CREATED' | 'ORDER_ITEMS_CHANGED' | 'ORDER_ITEMS_CANCELLED' | 'ORDER_CANCELLED' | 'ITEM_PREPARED' | 'TABLE_RELEASED';
   orderId: number;
   at: string;
   payload: unknown;
+};
+
+/** YEU_CAU_HUY: one cancelled quantity of one line, with its reason, actor and time (BL-062 X5). */
+export type FixtureCancellation = {
+  orderId: number; orderItemId: number; quantity: number; reason: string; actor: FixtureAccount; at: string;
 };
 
 /**
@@ -35,6 +40,7 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
   const lines: FixtureOrderLine[] = [];
   const surcharges: FixtureSurcharge[] = [];
   const audit: PosAuditEntry[] = [];
+  const cancellations: FixtureCancellation[] = [];
   /** Stored responses of processed `requestId` / `operationId` values, replayed as they were (G5, G7). */
   const processed = new Map<string, unknown>();
   const shift = options.shift ?? createShiftFixtureState(room);
@@ -45,7 +51,13 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
   let nextSurchargeId = 1;
 
   const linesOf = (orderId: number) => lines.filter((line) => line.orderId === orderId);
-  const remainingOf = (line: FixtureOrderLine) => line.quantity - line.preparedQuantity - line.cancelledQuantity;
+  /** F19 resolver slot, filled by the refund state: unprepared units held for a refund, and refunded ones. */
+  const refunds = { unitsOf: (lineId: number): { held: number; refunded: number } => { void lineId; return { held: 0, refunded: 0 }; } };
+  /** One remainder for preparation, room readiness and table release (F19). */
+  const remainingOf = (line: FixtureOrderLine) => {
+    const units = refunds.unitsOf(line.id);
+    return line.quantity - line.preparedQuantity - line.cancelledQuantity - units.held - units.refunded;
+  };
   const findOrder = (id: number) => room.orders.find((order) => order.id === id);
   const findRental = (id: number | null | undefined) => room.rentals.find((rental) => rental.id === id);
 
@@ -65,10 +77,6 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
     };
     lines.push(line);
     return line;
-  }
-
-  function deleteLine(line: FixtureOrderLine) {
-    lines.splice(lines.indexOf(line), 1);
   }
 
   /** An order without a service type was created by checkout or transfer for a rental (BL-057). */
@@ -106,15 +114,16 @@ export function createPosFixtureState(room: FixtureState, options: PosFixtureOpt
     lines,
     surcharges,
     audit,
+    cancellations,
     processed,
     shift,
+    refunds,
     linesOf,
     remainingOf,
     findOrder,
     findRental,
     syncOrderSummary,
     addLine,
-    deleteLine,
     serviceTypeOf,
     currentRentalOf,
     createdAtOf,

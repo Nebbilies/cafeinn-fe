@@ -13,9 +13,10 @@ const order = {
   id: 3, code: 'DH003', serviceType: 'DINE_IN', table: { id: 1, code: 'B01', areaName: 'Khu acoustic' }, rental: null, status: 'OPEN', paymentState: 'UNPAID',
   createdAt: '2026-12-05T13:42:00.000Z', shiftId: 1, items: [item],
   surcharges: [{ id: 1, label: 'Acoustic', unitPrice: 30_000, quantity: 2, amount: 60_000 }],
-  amounts: { items: 70_000, surcharges: 60_000, roomCharge: 0, total: 130_000, paid: 0, due: 130_000 },
+  amounts: { items: 70_000, surcharges: 60_000, roomCharge: 0, total: 130_000, paid: 0, due: 130_000, refunded: 0 },
   preparation: { pendingUnits: 1, preparedUnits: 1, cancelledUnits: 1 },
-  allowedActions: ['ADD_ITEMS', 'CHANGE_ITEMS'],
+  allowedActions: ['ADD_ITEMS', 'CANCEL_ITEMS'],
+  cancelBlockers: ['ITEMS_PREPARED', 'OTHER_CHARGES'],
 };
 
 test('order DTOs parse', () => {
@@ -43,4 +44,7 @@ test('contract drift fails at the boundary', () => {
   assert.equal(orderSchema.safeParse({ ...order, amounts: { ...order.amounts, due: -1 } }).success, false);
   assert.equal(orderSchema.safeParse({ ...order, createdAt: '20:42' }).success, false);
   assert.equal(orderSchema.safeParse({ ...order, allowedActions: undefined }).success, false);
+  assert.equal(orderSchema.safeParse({ ...order, cancelBlockers: undefined }).success, false);
+  assert.equal(orderSchema.safeParse({ ...order, cancelBlockers: ['REFUNDED'] }).success, false);
+  assert.equal(orderSchema.safeParse({ ...order, allowedActions: ['CHANGE_ITEMS'] }).success, false); // replaced by cancellation (X7)
 });

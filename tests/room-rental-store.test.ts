@@ -9,7 +9,7 @@ const { createRoomRentalStore } = await import('../src/features/room-bookings/ap
 const { fixtureRooms } = await import('../src/features/room-bookings/fixtures/room-bookings.fixture.ts');
 const { parseTime, toInstant } = await import('../src/features/room-bookings/room-schedule.ts');
 const { roomRentalSchema } = await import('../src/features/room-bookings/schemas/room-rental.schema.ts');
-const { roomBookingSchema, roomAvailabilitySchema } = await import('../src/features/room-bookings/schemas/room-booking.schema.ts');
+const { roomBookingSchema, roomScheduleSchema } = await import('../src/features/room-bookings/schemas/room-booking.schema.ts');
 
 type Seed = Parameters<typeof createFixtureState>[0]['seed'];
 type FixtureBooking = Seed['bookings'][number];
@@ -53,7 +53,7 @@ function rejects(action: () => unknown, code: string) {
   assert.throws(action, (error: unknown) => error instanceof RoomBookingError && error.code === code);
 }
 
-const blocksOf = (store: ReturnType<typeof setup>['bookings'], roomId: number) => store.getSchedule(today, 1).rooms.find((room) => room.id === roomId)!.blocks;
+const blocksOf = (store: ReturnType<typeof setup>['bookings'], roomId: number) => store.getSchedule({ date: today, guestCount: 1, pageSize: 50 }).items.find((room) => room.id === roomId)!.busyIntervals.map(({ startsAt, endsAt, ...rest }) => ({ start: startsAt, end: endsAt, ...rest }));
 
 test('check-in snapshots the room, starts billing now and marks the booking checked in', () => {
   const { bookings, rentals } = setup('13:45', { bookings: [heldBooking()] });
@@ -82,8 +82,8 @@ test('check-in snapshots the room, starts billing now and marks the booking chec
 
 test('check-in accepts more guests than booked up to the room capacity', () => {
   const { rentals } = setup('14:00', { bookings: [heldBooking()] });
-  rejects(() => rentals.checkIn(1, { guestCount: 0 }), 'VALIDATION_ERROR');
-  rejects(() => rentals.checkIn(1, { guestCount: 1.5 }), 'VALIDATION_ERROR');
+  rejects(() => rentals.checkIn(1, { guestCount: 0 }), 'INVALID_INPUT');
+  rejects(() => rentals.checkIn(1, { guestCount: 1.5 }), 'INVALID_INPUT');
   rejects(() => rentals.checkIn(1, { guestCount: 7 }), 'CAPACITY_EXCEEDED'); // P01 holds 6
   assert.equal(rentals.checkIn(1, { guestCount: 6 }).guestCount, 6);
 });
@@ -96,8 +96,10 @@ test('the check-in window runs from 15 minutes early until the hold expires', ()
   set('13:45');
   assert.deepEqual([bookings.getBooking(1).allowedActions, bookings.getBooking(1).checkInBlocker], [['CHECK_IN', 'CANCEL'], null]);
   set('14:44');
-  assert.deepEqual(bookings.getBooking(1).allowedActions, ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW']);
+  assert.deepEqual(bookings.getBooking(1).allowedActions, ['CHECK_IN', 'CANCEL']); // B11: no-show only after the grace
   set('14:45');
+  assert.deepEqual(bookings.getBooking(1).allowedActions, ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW']);
+  set('14:46'); // the expiry sweep (every 30 s) has released the hold
   assert.deepEqual([bookings.getBooking(1).status, bookings.getBooking(1).allowedActions, bookings.getBooking(1).checkInBlocker], ['NO_SHOW', [], null]);
   rejects(() => rentals.checkIn(1, { guestCount: 4 }), 'CHECK_IN_NOT_ALLOWED');
 });
@@ -132,19 +134,19 @@ test('a held booking cannot be checked in while its room is occupied, not ready,
 
 test('walk-in needs a name and phone, creates no booking and starts in the current cell', () => {
   const { bookings, rentals } = setup('10:10');
-  rejects(() => rentals.walkIn({ ...walkIn, contactName: ' ', expectedCheckoutAt: at('11:00') }), 'VALIDATION_ERROR');
-  rejects(() => rentals.walkIn({ ...walkIn, phone: '123', expectedCheckoutAt: at('11:00') }), 'VALIDATION_ERROR');
-  rejects(() => rentals.walkIn({ ...walkIn, guestCount: 0, expectedCheckoutAt: at('11:00') }), 'VALIDATION_ERROR');
+  rejects(() => rentals.walkIn({ ...walkIn, contactName: ' ', expectedCheckoutAt: at('11:00') }), 'INVALID_INPUT');
+  rejects(() => rentals.walkIn({ ...walkIn, phone: '123', expectedCheckoutAt: at('11:00') }), 'INVALID_INPUT');
+  rejects(() => rentals.walkIn({ ...walkIn, guestCount: 0, expectedCheckoutAt: at('11:00') }), 'INVALID_INPUT');
   const rental = rentals.walkIn({ ...walkIn, expectedCheckoutAt: at('10:30') }); // shorter than the minimum: billing applies it
   assert.doesNotThrow(() => roomRentalSchema.parse(rental));
   assert.deepEqual([rental.booking, rental.checkInType, rental.status], [null, 'WALK_IN', 'IN_USE']);
   assert.deepEqual([rental.checkedInAt, rental.expectedCheckoutAt], [at('10:10'), at('10:30')]);
   assert.deepEqual(rental.snapshot, { hourlyRate: 60_000, minimumDurationMinutes: 60, roundingBlockMinutes: 15 });
   assert.equal(rental.estimatedAmount, 60_000);
-  assert.equal(bookings.listBookings({ page: 1, pageSize: 10, search: '', status: null, roomId: null, sort: 'start-desc' }).pagination.total, 0);
+  assert.equal(bookings.listBookings({ page: 1, pageSize: 10, search: '', status: null, roomId: null, sort: 'start-desc' }).pagination.totalItems, 0);
   const [block] = blocksOf(bookings, 8);
   assert.deepEqual(block, {
-    kind: 'RENTAL', start: at('10:10'), end: at('10:30'), bookingId: null, bookingCode: null, rentalId: rental.id,
+    kind: 'RENTAL', start: at('10:10'), end: at('10:30'), rentalId: rental.id,
     status: 'IN_USE', contactName: 'Khách lẻ Hùng', phone: '0912345678',
   });
 });
@@ -171,10 +173,10 @@ test('an overstaying rental occupies time until now and leaves later cells booka
   set('11:20');
   assert.equal(rentals.getRental(rental.id).overstay, true);
   assert.deepEqual(blocksOf(bookings, 8).map(({ start, end, status }) => ({ start, end, status })), [{ start: at('10:10'), end: at('11:20'), status: 'IN_USE' }]);
-  const availability = bookings.getAvailability(today, 1);
-  assert.doesNotThrow(() => roomAvailabilitySchema.parse(availability));
-  assert.deepEqual(availability.rooms.find((room) => room.id === 8)?.busy, [{ start: at('10:10'), end: at('11:20') }]);
-  const booking = bookings.createStaffBooking({ roomId: 8, start: at('12:00'), end: at('13:00'), guestCount: 2, contactName: 'Lê Văn B', phone: '0933333333', email: null });
+  const availability = bookings.getSchedule({ date: today, guestCount: 1, pageSize: 50 });
+  assert.doesNotThrow(() => roomScheduleSchema.parse(availability));
+  assert.deepEqual(availability.items.find((room) => room.id === 8)?.busyIntervals.map((item) => [item.startsAt, item.endsAt]), [[at('10:10'), at('11:20')]]);
+  const booking = bookings.createStaffBooking({ roomId: 8, date: today, startTime: '12:00', endTime: '13:00', guestCount: 2, contactName: 'Lê Văn B', phone: '0933333333', email: null });
   assert.equal(booking.checkInBlocker, 'TOO_EARLY');
   set('11:50');
   assert.equal(bookings.getBooking(booking.id).checkInBlocker, 'ROOM_OCCUPIED'); // Q18: out of scope
@@ -186,7 +188,7 @@ test('after an early checkout the rest of the plan is bookable, but check-in wai
   assert.deepEqual(blocksOf(bookings, 1).map(({ start, end, status, rentalId }) => ({ start, end, status, rentalId })), [{ start: at('08:00'), end: at('10:30'), status: 'AWAITING_READY', rentalId: 1 }]);
   const contactFields = { guestCount: 2, contactName: 'Lê Văn B', phone: '0933333333', email: null };
   // The planned interval ran to 12:00; the next free cell (10:30) is bookable at once.
-  const booking = bookings.createStaffBooking({ roomId: 1, start: at('10:30'), end: at('11:30'), ...contactFields });
+  const booking = bookings.createStaffBooking({ roomId: 1, date: today, startTime: '10:30', endTime: '11:30', ...contactFields });
   set('10:20');
   assert.equal(bookings.getBooking(booking.id).checkInBlocker, 'ROOM_NOT_READY');
   rejects(() => rentals.checkIn(booking.id, { guestCount: 2 }), 'ROOM_NOT_READY');
@@ -251,8 +253,8 @@ test('E10 a later room rate change never touches the snapshot', () => {
   room.hourlyRate = 100_000; // BL-054 edit
   set('16:00');
   assert.equal(rentals.checkOut(rental.id).billing?.amount, 160_000);
-  const next = bookings.createStaffBooking({ roomId: 1, start: at('17:00'), end: at('18:00'), guestCount: 2, contactName: 'Lê Văn B', phone: '0933333333', email: null });
-  assert.equal(next.estimatedAmount, 100_000);
+  const next = bookings.createStaffBooking({ roomId: 1, date: today, startTime: '17:00', endTime: '18:00', guestCount: 2, contactName: 'Lê Văn B', phone: '0933333333', email: null });
+  assert.equal(next.estimate.amount, 100_000); // B4: the estimate follows the edited rate
 });
 
 test('extension moves the expected checkout in 30-minute steps inside opening hours, without money', () => {
@@ -318,7 +320,7 @@ test('E11 transfer ends the old rental without minimum and starts a new one on t
   for (const [roomId, reason] of [[2, 'CAPACITY_EXCEEDED'], [3, 'ROOM_UNAVAILABLE'], [4, 'ROOM_NOT_READY'], [8, 'ROOM_OCCUPIED'], [9, 'SLOT_CONFLICT'], [99, 'ROOM_UNAVAILABLE']] as const) {
     rejectsWith(() => rentals.moveRental(rental.id, { roomId }), 'MOVE_TARGET_UNAVAILABLE', { reason });
   }
-  rejects(() => rentals.moveRental(rental.id, { roomId: 1 }), 'VALIDATION_ERROR');
+  rejects(() => rentals.moveRental(rental.id, { roomId: 1 }), 'INVALID_INPUT');
 
   const { from, to } = rentals.moveRental(rental.id, { roomId: 6 });
   assert.deepEqual([from.status, from.endReason, from.checkedOutAt, from.movedToRentalId], ['CHECKED_OUT', 'MOVED', at('14:20'), to.id]);
@@ -506,16 +508,16 @@ function seeded(time: string) {
   return { bookings: createRoomBookingStore(state), rentals: createRoomRentalStore(state), state, set };
 }
 
-const rentalIdOn = (store: ReturnType<typeof seeded>['bookings'], code: string) => store.getSchedule(today, 1).rooms.find((room) => room.code === code)!.blocks.find((block) => block.kind === 'RENTAL')?.rentalId;
+const rentalIdOn = (store: ReturnType<typeof seeded>['bookings'], code: string) => store.getSchedule({ date: today, guestCount: 1, pageSize: 50 }).items.find((room) => room.code === code)!.busyIntervals.find((block) => block.kind === 'RENTAL')?.rentalId;
 
 test('the seed demonstrates every step of the rental flow at 10:10', () => {
   const { bookings, rentals } = seeded('10:10');
-  const schedule = bookings.getSchedule(today, 1);
-  const blocks = (code: string) => schedule.rooms.find((room) => room.code === code)!.blocks.map((block) => block.status);
+  const schedule = bookings.getSchedule({ date: today, guestCount: 1, pageSize: 50 });
+  const blocks = (code: string) => schedule.items.find((room) => room.code === code)!.busyIntervals.map((block) => block.status);
   assert.deepEqual([blocks('P02'), blocks('P04'), blocks('P05'), blocks('P07'), blocks('P08')], [['IN_USE'], ['AWAITING_READY'], ['AWAITING_READY'], ['HELD'], []]);
 
-  const p07 = bookings.getBooking(schedule.rooms.find((room) => room.code === 'P07')!.blocks[0].bookingId!);
-  assert.deepEqual([p07.allowedActions, p07.checkInBlocker], [['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW'], null]);
+  const p07 = bookings.getBooking(schedule.items.find((room) => room.code === 'P07')!.busyIntervals[0].bookingId!);
+  assert.deepEqual([p07.allowedActions, p07.checkInBlocker], [['CHECK_IN', 'CANCEL'], null]); // inside the hold grace: no no-show yet (B11)
 
   const p02 = rentals.getRental(rentalIdOn(bookings, 'P02')!);
   assert.deepEqual([p02.status, p02.checkInType, p02.allowedActions], ['IN_USE', 'BOOKED', ['EXTEND', 'MOVE', 'CHECK_OUT']]);
@@ -530,13 +532,13 @@ test('the seed demonstrates every step of the rental flow at 10:10', () => {
   assert.deepEqual([p05.order?.status, p05.order?.paidAmount, p05.order?.total], ['PAID', 60_000, 60_000]);
 
   assert.equal(rentals.walkIn({ ...walkIn, roomId: 8, expectedCheckoutAt: at('11:00') }).status, 'IN_USE'); // P08 is free now
-  assert.equal(bookings.listBookings({ page: 1, pageSize: 10, search: '', status: null, roomId: null, sort: 'start-desc' }).pagination.total, 16);
+  assert.equal(bookings.listBookings({ page: 1, pageSize: 10, search: '', status: null, roomId: null, sort: 'start-desc' }).pagination.totalItems, 16);
 });
 
 test('outside 07:30–21:30 the seed has bookings only', () => {
   const { bookings, state } = seeded('22:00');
   assert.deepEqual(state.rentals, []);
-  assert.ok(bookings.getSchedule(today, 1).rooms.every((room) => room.blocks.every((block) => block.kind === 'BOOKING')));
+  assert.ok(bookings.getSchedule({ date: today, guestCount: 1, pageSize: 50 }).items.every((room) => room.busyIntervals.every((block) => block.kind === 'BOOKING')));
 });
 
 test('seeded transfers carry the remaining minimum (E12- and E13-shaped, P02 at 60,000 ₫/h from 09:30)', () => {

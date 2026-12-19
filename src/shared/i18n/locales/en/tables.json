@@ -75,7 +75,7 @@
     "areaOptions": "Could not load service areas.",
     "FORBIDDEN": "You do not have permission for this action.",
     "UNAUTHENTICATED": "Your session has ended. Sign in again.",
-    "VALIDATION_ERROR": "Check the details you entered.",
+    "INVALID_INPUT": "Check the details you entered.",
     "AREA_NAME_EXISTS": "An area already uses this name.",
     "TABLE_CODE_EXISTS": "A table already uses this code.",
     "AREA_UNAVAILABLE": "Select an active service area.",

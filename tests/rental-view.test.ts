@@ -27,9 +27,9 @@ const moved: Rental = { ...checkedOut, endReason: 'MOVED', movedToRentalId: 8, r
 const completed: Rental = { ...paid, status: 'COMPLETED', allowedActions: [] };
 
 const held: Booking = {
-  id: 15, code: 'DP015', room: { id: 2, code: 'P02', name: 'Phòng Lá' }, contactName: 'Nguyễn Lan', phone: '092 222 3333', email: null,
+  id: 15, bookingCode: 'DP015', roomId: 2, roomCode: 'P02', roomName: 'Phòng Lá', contactName: 'Nguyễn Lan', phone: '092 222 3333', email: null,
   channel: 'STAFF_ASSISTED', guestCount: 3, expectedCheckinAt: '2026-12-05T02:30:00.000Z', expectedCheckoutAt: '2026-12-05T04:30:00.000Z',
-  status: 'HELD', estimatedAmount: 120_000, hourlyRate: 60_000, allowedActions: ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW'], checkInBlocker: null, rental: null,
+  status: 'HELD', createdAt: '2026-12-04T02:30:00.000Z', allowedActions: ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW'], checkInBlocker: null, rental: null,
 };
 
 const ids = (buttons: Array<{ id: string; disabled: boolean; reasonKey: string | null }>) => buttons.map(({ id, disabled, reasonKey }) => [id, disabled, reasonKey]);
@@ -143,4 +143,11 @@ test('the checkout preview shows this rental as a part when the order already ho
   // A paid linked order is not reused by checkout (D14 of BL-058): the preview holds this rental only.
   const paidEarlier: Rental = { ...inUse, order: { ...order, status: 'PAID', paymentState: 'PAID', roomCharge: 45_000, total: 45_000, paidAmount: 45_000 } };
   assert.deepEqual(checkoutPreviewChargeView(paidEarlier, { ...preview, roomCharge: 15_000 }), { roomCharge: 15_000, rentalCharge: 15_000, partOfOrder: false });
+});
+
+test('while the backend serves rooms, the BL-057 buttons are hidden and cancel and no-show stay', async () => {
+  const { withoutRentalControls } = await import('../src/features/room-bookings/rental-view.ts');
+  const buttons = [{ id: 'checkIn' }, { id: 'cancel' }, { id: 'markNoShow' }, { id: 'extend' }, { id: 'move' }, { id: 'checkOut' }, { id: 'confirmReady' }, { id: 'orderItems' }, { id: 'pay' }];
+  assert.deepEqual(withoutRentalControls(buttons, true).map((button) => button.id), ['cancel', 'markNoShow']);
+  assert.deepEqual(withoutRentalControls(buttons, false), buttons);
 });

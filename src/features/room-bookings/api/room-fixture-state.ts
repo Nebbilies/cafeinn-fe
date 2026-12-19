@@ -40,6 +40,8 @@ export type FixturePaymentLock = 'PAYMENT_PENDING' | 'PAYMENT_NEEDS_RECONCILIATI
 export type FixturePaymentResolvers = {
   stateOf: (order: FixtureOrder) => FixturePaymentState;
   lockOf: (orderId: number) => FixturePaymentLock;
+  /** BL-062: completed refunds of the order and what can still be requested (F2, F16). */
+  refundsOf: (orderId: number) => { refunded: number; refundable: number };
 };
 
 /**
@@ -72,7 +74,9 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
   const time = () => now().getTime();
   const nowIso = () => now().toISOString();
   const today = () => vietnamDate(now());
-  const roomById = (id: number) => rooms.find((room) => room.id === id);
+  /** Rooms the study-room store deleted: out of every list, but old bookings and rentals still name them. */
+  const deletedRooms: FixtureRoom[] = [];
+  const roomById = (id: number) => rooms.find((room) => room.id === id) ?? deletedRooms.find((room) => room.id === id);
 
   /** End of the 30-minute cell that contains the current time. */
   function currentCellEnd() {
@@ -109,13 +113,14 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
     return heldBookings().some((booking) => booking.roomId === roomId && booking.id !== exceptBookingId && intervalsOverlap(booking, interval));
   }
 
-  const payment: FixturePaymentResolvers = { stateOf: statusPaymentState, lockOf: () => null };
+  const payment: FixturePaymentResolvers = { stateOf: statusPaymentState, lockOf: () => null, refundsOf: () => ({ refunded: 0, refundable: 0 }) };
   const shift: FixtureShiftResolvers = { isOpen: () => true, currentId: () => null };
 
   return {
     now,
     account,
     rooms,
+    deletedRooms,
     payment,
     shift,
     policy,
@@ -138,7 +143,7 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
     /** Lazy hold expiry: an unattended hold becomes NO_SHOW after the grace period. */
     expireHolds() {
       for (const booking of bookings) {
-        if (booking.status === 'HELD' && time() >= Date.parse(booking.start) + policy.holdExpiryMinutes * minuteMs) booking.status = 'NO_SHOW';
+        if (booking.status === 'HELD' && time() >= Date.parse(booking.start) + policy.holdExpiryMinutes * minuteMs + policy.holdSweepSeconds * 1000) booking.status = 'NO_SHOW';
       }
     },
 

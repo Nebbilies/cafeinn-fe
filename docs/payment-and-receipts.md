@@ -23,9 +23,9 @@ In scope:
 
 Out of scope:
 
-- Refund requests, approval and execution, adjustments and item cancellation (BL-062; BH07 "Đề nghị điều chỉnh"). The button renders disabled with "Sắp ra mắt".
+- Refund requests, approval and execution, adjustments and item cancellation (BL-062; BH07 "Đề nghị điều chỉnh"). The button rendered disabled with "Sắp ra mắt" in this specification. *BL-062 is implemented (2026-12-19) and enables it; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md).*
 - Ending table use after payment ("Khách đã rời · Kết thúc bàn", UC-011, BL-045). Payment never releases a table or a room (UC-041 A15, UC-042 A16; BL-045 "Không tự giải phóng bàn vì đã thu"). The button renders disabled with "Sắp ra mắt".
-- Opening and closing shifts, shift totals and handover (BL-063, BH01, BH11, BH12). BL-060 only reads the current shift. A "Mở ca" link, where shown, is disabled with "Sắp ra mắt".
+- Opening and closing shifts, shift totals and handover (BL-063, BH01, BH11, BH12). BL-060 only reads the current shift. A "Mở ca" link, where shown, was disabled with "Sắp ra mắt". *BL-063 enabled it; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md).*
 - Revenue reports (BL-064, done) and the receipt view from the audit log (AD09Receipt).
 - Free-form fees such as "Phục vụ bánh ngoài" / "Phụ thu phát sinh" (BH05Fee, BH05QRFee, BH06Fee, BH06QRFee, hidden BH05Customer row): no storage (BL-058 finding "Manual fee").
 - Discounts ("miễn/giảm", UC-044 A05 and sequence note 2): no storage and no Figma field (G11).
@@ -209,7 +209,7 @@ Opened automatically when the order's state is `NEEDS_RECONCILIATION`, and from 
 
 ### BH06 receipt
 
-Content per R3 in the Figma layout; the receipt part is also the print layout. Footer: "In biên lai", "Gửi email", "Khách đã rời · Kết thúc bàn" (table orders only; disabled "Sắp ra mắt", BL-045), "Đề nghị điều chỉnh" (disabled "Sắp ra mắt", BL-062). The block "Bàn còn khách · Bàn B01 còn khách" is shown for table orders, without the "Đã phục vụ đủ món" line unless the order has no pending lines (P14). "Gửi email" opens an inline form (address, "Gửi", result line). Each channel shows a toast ("Đã ghi nhận lần in BL001", "Đã gửi biên lai tới …") or its error with "Thực hiện lại". Closing BH06 returns to the entry context.
+Content per R3 in the Figma layout; the receipt part is also the print layout. Footer: "In biên lai", "Gửi email", "Khách đã rời · Kết thúc bàn" (table orders only; disabled "Sắp ra mắt", BL-045), "Đề nghị điều chỉnh" (disabled "Sắp ra mắt" in BL-060; enabled by BL-062, see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md)). The block "Bàn còn khách · Bàn B01 còn khách" is shown for table orders, without the "Đã phục vụ đủ món" line unless the order has no pending lines (P14). "Gửi email" opens an inline form (address, "Gửi", result line). Each channel shows a toast ("Đã ghi nhận lần in BL001", "Đã gửi biên lai tới …") or its error with "Thực hiện lại". Closing BH06 returns to the entry context.
 
 Reprint entry points: the paid state of BH05, "Xem biên lai" in the POS cart of a paid order, the order detail dialog, and the BH10 checked-out dialog of a paid rental (D15). Opening BH06 from them is a `VIEW` reprint.
 
@@ -338,7 +338,7 @@ Source "owner" means the owner decisions of 2026-12-10 (answers to Q1–Q20 of t
 
 | # | Topic | Decision | Source |
 | --- | --- | --- | --- |
-| D1 | Scope boundary | BL-060/061 cover collection, reconciliation display and recheck, receipts and the customer display. Refunds and adjustments (BL-062, including the refund method), table release (BL-045) and shift open/close (BL-063) stay out; their buttons render disabled with "Sắp ra mắt". | Backlog; BL-058 D1; owner (Q2) |
+| D1 | Scope boundary | BL-060/061 cover collection, reconciliation display and recheck, receipts and the customer display. Refunds and adjustments (BL-062, including the refund method), table release (BL-045) and shift open/close (BL-063) stay out; their buttons render disabled with "Sắp ra mắt". *Since then BL-045, BL-062 and BL-063 are implemented; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md).* | Backlog; BL-058 D1; owner (Q2) |
 | D2 | One screen for every context | BH05 serves table, room and takeaway orders with the same sources and collect panel (the BH05 table layout); only the header and the source rows differ. BH05NewOrder and BH10Payment* are wording references. | Figma findings |
 | D3 | Transfer confirmation | Follow UC-042: webhook only. BH05NewOrder's "Xác nhận đã thu" for transfers is not built. | UC-042 A06; C1 |
 | D4 | Cash check in one request | The client previews change from the entered amount and the server's `due`; the server checks the amount and returns the authoritative `change` at confirmation, in one request instead of UC-041's separate check step. This is the only client-side money calculation besides BL-058's draft estimate. | UC-041 A07–A10; BL-058 D6; C9; owner (Q16) |
@@ -359,7 +359,7 @@ Source "owner" means the owner decisions of 2026-12-10 (answers to Q1–Q20 of t
 | D19 | **No money goes untraced** (one policy) | (a) "Hủy và quay lại" cancels the pending QR (`CANCELLED`, G5) so that cash can be taken. (b) Cash is refused with `PAYMENT_PENDING` while a QR is pending. (c) A valid transfer that arrives while no shift is open goes to reconciliation (`NO_OPEN_SHIFT`), bound to the creating shift until a recheck settles it on the shift open then. (d) A transfer that arrives late (D20) goes to reconciliation. Together: every transfer that reaches the bank ends either confirmed or in *Cần đối soát*, and an order is never collected twice. | Owner (Q5, Q17, Q18, Q19, approved together) |
 | D20 | Late transfers: deliberate deviation from UC-042 A09 | Only the same `bankTxnId` is a duplicate and is ignored. A new transfer for a settled or cancelled request, or for a paid order, goes to *Cần đối soát* (`LATE_PAYMENT`) instead of being ignored as A09 says. Reason: money the customer transferred must stay on record, and BL-071 requires no double collection or refund; the refund is BL-062's. | Owner (Q18); C8 |
 | D21 | Order locked while money is in flight | Order writes are refused while `AWAITING_BANK` or `NEEDS_RECONCILIATION` (P17). | Owner (Q20) |
-| D22 | Reconciliation actions | "Kiểm tra lại giao dịch" only for `ORDER_UPDATE_FAILED` and `NO_OPEN_SHIFT`; mismatches show that BL-062 handles them. | Owner (Q7) |
+| D22 | Reconciliation actions | "Kiểm tra lại giao dịch" only for `ORDER_UPDATE_FAILED` and `NO_OPEN_SHIFT`; mismatches show that BL-062 handles them. *BL-062 is implemented: a full refund request from *Cần đối soát*; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md).* | Owner (Q7) |
 | D23 | Order writes in the POS while locked | The POS cart disables confirm and line changes with the reason "Đơn đang chờ thanh toán" / "Đơn cần đối soát" and links to BH05. | P17 |
 | D24 | BH10 labels | The rental button "Trả phòng và thanh toán" and the checkout confirm "Xác nhận trả và thanh toán" return to the Figma BH10Checkout labels; after a successful checkout the dialog offers "Thanh toán ngay" (opens BH05). This ends BL-057 D5's interim labels. | Owner (Q10) |
 | D25 | Customer display language | The stored browser locale, like every page; Vietnamese by default. | Owner (Q11) |
@@ -663,7 +663,7 @@ Differences from this plan, with the reason.
 - BH05 success on a table or room order opens BH06 directly (D8), with no separate toast. Closing a BH06 opened by a collection or a `?receipt=1` link returns to the entry context; closing one opened from the paid state or BH06NewOrder only closes it.
 - The BH06 `VIEW` issue runs as an abortable query, not a mutation, so that closing BH06 before it loads aborts the request and issues nothing (D8).
 - Printing uses a separate, hidden copy of the receipt rendered through a portal. Mantine's modal content is transformed and its portals share one container, so the visible dialog copy could not be isolated for print.
-- "Khách đã rời · Kết thúc bàn" and "Đề nghị điều chỉnh" carry "· Sắp ra mắt" in the label, as on BH05Reconcile, not in a tooltip.
+- "Khách đã rời · Kết thúc bàn" and "Đề nghị điều chỉnh" carried "· Sắp ra mắt" in the label, as on BH05Reconcile, not in a tooltip. *Both are enabled now (BL-045, BL-062); see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md).*
 - BH06's "Bàn còn khách" block adds "Đã phục vụ đủ món…" from the order's `preparation.pendingUnits` (P14), read with the order query.
 - The locked POS cart labels its button "Mở màn thanh toán" instead of "Thanh toán", so the link to BH05 (D23) reads as finishing the payment in flight.
 - BH10 of a paid rental gets "Xem biên lai" (D15 lists it as a reprint entry point; the commit-10 file table named only "Thanh toán"). It is added in the dialog, not in `rentalDialogButtons`, so the existing view-model tests are unchanged.

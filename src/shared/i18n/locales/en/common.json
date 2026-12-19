@@ -199,14 +199,16 @@
       "code-asc": "Room code (ascending)",
       "code-desc": "Room code (descending)",
       "name-asc": "Room name (A–Z)",
+      "name-desc": "Room name (Z–A)",
       "capacity-asc": "Capacity (ascending)",
       "capacity-desc": "Capacity (descending)",
-      "rate-asc": "Rate per hour (ascending)",
-      "rate-desc": "Rate per hour (descending)"
+      "hourlyRate-asc": "Rate per hour (ascending)",
+      "hourlyRate-desc": "Rate per hour (descending)"
     },
     "filter": "Filters",
     "filterWithCount": "Filters ({{count}})",
     "filterSummary": "Capacity: {{capacity}} · Status: {{status}}",
+    "filterSummaryStatus": "Status: {{status}}",
     "all": "All",
     "clearFilters": "Clear filters",
     "columns": {
@@ -227,37 +229,101 @@
       "delete": "Delete"
     },
     "rowAction": "{{action}} {{name}}",
-    "deleteLocked": "This room has usage history and cannot be deleted.",
     "empty": "No matching rooms.",
     "fields": {
+      "code": "Room code",
       "name": "Room name",
       "capacity": "Capacity",
-      "hourlyRate": "Rate / hour (VND)",
+      "hourlyRate": "Rate / hour (₫)",
+      "minimumDuration": "Minimum rental time (minutes)",
       "amenities": "Amenities"
     },
     "errors": {
+      "codeRequired": "Enter a room code.",
+      "codeTooLong": "The room code can have at most 10 characters.",
       "nameRequired": "Enter a room name.",
-      "nameTooLong": "Room name can be at most 50 characters.",
+      "nameTooLong": "The room name can have at most 50 characters.",
       "capacityInvalid": "Capacity must be a whole number from 1 to 255.",
-      "hourlyRateInvalid": "Rate per hour must be a non-negative whole number.",
-      "amenitiesTooLong": "Amenities can be at most 200 characters."
+      "hourlyRateInvalid": "The rate per hour must be a non-negative whole number.",
+      "minimumDurationInvalid": "The minimum time must be a whole number of minutes from 1 to 65535.",
+      "amenitiesTooLong": "Amenities can have at most 200 characters."
     },
     "createTitle": "Add room",
     "editTitle": "Edit study room",
     "detailTitle": "Record details",
-    "maintenanceTitle": "Room temporarily unavailable",
-    "needsAction": "Needs action",
-    "maintenanceNotice": "{{code}} is not accepting bookings. Check affected bookings before reopening.",
     "reopen": "Mark as active again",
     "deleteTitle": "Delete record?",
-    "deleteNotice": "Only unused data can be deleted. This does not apply to transaction history.",
+    "deleteNotice": "The room leaves the list and the calendar; its code stays reserved. A room with rental history, an upcoming booking or an unpaid charge cannot be deleted.",
     "save": "Save",
     "cancel": "Cancel",
     "back": "Back",
     "close": "Close",
     "saved": "Changes saved.",
     "deleted": "Room deleted.",
-    "paginationLabel": "Room list pagination"
+    "paginationLabel": "Room list pagination",
+    "apiErrors": {
+      "generic": "Could not complete this. Try again later.",
+      "INVALID_INPUT": "Some details are invalid. Check the fields.",
+      "FORBIDDEN": "You do not have permission to manage study rooms.",
+      "RATE_LIMITED": "You are doing this too quickly. Try again in a few minutes.",
+      "ROOM_CODE_EXISTS": "This room code is already used, also by a deleted room.",
+      "ROOM_NOT_FOUND": "The room was not found. The list was reloaded.",
+      "ROOM_IN_USE": "A guest is using the room, so it cannot be deleted.",
+      "ROOM_HAS_FUTURE_BOOKING": "The room has a booking that has not happened yet, so it cannot be deleted.",
+      "ROOM_HAS_OUTSTANDING_CHARGE": "The room has an unpaid rental charge, so it cannot be deleted.",
+      "ROOM_HAS_RENTAL_HISTORY": "The room has rental history, so it cannot be deleted.",
+      "ROOM_ALREADY_IN_MAINTENANCE": "The room is already out of service.",
+      "ROOM_NOT_IN_MAINTENANCE": "The room is not out of service. The list was reloaded.",
+      "ROOM_MAINTENANCE_PLAN_CHANGED": "The bookings of this room just changed. Check your choices and confirm again.",
+      "BOOKING_NOT_RESOLVABLE": "A booking can no longer be resolved. Check again and confirm.",
+      "ROOM_CAPACITY_EXCEEDED": "A target room does not seat the guests.",
+      "BOOKING_SLOT_TAKEN": "A target room already has a booking in that time.",
+      "ROOM_UNAVAILABLE": "A target room no longer takes bookings.",
+      "BOOKING_POLICY_INVALID": "The booking settings of the system are invalid. Tell the system administrator."
+    },
+    "duration": {
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "hoursMinutes": "{{hours}} h {{minutes}} min"
+    },
+    "loading": "Loading study rooms…",
+    "retry": "Try again",
+    "maintenanceStatusNote": "The room is out of service.",
+    "maintenance": {
+      "enter": "Put out of service",
+      "title": "Put out of service",
+      "intro": "Room {{code}} stops taking bookings as soon as you confirm. Each booking that holds the room must move to another room or be cancelled.",
+      "noBookings": "No booking holds this room.",
+      "guests_one": "{{count}} guest",
+      "guests_other": "{{count}} guests",
+      "noEmail": "The guest has no email. Call {{phone}} after confirming.",
+      "choiceLabel": "Resolve the booking of {{name}}",
+      "transfer": "Move to another room",
+      "cancel": "Cancel",
+      "targetRoom": "Target room",
+      "targetPlaceholder": "Choose a room",
+      "reason": "Cancellation reason",
+      "quickReasons": {
+        "broken": "Room is broken",
+        "repair": "Room is being repaired"
+      },
+      "rentalsTitle": "A guest is renting the room",
+      "rentalsHint": "Finish the rental before putting the room out of service.",
+      "blocked": {
+        "RENTAL_ACTIVE": "The room cannot go out of service while a guest is renting it.",
+        "CHOICE_MISSING": "Choose what to do with every booking.",
+        "TARGET_MISSING": "Choose a target room for each booking to move.",
+        "REASON_MISSING": "Enter a reason for each booking to cancel.",
+        "REASON_TOO_LONG": "The reason can have at most 255 characters."
+      },
+      "confirm": "Confirm",
+      "done": "Room {{code}} is out of service.",
+      "callTitle": "Call the guests without an email",
+      "wasCancelled": "booking cancelled",
+      "wasMoved": "moved to room {{room}}"
+    }
   },
   "foundations": {
     "colorScheme": "Color scheme",
@@ -929,17 +995,16 @@
     "guests_other": "{{count}} guests",
     "grid": {
       "room": "Room",
-      "maintenance": "Maintenance · Unavailable",
       "label": "Room schedule for {{date}}",
       "loading": "Loading the room schedule…",
       "error": "The room schedule could not be loaded.",
       "retry": "Try again",
-      "noRooms": "No room fits {{count}} guests. Try fewer guests."
+      "noRooms": "No room fits {{count}} guests. Try fewer guests.",
+      "pages": "Room pages"
     },
     "cell": {
       "free": "Free",
       "busy": "Busy",
-      "maintenance": "Maintenance",
       "past": "Past",
       "current": "Now"
     },
@@ -947,7 +1012,6 @@
       "label": "Schedule legend",
       "free": "Free",
       "busy": "Busy",
-      "maintenance": "Maintenance",
       "selected": "Selected",
       "held": "Booked",
       "in-use": "In use",
@@ -964,12 +1028,12 @@
       "none": "No time selected",
       "instruction": "Select a start cell and an end cell in the same room.",
       "detail": "{{duration}} · Estimated {{price}}",
+      "minimumCharge": "Billed at the {{duration}} minimum",
       "clear": "Clear",
       "continue": "Continue",
       "errors": {
         "UNAVAILABLE_CELL": "This cell cannot be selected. Choose a free cell.",
-        "RANGE_UNAVAILABLE": "The range includes busy, maintenance or past time. Choose again.",
-        "BELOW_MINIMUM_DURATION": "The range is shorter than the room's minimum duration. Choose a longer range."
+        "RANGE_UNAVAILABLE": "The range includes busy, maintenance or past time. Choose again."
       }
     },
     "duration": {
@@ -992,6 +1056,7 @@
       "referenceRate": "Reference rate",
       "perHour": "{{amount}} / hour",
       "estimate": "Estimated price",
+      "cancelBy": "Cancel online by",
       "booking": "Booking",
       "room": "Room",
       "contact": "Booked by",
@@ -1025,7 +1090,12 @@
     "cancel": {
       "title": "Cancel booking?",
       "confirm": "Confirm cancellation",
-      "action": "Cancel booking"
+      "action": "Cancel booking",
+      "reason": "Reason for cancelling",
+      "quickReasons": {
+        "customerCancelled": "Guest called to cancel",
+        "bookedByMistake": "Booked by mistake"
+      }
     },
     "status": {
       "HELD": "Booked",
@@ -1042,20 +1112,18 @@
       "generic": "Something went wrong. Try again later.",
       "ROOM_UNAVAILABLE": "The room is under maintenance or no longer accepts bookings. Choose another room.",
       "SLOT_CONFLICT": "Someone just booked this time. Choose another time.",
-      "GUEST_OVERLAP": "This guest already has a booking at this time.",
       "CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
       "INVALID_TIME_RANGE": "The time is invalid or has passed. Choose again.",
-      "BELOW_MINIMUM_DURATION": "The time is shorter than the minimum duration for this room.",
-      "OTP_INVALID": "The verification code is incorrect.",
-      "OTP_EXPIRED": "The verification code has expired. Send a new code.",
-      "OTP_ATTEMPTS_EXCEEDED": "Too many incorrect attempts. Send a new code.",
       "EMAIL_SEND_FAILED": "The email could not be sent. Try again later.",
       "BOOKING_NOT_CANCELLABLE": "This booking can no longer be cancelled.",
       "BOOKING_NOT_FOUND": "Booking not found.",
-      "LOOKUP_EXPIRED": "The lookup session has expired. Verify your email again.",
-      "VALIDATION_ERROR": "Some details are invalid. Check and try again.",
-      "remainingAttempts_one": "{{count}} attempt left.",
-      "remainingAttempts_other": "{{count}} attempts left.",
+      "VERIFICATION_INVALID": "The verification code is incorrect or has no attempts left. Try again or send a new code.",
+      "VERIFICATION_EXPIRED": "The verification code has expired. Send a new code.",
+      "BOOKING_ACCESS_REQUIRED": "The lookup session has expired. Verify your email again with a new code.",
+      "RATE_LIMITED": "Too many requests. Wait about a minute and try again.",
+      "ORIGIN_REJECTED": "The code cannot be sent right now. Try again later.",
+      "ROOM_BOOKING_VERIFICATION_UNAVAILABLE": "The code cannot be sent right now. Try again later.",
+      "INVALID_INPUT": "Some details are invalid. Check and try again.",
       "CHECK_IN_NOT_ALLOWED": "This booking can no longer be checked in: wrong status or outside the check-in window.",
       "ROOM_OCCUPIED": "The room still has guests.",
       "ROOM_NOT_READY": "The room has not been confirmed ready.",
@@ -1065,7 +1133,12 @@
       "MOVE_TARGET_UNAVAILABLE": "The new room can no longer take the guests. Choose another room.",
       "ROOM_NOT_READY_TO_CONFIRM": "The room cannot be confirmed ready yet.",
       "CHECKOUT_FAILED": "The checkout could not be recorded. Try again.",
-      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to create the order for the room charge."
+      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to create the order for the room charge.",
+      "ROOM_NOT_FOUND": "This room was not found.",
+      "BOOKING_SLOT_TAKEN": "Someone just booked this time. Choose another time.",
+      "CUSTOMER_BOOKING_CONFLICT": "This guest already has a booking at this time.",
+      "ROOM_CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
+      "BOOKING_CONFLICT": "The system is busy, try again."
     },
     "staff": {
       "scheduleTitle": "Study room schedule",
@@ -1078,6 +1151,7 @@
       "actionsTitle": "Rental details",
       "markNoShow": "Mark as no-show",
       "noActions": "No actions are available for this booking.",
+      "checkInUnavailable": "Check-in is not available yet on the live system. You can still cancel the booking or mark it as a no-show.",
       "outsideWindow": "Bookings are only accepted from today through the next 6 days.",
       "heldBlock": "{{code}} · {{name}} · {{time}}. Open details"
     },
@@ -1126,7 +1200,6 @@
         "OUTSIDE_WINDOW": "This date is outside the booking period.",
         "PAST": "This time has already started or passed.",
         "UNAVAILABLE": "This time was just booked or the room is under maintenance.",
-        "BELOW_MINIMUM_DURATION": "The time is shorter than the minimum duration for this room.",
         "CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
         "NOT_FOUND": "No room matches the selected guest count."
       }
@@ -1140,7 +1213,9 @@
       "back": "Back",
       "resend": "Resend code",
       "submit": "Verify and continue",
-      "resent": "A new code was sent. The previous code no longer works."
+      "resent": "A new code was sent. The previous code no longer works.",
+      "conditions": "The room is held {{hold}} minutes after the start time. You can cancel online up to {{cancel}} minutes before the start.",
+      "resendIn": "Resend in {{seconds}}s"
     },
     "lookup": {
       "title": "Find my bookings",
@@ -1254,7 +1329,9 @@
         "toast": "Checked out · {{room}}"
       },
       "readyToast": "Room {{room}} is ready"
-    }
+    },
+    "bookedEstimateToast": "Room booked · {{code}} · Estimate {{amount}}, the price is locked at check-in",
+    "belowMinimumNotice": "This time is shorter than the room minimum of {{minutes}} minutes: the room charge uses the minimum."
   },
   "customer": {
     "nav": {
@@ -1287,6 +1364,8 @@
       "PENDING": "To prepare",
       "PREPARED": "Prepared",
       "CANCELLED": "Cancelled",
+      "REFUND_HELD": "Awaiting refund",
+      "REFUNDED": "Refunded",
       "partial": "{{prepared}}/{{total}} prepared"
     },
     "ice": {
@@ -1320,7 +1399,10 @@
       "ORDER_NOT_FOUND": "Order not found.",
       "ORDER_ITEM_NOT_FOUND": "The line is no longer on the order. The order was reloaded.",
       "ORDER_ALREADY_PAID": "The order is paid. New items go to a new order.",
-      "ORDER_CHANGE_NOT_ALLOWED": "Prepared or cancelled units and paid orders cannot be reduced. Use an adjustment or item cancellation.",
+      "ORDER_CHANGE_NOT_ALLOWED": "The order can no longer change. It was reloaded.",
+      "ORDER_CANCELLED": "The order is cancelled and can no longer change.",
+      "CANCEL_QUANTITY_EXCEEDED": "The kitchen just prepared more. Only {{remaining}} unprepared units can be cancelled.",
+      "ORDER_NOT_CANCELLABLE": "The order can no longer be cancelled. It was reloaded.",
       "PAYMENT_PENDING": "The order is waiting for the bank to confirm a transfer. Cancel the QR code or wait for the result before changing items.",
       "PAYMENT_NEEDS_RECONCILIATION": "The order has a collection that needs reconciliation. Items cannot change until it is resolved.",
       "PREPARE_QUANTITY_INVALID": "The quantity is more than what is left to prepare. The data was reloaded.",
@@ -1328,8 +1410,46 @@
       "PREPARATION_OPERATION_CONFLICT": "The operation ID does not match the earlier request.",
       "PREPARATION_SETTINGS_INVALID": "The preparation wait threshold is invalid.",
       "PREPARATION_ORDER_NOT_FOUND": "The order is not in the preparation queue.",
-      "VALIDATION_ERROR": "Some data is not valid.",
+      "INVALID_INPUT": "Some data is not valid.",
       "FORBIDDEN": "You do not have permission to do this."
+    },
+    "cancel": {
+      "cancelItem": "Cancel item",
+      "cancelItemNamed": "Cancel {{name}}",
+      "cancelOrder": "Cancel order",
+      "itemTitle": "Cancel item",
+      "orderTitle": "Cancel order",
+      "counts": {
+        "quantity": "Ordered",
+        "preparedQuantity": "Prepared",
+        "cancelledQuantity": "Cancelled",
+        "remainingQuantity": "Can be cancelled"
+      },
+      "quantity": "Quantity to cancel",
+      "quantityInvalid": "Enter a whole number from 1 to {{max}}.",
+      "nothingToCancel": "Nothing of this item is left unprepared. For prepared units, collect the payment and then request a refund.",
+      "reason": {
+        "label": "Cancellation reason",
+        "required": "Enter a reason.",
+        "tooLong": "The reason can have at most 255 characters."
+      },
+      "quickReasons": {
+        "label": "Quick reasons",
+        "changedMind": "Guest changed their mind",
+        "enteredWrong": "Entered by mistake"
+      },
+      "newTotal": "Order total after cancelling",
+      "orderList": "These unprepared items will be cancelled:",
+      "orderItem": "{{name}} × {{count}}",
+      "nothingLeft": "The order has no unprepared items left.",
+      "contextStays": "The table or room stays in use after the order is cancelled.",
+      "blockers": {
+        "ITEMS_PREPARED": "The whole order cannot be cancelled because some items are prepared. Collect the payment and then request a refund.",
+        "OTHER_CHARGES": "The whole order cannot be cancelled because it has a surcharge or a room charge. Single items can still be cancelled.",
+        "PAYMENT_IN_PROGRESS": "The order cannot be cancelled while a collection is in progress. Resolve the payment first."
+      },
+      "back": "Back",
+      "confirm": "Confirm cancellation"
     },
     "detail": {
       "title": "Order details",
@@ -1344,7 +1464,10 @@
       "quantity": "Quantity",
       "preparedCount": "{{count}} prepared",
       "remainingCount": "{{count}} remaining",
-      "cancelledCount": "{{count}} cancelled"
+      "cancelledCount": "{{count}} cancelled",
+      "refundHeldCount": "{{count}} awaiting refund",
+      "refundedCount": "{{count}} refunded",
+      "refunded": "{{amount}} refunded"
     },
     "pos": {
       "title": "Counter orders",
@@ -1461,9 +1584,8 @@
         "increase": "Increase {{name}}",
         "edit": "Options for {{name}}",
         "remove": "Remove {{name}}",
-        "decreaseSent": "Remove one unprepared unit of {{name}}",
-        "removeSent": "Remove {{name}} from the order",
-        "removeUnprepared": "Remove the unprepared part of {{name}}",
+        "decreaseSent": "Cancel one unprepared unit of {{name}}",
+        "removeUnprepared": "Cancel the unprepared part of {{name}}",
         "pay": "Payment"
       }
     },
@@ -1496,6 +1618,8 @@
       "pendingUnits_other": "{{count}} portions remaining",
       "preparedUnits_one": "{{count}} portion prepared",
       "preparedUnits_other": "{{count}} portions prepared",
+      "refundHeldUnits_one": "{{count}} portion awaiting refund",
+      "refundHeldUnits_other": "{{count}} portions awaiting refund",
       "waited": "Waiting {{duration}}",
       "deadline": "Deadline {{time}}",
       "overdueBy": "Overdue by {{duration}}",
@@ -1515,6 +1639,7 @@
       "prepareAll": "All done ({{count}})",
       "hint": "Update one line or everything left on the order.",
       "finished": "Everything left is prepared. Choose the next order or view prepared orders.",
+      "onlyRefundHeld": "The rest is awaiting a refund and does not need preparing.",
       "showPrepared": "View prepared",
       "toast": {
         "prepared": "Preparation updated for order {{code}}",

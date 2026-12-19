@@ -102,7 +102,7 @@ test('R5 price snapshot: a later price change keeps old lines and snapshots the 
   pos.menuItems.find((item) => item.id === itemId('Cà phê sữa'))!.unitPrice = 40_000;
   const { order } = orders.placeOrder({ context, lines: [line('Cà phê sữa', 1)], requestId: id() });
   assert.deepEqual(order.items.map((item) => [item.unitPrice, item.amount]), [[35_000, 70_000], [40_000, 40_000]]);
-  assert.deepEqual(order.amounts, { items: 110_000, surcharges: 0, roomCharge: 0, total: 110_000, paid: 0, due: 110_000 });
+  assert.deepEqual(order.amounts, { items: 110_000, surcharges: 0, roomCharge: 0, total: 110_000, paid: 0, due: 110_000, refunded: 0 });
   assert.notEqual(order.items[0].id, order.items[1].id); // R6: never merged into the earlier line
 });
 
@@ -115,7 +115,7 @@ test('R7 add-on after payment: the paid order is untouched; confirming through t
   Object.assign(stored, { status: 'PAID', paidAmount: stored.itemsAmount }); // BL-060 payment
   const before = JSON.stringify([stored, env.pos.linesOf(order.id)]);
   rejects(() => orders.addOrderItems(order.id, { lines: [line('Trà đào')], requestId: id() }), 'ORDER_ALREADY_PAID');
-  rejects(() => orders.changeOrderItem(order.id, order.items[0].id, { quantity: 0, requestId: id() }), 'ORDER_CHANGE_NOT_ALLOWED');
+  rejects(() => orders.cancelOrderItem(order.id, order.items[0].id, { quantity: 1, reason: 'Nhập nhầm', requestId: id() }), 'ORDER_ALREADY_PAID');
   assert.equal(JSON.stringify([stored, env.pos.linesOf(order.id)]), before);
   assert.deepEqual(orders.getOrder(order.id).allowedActions, []);
   assert.equal(orders.getOpenOrder(context), null);
@@ -123,14 +123,13 @@ test('R7 add-on after payment: the paid order is untouched; confirming through t
   assert.deepEqual([next.created, next.order.id !== order.id, next.order.status], [true, true, 'OPEN']);
 });
 
-test('R2 without an open shift, place, add and change are rejected and nothing is written', () => {
+test('R2 without an open shift, place and add are rejected and nothing is written', () => {
   const open = setup();
   const placed = open.orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 1 }, lines: [open.line('Cà phê sữa', 2)], requestId: open.id() });
   open.pos.shift.close({ countedCash: 0, explanation: null });
   const before = dump(open);
   rejects(() => open.orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 2 }, lines: [open.line('Cà phê sữa')], requestId: open.id() }), 'SHIFT_NOT_OPEN');
   rejects(() => open.orders.addOrderItems(placed.order.id, { lines: [open.line('Trà đào')], requestId: open.id() }), 'SHIFT_NOT_OPEN');
-  rejects(() => open.orders.changeOrderItem(placed.order.id, placed.order.items[0].id, { quantity: 1, requestId: open.id() }), 'SHIFT_NOT_OPEN');
   assert.equal(dump(open), before);
   const closed = setup('10:00', { shiftOpen: false });
   assert.deepEqual(closed.orders.getCurrentShift(), { shift: null });
@@ -146,10 +145,10 @@ test('R4 unavailable or unknown items reject the whole confirmation; invalid qua
     rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa'), line(name)], requestId: id() }), 'MENU_ITEM_UNAVAILABLE', { menuItemId: itemId(name) });
   }
   rejects(() => orders.placeOrder({ context, lines: [{ menuItemId: 999, quantity: 1, notes: null }], requestId: id() }), 'MENU_ITEM_UNAVAILABLE', { menuItemId: 999 });
-  for (const quantity of [0, -1, 1.5, 100]) rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa', quantity)], requestId: id() }), 'VALIDATION_ERROR');
-  rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa', 1, 'x'.repeat(256))], requestId: id() }), 'VALIDATION_ERROR');
-  rejects(() => orders.placeOrder({ context, lines: [], requestId: id() }), 'VALIDATION_ERROR');
-  rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa')], requestId: '' }), 'VALIDATION_ERROR');
+  for (const quantity of [0, -1, 1.5, 100]) rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa', quantity)], requestId: id() }), 'INVALID_INPUT');
+  rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa', 1, 'x'.repeat(256))], requestId: id() }), 'INVALID_INPUT');
+  rejects(() => orders.placeOrder({ context, lines: [], requestId: id() }), 'INVALID_INPUT');
+  rejects(() => orders.placeOrder({ context, lines: [line('Cà phê sữa')], requestId: '' }), 'INVALID_INPUT');
   assert.equal(dump(env), before);
 });
 
@@ -164,34 +163,11 @@ test('R1/R2 an inactive table or a rental not in use is rejected', () => {
   rejects(() => orders.getOrder(999), 'ORDER_NOT_FOUND');
 });
 
-test('R8a reducing a sent line keeps the cancelled count and never goes below prepared + cancelled', () => {
-  const env = setup();
-  const { orders, pos, line, id } = env;
-  const { order } = orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 1 }, lines: [line('Cà phê sữa', 5), line('Trà đào', 2)], requestId: id() });
-  const [coffee, tea] = order.items;
-  Object.assign(pos.lines.find((item) => item.id === coffee.id)!, { preparedQuantity: 1, cancelledQuantity: 1 });
-  const reduced = orders.changeOrderItem(order.id, coffee.id, { quantity: 3, requestId: id() });
-  const after = reduced.items.find((item) => item.id === coffee.id)!;
-  assert.deepEqual([after.quantity, after.preparedQuantity, after.cancelledQuantity, after.remainingQuantity, after.minQuantity], [3, 1, 1, 1, 2]);
-  rejects(() => orders.changeOrderItem(order.id, coffee.id, { quantity: 1, requestId: id() }), 'ORDER_CHANGE_NOT_ALLOWED', { minQuantity: 2 });
-  rejects(() => orders.changeOrderItem(order.id, coffee.id, { quantity: 4, requestId: id() }), 'ORDER_CHANGE_NOT_ALLOWED'); // an increase is a new line
-  rejects(() => orders.changeOrderItem(order.id, coffee.id, { quantity: 3, requestId: id() }), 'ORDER_CHANGE_NOT_ALLOWED');
-  rejects(() => orders.changeOrderItem(order.id, 999, { quantity: 0, requestId: id() }), 'ORDER_ITEM_NOT_FOUND');
-  rejects(() => orders.changeOrderItem(order.id, coffee.id, { quantity: -1, requestId: id() }), 'VALIDATION_ERROR');
-  // "Remove" on a partly prepared line keeps only the prepared and cancelled units.
-  const removed = orders.changeOrderItem(order.id, coffee.id, { quantity: 2, requestId: id() });
-  assert.deepEqual(removed.items.find((item) => item.id === coffee.id)!.status, 'PREPARED');
-  // 0 deletes an untouched line; the order stays open with its other lines (CL-24).
-  const deleted = orders.changeOrderItem(order.id, tea.id, { quantity: 0, requestId: id() });
-  assert.deepEqual([deleted.items.map((item) => item.id), deleted.status], [[coffee.id], 'OPEN']);
-  assert.deepEqual(env.pos.audit.at(-1)?.payload, { changes: [{ orderItemId: tea.id, before: 2, after: 0 }] });
-});
-
-test('R8a a line removed to nothing leaves an open order with no lines', () => {
+test('X7 a line cancelled to nothing stays as CANCELLED on an open order with total 0', () => {
   const { orders, line, id } = setup();
   const { order } = orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 1 }, lines: [line('Cà phê sữa')], requestId: id() });
-  const empty = orders.changeOrderItem(order.id, order.items[0].id, { quantity: 0, requestId: id() });
-  assert.deepEqual([empty.items, empty.status, empty.amounts.total], [[], 'OPEN', 0]);
+  const empty = orders.cancelOrderItem(order.id, order.items[0].id, { quantity: 1, reason: 'Nhập nhầm', requestId: id() });
+  assert.deepEqual([empty.items.map((item) => item.status), empty.status, empty.amounts.total], [['CANCELLED'], 'OPEN', 0]);
   assert.ok(orderSchema.safeParse(empty).success);
 });
 
@@ -207,9 +183,9 @@ test('G5 a repeated request id returns the stored result without a second change
   orders.addOrderItems(first.order.id, { lines: [line('Trà đào', 2)], requestId: 'same-add' });
   assert.equal(orders.addOrderItems(first.order.id, { lines: [line('Trà đào', 2)], requestId: 'same-add' }).items.length, 2);
   const [coffee, tea] = orders.getOrder(first.order.id).items;
-  orders.changeOrderItem(first.order.id, tea.id, { quantity: 1, requestId: 'same-change' });
-  const repeated = orders.changeOrderItem(first.order.id, tea.id, { quantity: 1, requestId: 'same-change' });
-  assert.deepEqual(repeated.items.map((item) => item.quantity), [coffee.quantity, 1]);
+  orders.cancelOrderItem(first.order.id, tea.id, { quantity: 1, reason: 'Nhập nhầm', requestId: 'same-cancel' });
+  const repeated = orders.cancelOrderItem(first.order.id, tea.id, { quantity: 1, reason: 'Nhập nhầm', requestId: 'same-cancel' });
+  assert.deepEqual(repeated.items.map((item) => item.cancelledQuantity), [coffee.cancelledQuantity, 1]);
   assert.equal(env.room.orders.length, 2);
 });
 
@@ -220,17 +196,18 @@ test('G5 a replay returns the stored response, not the order as it is now', () =
   orders.placeOrder({ context, lines: [line('Trà đào')], requestId: 'place-b' });
   assert.deepEqual(orders.placeOrder({ context, lines: [line('Cà phê sữa', 3)], requestId: 'place-a' }), a);
   const coffee = a.order.items[0];
-  const changeA = orders.changeOrderItem(a.order.id, coffee.id, { quantity: 2, requestId: 'change-a' });
-  orders.changeOrderItem(a.order.id, coffee.id, { quantity: 1, requestId: 'change-b' });
-  const replayA = orders.changeOrderItem(a.order.id, coffee.id, { quantity: 2, requestId: 'change-a' });
+  const cancel = (requestId: string) => orders.cancelOrderItem(a.order.id, coffee.id, { quantity: 1, reason: 'Nhập nhầm', requestId });
+  const changeA = cancel('change-a');
+  cancel('change-b');
+  const replayA = cancel('change-a');
   assert.deepEqual(replayA, changeA);
-  assert.equal(replayA.items[0].quantity, 2);
-  assert.equal(orders.getOrder(a.order.id).items[0].quantity, 1); // the replay changed nothing
+  assert.equal(replayA.items[0].cancelledQuantity, 1);
+  assert.equal(orders.getOrder(a.order.id).items[0].cancelledQuantity, 2); // the replay changed nothing
   const addA = orders.addOrderItems(a.order.id, { lines: [line('Bạc xỉu')], requestId: 'add-a' });
   orders.addOrderItems(a.order.id, { lines: [line('Cà phê đen')], requestId: 'add-b' });
   assert.deepEqual(orders.addOrderItems(a.order.id, { lines: [line('Bạc xỉu')], requestId: 'add-a' }), addA);
-  replayA.items[0].quantity = 99; // a caller cannot change the stored response
-  assert.equal(orders.changeOrderItem(a.order.id, coffee.id, { quantity: 2, requestId: 'change-a' }).items[0].quantity, 2);
+  replayA.items[0].cancelledQuantity = 99; // a caller cannot change the stored response
+  assert.equal(cancel('change-a').items[0].cancelledQuantity, 1);
 });
 
 test('the order summary that BL-057 reads follows every line change', () => {
@@ -240,7 +217,7 @@ test('the order summary that BL-057 reads follows every line change', () => {
   const stored = () => env.room.orders.find((item) => item.id === order.id)!;
   assert.deepEqual([stored().itemsAmount, stored().pendingItems], [115_000, 3]);
   pos.lines.find((item) => item.id === order.items[0].id)!.preparedQuantity = 1;
-  orders.changeOrderItem(order.id, order.items[1].id, { quantity: 0, requestId: id() });
+  orders.cancelOrderItem(order.id, order.items[1].id, { quantity: 1, reason: 'Nhập nhầm', requestId: id() });
   assert.deepEqual([stored().itemsAmount, stored().pendingItems], [70_000, 1]);
 });
 

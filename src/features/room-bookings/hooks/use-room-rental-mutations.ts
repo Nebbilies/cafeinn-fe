@@ -1,5 +1,6 @@
 'use client';
 
+import { invalidateMaintenanceImpacts } from '../../study-rooms/index';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { shiftKeys } from '@/features/shifts';
 import { ApiError } from '@/shared/api/api-error';
@@ -19,6 +20,7 @@ function refreshAfterRental(client: QueryClient, ...rentals: RoomRental[]) {
   void client.invalidateQueries({ queryKey: roomBookingKeys.availability });
   void client.invalidateQueries({ queryKey: roomBookingKeys.schedule });
   void client.invalidateQueries({ queryKey: roomBookingKeys.bookings });
+  void invalidateMaintenanceImpacts(client); // held bookings and rentals decide the maintenance preview
   void client.invalidateQueries({ queryKey: shiftKeys.all }); // the backlog (BL-063 S7)
   // Other rentals (an order shared through a transfer) may show changed totals.
   void client.invalidateQueries({ queryKey: roomRentalKeys.all, predicate: (query) => !rentals.some((rental) => query.queryKey[3] === rental.id && query.queryKey[2] === 'detail') });

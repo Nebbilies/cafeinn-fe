@@ -1,12 +1,13 @@
 'use client';
 
-import { useMutation, useMutationState, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { paymentKeys, sessionScopedMutation } from '@/features/payments';
 import { roomRentalKeys } from '@/features/room-bookings';
 import { shiftKeys } from '@/features/shifts';
-import { addOrderItems, changeOrderItem, placeOrder } from '../api/orders.api';
-import { orderCacheEntries, orderErrorCode, orderKeys, retryOnceOnNetworkError, staleDataOf } from '../api/orders.queries';
+import { addOrderItems, cancelOrder, cancelOrderItem, placeOrder } from '../api/orders.api';
+import { orderCacheEntries, orderErrorCode, orderKeys, staleDataOf } from '../api/orders.queries';
 import { preparationKeys } from '../api/preparation.queries';
-import type { NewOrderLine, Order, OrderContext } from '../schemas/order.schema';
+import type { CancelItemInput, CancelOrderInput, NewOrderLine, Order, OrderContext } from '../schemas/order.schema';
 
 // Order writes change the cart, the context picker, the preparation queue and BH10 ("Tiền món",
 // ITEMS_PENDING). Each user action carries one request id, reused by a retry. Refetches are
@@ -37,12 +38,11 @@ function refreshAfterError(client: QueryClient, error: unknown, orderId?: number
   }
 }
 
-const changeOrderItemKey = ['orders', 'change-item'] as const;
-
 export type PlaceOrderInput = { context: OrderContext; lines: NewOrderLine[]; requestId: string };
 export type AddOrderItemsInput = { orderId: number; lines: NewOrderLine[]; requestId: string };
 /** `context` is the cart's table or room, whose open-order cache gets the returned order. */
-export type ChangeOrderItemInput = { orderId: number; itemId: number; quantity: number; requestId: string; context?: OrderContext };
+export type CancelOrderItemInput = CancelItemInput & { orderId: number; itemId: number; context?: OrderContext };
+export type CancelWholeOrderInput = CancelOrderInput & { orderId: number; context?: OrderContext };
 
 /** POST /orders: find or create the context's open order (R3). Not retried automatically. */
 export function usePlaceOrder() {
@@ -64,26 +64,28 @@ export function useAddOrderItems() {
   });
 }
 
-/** PATCH /orders/:id/items/:itemId (R8a). Retried once after a network error with the same request id. */
-export function useChangeOrderItem() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationKey: changeOrderItemKey,
-    mutationFn: ({ orderId, itemId, quantity, requestId }: ChangeOrderItemInput) => changeOrderItem(orderId, itemId, { quantity, requestId }),
-    retry: retryOnceOnNetworkError,
-    onSuccess: (order, { context }) => refreshAfterOrder(client, order, context),
-    onError: (error, { orderId }) => refreshAfterError(client, error, orderId),
+/**
+ * POST /orders/:id/items/:itemId/cancel and POST /orders/:id/cancel (BL-062 X5, X6). No automatic
+ * retry and no optimistic update: the dialog keeps its request id for a retry after a lost answer.
+ * A cancellation also changes BH05's amount due, so the payment summary is refreshed too.
+ */
+function cancelMutation<TInput extends { orderId: number; context?: OrderContext }>(client: QueryClient, send: (input: TInput) => Promise<Order>) {
+  return sessionScopedMutation(client, {
+    mutationFn: send,
+    onSuccess: (order: Order, { orderId, context }: TInput) => {
+      refreshAfterOrder(client, order, context);
+      void client.invalidateQueries({ queryKey: paymentKeys.summary(orderId) });
+    },
+    onError: (error, { orderId }: TInput) => refreshAfterError(client, error, orderId),
   });
 }
 
-/**
- * Lines with a quantity change in flight. The request carries an absolute quantity, so the line's
- * − and remove stay disabled until the server answered (R8a).
- */
-export function usePendingOrderItemIds(orderId: number | null): ReadonlySet<number> {
-  const ids = useMutationState({
-    filters: { mutationKey: changeOrderItemKey, status: 'pending' },
-    select: (mutation) => mutation.state.variables as ChangeOrderItemInput | undefined,
-  });
-  return new Set(ids.filter((input) => input?.orderId === orderId).map((input) => input!.itemId));
+export function useCancelOrderItem() {
+  const client = useQueryClient();
+  return useMutation(cancelMutation(client, ({ orderId, itemId, quantity, reason, requestId }: CancelOrderItemInput) => cancelOrderItem(orderId, itemId, { quantity, reason, requestId })));
+}
+
+export function useCancelOrder() {
+  const client = useQueryClient();
+  return useMutation(cancelMutation(client, ({ orderId, reason, requestId }: CancelWholeOrderInput) => cancelOrder(orderId, { reason, requestId })));
 }

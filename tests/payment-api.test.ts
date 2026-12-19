@@ -44,8 +44,8 @@ test('every payment and receipt endpoint resolves to parsed data through the sha
   assert.equal(settled.summary.paymentState, 'PAID');
 
   // The seeded checked-out unpaid rental (P04) is paid from BH05 and BH10 sees it.
-  const schedule = await getRoomSchedule({ date: today, guestCount: 1 });
-  const p04 = schedule.rooms.find((room) => room.code === 'P04')!.blocks[0].rentalId!;
+  const schedule = await getRoomSchedule({ date: today, guestCount: 1, pageSize: 50 });
+  const p04 = schedule.items.find((room) => room.code === 'P04')!.busyIntervals[0].rentalId!;
   const rental = await getRoomRental(p04);
   assert.ok(rental.allowedActions.includes('PAY'));
   const rentalSummary = await api.getPaymentSummary(rental.order!.id);

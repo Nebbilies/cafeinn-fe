@@ -69,7 +69,7 @@ export function openOrderQueryOptions(context: OrderContext) {
 
 const knownErrorCodes = new Set([
   'SHIFT_NOT_OPEN', 'TABLE_UNAVAILABLE', 'RENTAL_NOT_IN_USE', 'MENU_ITEM_UNAVAILABLE', 'ORDER_NOT_FOUND', 'ORDER_ITEM_NOT_FOUND',
-  'ORDER_ALREADY_PAID', 'ORDER_CHANGE_NOT_ALLOWED', 'PAYMENT_PENDING', 'PAYMENT_NEEDS_RECONCILIATION', 'PREPARE_QUANTITY_INVALID', 'PREPARATION_ORDER_NOT_FOUND', 'PREPARATION_CHANGED', 'PREPARATION_OPERATION_CONFLICT', 'PREPARATION_SETTINGS_INVALID', 'VALIDATION_ERROR', 'FORBIDDEN',
+  'ORDER_ALREADY_PAID', 'ORDER_CHANGE_NOT_ALLOWED', 'ORDER_CANCELLED', 'CANCEL_QUANTITY_EXCEEDED', 'ORDER_NOT_CANCELLABLE', 'PAYMENT_PENDING', 'PAYMENT_NEEDS_RECONCILIATION', 'PREPARE_QUANTITY_INVALID', 'PREPARATION_ORDER_NOT_FOUND', 'PREPARATION_CHANGED', 'PREPARATION_OPERATION_CONFLICT', 'PREPARATION_SETTINGS_INVALID', 'INVALID_INPUT', 'FORBIDDEN',
 ]);
 
 export function orderErrorCode(error: unknown): string | null {
@@ -79,7 +79,6 @@ export function orderErrorCode(error: unknown): string | null {
 /** Translation key for an order or preparation error; unknown codes get the generic text. */
 export function orderErrorKey(error: unknown): string {
   const code = orderErrorCode(error);
-  if (code === 'INVALID_INPUT') return 'orders.apiErrors.VALIDATION_ERROR';
   return code && knownErrorCodes.has(code) ? `orders.apiErrors.${code}` : 'orders.apiErrors.generic';
 }
 
@@ -92,6 +91,9 @@ export function staleDataOf(code: string | null): Array<'shift' | 'menu' | 'cont
     case 'RENTAL_NOT_IN_USE': return ['contexts', 'order'];
     case 'ORDER_ALREADY_PAID':
     case 'ORDER_CHANGE_NOT_ALLOWED':
+    case 'ORDER_CANCELLED':
+    case 'CANCEL_QUANTITY_EXCEEDED':
+    case 'ORDER_NOT_CANCELLABLE':
     case 'PAYMENT_PENDING':
     case 'PAYMENT_NEEDS_RECONCILIATION':
     case 'ORDER_ITEM_NOT_FOUND':

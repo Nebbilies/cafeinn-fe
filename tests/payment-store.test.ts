@@ -31,7 +31,7 @@ test('P1 paid, cancelled, nothing due, pending QR and reconciliation each block 
   rejects(() => env.payments.requestQr(cancelled.id, { expectedAmount: 115_000, requestId: env.id() }), 'ORDER_CANCELLED');
 
   const empty = env.tableOrder(3);
-  for (const item of env.orders.getOrder(empty.id).items) env.orders.changeOrderItem(empty.id, item.id, { quantity: 0, requestId: env.id() });
+  for (const item of env.orders.getOrder(empty.id).items) env.orders.cancelOrderItem(empty.id, item.id, { quantity: item.remainingQuantity, reason: 'Nhập nhầm', requestId: env.id() });
   assert.deepEqual(env.payments.getPaymentSummary(empty.id).blockers, ['NOTHING_TO_COLLECT']);
   rejects(() => env.payments.payCash(empty.id, { expectedAmount: 0, cashReceived: 0, requestId: env.id() }), 'NOTHING_TO_COLLECT');
 
@@ -64,7 +64,7 @@ test('P2 the summary lists items, surcharges and the room charges of every renta
   assert.deepEqual(summary.items.map((item) => [item.name, item.quantity, item.cancelledQuantity, item.amount]), [['Cà phê sữa', 3, 1, 70_000]]);
   assert.deepEqual(summary.surcharges.map((item) => item.amount), [60_000]);
   assert.deepEqual(summary.roomCharges.map((charge) => [charge.rentalId, charge.room.code, charge.amount]), [[1, 'P01', 80_000], [2, 'P02', 80_000]]);
-  assert.deepEqual(summary.amounts, { items: 70_000, surcharges: 60_000, roomCharge: 160_000, total: 290_000, paid: 0, due: 290_000 });
+  assert.deepEqual(summary.amounts, { items: 70_000, surcharges: 60_000, roomCharge: 160_000, total: 290_000, paid: 0, due: 290_000, refunded: 0 });
   assert.equal(summary.order.serviceType, 'STUDY_ROOM');
 });
 
@@ -73,9 +73,9 @@ test('P3/P5 cash below the due amount or not a whole amount is refused and nothi
   const order = env.tableOrder();
   const before = dump(env);
   rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 100_000, requestId: env.id() }), 'CASH_INSUFFICIENT', { due: 115_000 });
-  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 120_000.5, requestId: env.id() }), 'VALIDATION_ERROR');
-  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: -1, requestId: env.id() }), 'VALIDATION_ERROR');
-  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 200_000, requestId: '' }), 'VALIDATION_ERROR');
+  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 120_000.5, requestId: env.id() }), 'INVALID_INPUT');
+  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: -1, requestId: env.id() }), 'INVALID_INPUT');
+  rejects(() => env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 200_000, requestId: '' }), 'INVALID_INPUT');
   assert.equal(dump(env), before);
   const exact = env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 115_000, requestId: env.id() });
   assert.equal(exact.payment.change, 0);
@@ -114,7 +114,7 @@ test('P6 cash: one confirmed collection on the current shift, allocated to every
   assert.equal(dump(env), before);
   // The same id for another order is rejected instead of replaying this result.
   const other = env.tableOrder(2);
-  rejects(() => env.payments.payCash(other.id, { expectedAmount: 115_000, cashReceived: 200_000, requestId }), 'VALIDATION_ERROR');
+  rejects(() => env.payments.payCash(other.id, { expectedAmount: 115_000, cashReceived: 200_000, requestId }), 'INVALID_INPUT');
 });
 
 test('P7 4a: the collection is kept with its shift, the order stays open in reconciliation, and the flag is used once', () => {

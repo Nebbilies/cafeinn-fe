@@ -6,4 +6,4 @@ export {
   bookingCode, orderCode, rentalStatus, statusPaymentState, type FixtureAccount, type FixturePaymentLock, type FixturePaymentResolvers,
   type FixturePaymentState, type FixtureState,
 } from './api/room-fixture-state.ts';
-export { vietnamDate, toInstant } from './room-schedule.ts';
+export { vietnamDate, toInstant, intervalsOverlap } from './room-schedule.ts';

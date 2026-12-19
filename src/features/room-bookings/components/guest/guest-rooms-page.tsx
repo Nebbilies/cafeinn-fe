@@ -10,12 +10,14 @@ import { useFormatDuration } from '../../hooks/use-format-duration';
 import { useGridSelection } from '../../hooks/use-grid-selection';
 import { useNow } from '../../hooks/use-now';
 import { useRoomAvailability } from '../../hooks/use-room-availability';
+import { useRoomPage } from '../../hooks/use-room-page';
 import {
-  daySlots, estimatePrice, formatLocalDate, isDateInWindow, isLocalDate, maxGuestCount, selectionRange, vietnamDate,
+  daySlots, estimateSelection, formatLocalDate, isDateInWindow, isLocalDate, maxGuestCount, selectionRange, vietnamDate,
   type LocalDate,
 } from '../../room-schedule';
 import { RoomDateControls } from '../room-date-controls';
 import { RoomGrid, RoomGridLegend, type GridRoom } from '../room-grid';
+import { RoomPageControls } from '../room-page-controls';
 import { SelectionSummary } from '../selection-summary';
 import classes from '../room-booking.module.css';
 
@@ -47,17 +49,23 @@ export function GuestRoomsPage() {
   const guests = parseGuests(params.get('guests'));
   const returnedError = params.get('error');
   const grid = useGridSelection(`${date}:${guests}`);
-  const availability = useRoomAvailability(date, guests);
+  const [roomPage, setRoomPage] = useRoomPage(`${date}:${guests}`);
+  // V2: both calendars ask for the largest page the backend allows and page through the rest.
+  const availability = useRoomAvailability({ date, guestCount: guests, page: roomPage, pageSize: 50 });
 
   const data = availability.data?.date === date ? availability.data : undefined;
   const slots = data ? daySlots(data) : [];
   const inWindow = data ? isDateInWindow(date, data.bookingWindow) : true;
-  const room = data?.rooms.find((item) => item.id === grid.selection.selection?.roomId);
+  const room = data?.items.find((item) => item.id === grid.selection.selection?.roomId);
   const range = grid.selection.selection && room ? selectionRange(grid.selection.selection, date, slots) : null;
-  const gridRooms: GridRoom[] = (data?.rooms ?? []).map((item) => ({
-    ...item,
-    blocks: item.busy.map((busy, index) => ({ key: `${index}-${busy.start}`, ...busy, tone: 'busy' as const, label: t('roomBookings.cell.busy') })),
-  }));
+  const selectionDetail = (minutes: number, picked: NonNullable<typeof room>) => {
+    const { amount, belowMinimum } = estimateSelection(picked, minutes);
+    return [
+      t('roomBookings.selection.detail', { duration: formatDuration(minutes), price: formatMoney(amount) }),
+      ...(belowMinimum ? [t('roomBookings.selection.minimumCharge', { duration: formatDuration(picked.minimumDurationMinutes) })] : []),
+    ].join(' · ');
+  };
+  const gridRooms: GridRoom[] = (data?.items ?? []).map((item) => ({ ...item, blocks: [] }));
 
   const navigate = (nextDate: LocalDate, nextGuests: number) => router.replace(roomsHref(nextDate, nextGuests), { scroll: false });
   const errorKey = grid.selection.error ? `roomBookings.selection.errors.${grid.selection.error}` : returnedError && !grid.selection.anchor ? apiErrorKey(returnedError) : null;
@@ -72,7 +80,7 @@ export function GuestRoomsPage() {
         date={date}
         range={data?.bookingWindow ?? null}
         guests={guests}
-        maxGuests={Math.max(guests, data ? maxGuestCount(data.rooms) : guests)}
+        maxGuests={Math.max(guests, data ? maxGuestCount(data.items) : guests)}
         size="guest"
         onDateChange={(value) => navigate(value, guests)}
         onGuestsChange={(value) => navigate(date, value)}
@@ -89,7 +97,7 @@ export function GuestRoomsPage() {
           <Text size="sm">{t('roomBookings.guest.outsideWindow', { first: formatLocalDate(data.bookingWindow.firstDate), last: formatLocalDate(data.bookingWindow.lastDate) })}</Text>
           <Button variant="default" size="md" onClick={() => navigate(data.bookingWindow.firstDate, guests)}>{t('roomBookings.guest.backToToday')}</Button>
         </div>
-      ) : data.rooms.length === 0 ? (
+      ) : data.items.length === 0 ? (
         <div className={classes.stateBox}><Text size="sm">{t('roomBookings.grid.noRooms', { count: guests })}</Text></div>
       ) : (
         <>
@@ -101,17 +109,15 @@ export function GuestRoomsPage() {
             now={now}
             selection={grid.selection}
             label={t('roomBookings.grid.label', { date: formatLocalDate(date) })}
-            onCellSelect={(cell, cells) => {
-              const target = data.rooms.find((item) => item.id === cell.roomId);
-              grid.select(cell, { cells, minimumDurationMinutes: target?.minimumDurationMinutes ?? data.slotMinutes, slotMinutes: data.slotMinutes });
-            }}
+            onCellSelect={(cell, cells) => grid.select(cell, { cells })}
           />
+          <RoomPageControls pagination={data.pagination} onPageChange={setRoomPage} />
           <RoomGridLegend variant="guest" />
         </>
       )}
       <SelectionSummary
         title={range && room ? `${room.code} · ${room.name} · ${range.startTime}–${range.endTime}` : null}
-        detail={range && room ? t('roomBookings.selection.detail', { duration: formatDuration(range.minutes), price: formatMoney(estimatePrice(room.hourlyRate, range.minutes)) }) : null}
+        detail={range && room ? selectionDetail(range.minutes, room) : null}
         errorKey={errorKey}
         actions={range && room ? (
           <>

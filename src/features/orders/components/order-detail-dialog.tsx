@@ -1,17 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, type MouseEvent } from 'react';
-import { Button, Group, Loader, Modal, Stack, Table, Text } from '@mantine/core';
+import { useId, useState, type MouseEvent } from 'react';
+import { Button, Group, Loader, Modal, Stack, Table, Text, VisuallyHidden } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { paymentPath, type PaymentOrigin } from '@/features/payments';
+import { RequestRefundButton } from '@/features/refunds';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { orderErrorKey } from '../api/orders.queries';
 import { useOrder } from '../hooks/use-order';
 import { vietnamClock } from '../order-time';
-import { isPlainLeftClick, orderLocationView, payAction, paymentStateKey, posExit, type PosExitTarget } from '../pos-view';
+import { cancelOrderState, isPlainLeftClick, orderLocationView, payAction, paymentStateKey, posExit, sentLineActions, type PosExitTarget } from '../pos-view';
 import type { Order } from '../schemas/order.schema';
 import type { TableBoardFilters } from '../table-sales-navigation';
+import { CancelItemDialog, type CancelItemTarget } from './cancel-item-dialog';
+import { CancelOrderDialog } from './cancel-order-dialog';
 import { OrderLinePreparation } from './order-line-preparation';
 import classes from './orders.module.css';
 import tableStyles from '@/shared/ui/data-table.module.css';
@@ -71,6 +76,13 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
     guard.askLeave(paymentPath(order.id, from, target === 'receipt', boardFilters));
   };
   const payReasonId = useId();
+  const cancelReasonId = useId();
+  // X1: cancelling needs `sales.manage`; the preparation screen may open this dialog without it.
+  const { data: session } = useQuery(sessionQuery);
+  const mayCancel = !!session?.permissions.includes('sales.manage');
+  const cancelOrder = cancelOrderState(order);
+  const [cancellingItem, setCancellingItem] = useState<CancelItemTarget | null>(null);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
   const preparation = order.preparation.pendingUnits > 0
     ? t('orders.detail.pendingUnits', { count: order.preparation.pendingUnits })
     : t('orders.detail.allPrepared');
@@ -91,6 +103,7 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
               <Table.Th>{t('orders.detail.item')}</Table.Th>
               <Table.Th className={classes.orderDetailQuantity}>{t('orders.detail.quantity')}</Table.Th>
               <Table.Th className={classes.orderDetailPreparation}>{t('orders.detail.preparation')}</Table.Th>
+              {mayCancel && <Table.Th><VisuallyHidden>{t('orders.cancel.cancelItem')}</VisuallyHidden></Table.Th>}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -102,18 +115,41 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
                 </Table.Td>
                 <Table.Td className={classes.orderDetailQuantity}>{item.quantity}</Table.Td>
                 <Table.Td><OrderLinePreparation item={item} /></Table.Td>
+                {mayCancel && (
+                  <Table.Td>
+                    {sentLineActions(order, item) && (
+                      <Button size="compact-xs" variant="subtle" color="var(--cafe-status-error)" aria-label={t('orders.cancel.cancelItemNamed', { name: item.menuItem.name })}
+                        onClick={() => setCancellingItem({ orderId: order.id, itemId: item.id, quantity: 1 })}>
+                        {t('orders.cancel.cancelItem')}
+                      </Button>
+                    )}
+                  </Table.Td>
+                )}
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       )}
       {pay.visible && pay.reasonKey && <Text id={payReasonId} size="xs" c="dimmed" ta="right">{t(pay.reasonKey)}</Text>}
+      {mayCancel && cancelOrder.visible && cancelOrder.reasonKeys.length > 0 && (
+        <Text id={cancelReasonId} size="xs" c="dimmed">{cancelOrder.reasonKeys.map((key) => t(key)).join(' ')}</Text>
+      )}
       <Group justify="space-between" align="center" gap="sm" className={classes.orderDetailFooter}>
-        <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('orders.close')}</Button>
+        <Group gap="sm">
+          <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('orders.close')}</Button>
+          {order.status === 'PAID' && <RequestRefundButton target={{ kind: 'ORDER', orderId: order.id }} variant="subtle" />}
+          {mayCancel && cancelOrder.visible && (
+            <Button variant="subtle" color="var(--cafe-status-error)" size="sm" disabled={cancelOrder.disabled}
+              aria-describedby={cancelOrder.reasonKeys.length > 0 ? cancelReasonId : undefined} onClick={() => setCancellingOrder(true)}>
+              {t('orders.cancel.cancelOrder')}
+            </Button>
+          )}
+        </Group>
         <Group justify="flex-end" gap="md" ml="auto">
           <Stack gap={0} ta="right">
             <Text size="sm" c="dimmed">{t('orders.detail.total')}</Text>
             <Text component="strong" size="lg" fw={700}>{formatMoney(order.amounts.total)}</Text>
+            {order.amounts.refunded > 0 && <Text size="xs" c="dimmed">{t('orders.detail.refunded', { amount: formatMoney(order.amounts.refunded) })}</Text>}
           </Stack>
           {order.paymentState === 'PAID' && (
             <Button component={Link} href={paymentPath(order.id, from, true, boardFilters)} onClick={leave('receipt')} variant="default" size="sm">{t('orders.pos.cart.viewReceipt')}</Button>
@@ -123,6 +159,8 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
             : <Button component={Link} href={paymentPath(order.id, from, false, boardFilters)} onClick={leave('payment')} size="sm">{t(pay.labelKey)}</Button>)}
         </Group>
       </Group>
+      <CancelItemDialog target={cancellingItem} onClose={() => setCancellingItem(null)} onCancelled={() => undefined} />
+      <CancelOrderDialog orderId={cancellingOrder ? order.id : null} onClose={() => setCancellingOrder(false)} onCancelled={() => undefined} />
     </Stack>
   );
 }

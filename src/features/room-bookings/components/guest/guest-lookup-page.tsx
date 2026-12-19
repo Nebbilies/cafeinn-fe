@@ -5,37 +5,46 @@ import Link from 'next/link';
 import { Button, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
-import { apiErrorCode, remainingAttempts, roomBookingErrorKey } from '../../api/room-bookings.queries';
-import { useCancelGuestBooking, useLookupBookings, useRequestEmailVerification } from '../../hooks/use-room-booking-mutations';
-import { lookupEmailSchema, type BookingLookup, type EmailVerification, type RoomBooking } from '../../schemas/room-booking.schema';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { apiErrorCode, roomBookingErrorKey } from '../../api/room-bookings.queries';
+import { useNow } from '../../hooks/use-now';
+import { useCancelGuestBooking, useExchangeManagementToken, useLookupBookings, useRequestBookingChallenge } from '../../hooks/use-room-booking-mutations';
+import { lookupEmailSchema, type BookingLookup, type EmailChallenge, type GuestBooking } from '../../schemas/room-booking.schema';
 import { CancelBookingDialog } from '../cancel-booking-dialog';
 import { BookingCard } from './booking-card';
 import { guestRoomsPath } from './guest-rooms-page';
 import { VerificationDialog } from './verification-dialog';
 import classes from '../room-booking.module.css';
 
+type Challenge = EmailChallenge & { issuedAt: number };
+
 /**
- * KH06 "Tra cứu lượt đặt": verify the booking email (KH05), list the room bookings for it and
- * cancel a held one before the deadline with the short-lived lookup token.
+ * KH06 "Tra cứu lượt đặt": verify the booking email (KH05), exchange the code for a management token kept in
+ * memory for its 15 minutes (K4), list the room bookings for it and cancel a held one before the deadline (K5).
  */
 export function GuestLookupPage() {
   const { t } = useTranslation();
-  const requestCode = useRequestEmailVerification();
+  const requestCode = useRequestBookingChallenge();
+  const exchange = useExchangeManagementToken();
   const lookup = useLookupBookings();
   const cancel = useCancelGuestBooking();
+  const singleFlight = useSingleFlight();
+  const now = useNow();
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
-  const [verification, setVerification] = useState<EmailVerification | null>(null);
+  // The challenge and the token live in component state only: never in storage or the URL (K1, K4).
+  const [verification, setVerification] = useState<Challenge | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [resent, setResent] = useState(false);
+  const [access, setAccess] = useState<string | null>(null);
   const [found, setFound] = useState<BookingLookup | null>(null);
-  const [cancelling, setCancelling] = useState<RoomBooking | null>(null);
+  const [cancelling, setCancelling] = useState<GuestBooking | null>(null);
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
 
-  const sendCode = (onSent: (sent: EmailVerification) => void) =>
-    requestCode.mutate({ email: email.trim(), purpose: 'BOOKING_LOOKUP' }, { onSuccess: onSent });
+  const sendCode = (onSent: (sent: Challenge) => void) =>
+    requestCode.mutate({ email: email.trim() }, { onSuccess: (sent) => onSent({ ...sent, issuedAt: Date.now() }) });
 
   const submitEmail = (event: FormEvent) => {
     event.preventDefault();
@@ -46,42 +55,59 @@ export function GuestLookupPage() {
     }
     setEmailError(null);
     setPageError(null);
-    lookup.reset();
+    exchange.reset();
     sendCode((sent) => { setVerification(sent); setResent(false); setVerifying(true); });
   };
 
-  const verify = (code: string) => lookup.mutate({ email: email.trim(), verificationCode: code }, {
-    onSuccess: (result) => { setFound(result); setVerifying(false); },
-  });
+  const verify = (code: string) => {
+    if (!verification) return;
+    void singleFlight(() => exchange.mutateAsync({ email: email.trim(), challenge: verification.challenge, code })
+      .then(({ accessToken }) => lookup.mutateAsync({ accessToken }).then((result) => {
+        setAccess(accessToken);
+        setFound(result);
+        setVerifying(false);
+        setVerification(null);
+      }))
+      .catch(() => undefined));
+  };
 
   const restart = (errorKey: string | null) => {
     setFound(null);
+    setAccess(null);
     setCancelling(null);
     setVerification(null);
     cancel.reset();
+    exchange.reset();
     lookup.reset();
     setPageError(errorKey);
   };
 
   const confirmCancel = () => {
-    if (!cancelling || !found) return;
-    cancel.mutate({ bookingId: cancelling.id, token: found.token }, {
-      onSuccess: (updated) => {
-        setFound((current) => current && { ...current, bookings: current.bookings.map((item) => (item.id === updated.id ? updated : item)) });
+    if (!cancelling || !access) return undefined;
+    return cancel.mutateAsync({ bookingCode: cancelling.bookingCode, accessToken: access }).then(
+      (updated) => {
+        setFound((current) => current && { ...current, bookings: current.bookings.map((item) => (item.bookingCode === updated.bookingCode ? updated : item)) });
         setCancelling(null);
         cancel.reset();
-        setToast({ id: Date.now(), text: t('roomBookings.cancelledToast', { code: updated.code }) });
+        setToast({ id: Date.now(), text: t('roomBookings.cancelledToast', { code: updated.bookingCode }) });
       },
-      onError: (error) => {
-        if (apiErrorCode(error) === 'LOOKUP_EXPIRED') restart(roomBookingErrorKey(error));
+      (error) => {
+        const code = apiErrorCode(error);
+        // K4: an expired token asks for a new code; K5: the server decides, and a refusal refreshes the list.
+        if (code === 'BOOKING_ACCESS_REQUIRED') restart(roomBookingErrorKey(error));
+        else if (code === 'BOOKING_NOT_CANCELLABLE' || code === 'BOOKING_NOT_FOUND') {
+          setCancelling(null);
+          cancel.reset();
+          lookup.mutate({ accessToken: access }, { onSuccess: setFound, onError: () => restart('roomBookings.apiErrors.BOOKING_ACCESS_REQUIRED') });
+          setToast({ id: Date.now(), text: t(roomBookingErrorKey(error)) });
+        }
       },
-    });
+    );
   };
 
-  const attempts = remainingAttempts(lookup.error);
-  const verifyError = lookup.error
-    ? [t(roomBookingErrorKey(lookup.error)), attempts !== null ? t('roomBookings.apiErrors.remainingAttempts', { count: attempts }) : ''].filter(Boolean).join(' ')
-    : requestCode.error && verifying ? t(roomBookingErrorKey(requestCode.error)) : null;
+  const verifyError = exchange.error ? t(roomBookingErrorKey(exchange.error))
+    : lookup.error && verifying ? t(roomBookingErrorKey(lookup.error))
+      : requestCode.error && verifying ? t(roomBookingErrorKey(requestCode.error)) : null;
 
   return (
     <div className={classes.page}>
@@ -119,8 +145,8 @@ export function GuestLookupPage() {
               <Button component={Link} href={guestRoomsPath} size="md">{t('roomBookings.guest.backToRooms')}</Button>
             </div>
           ) : found.bookings.map((booking) => (
-            <BookingCard key={booking.id} booking={booking}>
-              {booking.allowedActions.includes('CANCEL') ? (
+            <BookingCard key={booking.bookingCode} booking={booking}>
+              {booking.status === 'HELD' && Date.parse(booking.cancellationDeadlineAt) > now.getTime() ? (
                 <Button variant="default" size="sm" w={240} maw="100%" onClick={() => { cancel.reset(); setCancelling(booking); }}>{t('roomBookings.cancel.action')}</Button>
               ) : booking.status === 'HELD' ? (
                 <Text size="sm" c="dimmed">{t('roomBookings.lookup.cancelClosed')}</Text>
@@ -133,21 +159,23 @@ export function GuestLookupPage() {
 
       {verification && (
         <VerificationDialog
-          key={verification.expiresAt}
+          key={verification.challenge}
           opened={verifying}
           title={t('roomBookings.verify.lookupTitle')}
-          maskedEmail={verification.maskedEmail}
-          verifying={lookup.isPending}
+          email={email.trim()}
+          conditions={verification.conditions}
+          resendAvailableAt={verification.issuedAt + 60_000}
+          verifying={exchange.isPending || lookup.isPending}
           resending={requestCode.isPending}
           error={verifyError}
           notice={resent ? t('roomBookings.verify.resent') : null}
-          onBack={() => { lookup.reset(); setVerifying(false); }}
-          onResend={() => { lookup.reset(); sendCode((sent) => { setVerification(sent); setResent(true); }); }}
+          onBack={() => { exchange.reset(); lookup.reset(); setVerifying(false); }}
+          onResend={() => { exchange.reset(); lookup.reset(); sendCode((sent) => { setVerification(sent); setResent(true); }); }}
           onVerify={verify}
         />
       )}
       <CancelBookingDialog
-        bookingCode={cancelling?.code ?? null}
+        bookingCode={cancelling?.bookingCode ?? null}
         submitting={cancel.isPending}
         error={cancel.error ? t(roomBookingErrorKey(cancel.error)) : null}
         onClose={() => setCancelling(null)}
