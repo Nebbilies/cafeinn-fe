@@ -1,12 +1,12 @@
 import { Alert, Button, Group, Modal, Stack, Text, Textarea } from '@mantine/core';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { listPageSizes, ListPagination, summarizeListPage } from '@/shared/ui/list-pagination';
 import { ambiguousWrite, refreshBookings } from '../api/booking-queries';
 import type { BookingPage, Receipt } from '../schemas/booking.schema';
-import { beginAttempt, finishAttempt } from '../api/pending-attempt';
+import { finishAttempt, isResending, subscribeAttempts, withResendAttempt } from '../api/pending-attempt';
 import { usePendingAttempt } from '../hooks/use-pending-attempt';
 import { BookingSummary } from './booking-summary';
 
@@ -26,14 +26,15 @@ function BookingRow({ row, staffId, select }: {
   const code = row.bookingCode;
   const key = `cafeinn.booking.resend.${staffId ?? 'guest'}.${code}`;
   const previous = usePendingAttempt(key);
+  const sending = useSyncExternalStore(subscribeAttempts, () => isResending(key), () => false);
   const eligible = ['HELD', 'PARTIALLY_ARRIVED'].includes(row.status) && row.deliveryStatus !== 'NO_EMAIL';
   return <Stack gap="xs">
     <BookingSummary booking={row} deliveryStatus={row.deliveryStatus} showDelivery={!previous} />
-    {previous && <Text role="status">{t('resendUnknown')}</Text>}
+    {previous && !sending && <Text role="status">{t('resendUnknown')}</Text>}
     <Group>
       {row.canCancel && <Button variant="light" onClick={() => select({ kind: 'cancel', code })}>{t('cancel')}</Button>}
-      {eligible && <Button variant="light" onClick={() => select({ kind: 'resend', code, key, previous, attemptId: crypto.randomUUID() })}>
-        {t(previous ? 'separateResend' : 'resend')}</Button>}
+      {eligible && <Button variant="light" loading={sending} onClick={() => select({ kind: 'resend', code, key, previous, attemptId: crypto.randomUUID() })}>
+        {t(previous && !sending ? 'separateResend' : 'resend')}</Button>}
     </Group>
   </Stack>;
 }
@@ -54,34 +55,35 @@ export function BookingResults({ scope, staffId, list, cancel, resend }: Props) 
     mutationFn: async (target: Action) => {
       if (target.kind === 'resend') {
         const { key, attemptId, previous } = target;
-        beginAttempt(key, attemptId, previous);
-        try {
-          const receipt = await resend(target.code);
-          if (receipt.deliveryStatus !== 'UNCERTAIN') {
-            finishAttempt(key, attemptId, receipt.deliveryStatus === 'FAILED' ? previous : null);
+        return withResendAttempt(key, attemptId, previous, async () => {
+          try {
+            const receipt = await resend(target.code);
+            if (receipt.deliveryStatus !== 'UNCERTAIN') {
+              finishAttempt(key, attemptId, receipt.deliveryStatus === 'FAILED' ? previous : null);
+            }
+            return 'delivery.' + receipt.deliveryStatus;
+          } catch (error) {
+            if (!ambiguousWrite(error)) finishAttempt(key, attemptId, previous);
+            throw error;
           }
-          return 'delivery.' + receipt.deliveryStatus;
-        } catch (error) {
-          if (!ambiguousWrite(error)) finishAttempt(key, attemptId, previous);
-          throw error;
-        }
+        });
       }
       await cancel(target.code, reason.trim());
       return 'cancelled';
     },
+    onSettled: () => refreshBookings(client),
   });
   function confirm() {
     if (!action || mutate.isPending) return;
     mutate.mutate(action, {
       onSuccess: key => {
-        setMessage(key); setAction(null); refreshBookings(client);
+        setMessage(key); setAction(null);
       },
       onError: (error, target) => {
         const code = error instanceof ApiError ? error.code : 'generic';
         if (ambiguousWrite(error)) setMessage(target.kind === 'resend' ? 'resendUnknown' : 'actionUnknown');
         else setMessage('errors.' + code);
         setAction(null);
-        refreshBookings(client);
       },
     });
   }

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { guestPage, onlineIntent, staffIntent, staffPage, staffSearch } from '../src/features/event-bookings/schemas/booking.schema.ts';
 import { createOnline, guestBookingActions, requestCode } from '../src/features/event-bookings/api/public-bookings.api.ts';
 import { staffBookingActions } from '../src/features/event-bookings/api/staff-bookings.api.ts';
-import { beginAttempt, creationKey, finishAttempt, readAttempt } from '../src/features/event-bookings/api/pending-attempt.ts';
+import { beginAttempt, creationKey, finishAttempt, isResending, readAttempt, withResendAttempt } from '../src/features/event-bookings/api/pending-attempt.ts';
 
 test('a remounted form recovers the original attempt and a late response cannot clear its successor', () => {
   const stored = new Map<string, string>();
@@ -128,4 +128,36 @@ test('staff writes require a reviewed server session before dispatch', async t =
   await assert.rejects(api.cancel(row.bookingCode, 'Guest request'), { code: 'STAFF_SESSION_CHECK' });
   await assert.rejects(api.resend(row.bookingCode), { code: 'STAFF_SESSION_CHECK' });
   assert.equal(transport.mock.callCount(), 0);
+});
+
+test('a remounted resend cannot replace a live attempt and can retry an unresolved one after settlement', async t => {
+  const stored = new Map<string, string>();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.assign(new EventTarget(), {
+    sessionStorage: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    },
+  }) });
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window'); });
+  const key = 'cafeinn.booking.resend.guest.SK-000123';
+  const receipt = Promise.withResolvers<void>();
+  const first = withResendAttempt(key, 'first', null, async () => {
+    await receipt.promise;
+    finishAttempt(key, 'first');
+  });
+  assert.equal(isResending(key), true);
+  const secondSend = t.mock.fn(async () => {});
+  await assert.rejects(withResendAttempt(key, 'second', readAttempt(key), secondSend), { code: 'BOOKING_ATTEMPT_PENDING' });
+  assert.equal(secondSend.mock.callCount(), 0);
+  receipt.resolve();
+  await first;
+  assert.equal(isResending(key), false);
+  assert.equal(readAttempt(key), null);
+
+  await assert.rejects(withResendAttempt(key, 'lost', null, async () => { throw new Error('Lost response'); }));
+  assert.equal(isResending(key), false);
+  assert.equal(readAttempt(key), 'lost');
+  await withResendAttempt(key, 'retry', 'lost', async () => finishAttempt(key, 'retry'));
+  assert.equal(readAttempt(key), null);
 });
