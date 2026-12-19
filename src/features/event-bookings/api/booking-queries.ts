@@ -14,6 +14,10 @@ export function termsOptions(programId: number) {
 export function refreshBookings(client: QueryClient) {
   for (const queryKey of [publicProgramsKey, guestBookingKey, staffBookingKey]) void client.invalidateQueries({ queryKey });
 }
+export class GuestAccessChangedAfterRequest extends ApiError {
+  constructor() { super(401, 'BOOKING_ACCESS_REQUIRED'); }
+}
+
 export function ambiguousWrite(error: unknown) {
-  return !(error instanceof ApiError) || error.status >= 500 || error.status === 408;
+  return error instanceof GuestAccessChangedAfterRequest || !(error instanceof ApiError) || error.status >= 500 || error.status === 408;
 }
