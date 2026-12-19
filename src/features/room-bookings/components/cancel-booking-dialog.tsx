@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useSingleFlight } from '@/shared/hooks/use-single-flight';
-import { cancelReasonOf, maxCancelReasonLength, quickCancelReasonKeys } from '../booking-cancel';
+import { cancelDialogInitialFocus, cancelReasonOf, maxCancelReasonLength, quickCancelReasonKeys } from '../booking-cancel';
 import classes from './room-booking.module.css';
 
 type CancelBookingDialogProps = {
@@ -38,7 +38,7 @@ export function CancelBookingDialog({ bookingCode, submitting, error, withReason
           <Stack gap="xs">
             <TextInput
               size="md" label={t('roomBookings.cancel.reason')} withAsterisk value={reason} maxLength={maxCancelReasonLength}
-              onChange={(event) => setReason(event.currentTarget.value)} data-autofocus
+              onChange={(event) => setReason(event.currentTarget.value)} data-autofocus={cancelDialogInitialFocus(withReason) === 'reason' ? true : undefined}
             />
             <Group gap="xs">
               {quickCancelReasonKeys.map((key) => (
@@ -51,7 +51,7 @@ export function CancelBookingDialog({ bookingCode, submitting, error, withReason
         )}
         {error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{error}</Text>}
         <Group>
-          <Button size="md" miw={220} loading={submitting} disabled={withReason && valid === null} onClick={confirm} data-autofocus={withReason ? undefined : true}>{t('roomBookings.cancel.confirm')}</Button>
+          <Button size="md" miw={220} loading={submitting} disabled={withReason && valid === null} onClick={confirm}>{t('roomBookings.cancel.confirm')}</Button>
         </Group>
       </Stack>
     </Modal>
