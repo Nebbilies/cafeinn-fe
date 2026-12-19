@@ -3,7 +3,15 @@ import test, { type TestContext } from 'node:test';
 import { QueryClient } from '@tanstack/react-query';
 import { readStaffLoginMarker, sessionQuery, signIn } from '../src/features/auth/api/auth.api.ts';
 
-const staff = { id: 1, fullName: 'Staff', roles: ['Admin'], permissions: ['reports.view'] };
+const staff = { id: 1, sessionId: crypto.randomUUID(), fullName: 'Staff', roles: ['Admin'], permissions: ['reports.view'] };
+
+function mockServerLogins(context: TestContext) {
+  let sessionId = staff.sessionId;
+  context.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('/auth/login')) sessionId = crypto.randomUUID();
+    return Response.json({ ...staff, sessionId });
+  });
+}
 
 function createClient(context: TestContext) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -79,7 +87,7 @@ test('a same-account sign-in in another tab expires the generation used for revi
     localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
   } });
   context.after(() => { Reflect.deleteProperty(globalThis, 'window'); });
-  context.mock.method(globalThis, 'fetch', async () => Response.json(staff));
+  mockServerLogins(context);
   const reviewingTab = createClient(context);
   const reviewed = await reviewingTab.fetchQuery(sessionQuery);
   await signIn('staff', 'password');
@@ -103,7 +111,7 @@ test('a failed marker publication cannot validate the previous login on a sessio
   };
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } });
   context.after(() => { Reflect.deleteProperty(globalThis, 'window'); });
-  context.mock.method(globalThis, 'fetch', async () => Response.json(staff));
+  mockServerLogins(context);
   const client = createClient(context);
   stored = 'invalid';
   assert.equal(readStaffLoginMarker(), undefined);

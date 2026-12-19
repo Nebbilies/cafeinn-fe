@@ -9,13 +9,14 @@ export async function staffRequest(path: string, method = 'GET', body?: unknown,
 }
 const identity = z.object({
   id: z.number().int(),
+  sessionId: z.uuid().optional(),
   fullName: z.string(),
   roles: z.array(z.string()),
   permissions: z.array(z.string()),
 });
 
 // Local to a QueryClient's authenticated lifecycle, not an account ID or auth token.
-// Refetches of the same account preserve the generation; every successful signIn
+// Refetches of the same server session preserve the generation; every successful signIn
 // creates a new one, even for that account. Logout/401 or cache removal ends it.
 type StaffSession = z.infer<typeof identity> & { sessionGeneration: string; loginMarker?: string };
 const sessionKey = ['private', 'session'] as const;
@@ -74,7 +75,7 @@ export const sessionQuery = queryOptions({
       return {
         ...staff,
         loginMarker,
-        sessionGeneration: previous?.id === staff.id && previous.loginMarker === loginMarker
+        sessionGeneration: previous?.id === staff.id && previous.sessionId === staff.sessionId
           ? previous.sessionGeneration : crypto.randomUUID(),
       };
     } catch (error) {

@@ -38,6 +38,23 @@ test('B7: the same session writes the result of its collection', async (context)
   assert.deepEqual([run.writes, client.getQueryData(summaryKey)], [['success:paid'], 'paid']);
 });
 
+test('losing the browser booking marker during collection preserves same-session settlement', async context => {
+  const client = createClient(context);
+  let marker: string | null = crypto.randomUUID();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: { getItem: () => marker } } });
+  context.after(() => { Reflect.deleteProperty(globalThis, 'window'); });
+  const identity = { ...staff('unused'), sessionId: crypto.randomUUID() };
+  context.mock.method(globalThis, 'fetch', async () => Response.json(identity));
+  assert.equal((await client.fetchQuery(sessionQuery))?.loginMarker, marker);
+  const run = startCollection(client);
+  await Promise.resolve();
+  marker = null;
+  assert.equal((await client.fetchQuery(sessionQuery))?.loginMarker, undefined);
+  run.response.resolve('paid');
+  await run.done;
+  assert.deepEqual(run.writes, ['success:paid']);
+});
+
 for (const transition of ['logout', 'login again', 'cache removal'] as const) {
   test(`B7: after ${transition}, a collection that returns writes nothing, but the request was sent`, async (context) => {
     const client = createClient(context);

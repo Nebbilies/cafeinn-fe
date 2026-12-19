@@ -17,12 +17,14 @@ import { BookingForm } from './booking-form';
 import { BookingResults } from './booking-results';
 
 export function StaffBookings({ programId, bookingAllowed }: { programId: number; bookingAllowed: boolean }) {
-  const { scope, allowed } = useProgramAccess();
-  if (!allowed || !scope) return null;
-  return <StaffPanel key={[scope.accountId, scope.generation, programId].join('/')} scope={scope} programId={programId} bookingAllowed={bookingAllowed} />;
+  const { scope, allowed, session } = useProgramAccess();
+  if (!allowed || !scope || !session) return null;
+  return <StaffPanel key={[scope.accountId, scope.generation, session.loginMarker, programId].join('/')} scope={scope}
+    sessionId={session.sessionId} reviewedLogin={session.loginMarker} programId={programId} bookingAllowed={bookingAllowed} />;
 }
-function StaffPanel({ scope, programId, bookingAllowed }: {
+function StaffPanel({ scope, sessionId, reviewedLogin, programId, bookingAllowed }: {
   scope: NonNullable<ReturnType<typeof useProgramAccess>['scope']>; programId: number; bookingAllowed: boolean;
+  sessionId?: string; reviewedLogin?: string;
 }) {
   const { t } = useTranslation('bookings');
   const client = useQueryClient();
@@ -33,13 +35,12 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
   const [search, setSearch] = useState<StaffSearch | null>(null);
   const attemptKey = creationKey(programId, scope.accountId);
   const pending = usePendingAttempt(attemptKey);
-  const api = staffBookingActions(programId);
+  const api = staffBookingActions(programId, sessionId);
   async function authorized<T>(fn: () => Promise<T>, access: 'write' | AbortSignal) {
     const signal = access === 'write' ? undefined : access;
     try { await verifyProgramSession(client, scope); }
     catch { throw new ApiError(0, 'STAFF_SESSION_CHECK'); }
     signal?.throwIfAborted();
-    const reviewedLogin = client.getQueryData(sessionQuery.queryKey)?.loginMarker;
     if (access === 'write' && !reviewedLogin) throw new ApiError(0, 'STAFF_SESSION_CHECK');
     if (readStaffLoginMarker() !== reviewedLogin) throw new ApiError(409, 'STAFF_SESSION_CHANGED');
     const result = await programRequest(client, scope, fn, signal);

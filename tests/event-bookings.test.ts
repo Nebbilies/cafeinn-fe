@@ -36,6 +36,7 @@ test('a remounted form recovers the original attempt and a late response cannot 
 });
 
 const at = '2030-12-04T12:15:00.000Z';
+const sessionId = crypto.randomUUID();
 const input = { contactName: 'Guest', phone: '0901234567', guestCount: 2, termsToken: 'b'.repeat(64) };
 const row = {
   bookingCode: 'SK-000123', program: { id: 7, name: 'Garden', startsAt: at, endsAt: at },
@@ -85,19 +86,20 @@ test('staff cancellation sends the reason and accepts the common cancellation re
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.ok(url.endsWith('/programs/7/bookings/cancel'));
     assert.equal(init.credentials, 'include');
-    assert.deepEqual(JSON.parse(String(init.body)), { bookingCode: row.bookingCode, reason: 'Guest request' });
+    assert.deepEqual(JSON.parse(String(init.body)), { bookingCode: row.bookingCode, reason: 'Guest request', expectedSessionId: sessionId });
     return Response.json({ ...row, status: 'CANCELLED' });
   });
-  assert.equal((await staffBookingActions(7).cancel(row.bookingCode, 'Guest request')).status, 'CANCELLED');
+  assert.equal((await staffBookingActions(7, sessionId).cancel(row.bookingCode, 'Guest request')).status, 'CANCELLED');
 });
 
-test('guest and staff resends send only the booking code and accept a delivery-only response', async t => {
+test('only staff resends bind the reviewed session and both accept a delivery-only response', async t => {
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.ok(url.endsWith('/resend'));
-    assert.deepEqual(JSON.parse(String(init.body)), { bookingCode: row.bookingCode });
+    const expected = init.credentials === 'include' ? { expectedSessionId: sessionId } : {};
+    assert.deepEqual(JSON.parse(String(init.body)), { bookingCode: row.bookingCode, ...expected });
     return Response.json({ deliveryStatus: 'SENT' });
   });
-  for (const api of [guestBookingActions('grant'), staffBookingActions(7)]) {
+  for (const api of [guestBookingActions('grant'), staffBookingActions(7, sessionId)]) {
     assert.equal((await api.resend(row.bookingCode)).deliveryStatus, 'SENT');
   }
 });
@@ -112,9 +114,18 @@ test('creation uses the original guest challenge and strict assisted booking pay
       return Response.json(challenge);
     }
     assert.ok(url.endsWith('/programs/7/bookings'));
-    assert.deepEqual(JSON.parse(String(init.body)), assisted);
+    assert.deepEqual(JSON.parse(String(init.body)), { ...assisted, expectedSessionId: sessionId });
     return Response.json({ booking: { ...row, bookingId: 123, contactName: 'Guest', email: null, phone: input.phone, notes: null }, deliveryStatus: 'NO_EMAIL' });
   });
   assert.deepEqual(await requestCode(online), challenge);
-  assert.equal((await staffBookingActions(7).create(assisted)).deliveryStatus, 'NO_EMAIL');
+  assert.equal((await staffBookingActions(7, sessionId).create(assisted)).deliveryStatus, 'NO_EMAIL');
+});
+
+test('staff writes require a reviewed server session before dispatch', async t => {
+  const transport = t.mock.method(globalThis, 'fetch', () => { throw new Error('Unexpected request'); });
+  const api = staffBookingActions(7, undefined);
+  await assert.rejects(api.create({ ...input, guestConfirmed: true }), { code: 'STAFF_SESSION_CHECK' });
+  await assert.rejects(api.cancel(row.bookingCode, 'Guest request'), { code: 'STAFF_SESSION_CHECK' });
+  await assert.rejects(api.resend(row.bookingCode), { code: 'STAFF_SESSION_CHECK' });
+  assert.equal(transport.mock.callCount(), 0);
 });
