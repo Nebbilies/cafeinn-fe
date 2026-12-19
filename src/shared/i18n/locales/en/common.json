@@ -199,14 +199,16 @@
       "code-asc": "Room code (ascending)",
       "code-desc": "Room code (descending)",
       "name-asc": "Room name (A–Z)",
+      "name-desc": "Room name (Z–A)",
       "capacity-asc": "Capacity (ascending)",
       "capacity-desc": "Capacity (descending)",
-      "rate-asc": "Rate per hour (ascending)",
-      "rate-desc": "Rate per hour (descending)"
+      "hourlyRate-asc": "Rate per hour (ascending)",
+      "hourlyRate-desc": "Rate per hour (descending)"
     },
     "filter": "Filters",
     "filterWithCount": "Filters ({{count}})",
     "filterSummary": "Capacity: {{capacity}} · Status: {{status}}",
+    "filterSummaryStatus": "Status: {{status}}",
     "all": "All",
     "clearFilters": "Clear filters",
     "columns": {
@@ -227,20 +229,24 @@
       "delete": "Delete"
     },
     "rowAction": "{{action}} {{name}}",
-    "deleteLocked": "This room has usage history and cannot be deleted.",
     "empty": "No matching rooms.",
     "fields": {
+      "code": "Room code",
       "name": "Room name",
       "capacity": "Capacity",
-      "hourlyRate": "Rate / hour (VND)",
+      "hourlyRate": "Rate / hour (₫)",
+      "minimumDuration": "Minimum rental time (minutes)",
       "amenities": "Amenities"
     },
     "errors": {
+      "codeRequired": "Enter a room code.",
+      "codeTooLong": "The room code can have at most 10 characters.",
       "nameRequired": "Enter a room name.",
-      "nameTooLong": "Room name can be at most 50 characters.",
+      "nameTooLong": "The room name can have at most 50 characters.",
       "capacityInvalid": "Capacity must be a whole number from 1 to 255.",
-      "hourlyRateInvalid": "Rate per hour must be a non-negative whole number.",
-      "amenitiesTooLong": "Amenities can be at most 200 characters."
+      "hourlyRateInvalid": "The rate per hour must be a non-negative whole number.",
+      "minimumDurationInvalid": "The minimum time must be a whole number of minutes from 1 to 65535.",
+      "amenitiesTooLong": "Amenities can have at most 200 characters."
     },
     "createTitle": "Add room",
     "editTitle": "Edit study room",
@@ -250,14 +256,36 @@
     "maintenanceNotice": "{{code}} is not accepting bookings. Check affected bookings before reopening.",
     "reopen": "Mark as active again",
     "deleteTitle": "Delete record?",
-    "deleteNotice": "Only unused data can be deleted. This does not apply to transaction history.",
+    "deleteNotice": "The room leaves the list and the calendar; its code stays reserved. A room with rental history, an upcoming booking or an unpaid charge cannot be deleted.",
     "save": "Save",
     "cancel": "Cancel",
     "back": "Back",
     "close": "Close",
     "saved": "Changes saved.",
     "deleted": "Room deleted.",
-    "paginationLabel": "Room list pagination"
+    "paginationLabel": "Room list pagination",
+    "apiErrors": {
+      "generic": "Could not complete this. Try again later.",
+      "INVALID_INPUT": "Some details are invalid. Check the fields.",
+      "FORBIDDEN": "You do not have permission to manage study rooms.",
+      "RATE_LIMITED": "You are doing this too quickly. Try again in a few minutes.",
+      "ROOM_CODE_EXISTS": "This room code is already used, also by a deleted room.",
+      "ROOM_NOT_FOUND": "The room was not found. The list was reloaded.",
+      "ROOM_IN_USE": "A guest is using the room, so it cannot be deleted.",
+      "ROOM_HAS_FUTURE_BOOKING": "The room has a booking that has not happened yet, so it cannot be deleted.",
+      "ROOM_HAS_OUTSTANDING_CHARGE": "The room has an unpaid rental charge, so it cannot be deleted.",
+      "ROOM_HAS_RENTAL_HISTORY": "The room has rental history, so it cannot be deleted."
+    },
+    "duration": {
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "hoursMinutes": "{{hours}} h {{minutes}} min"
+    },
+    "loading": "Loading study rooms…",
+    "retry": "Try again",
+    "maintenanceStatusNote": "The room is out of service."
   },
   "foundations": {
     "colorScheme": "Color scheme",

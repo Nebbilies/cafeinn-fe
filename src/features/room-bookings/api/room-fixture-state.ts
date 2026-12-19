@@ -74,7 +74,9 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
   const time = () => now().getTime();
   const nowIso = () => now().toISOString();
   const today = () => vietnamDate(now());
-  const roomById = (id: number) => rooms.find((room) => room.id === id);
+  /** Rooms the study-room store deleted: out of every list, but old bookings and rentals still name them. */
+  const deletedRooms: FixtureRoom[] = [];
+  const roomById = (id: number) => rooms.find((room) => room.id === id) ?? deletedRooms.find((room) => room.id === id);
 
   /** End of the 30-minute cell that contains the current time. */
   function currentCellEnd() {
@@ -118,6 +120,7 @@ export function createFixtureState({ now, rooms, seed, policy = roomBookingFixtu
     now,
     account,
     rooms,
+    deletedRooms,
     payment,
     shift,
     policy,

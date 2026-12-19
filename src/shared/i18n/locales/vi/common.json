@@ -199,14 +199,16 @@
       "code-asc": "Mã phòng (tăng dần)",
       "code-desc": "Mã phòng (giảm dần)",
       "name-asc": "Tên phòng (A–Z)",
+      "name-desc": "Tên phòng (Z–A)",
       "capacity-asc": "Sức chứa (tăng dần)",
       "capacity-desc": "Sức chứa (giảm dần)",
-      "rate-asc": "Giá / giờ (tăng dần)",
-      "rate-desc": "Giá / giờ (giảm dần)"
+      "hourlyRate-asc": "Giá / giờ (tăng dần)",
+      "hourlyRate-desc": "Giá / giờ (giảm dần)"
     },
     "filter": "Bộ lọc",
     "filterWithCount": "Bộ lọc ({{count}})",
     "filterSummary": "Sức chứa: {{capacity}} · Trạng thái: {{status}}",
+    "filterSummaryStatus": "Trạng thái: {{status}}",
     "all": "Tất cả",
     "clearFilters": "Xóa lọc",
     "columns": {
@@ -227,19 +229,23 @@
       "delete": "Xóa"
     },
     "rowAction": "{{action}} {{name}}",
-    "deleteLocked": "Phòng đã có lịch sử sử dụng nên không thể xóa.",
     "empty": "Không có phòng phù hợp.",
     "fields": {
+      "code": "Mã phòng",
       "name": "Tên phòng",
       "capacity": "Sức chứa",
       "hourlyRate": "Giá / giờ (đ)",
+      "minimumDuration": "Thời gian thuê tối thiểu (phút)",
       "amenities": "Tiện ích"
     },
     "errors": {
+      "codeRequired": "Vui lòng nhập mã phòng.",
+      "codeTooLong": "Mã phòng tối đa 10 ký tự.",
       "nameRequired": "Vui lòng nhập tên phòng.",
       "nameTooLong": "Tên phòng tối đa 50 ký tự.",
       "capacityInvalid": "Sức chứa phải là số nguyên từ 1 đến 255.",
       "hourlyRateInvalid": "Giá / giờ phải là số nguyên không âm.",
+      "minimumDurationInvalid": "Thời gian tối thiểu phải là số phút nguyên từ 1 đến 65535.",
       "amenitiesTooLong": "Tiện ích tối đa 200 ký tự."
     },
     "createTitle": "Thêm phòng",
@@ -250,14 +256,34 @@
     "maintenanceNotice": "{{code}} tạm ngừng nhận đặt. Kiểm tra lịch bị ảnh hưởng trước khi mở lại.",
     "reopen": "Đánh dấu hoạt động lại",
     "deleteTitle": "Xóa bản ghi?",
-    "deleteNotice": "Chỉ xóa dữ liệu chưa được sử dụng. Thao tác này không áp dụng cho lịch sử giao dịch.",
+    "deleteNotice": "Phòng bị xóa khỏi danh sách và lịch; mã phòng vẫn được giữ lại. Phòng đã có lịch sử thuê, lịch đặt sắp tới hoặc tiền chưa thanh toán sẽ không xóa được.",
     "save": "Lưu",
     "cancel": "Hủy",
     "back": "Quay lại",
     "close": "Đóng",
     "saved": "Đã lưu thay đổi.",
     "deleted": "Đã xóa phòng.",
-    "paginationLabel": "Phân trang danh sách phòng"
+    "paginationLabel": "Phân trang danh sách phòng",
+    "apiErrors": {
+      "generic": "Chưa thực hiện được. Thử lại sau.",
+      "INVALID_INPUT": "Thông tin chưa hợp lệ. Kiểm tra lại các ô đã nhập.",
+      "FORBIDDEN": "Bạn không có quyền quản lý phòng học.",
+      "RATE_LIMITED": "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.",
+      "ROOM_CODE_EXISTS": "Mã phòng đã được dùng, kể cả bởi phòng đã xóa.",
+      "ROOM_NOT_FOUND": "Không tìm thấy phòng. Danh sách đã được tải lại.",
+      "ROOM_IN_USE": "Phòng đang có khách thuê nên không thể xóa.",
+      "ROOM_HAS_FUTURE_BOOKING": "Phòng còn lịch đặt chưa diễn ra nên không thể xóa.",
+      "ROOM_HAS_OUTSTANDING_CHARGE": "Phòng còn tiền thuê chưa thanh toán nên không thể xóa.",
+      "ROOM_HAS_RENTAL_HISTORY": "Phòng đã có lịch sử thuê nên không thể xóa."
+    },
+    "duration": {
+      "minutes": "{{count}} phút",
+      "hours": "{{count}} giờ",
+      "hoursMinutes": "{{hours}} giờ {{minutes}} phút"
+    },
+    "loading": "Đang tải danh sách phòng…",
+    "retry": "Thử lại",
+    "maintenanceStatusNote": "Phòng đang tạm ngừng hoạt động."
   },
   "foundations": {
     "colorScheme": "Giao diện",

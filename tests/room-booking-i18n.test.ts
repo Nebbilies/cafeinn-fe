@@ -70,3 +70,23 @@ test('every literal roomBookings key used in the feature components resolves to 
   assert.deepEqual([...used].filter((key) => !has(vi, key)), [], 'missing or not a text in vi');
   assert.deepEqual([...used].filter((key) => !has(en, key)), [], 'missing or not a text in en');
 });
+
+test('study rooms: vi and en define the same keys and every sort, status and error code has a text', async () => {
+  const { studyRoomSorts, sortLabelKey, studyRoomSortOptions } = await import('../src/features/study-rooms/study-room-list.ts');
+  const viKeys = leafKeys(vi.studyRooms as Tree, 'studyRooms.');
+  const enKeys = leafKeys(en.studyRooms as Tree, 'studyRooms.');
+  assert.deepEqual([...viKeys].filter((key) => !enKeys.has(key)), []);
+  assert.deepEqual([...enKeys].filter((key) => !viKeys.has(key)), []);
+  for (const tree of [vi, en]) {
+    for (const sort of studyRoomSortOptions(false)) assert.ok(has(tree, `studyRooms.sortOptions.${sortLabelKey(sort)}`), sort);
+    assert.ok(studyRoomSorts.length >= studyRoomSortOptions(false).length);
+    for (const status of ['ACTIVE', 'MAINTENANCE']) assert.ok(has(tree, `studyRooms.status.${status}`), status);
+    for (const code of ['generic', 'ROOM_CODE_EXISTS', 'ROOM_NOT_FOUND', 'ROOM_IN_USE', 'ROOM_HAS_FUTURE_BOOKING', 'ROOM_HAS_OUTSTANDING_CHARGE', 'ROOM_HAS_RENTAL_HISTORY', 'INVALID_INPUT', 'FORBIDDEN', 'RATE_LIMITED']) {
+      assert.ok(has(tree, `studyRooms.apiErrors.${code}`), code);
+    }
+    for (const field of ['code', 'name', 'capacity', 'hourlyRate', 'minimumDuration', 'amenities']) assert.ok(has(tree, `studyRooms.fields.${field}`), field);
+    for (const error of ['codeRequired', 'codeTooLong', 'nameRequired', 'nameTooLong', 'capacityInvalid', 'hourlyRateInvalid', 'minimumDurationInvalid', 'amenitiesTooLong']) {
+      assert.ok(has(tree, `studyRooms.errors.${error}`), error);
+    }
+  }
+});

@@ -8,6 +8,7 @@ import { createRefundFixtureState, createRefundStore, seedRefunds } from '../../
 import {
   closeShiftAsExpected, createShiftFixtureState, createShiftStore, readFixtureCloseFailure, readFixtureShiftMode, seedShifts,
 } from '../../shifts/fixture.ts';
+import { createStudyRoomStore } from '../../study-rooms/fixture.ts';
 import { createFixtureSeed, fixtureRooms } from '../fixtures/room-bookings.fixture.ts';
 import { createRoomBookingStore } from './room-booking-store.ts';
 import { createFixtureState, demoAccount, type FixtureAccount } from './room-fixture-state.ts';
@@ -54,7 +55,7 @@ function createFixtureBackend(now: () => Date = () => new Date(), account: () =>
   if (shiftMode === 'closed') closeShiftAsExpected(payments);
   const paymentStore = createPaymentStore(payments);
   return {
-    ...createRoomBookingStore(state), ...createRoomRentalStore(state), ...createOrderStore(pos), ...createPreparationStore(pos),
+    ...createRoomBookingStore(state), ...createRoomRentalStore(state), ...createStudyRoomStore(state), ...createOrderStore(pos), ...createPreparationStore(pos),
     ...paymentStore, ...createReceiptStore(payments, paymentStore), ...createBankSimulator(payments),
     ...createShiftStore(payments, { consumeFailFlag: () => readFixtureCloseFailure(sessionStorageOf) }),
     ...createRefundStore(refunds),

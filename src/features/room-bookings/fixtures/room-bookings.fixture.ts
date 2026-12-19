@@ -31,7 +31,7 @@ export const failingEmailMarker = 'fail-email';
 
 export type FixtureRoom = {
   id: number; code: string; name: string; capacity: number; hourlyRate: number;
-  minimumDurationMinutes: number; status: 'ACTIVE' | 'MAINTENANCE';
+  minimumDurationMinutes: number; amenities: string | null; status: 'ACTIVE' | 'MAINTENANCE'; createdAt: string; updatedAt: string;
 };
 
 export type FixtureBooking = {
@@ -63,10 +63,14 @@ export type FixtureOrder = {
   createdAt?: string; shiftId?: number | null; tableVisitId?: number;
 };
 
-/** BL-054 rooms plus the backend's minimum duration, which the room form does not edit yet. */
+/** When the seeded rooms were "created"; the backend stamps `createdAt` and `updatedAt` on every room. */
+export const fixtureRoomsCreatedAt = '2026-01-01T00:00:00.000Z';
+
+/** BL-054 rooms with the backend fields: minimum duration, amenities and timestamps. */
 export function fixtureRooms(policy: RoomBookingPolicy = roomBookingFixturePolicy): FixtureRoom[] {
-  return studyRoomFixtures.map(({ id, code, name, capacity, hourlyRate, status }) => ({
-    id, code, name, capacity, hourlyRate, status, minimumDurationMinutes: policy.defaultMinimumDurationMinutes,
+  return studyRoomFixtures.map(({ id, code, name, capacity, hourlyRate, amenities, status }) => ({
+    id, code, name, capacity, hourlyRate, amenities, status, minimumDurationMinutes: policy.defaultMinimumDurationMinutes,
+    createdAt: fixtureRoomsCreatedAt, updatedAt: fixtureRoomsCreatedAt,
   }));
 }
 
