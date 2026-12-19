@@ -1,6 +1,6 @@
 # Cancellation, refunds and cashier shifts (BL-062, BL-063)
 
-Status: **BL-063 (shifts) is implemented and verified on the fixture adapter; see [Verification (BL-063)](#verification-bl-063), [Deviations (BL-063)](#deviations-bl-063) and [Review follow-up (PR #23)](#review-follow-up-pr-23). BL-062 (cancellation and refunds) is planned and not implemented. Specification approved by the owner on 2026-12-16; the [implementation plan](#implementation-plan) was approved the same day with three adjustments (the fixture reads the session by itself, two pull requests, and a verification commit for BL-063).** The owner accepted the proposed answers to all sixteen questions with additions; they are now rules and decisions D17–D32. As in BL-055–061, the UI runs on a fixture-backed adapter with no HTTP calls. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
+Status: **BL-063 (shifts) is implemented and verified on the fixture adapter; see [Verification (BL-063)](#verification-bl-063), [Deviations (BL-063)](#deviations-bl-063) and [Review follow-up (PR #23)](#review-follow-up-pr-23). BL-062 (cancellation and refunds) and the integration of BL-054–056 are implemented and verified on 2026-12-19; see [Verification (BL-062 and integration)](#verification-bl-062-and-integration) and [Deviations (BL-062 and integration)](#deviations-bl-062-and-integration). The checks against the live backend (22–30) were not run because the backend could not start on the verifying machine. Specification approved by the owner on 2026-12-16; the [implementation plan](#implementation-plan) was approved the same day with three adjustments (the fixture reads the session by itself, two pull requests, and a verification commit for BL-063).** The owner accepted the proposed answers to all sixteen questions with additions; they are now rules and decisions D17–D32. As in BL-055–061, BL-062 runs on a fixture-backed adapter with no HTTP calls; BL-054–056 call the backend behind `NEXT_PUBLIC_LIVE_ROOMS`. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
 **Revision of 2026-12-19, approved by the owner the same day:** the BL-062 pull request also integrates the live backend for BL-054–056. See [Revision for the BL-062 pull request](#revision-for-the-bl-062-pull-request-2026-12-19) and [Live API integration](#live-api-integration-bl-054-bl-055-bl-056); the answers are decisions D33–D48. The business rules X, F and S are unchanged. The [implementation plan](#implementation-plan) was updated the same day for one pull request and the integration (commits 16–22) and was approved the same day.
 
@@ -563,7 +563,7 @@ The fixture stays the default and works without a backend. It changes only where
 | `POST /refund-requests` | Create and hold (F1–F5, F20) | `refunds.request` |
 | `POST /refund-requests/:id/approve` | Approve (F6, F7) | `refunds.approve` |
 | `POST /refund-requests/:id/reject` | Reject (F7) | `refunds.approve` |
-| `POST /refund-requests/:id/withdraw` | Withdraw an approved or refused request (F18, D34) | `refunds.approve` |
+| `POST /refund-requests/:id/withdraw` | Withdraw an approved or refused request (F18, D34). Only the approver may call it, and never the requester of that request (F6) | `refunds.approve` |
 | `POST /refund-requests/:id/execute` | Pay cash or start a transfer (F9–F11) | `sales.manage` |
 | `POST /refund-requests/:id/result` | Record a transfer result (F12) | `sales.manage` |
 | `GET /cashier-shifts/current` | Existing (BL-058 G1); gains fields. Fixture paths for BL-063; the backend pull request uses `/shifts/…` ([preview](#shift-contract-preview-bl-063)) | `sales.manage` |
@@ -609,6 +609,8 @@ type RefundRequest = {
   order: { id: number; code: string } | null; // null for a collection without an order
   payment: { id: number; code: string; method: PaymentMethod; amount: number; shift: ShiftRef };
   source: { kind: RefundSource['kind'] | 'COLLECTION'; label: string };
+  /** The source's amounts, so AD05 needs no call to the sources endpoint (it needs `refunds.request`). */
+  sourceAmounts: { collected: number; refunded: number; held: number; refundable: number };
   amount: number;
   items: (RefundItem & { name: string })[];
   reason: string;
@@ -795,6 +797,7 @@ Decisions D17–D32 are the owner's answers of 2026-12-16.
 | G24 | The room directory has no capacity filter or sort | Add them, or confirm that AD04 drops them |
 | G25 | Booking list and detail carry no price estimate | Return the estimate, or confirm it is shown only at creation |
 | G26 | The backend team mentioned one missing BL-054 item in a new pull request; it was not found in the open pull requests | Name the item |
+| G27 | There is no availability for a single room; KH08 reads page 1 with 50 rooms and picks the room from it | A calendar for one room, or confirm that the guest page may rely on 50 rooms |
 
 ## Open questions
 
@@ -1112,7 +1115,7 @@ Conflicts that need a second person at the same moment (another person opens the
 
 ### Verification (BL-063)
 
-Commits 1–7 of the plan, checked on 2026-12-16. BL-062 (commits 8–15) has not started.
+Commits 1–7 of the plan, checked on 2026-12-16. BL-062 and the integration are recorded in [Verification (BL-062 and integration)](#verification-bl-062-and-integration).
 
 | Command | Result |
 | --- | --- |
@@ -1139,7 +1142,7 @@ Not checked:
 
 - Conflicts with a second person (another opening, changed totals, a changed backlog, a shift closed elsewhere) in a browser. Unit tests cover them.
 - A lost network response in a browser; the fixture sends no request. Unit tests cover the repeated `requestId`.
-- Refund execution without a shift (rest of check 18), refunds in expected cash, and refund requests in the backlog: they come with BL-062.
+- Refund execution without a shift (rest of check 18), refunds in expected cash, and refund requests in the backlog: checked later with BL-062.
 - Printing on paper and real email. The print view was checked with print emulation.
 - Check 21 in English or in the dark theme.
 - Accessibility with a screen reader or an audit tool.
@@ -1157,6 +1160,99 @@ Not checked:
 | Additional files `components/amount-input.tsx` and `cash-rows.tsx`; `payments/index.ts` also exports the amount parsing of BH05 | Shared by BH01, BH11 and BH12; pasted fractions are refused as in BH05 |
 | Sign-out moved from `portal-shell.tsx` to `portal/hooks/use-sign-out.ts` | BH12 uses the same sign-out |
 | `tests/room-booking-i18n.test.ts` and `tests/room-rental-api.test.ts` also check `SHIFT_NOT_OPEN` | New error code of checkout and transfer |
+
+### Verification (BL-062 and integration)
+
+Checked on 2026-12-19 on the branch `feat/refunds-and-shifts`.
+
+| Command | Result |
+| --- | --- |
+| `npm run lint`, `npm run typecheck` | Pass after every commit |
+| `npm test` | 588 of 588 pass. Baseline after merging `main` (step 0): 456 |
+| `npm run build` | Pass with `NEXT_PUBLIC_LIVE_ROOMS` unset and with it `true`; both list `/portal/adjustments`, `/portal/sales/refunds`, `/portal/shifts`, `/portal/study-rooms`, `/portal/study-room-bookings`, `/rooms` |
+
+Browser checks ran on the development server in an automated Edge at 1280×800, with the clock set to 10:10 Vietnam time on 2026-12-19, the session answered by the test (`GET /auth/session`), and the dialog texts compared with the "Content read" column of [Design references](#design-references) (Figma was not opened). No dependency was added to the repository. One server ran with the switch off (checks 7–28, 30) and one with it on (check 29).
+
+**Live part (22–30 against the backend): not checked.** The backend repository on this machine has no `.env` and no installed dependencies, so it cannot start, and nothing was simulated in its place. Every row below is therefore a fixture result. With the switch on and no backend reachable, the room directory, the staff schedule and the guest schedule show "Không tải được …" with a retry button and no crash, the capacity filter, the capacity sorts and the "Nhận phòng" button are hidden; that is all the live mode could be shown to do alone.
+
+| # | Mode | Result | What was seen |
+| --- | --- | --- | --- |
+| 7 | Fixture | Pass | Cancelling the last unit of "Trà đào" with the quick reason "Nhập nhầm": the line reads "Đã hủy", the total falls from 210.000 ₫ to 165.000 ₫, the queue and BH05 show the new amounts |
+| 8 | Fixture | Pass | A line with 1 of 2 units prepared offers at most 1 ("Đã làm 1, Còn hủy được 1"); a fully prepared line has no control and the order says "Thu tiền rồi lập yêu cầu hoàn" |
+| 9 | Fixture | Pass | DH004 cancelled: no line left to change, gone from the queue, B04 still "Đang phục vụ" with "Kết thúc bàn". DH003 and the 764.000 ₫ order keep "Hủy đơn" disabled with the reason |
+| 10 | Fixture | Pass | A paid order has no cancel control; BH07 opened from the receipt and from the order history; the held unit reads "Đang chờ hoàn" in the queue (DH004 "Còn 2 phần") |
+| 11 | Fixture | Pass | The approver signs in in the same tab; an empty basis is refused; "Đã duyệt YC006" moved no money; the requester who also has `refunds.approve` sees "Người gửi không được tự duyệt" with both decision buttons disabled |
+| 12 | Fixture | Pass | Rejection needs a basis; DH004 returns to "Còn 3 phần" and the unit can be prepared again |
+| 13 | Fixture | Pass, different path | With 100.000 ₫ held on a 129.000 ₫ source, BH07 shows "Còn hoàn được 29.000 ₫" and the amount field is capped, so the form sends 29.000 ₫ instead of being refused. The refusal with the refundable amount needs stale data from a second tab; the unit tests cover it |
+| 14 | Fixture | Pass | Cash refund "Đã hoàn", "Thu ròng 90.000 ₫"; a double click refunded once; expected cash 894.000 ₫ → 855.000 ₫. With 1.000 ₫ left in the drawer the dialog says "Két chỉ còn 1.000 ₫. Hãy hoàn bằng chuyển khoản" |
+| 15 | Fixture | Pass | Transfer → "Chưa rõ" keeps "Chờ xử lý" through leaving and reopening; "Đã chuyển thành công" needs a reference and ends "Đã hoàn"; after "Ngân hàng từ chối" the note shows and a retry completes; "Rút yêu cầu" needs a basis, is not offered to sales staff, and returns the unit to the queue |
+| 16 | Fixture | Pass | A QR cancelled, cash taken, then a late transfer: `LATE_PAYMENT` in *Cần đối soát*; the full 129.000 ₫ request, approval and execution remove it from the list; B04 stays "Đã thu" |
+| 17 | Fixture | Pass | A transfer of 119.000 ₫ for 129.000 ₫: BH07 asks for 119.000 ₫; after the refund the order can be paid again |
+| 18 | Fixture | Pass, partly | With no open shift the table board, the POS, and the refund execution dialog show "Chưa mở ca" with a working "Mở ca"; unsent POS lines ask before leaving. BH05, BH05Reconcile and checkout were not run again; their code is unchanged since BL-063 |
+| 19 | Fixture | Pass | Sales only is sent away from `/portal/adjustments`; admin only has no sales or shift entries (the URLs lead to the menu) and no execute button on an approved request; without `refunds.request` the button is disabled with "Bạn chưa có quyền lập yêu cầu hoàn"; after "Đăng xuất" none of the five refund and shift cache keys remained |
+| 20 | Fixture | Pass | Vietnamese and English, light and dark, for the refund screens (cancel order, BH07 and its result, the sales list and its detail, *Cần đối soát*, the queue with a held unit, the shift page with the refund row, AD05 list, detail and missing basis, execution, result form, bank refusal, completed request): no overflow, no raw key, no console error. Focus enters each dialog on its close button and returns to the trigger |
+| 21 | Fixture | Pass | Add-on to DH003, cash with change (300.000 ₫ for 240.000 ₫), one print call, receipt email (a `@fail.test` address fails, a retry works), a QR payment, the customer display (QR, then "Cảm ơn quý khách", no refund or shift data), partial and full preparation, B01 released only after its items were prepared, room checkout, payment and "Xác nhận phòng sẵn sàng" |
+| 22 | Fixture | Pass | Search, status filter, two sorts, page 2 of 24 rooms; the capacity filter and sorts are present; a duplicate code keeps the dialog open ("Mã phòng đã được dùng, kể cả bởi phòng đã xóa"); edit; delete refused as in use, future booking and unpaid charge |
+| 23 | Fixture | Pass, one defect fixed | P05 with two bookings without email: confirm stays disabled until each has a resolution; one moved and one cancelled with "Phòng hỏng"; both guests are listed with name and phone; the room reads "Bảo trì"; "Đánh dấu hoạt động lại" reopens it. The moved guest was told "phòng số 1"; it now names "P01 · Phòng Mộc" |
+| 24 | Fixture | Pass, one defect fixed | The date field is limited to 19–25 December; 7 guests leave 6 of 20 rooms; a past cell cannot be selected. 30 minutes in a 60-minute room now reads "30 phút · Giá dự kiến 80.000 ₫ · Tính tiền theo tối thiểu 1 giờ" (it was 40.000 ₫ before the fix). The rate-limit message is live only |
+| 25 | Fixture | Pass | A wrong code and an expired code (11 minutes later) keep the dialog open with their own messages; "Gửi lại mã", then the receipt with the booking code DP017. The email or `FAILED` outcome is live only |
+| 26 | Fixture | Pass | A second code within a minute is refused; the lookup lists the booking; cancelling ends "Đã hủy"; 16 minutes after the token the next cancel asks for a new code |
+| 27 | Fixture | Pass, rest not checked | The staff grid shows held, in-use and awaiting-ready stays and the contacts panel; assisted booking of 09:00–10:00, a slot that already started, ends "Tạm tính 80.000 ₫, giá chốt khi nhận phòng". A slot taken from another tab (`BOOKING_SLOT_TAKEN`) is live only |
+| 28 | Fixture | Pass | Search by code, room, name and phone (with and without spaces), the status filter, four sorts; a future booking offers no no-show; cancelling asks for a reason with two quick reasons; with the clock at 19:50, past the hold grace of a 19:00 booking, the fixture sweep had already marked it "Không đến" |
+| 29 | Live | Not checked | Needs the backend; see above for what the live mode shows by itself |
+| 30 | Fixture | Pass, two defects fixed | Vietnamese and English, light and dark, for every changed integration screen (rooms list, filter, create, duplicate code, delete refusal, maintenance dialogs; guest grid, selection, booking summary, forms, verification, receipt, lookup; staff schedule, assisted dialog, booking list, detail, cancel dialog). Sales only, admin only and a session without `rooms.manage` reach only their own screens. The create dialog lost its focus once the code suggestion arrived, and the guest cancel dialog opened with focus on "Xác nhận hủy"; both are fixed |
+
+Not checked:
+
+- Everything that needs the live backend (check 29, the live column of checks 22–28, the rate limit, a real email, a slot taken from another tab).
+- Conflicts with a second person in a browser: a request decided by someone else, two approvers, a drawer that empties meanwhile, the kitchen preparing a unit while the cancel dialog is open. Unit tests cover them.
+- The receipt after a refund was not opened again, so "receipt unchanged" rests on the unit tests.
+- Refunds and cancellation with the live preparation switch (`NEXT_PUBLIC_LIVE_PREPARATION=true`), see [Risks and limits](#risks-and-limits).
+- Printing on paper, a screen reader and an accessibility audit.
+- A source label such as "Tiền món" comes from the fixture's `source.label` and stays Vietnamese in English; the backend text will decide it.
+
+### Deviations (BL-062 and integration)
+
+| Change from the plan | Reason |
+| --- | --- |
+| Invalid cancel quantities (0, negative, fractional) answer `INVALID_INPUT`; only a quantity above the unprepared remainder answers `CANCEL_QUANTITY_EXCEEDED` with the remainder | The error table lists invalid quantities under `INVALID_INPUT` |
+| The order store replays a cancellation by its `requestId`; the same id for another line or order answers `409 INVALID_INPUT` | Like the payment state's replay |
+| `PaymentSummary.refunds` uses a compact `PaymentRefund` shape instead of the full `RefundRequest` | Payments must not import refunds; the full schema would create a module cycle |
+| The room state's payment resolvers also gained `refundsOf(orderId)` | The order store reads `room.payment`, not the payment state, for `amounts.refunded` and `REQUEST_REFUND` |
+| The *Cần đối soát* list returns `{ payment, order, reason, refundable }` per item; its criteria are `{ scope, status, search, page, pageSize }` | The specification named the endpoint, not the item |
+| `WITHDRAW` follows F6: the requester cannot withdraw their own request, and "Rút yêu cầu" is offered only on the approval side (owner, 2026-12-19) | A request is decided by someone other than the requester, whatever the decision |
+| `EXECUTE` is offered whatever the shift; the shift is checked at execution | No refund field depends on the shift, so opening or closing one invalidates no refund query |
+| A refund request on a collection must equal the amount received (`reportedAmount` when the bank's amount differs); a second request while one holds it answers `REFUND_AMOUNT_EXCEEDED` with 0 | F20 |
+| `RefundRequest.sourceAmounts { collected, refunded, held, refundable }` was added to the contract | AD05 shows the source's amounts without calling the sources endpoint, which needs `refunds.request` (owner, 2026-12-19) |
+| "Thu ban đầu / Đã hoàn / Thu ròng" on a completed request use the collection's amount and this request's amount | Not every refund of the order |
+| The seeded requests are money-only adjustments | The seeded preparation queue stays as it was |
+| `pos.refunds.unitsOf(lineId)` is the preparation slot (planned as `refundUnits`); `lineStatusView` takes `{ status, preparedQuantity, remainingQuantity }` | The refund state fills it after every change of a request with items |
+| `refunds.queries.ts` imports `shiftKeys` from the shift API file, not from the shift index | The index also exports components that `node --test` cannot load |
+| `createRefundMutation` takes `orderId` (null for a collection without an order) | A refusal refetches that order's sources and its BH05 summary |
+| One `RequestRefundButton` and `CollectionRefundAction` open BH07; the old `payments` adjustment keys were removed | `payment-page.tsx` needed no change |
+| Without `refunds.request` the button is disabled and the reason is text beside it, not a tooltip | Touch screens |
+| Each AD05 decision button has its own request id and one synchronous guard covers all three | Switching from approve to reject starts a new action |
+| The sales list defaults to "Tất cả" and AD05 to "Chờ duyệt"; URL parameters `status`, `search`, `page`, `request`, `tab` | Deep links from "Xem yêu cầu đã gửi" |
+| **Backend differs from the specification (BL-054):** `maintenance-impact` returns `bookings[]` with `manualContactPhone` and `rentals[]`; `enter-maintenance` also answers `ROOM_ALREADY_IN_MAINTENANCE`, `BOOKING_NOT_RESOLVABLE` and `ROOM_IN_USE`; its error carries no booking id; delete and exit answer 204 | L7 "mark the failing booking" became one message on the dialog; the choices stay |
+| **Backend differs from the specification (BL-055):** no single-room availability endpoint | KH08 reads page 1 with 50 rooms (G27) |
+| **Backend differs from the specification (BL-056):** staff bookings carry instants (`expectedCheckinAt`, `expectedCheckoutAt`), no price on the list or detail, and `MARK_NO_SHOW` only after the hold grace of 45 minutes; the fixture releases the hold 30 s later, as the backend's poll does | B11; seeds no longer show `MARK_NO_SHOW` at 10:10 |
+| **Backend differs from the specification (guest flow):** no masked email, no attempts-left hint, the OTP_* codes are gone; a used-up code answers `VERIFICATION_INVALID` | The dialog shows the address the guest typed |
+| The next-code suggestion (L2) is a query over page 1 and the last page of the directory | The backend has no "next code" endpoint; it is a suggestion, the server enforces uniqueness |
+| Delete reasons are checked in the order `ROOM_IN_USE`, `ROOM_HAS_FUTURE_BOOKING`, `ROOM_HAS_OUTSTANDING_CHARGE`, `ROOM_HAS_RENTAL_HISTORY` | The order of the backend's description |
+| Maintenance targets are the first 50 active rooms by code, without a search | The server checks capacity and the slot |
+| Public calls send `credentials: 'omit'`; the management token goes as `Authorization: Bearer`; the lookup sends an empty JSON body | K4, K9 |
+| Room availability sends no `sort` and no `amenities` | No UI for either (D46) |
+| Test-first order was not strictly kept in commits 13, 14, 19 and 20: their tests were written after, or together with, the code | The four fixes that followed the browser checks each started with a failing test |
+| `data-autofocus` was removed from the guest cancel confirm button; the dialog opens on its first control | Found in check 30 (see below) |
+
+Defects found by the browser checks, each fixed in its own commit with a test that failed first:
+
+| Check | Defect | Fix |
+| --- | --- | --- |
+| Step 1 (user report) | The selection summary of the guest and staff grids showed the price of the selected minutes, ignoring the room minimum | `estimateSelection` in `room-schedule.ts`, used by all three summaries; the summary says "Tính tiền theo tối thiểu {{duration}}" below the minimum |
+| 23 | A guest moved out of a room in maintenance was told "phòng số 1" | `targetRoomLabel` names the room from the target list |
+| 30 | The create-room dialog lost the focus and the typed text when the code suggestion arrived, because the form was keyed by the suggestion | The form is no longer remounted; `codeFieldValue` shows the suggestion until the user types |
+| 30 | The guest cancel dialog opened with focus on the button that cancels | `cancelDialogInitialFocus`; focus starts on the dialog's first control |
 
 ### Risks and limits (implementation)
 
@@ -1224,3 +1320,4 @@ Not checked:
 - **Missing designs.** All cancellation dialogs and half of the refund and shift states have no Figma frame, so review may change them. They follow existing portal patterns (owner, 2026-12-16).
 - **Missing rule texts.** QD54–QD60, BM25 and BM26 could contain limits not covered here, such as a refund deadline or an approval threshold.
 - **Checkout refused without a shift.** When S13 refuses a checkout or transfer because a new order is needed and no shift is open, nothing is stored, including the departure time. The retry after opening a shift is billed up to the retry, so a guest who already left can be charged for one more billing increment if the delay crosses it. Open the shift before serving; the backend decides whether to keep the first departure time (G18).
+- **KH08 reads 50 rooms.** The guest booking page (`/rooms/[roomId]`) has no single-room availability to call (G27), so it loads page 1 of the guest calendar with `pageSize=50` and finds its room in it. A directory of more than 50 active rooms would make a room beyond page 1 show as unavailable. The fixture has 24 rooms.
