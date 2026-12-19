@@ -74,7 +74,7 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
       <Button type="submit">{t('search')}</Button>
     </Group></Stack></form>
     {!bookingAllowed && !started && <Alert>{t('errors.EVENT_REGISTRATION_CLOSED')}</Alert>}
-    {search && <BookingResults key={JSON.stringify(search)} staff scope={[...staffBookingKey, scope.accountId, scope.generation, programId, search]}
+    {search && <BookingResults key={JSON.stringify(search)} staffId={scope.accountId} scope={[...staffBookingKey, scope.accountId, scope.generation, programId, search]}
       list={(page, size, signal) => authorized(() => api.list(search, page, size, signal), signal)}
       cancel={(code, reason) => authorized(() => api.cancel(code, reason))} resend={code => authorized(() => api.resend(code))} />}
   </Stack>;

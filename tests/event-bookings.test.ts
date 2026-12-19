@@ -86,6 +86,17 @@ test('staff cancellation sends the reason and accepts the common cancellation re
   assert.equal((await staffBookingActions(7).cancel(row.bookingCode, 'Guest request')).status, 'CANCELLED');
 });
 
+test('guest and staff resends send only the booking code and accept a delivery-only response', async t => {
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.ok(url.endsWith('/resend'));
+    assert.deepEqual(JSON.parse(String(init.body)), { bookingCode: row.bookingCode });
+    return Response.json({ deliveryStatus: 'SENT' });
+  });
+  for (const api of [guestBookingActions('grant'), staffBookingActions(7)]) {
+    assert.equal((await api.resend(row.bookingCode)).deliveryStatus, 'SENT');
+  }
+});
+
 test('creation uses the original guest challenge and strict assisted booking payload', async t => {
   const online = { action: 'CREATE', programId: 7, booking: { ...input, email: 'guest@example.com' } } as const;
   const assisted = { ...input, guestConfirmed: true } as const;

@@ -4,7 +4,7 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { formatEventTime } from '@/shared/lib/format-event-time';
 import type { Receipt } from '../schemas/booking.schema';
 
-export function BookingSummary({ booking, deliveryStatus }: Receipt) {
+export function BookingSummary({ booking, deliveryStatus, showDelivery = true }: Receipt & { showDelivery?: boolean }) {
   const { t, i18n } = useTranslation('bookings');
   const money = useFormatMoney();
   return <Card withBorder><Stack gap="xs">
@@ -16,7 +16,7 @@ export function BookingSummary({ booking, deliveryStatus }: Receipt) {
     <Text>{t('hold', { time: formatEventTime(booking.holdUntil, i18n.language) })}</Text>
     <Text>{t('cancelBy', { time: formatEventTime(booking.cancellationDeadline, i18n.language) })}</Text>
     {'contactName' in booking && <Text>{[booking.contactName, booking.phone, booking.email, booking.notes].filter(Boolean).join(' · ')}</Text>}
-    <Text>{t('delivery.' + (deliveryStatus ?? 'UNKNOWN'))}</Text>
+    {showDelivery && <Text>{t('delivery.' + (deliveryStatus ?? 'UNKNOWN'))}</Text>}
     {booking.cancellationReason && <Text c="dimmed">{t('errors.' + booking.cancellationReason)}</Text>}
   </Stack></Card>;
 }
