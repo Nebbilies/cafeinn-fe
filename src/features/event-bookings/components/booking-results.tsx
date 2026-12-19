@@ -6,7 +6,7 @@ import { ApiError } from '@/shared/api/api-error';
 import { listPageSizes, ListPagination, summarizeListPage } from '@/shared/ui/list-pagination';
 import { ambiguousWrite, refreshBookings } from '../api/booking-queries';
 import type { BookingPage, Receipt } from '../schemas/booking.schema';
-import { beginAttempt, finishAttempt, readAttempt } from '../api/pending-attempt';
+import { beginAttempt, finishAttempt } from '../api/pending-attempt';
 import { usePendingAttempt } from '../hooks/use-pending-attempt';
 import { BookingSummary } from './booking-summary';
 
@@ -57,13 +57,12 @@ export function BookingResults({ scope, staffId, list, cancel, resend }: Props) 
         beginAttempt(key, attemptId, previous);
         try {
           const receipt = await resend(target.code);
-          if (receipt.deliveryStatus !== 'UNCERTAIN') finishAttempt(key, attemptId);
+          if (receipt.deliveryStatus !== 'UNCERTAIN') {
+            finishAttempt(key, attemptId, receipt.deliveryStatus === 'FAILED' ? previous : null);
+          }
           return 'delivery.' + receipt.deliveryStatus;
         } catch (error) {
-          if (!ambiguousWrite(error) && readAttempt(key) === attemptId) {
-            if (previous) beginAttempt(key, previous, attemptId);
-            else finishAttempt(key, attemptId);
-          }
+          if (!ambiguousWrite(error)) finishAttempt(key, attemptId, previous);
           throw error;
         }
       }

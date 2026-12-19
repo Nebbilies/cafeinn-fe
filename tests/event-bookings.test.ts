@@ -27,6 +27,11 @@ test('a remounted form recovers the original attempt and a late response cannot 
     beginAttempt(key, 'next');
     finishAttempt(key, 'original');
     assert.equal(readAttempt(key), 'next');
+    beginAttempt(key, 'separate', 'next');
+    finishAttempt(key, 'separate', 'next');
+    assert.equal(readAttempt(key), 'next');
+    finishAttempt(key, 'separate', 'original');
+    assert.equal(readAttempt(key), 'next');
   } finally { Reflect.deleteProperty(globalThis, 'window'); }
 });
 

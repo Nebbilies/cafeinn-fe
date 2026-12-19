@@ -27,8 +27,9 @@ export function beginAttempt(key: string, reference: string, previous: string | 
   window.dispatchEvent(new Event(changed));
 }
 
-export function finishAttempt(key: string, reference: string) {
+export function finishAttempt(key: string, reference: string, previous: string | null = null) {
   if (readAttempt(key) !== reference) return;
-  window.sessionStorage.removeItem(key);
+  if (previous === null) window.sessionStorage.removeItem(key);
+  else window.sessionStorage.setItem(key, previous);
   window.dispatchEvent(new Event(changed));
 }
