@@ -34,11 +34,13 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
   const attemptKey = creationKey(programId, scope.accountId);
   const pending = usePendingAttempt(attemptKey);
   const api = staffBookingActions(programId);
-  async function authorized<T>(fn: () => Promise<T>, signal?: AbortSignal) {
+  async function authorized<T>(fn: () => Promise<T>, access: 'write' | AbortSignal) {
+    const signal = access === 'write' ? undefined : access;
     try { await verifyProgramSession(client, scope); }
     catch { throw new ApiError(0, 'STAFF_SESSION_CHECK'); }
     signal?.throwIfAborted();
     const reviewedLogin = client.getQueryData(sessionQuery.queryKey)?.loginMarker;
+    if (access === 'write' && !reviewedLogin) throw new ApiError(0, 'STAFF_SESSION_CHECK');
     if (readStaffLoginMarker() !== reviewedLogin) throw new ApiError(409, 'STAFF_SESSION_CHANGED');
     const result = await programRequest(client, scope, fn, signal);
     if (readStaffLoginMarker() !== reviewedLogin) {
@@ -50,7 +52,7 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
   return <Stack>
     {(bookingAllowed || pending) && !started && <Button onClick={() => setStarted(true)}>{t('staffCreate')}</Button>}
     {started && <Paper withBorder p="md"><BookingForm attemptKey={attemptKey} programId={programId} available={bookingAllowed} onDone={() => setStarted(false)} mode={{
-      staff: true, create: input => authorized(() => api.create(input)),
+      staff: true, create: input => authorized(() => api.create(input), 'write'),
       lookupPhone: phone => {
         setBy('PHONE'); setValue(phone); setInvalid(false);
         setSearch({ by: 'PHONE', value: phone });
@@ -76,6 +78,6 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
     {!bookingAllowed && !started && <Alert>{t('errors.EVENT_REGISTRATION_CLOSED')}</Alert>}
     {search && <BookingResults key={JSON.stringify(search)} staffId={scope.accountId} scope={[...staffBookingKey, scope.accountId, scope.generation, programId, search]}
       list={(page, size, signal) => authorized(() => api.list(search, page, size, signal), signal)}
-      cancel={(code, reason) => authorized(() => api.cancel(code, reason))} resend={code => authorized(() => api.resend(code))} />}
+      cancel={(code, reason) => authorized(() => api.cancel(code, reason), 'write')} resend={code => authorized(() => api.resend(code), 'write')} />}
   </Stack>;
 }

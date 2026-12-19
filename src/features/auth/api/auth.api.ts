@@ -20,10 +20,47 @@ const identity = z.object({
 type StaffSession = z.infer<typeof identity> & { sessionGeneration: string; loginMarker?: string };
 const sessionKey = ['private', 'session'] as const;
 const loginKey = 'cafeinn.staff.login';
+const markerFormat = z.uuidv4();
+const blockedCookie = 'cafeinn-staff-marker-unavailable';
+let markerBlockedLocally = false;
+
+function markerBlockedAcrossTabs() {
+  return typeof document !== 'undefined' && document.cookie.split('; ').includes(blockedCookie + '=1');
+}
 
 // Observes logins from other CafeInn tabs without storing identity or credentials.
 export function readStaffLoginMarker() {
-  try { return window.localStorage.getItem(loginKey) ?? undefined; } catch { return undefined; }
+  try {
+    if (markerBlockedLocally || markerBlockedAcrossTabs()) return undefined;
+    return markerFormat.safeParse(window.localStorage.getItem(loginKey)).data;
+  } catch { return undefined; }
+}
+
+function revokeStaffLoginMarker() {
+  // Quota failures can still allow the previous login to be removed.
+  try {
+    const storage = window.localStorage;
+    storage.removeItem(loginKey);
+    if (storage.getItem(loginKey) === null) return true;
+  } catch { /* Read-only storage needs a separate revocation signal. */ }
+  try {
+    document.cookie = blockedCookie + '=1; Path=/; SameSite=Strict; Max-Age=31536000';
+    return markerBlockedAcrossTabs();
+  } catch { return false; }
+}
+
+function publishStaffLoginMarker(generation: string) {
+  try {
+    const storage = window.localStorage;
+    storage.setItem(loginKey, generation);
+    if (storage.getItem(loginKey) === generation) {
+      markerBlockedLocally = false;
+      if (markerBlockedAcrossTabs()) document.cookie = blockedCookie + '=; Path=/; SameSite=Strict; Max-Age=0';
+      return readStaffLoginMarker() === generation ? generation : undefined;
+    }
+  } catch { /* The session cookie may already have changed. */ }
+  markerBlockedLocally = !revokeStaffLoginMarker();
+  return undefined;
 }
 
 export const sessionQuery = queryOptions({
@@ -49,8 +86,7 @@ export const sessionQuery = queryOptions({
 export async function signIn(identifier: string, password: string) {
   const staff = identity.parse(await staffRequest('/auth/login', 'POST', { identifier, password }));
   const sessionGeneration = crypto.randomUUID();
-  try { window.localStorage.setItem(loginKey, sessionGeneration); } catch { /* In-tab generation still changes. */ }
-  return { ...staff, sessionGeneration, loginMarker: readStaffLoginMarker() };
+  return { ...staff, sessionGeneration, loginMarker: publishStaffLoginMarker(sessionGeneration) };
 }
 export function errorKey(error: unknown) {
   return error instanceof ApiError ? 'auth.errors.' + error.code : 'auth.errors.generic';
