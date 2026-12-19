@@ -67,6 +67,7 @@
     "UNKNOWN": "No confirmation delivery result recorded."
   },
   "errors": {
+    "STAFF_SESSION_CHANGED": "Your staff session changed. Reopen the booking and confirm again.",
     "STAFF_SESSION_CHECK": "Could not verify your staff session. Check your account and try again.",
     "generic": "Could not complete the request. Try again.",
     "INVALID_INPUT": "Check the contact details, booking code and number of guests.",

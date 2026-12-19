@@ -72,3 +72,20 @@ test('session generations are isolated between QueryClients', async context => {
   assert.ok(a && b);
   assert.notEqual(a.sessionGeneration, b.sessionGeneration);
 });
+
+test('a same-account sign-in in another tab expires the generation used for review', async context => {
+  const storage = new Map<string, string>();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
+  } });
+  context.after(() => { Reflect.deleteProperty(globalThis, 'window'); });
+  context.mock.method(globalThis, 'fetch', async () => Response.json(staff));
+  const reviewingTab = createClient(context);
+  const reviewed = await reviewingTab.fetchQuery(sessionQuery);
+  await signIn('staff', 'password');
+  const current = await reviewingTab.fetchQuery(sessionQuery);
+  assert.ok(reviewed && current);
+  assert.equal(current.id, reviewed.id);
+  assert.notEqual(current.sessionGeneration, reviewed.sessionGeneration);
+  assert.equal((await reviewingTab.fetchQuery(sessionQuery))?.sessionGeneration, current.sessionGeneration);
+});

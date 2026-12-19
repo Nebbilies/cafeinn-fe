@@ -5,6 +5,7 @@ import { Alert, Button, Group, NativeSelect, Paper, Stack, TextInput, Title } fr
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
+import { readStaffLoginMarker, sessionQuery } from '@/features/auth/api/auth.api';
 import { useProgramAccess } from '@/features/events/hooks/use-programs';
 import { programRequest, verifyProgramSession } from '@/features/events/api/programs.queries';
 import { staffBookingActions } from '../api/staff-bookings.api';
@@ -33,7 +34,14 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
     try { await verifyProgramSession(client, scope); }
     catch { throw new ApiError(0, 'STAFF_SESSION_CHECK'); }
     signal?.throwIfAborted();
-    return programRequest(client, scope, fn, signal);
+    const reviewedLogin = client.getQueryData(sessionQuery.queryKey)?.loginMarker;
+    if (readStaffLoginMarker() !== reviewedLogin) throw new ApiError(409, 'STAFF_SESSION_CHANGED');
+    const result = await programRequest(client, scope, fn, signal);
+    if (readStaffLoginMarker() !== reviewedLogin) {
+      void client.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      throw new Error('Staff login changed while the booking request was in flight');
+    }
+    return result;
   }
   return <Stack>
     {bookingAllowed && !started && <Button onClick={() => setStarted(true)}>{t('staffCreate')}</Button>}

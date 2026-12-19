@@ -17,19 +17,28 @@ const identity = z.object({
 // Local to a QueryClient's authenticated lifecycle, not an account ID or auth token.
 // Refetches of the same account preserve the generation; every successful signIn
 // creates a new one, even for that account. Logout/401 or cache removal ends it.
-type StaffSession = z.infer<typeof identity> & { sessionGeneration: string };
+type StaffSession = z.infer<typeof identity> & { sessionGeneration: string; loginMarker?: string };
 const sessionKey = ['private', 'session'] as const;
+const loginKey = 'cafeinn.staff.login';
+
+// Observes logins from other CafeInn tabs without storing identity or credentials.
+export function readStaffLoginMarker() {
+  try { return window.localStorage.getItem(loginKey) ?? undefined; } catch { return undefined; }
+}
 
 export const sessionQuery = queryOptions({
   queryKey: sessionKey,
   retry: false,
   queryFn: async ({ signal, client }): Promise<StaffSession | null> => {
     const previous = client.getQueryData<StaffSession | null>(sessionKey);
+    const loginMarker = readStaffLoginMarker();
     try {
       const staff = identity.parse(await staffRequest('/auth/session', 'GET', undefined, signal));
       return {
         ...staff,
-        sessionGeneration: previous?.id === staff.id ? previous.sessionGeneration : crypto.randomUUID(),
+        loginMarker,
+        sessionGeneration: previous?.id === staff.id && previous.loginMarker === loginMarker
+          ? previous.sessionGeneration : crypto.randomUUID(),
       };
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return null;
@@ -39,7 +48,9 @@ export const sessionQuery = queryOptions({
 });
 export async function signIn(identifier: string, password: string) {
   const staff = identity.parse(await staffRequest('/auth/login', 'POST', { identifier, password }));
-  return { ...staff, sessionGeneration: crypto.randomUUID() };
+  const sessionGeneration = crypto.randomUUID();
+  try { window.localStorage.setItem(loginKey, sessionGeneration); } catch { /* In-tab generation still changes. */ }
+  return { ...staff, sessionGeneration, loginMarker: readStaffLoginMarker() };
 }
 export function errorKey(error: unknown) {
   return error instanceof ApiError ? 'auth.errors.' + error.code : 'auth.errors.generic';

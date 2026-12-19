@@ -78,6 +78,7 @@ export function BookingForm({ programId, available, mode, onDone }: {
       onError: error => {
         const key = error instanceof ApiError ? error.code : 'generic';
         setErrorCode(key);
+        if (key === 'STAFF_SESSION_CHECK' || key === 'STAFF_SESSION_CHANGED') setConsent(null);
         if (key === 'RATE_LIMITED') setCooldown(Date.now() + 60_000);
         if (key === 'CREATE_UNKNOWN') {
           setUncertain(true);

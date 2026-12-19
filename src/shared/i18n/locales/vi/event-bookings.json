@@ -67,6 +67,7 @@
     "UNKNOWN": "Chưa ghi nhận kết quả gửi email xác nhận."
   },
   "errors": {
+    "STAFF_SESSION_CHANGED": "Phiên nhân viên đã thay đổi. Mở lại đặt chỗ và xác nhận lại.",
     "STAFF_SESSION_CHECK": "Không thể xác minh phiên nhân viên. Kiểm tra tài khoản và thử lại.",
     "generic": "Không thể hoàn tất yêu cầu. Vui lòng thử lại.",
     "INVALID_INPUT": "Kiểm tra thông tin liên hệ, mã giữ chỗ và số khách.",
