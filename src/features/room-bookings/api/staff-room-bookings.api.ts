@@ -2,15 +2,15 @@ import {
   roomBookingPageSchema, roomBookingSchema, roomScheduleSchema,
   type RoomBooking, type RoomBookingPage, type RoomSchedule,
 } from '../schemas/room-booking.schema.ts';
-import type { RoomBookingListCriteria, StaffBookingInput } from '../types/room-booking.types.ts';
+import type { AvailabilityCriteria, RoomBookingListCriteria, StaffBookingInput } from '../types/room-booking.types.ts';
 import { simulateRequest } from './fixture-backend.ts';
 
 // Staff endpoints (proposed contract, permission `sales.manage`). Backed by the fixture store
 // until the backend exists; replace each body with a `staffRequest` call.
 
-/** GET /room-schedule?date&guestCount */
-export async function getRoomSchedule(query: { date: string; guestCount: number }, signal?: AbortSignal): Promise<RoomSchedule> {
-  return roomScheduleSchema.parse(await simulateRequest((backend) => backend.getSchedule(query.date, query.guestCount), signal));
+/** GET /rooms/availability?date&guestCount&page&pageSize[&startTime&endTime] (rooms.manage or sales.manage) */
+export async function getRoomSchedule(criteria: AvailabilityCriteria, signal?: AbortSignal): Promise<RoomSchedule> {
+  return roomScheduleSchema.parse(await simulateRequest((backend) => backend.getSchedule(criteria), signal));
 }
 
 /** GET /room-bookings?page&pageSize&search&status&roomId&sort */

@@ -3,15 +3,15 @@ import { ApiError } from '../../../shared/api/api-error.ts';
 import {
   moveTargetReasonSchema, readyBlockerSchema, type MoveTargetReason, type ReadyBlocker,
 } from '../schemas/room-rental.schema.ts';
-import type { RoomBookingListCriteria } from '../types/room-booking.types.ts';
+import type { AvailabilityCriteria, RoomBookingListCriteria } from '../types/room-booking.types.ts';
 import { getRoomAvailability } from './public-room-bookings.api.ts';
 import { getRoomBooking, getRoomSchedule, listRoomBookings } from './staff-room-bookings.api.ts';
 
 export const roomBookingKeys = {
   availability: ['public', 'room-availability'] as const,
-  availabilityFor: (date: string, guestCount: number) => [...roomBookingKeys.availability, date, guestCount] as const,
+  availabilityFor: (criteria: AvailabilityCriteria) => [...roomBookingKeys.availability, criteria] as const,
   schedule: ['private', 'room-schedule'] as const,
-  scheduleFor: (date: string, guestCount: number) => [...roomBookingKeys.schedule, date, guestCount] as const,
+  scheduleFor: (criteria: AvailabilityCriteria) => [...roomBookingKeys.schedule, criteria] as const,
   bookings: ['private', 'room-bookings'] as const,
   list: (criteria: RoomBookingListCriteria) => [...roomBookingKeys.bookings, 'list', criteria] as const,
   detail: (id: number) => [...roomBookingKeys.bookings, 'detail', id] as const,
@@ -20,18 +20,18 @@ export const roomBookingKeys = {
 // Availability is advisory and changes as others book: refresh often, keep the grid while refetching.
 const scheduleCache = { staleTime: 15_000, refetchInterval: 60_000, placeholderData: keepPreviousData, retry: false } as const;
 
-export function roomAvailabilityQueryOptions(date: string, guestCount: number) {
+export function roomAvailabilityQueryOptions(criteria: AvailabilityCriteria) {
   return queryOptions({
-    queryKey: roomBookingKeys.availabilityFor(date, guestCount),
-    queryFn: ({ signal }) => getRoomAvailability({ date, guestCount }, signal),
+    queryKey: roomBookingKeys.availabilityFor(criteria),
+    queryFn: ({ signal }) => getRoomAvailability(criteria, signal),
     ...scheduleCache,
   });
 }
 
-export function roomScheduleQueryOptions(date: string, guestCount: number) {
+export function roomScheduleQueryOptions(criteria: AvailabilityCriteria) {
   return queryOptions({
-    queryKey: roomBookingKeys.scheduleFor(date, guestCount),
-    queryFn: ({ signal }) => getRoomSchedule({ date, guestCount }, signal),
+    queryKey: roomBookingKeys.scheduleFor(criteria),
+    queryFn: ({ signal }) => getRoomSchedule(criteria, signal),
     ...scheduleCache,
   });
 }

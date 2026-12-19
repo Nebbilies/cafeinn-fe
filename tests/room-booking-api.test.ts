@@ -25,7 +25,10 @@ test('stable error codes map to translation keys; anything else is generic', () 
 });
 
 test('query keys include every input that changes the result', () => {
-  assert.deepEqual(roomBookingKeys.availabilityFor('2026-12-05', 4), ['public', 'room-availability', '2026-12-05', 4]);
-  assert.deepEqual(roomBookingKeys.scheduleFor('2026-12-05', 1), ['private', 'room-schedule', '2026-12-05', 1]);
+  const criteria = { date: '2026-12-05', guestCount: 4, page: 2, pageSize: 50, window: { startTime: '10:00', endTime: '12:00' } };
+  assert.deepEqual(roomBookingKeys.availabilityFor(criteria), ['public', 'room-availability', criteria]);
+  assert.deepEqual(roomBookingKeys.scheduleFor(criteria), ['private', 'room-schedule', criteria]);
+  assert.notDeepEqual(roomBookingKeys.availabilityFor(criteria), roomBookingKeys.availabilityFor({ ...criteria, page: 3 }));
+  assert.notDeepEqual(roomBookingKeys.availabilityFor(criteria), roomBookingKeys.availabilityFor({ ...criteria, window: null }));
   assert.deepEqual(roomBookingKeys.list({ ...emptyRoomBookingCriteria, search: 'DP' }).at(-1), { ...emptyRoomBookingCriteria, search: 'DP' });
 });

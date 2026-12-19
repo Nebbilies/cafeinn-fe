@@ -3,11 +3,11 @@
 import { Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { formatTimeRange } from '../../room-schedule';
-import type { RoomScheduleContact } from '../../schemas/room-booking.schema';
+import type { StayContact } from '../../room-availability-view';
 import classes from './staff.module.css';
 
-/** "Liên hệ người đặt": code · room, name and phone for the day's held bookings (BH08). */
-export function ContactsPanel({ contacts }: { contacts: RoomScheduleContact[] }) {
+/** "Liên hệ người đặt": code · room, name and phone for the day's stays (BH08, V6). */
+export function ContactsPanel({ contacts }: { contacts: StayContact[] }) {
   const { t } = useTranslation();
   return (
     <section className={classes.contacts} aria-labelledby="room-contacts-title">
@@ -17,9 +17,9 @@ export function ContactsPanel({ contacts }: { contacts: RoomScheduleContact[] })
       ) : (
         <ul className={classes.contactList}>
           {contacts.map((contact) => (
-            <li key={contact.bookingId} className={classes.contactRow}>
-              <span>{contact.bookingCode} · {contact.roomName}</span>
-              <span>{formatTimeRange(contact.start, contact.end)}</span>
+            <li key={contact.key} className={classes.contactRow}>
+              <span>{contact.bookingCode ? `${contact.bookingCode} · ` : ""}{contact.roomName}</span>
+              <span>{formatTimeRange(contact.startsAt, contact.endsAt)}</span>
               <span>{contact.contactName}</span>
               <a href={`tel:${contact.phone.replace(/[\s.]/g, '')}`} className={classes.phone}>{contact.phone}</a>
             </li>

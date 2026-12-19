@@ -179,7 +179,7 @@ test('L5: a deleted room leaves the list, the grid and new bookings but keeps it
   assert.ok(!codes(list(store, { pageSize: 50 })).includes('P02'));
   rejects(() => store.getStudyRoom(2), 'ROOM_NOT_FOUND');
   rejects(() => store.deleteStudyRoom(2), 'ROOM_NOT_FOUND');
-  assert.ok(!bookings.getAvailability(today, 1).rooms.some((room: { id: number }) => room.id === 2));
+  assert.ok(!bookings.getAvailability({ date: today, guestCount: 1, pageSize: 50 }).items.some((room: { id: number }) => room.id === 2));
   assert.ok(JSON.stringify(bookings.getBooking(1)).includes('"P02"'));
   assert.equal(state.deletedRooms[0].status, 'MAINTENANCE');
 });

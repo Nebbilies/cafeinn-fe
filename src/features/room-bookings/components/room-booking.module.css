@@ -33,3 +33,5 @@
   .page { padding: 1.5rem; }
   .pageHeading { flex-direction: row; justify-content: space-between; align-items: center; }
 }
+
+.roomPages { display: flex; justify-content: center; padding-block: .75rem; }

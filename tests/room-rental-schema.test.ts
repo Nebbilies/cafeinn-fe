@@ -4,7 +4,7 @@ import test from 'node:test';
 const {
   roomRentalSchema, moveOptionsSchema, checkoutPreviewSchema, moveResultSchema,
 } = await import('../src/features/room-bookings/schemas/room-rental.schema.ts');
-const { roomBookingSchema, roomScheduleBlockSchema } = await import('../src/features/room-bookings/schemas/room-booking.schema.ts');
+const { roomBookingSchema, busyIntervalSchema } = await import('../src/features/room-bookings/schemas/room-booking.schema.ts');
 
 const omit = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 
@@ -103,11 +103,12 @@ test('bookings carry the check-in blocker and rental summary, and need both fiel
   assert.equal(roomBookingSchema.safeParse({ ...booking, checkInBlocker: 'LATE' }).success, false);
 });
 
-test('schedule blocks carry the rental id', () => {
-  const block = {
-    kind: 'RENTAL', start: '2026-12-05T07:00:00.000Z', end: '2026-12-05T09:00:00.000Z', bookingId: null, bookingCode: null,
-    rentalId: 2, status: 'AWAITING_READY', contactName: 'Khách lẻ', phone: '090 000 0000',
+test('busy intervals carry the rental id and the backend statuses', () => {
+  const interval = {
+    kind: 'RENTAL', status: 'AWAITING_READY', rentalId: 2, startsAt: '2026-12-05T07:00:00.000Z', endsAt: '2026-12-05T09:00:00.000Z',
+    contactName: 'Khách lẻ', phone: '090 000 0000',
   };
-  assert.deepEqual(roomScheduleBlockSchema.parse(block), block);
-  assert.equal(roomScheduleBlockSchema.safeParse(omit(block, 'rentalId')).success, false);
+  assert.deepEqual(busyIntervalSchema.parse(interval), interval);
+  assert.equal(busyIntervalSchema.safeParse(omit(interval, 'startsAt')).success, false);
+  assert.equal(busyIntervalSchema.safeParse({ ...interval, status: 'CANCELLED' }).success, false);
 });

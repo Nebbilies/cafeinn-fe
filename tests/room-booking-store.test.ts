@@ -7,7 +7,7 @@ const { createRoomBookingStore, RoomBookingError } = await import('../src/featur
 const { createFixtureSeed, fixtureRooms, roomBookingFixturePolicy } = await import('../src/features/room-bookings/fixtures/room-bookings.fixture.ts');
 const { parseTime, toInstant } = await import('../src/features/room-bookings/room-schedule.ts');
 const { emptyRoomBookingCriteria } = await import('../src/features/room-bookings/room-booking-list.ts');
-const { roomAvailabilitySchema } = await import('../src/features/room-bookings/schemas/room-booking.schema.ts');
+const { roomAvailabilitySchema, roomScheduleSchema } = await import('../src/features/room-bookings/schemas/room-booking.schema.ts');
 
 const today = '2026-12-05';
 const at = (time: string, date = today) => toInstant(date, parseTime(time));
@@ -43,20 +43,6 @@ test('online booking verifies the code, holds the room and returns a DP code wit
   assert.equal(booking.channel, 'ONLINE');
   assert.equal(booking.estimatedAmount, 160_000);
   assert.deepEqual(booking.room, { id: 1, code: 'P01', name: 'Phòng Mộc' });
-});
-
-test('guest availability exposes busy intervals only and hides rooms below the guest count', () => {
-  const { store } = setup();
-  bookOnline(store);
-  const availability = store.getAvailability(today, 5);
-  assert.doesNotThrow(() => roomAvailabilitySchema.parse(availability)); // strict: no extra fields
-  const text = JSON.stringify(availability);
-  assert.ok(!text.includes('DP001') && !text.includes('Nguyễn') && !text.includes('090') && !text.includes('example.com'));
-  assert.ok(availability.rooms.every((room) => room.capacity >= 5));
-  assert.deepEqual(availability.rooms.find((room) => room.id === 1)?.busy, [{ start: at('10:00'), end: at('12:00') }]);
-  assert.equal(availability.rooms.find((room) => room.code === 'P03')?.status, 'MAINTENANCE');
-  assert.deepEqual(availability.bookingWindow, { firstDate: today, lastDate: '2026-12-11' });
-  assert.deepEqual([availability.opensAt, availability.closesAt, availability.slotMinutes], ['07:00', '23:00', 30]);
 });
 
 test('rejects room conflicts but accepts adjacent bookings', () => {
@@ -150,7 +136,7 @@ test('staff can cancel any held booking and mark no-show once the start has pass
   assert.deepEqual(store.getBooking(booking.id).allowedActions, ['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW']); // R3/R4: inside the check-in window, room free
   assert.equal(store.markNoShow(booking.id).status, 'NO_SHOW');
   // The rest of the time is free again.
-  assert.deepEqual(store.getAvailability(today, 1).rooms.find((room) => room.id === 1)?.busy, []);
+  assert.deepEqual(store.getSchedule({ date: today, guestCount: 1 }).items.find((room) => room.id === 1)?.busyIntervals, []);
   rejects(() => store.cancelAsStaff(booking.id), 'BOOKING_NOT_CANCELLABLE');
   const second = store.createStaffBooking({ roomId: 2, start: at('13:00'), end: at('14:00'), guestCount: 2, contactName: 'Lan', phone: '0922223333', email: null });
   assert.equal(store.cancelAsStaff(second.id).status, 'CANCELLED');
@@ -161,24 +147,15 @@ test('an unattended hold becomes NO_SHOW 45 minutes after its start and frees th
   const { booking } = bookOnline(store, { start: at('09:00'), end: at('11:00') });
   advance(60 + 44); // 09:44
   assert.equal(store.getBooking(booking.id).status, 'HELD');
-  assert.equal(store.getAvailability(today, 1).rooms.find((room) => room.id === 1)?.busy.length, 1);
+  assert.equal(store.getSchedule({ date: today, guestCount: 1 }).items.find((room) => room.id === 1)?.busyIntervals.length, 1);
   advance(1); // 09:45
   assert.equal(store.getBooking(booking.id).status, 'NO_SHOW');
-  assert.equal(store.getAvailability(today, 1).rooms.find((room) => room.id === 1)?.busy.length, 0);
+  assert.equal(store.getSchedule({ date: today, guestCount: 1 }).items.find((room) => room.id === 1)?.busyIntervals.length, 0);
 });
 
-test('staff schedule shows codes, contacts and rental blocks; the list searches, filters and paginates', () => {
+test('the staff list searches, filters and paginates', () => {
   const clock = { value: new Date(at('10:10')) };
   const store = createRoomBookingStore({ now: () => clock.value, rooms: fixtureRooms(), seed: createFixtureSeed(clock.value) });
-  const schedule = store.getSchedule(today, 1);
-  const p01 = schedule.rooms.find((room) => room.code === 'P01');
-  assert.equal(p01?.blocks[0].bookingCode, 'DP001');
-  assert.equal(p01?.blocks[0].contactName, 'Nguyễn Minh Anh');
-  assert.deepEqual(schedule.rooms.find((room) => room.code === 'P02')?.blocks.map((block) => block.status), ['IN_USE']);
-  assert.deepEqual(schedule.rooms.find((room) => room.code === 'P04')?.blocks.map((block) => block.status), ['AWAITING_READY']);
-  assert.ok(schedule.contacts.some((item) => item.bookingCode === 'DP001' && item.phone === '090 123 4567'));
-  assert.ok(schedule.contacts.every((item) => item.bookingCode !== 'DP015')); // checked-in guests are no longer awaited
-
   const all = store.listBookings(emptyRoomBookingCriteria);
   assert.equal(all.pagination.total, 16);
   assert.equal(all.items.length, 10);
@@ -195,4 +172,84 @@ test('the fixture policy keeps every temporary business value in one object', ()
     [roomBookingFixturePolicy.bookingHorizonDays, roomBookingFixturePolicy.guestCancelDeadlineMinutes, roomBookingFixturePolicy.holdExpiryMinutes, roomBookingFixturePolicy.otpValidityMinutes, roomBookingFixturePolicy.otpMaxAttempts],
     [7, 360, 45, 10, 5],
   );
+});
+
+// ── Availability as backend pages (BL-055: V1–V6, M4) ────────────────────────────────────────────────
+
+const roomsAvailability = (store: ReturnType<typeof setup>['store'], overrides: Record<string, unknown> = {}) =>
+  store.getAvailability({ date: today, guestCount: 1, ...overrides } as never);
+const staffSchedule = (store: ReturnType<typeof setup>['store'], overrides: Record<string, unknown> = {}) =>
+  store.getSchedule({ date: today, guestCount: 1, ...overrides } as never);
+
+test('V2: the envelope pages active rooms with the backend keys', () => {
+  const { store } = setup();
+  const page = roomsAvailability(store, { page: 1, pageSize: 10 });
+  assert.doesNotThrow(() => roomAvailabilitySchema.parse(page));
+  assert.deepEqual(page.pagination, { page: 1, pageSize: 10, totalItems: 20, totalPages: 2 }); // 24 rooms, 4 in maintenance
+  assert.equal(page.items.length, 10);
+  assert.ok(page.items.every((room) => room.code !== 'P03' && room.code !== 'P10'));
+  assert.deepEqual(roomsAvailability(store, { page: 2, pageSize: 10 }).items.length, 10);
+  assert.deepEqual(roomsAvailability(store, { page: 3, pageSize: 10 }).items, []);
+  assert.equal(page.timeZone, 'Asia/Ho_Chi_Minh');
+  assert.deepEqual([page.opensAt, page.closesAt, page.slotMinutes, page.window], ['07:00', '23:00', 30, null]);
+  assert.equal(typeof page.advisoryNote, 'string');
+  assert.equal(page.emptyMessage, null);
+  assert.deepEqual(page.bookingWindow, { firstDate: today, lastDate: '2026-12-11' });
+  const empty = roomsAvailability(store, { guestCount: 200 });
+  assert.deepEqual([empty.items, empty.pagination.totalItems, empty.pagination.totalPages, typeof empty.emptyMessage], [[], 0, 0, 'string']);
+});
+
+test('V2/V3: a room carries 32 half-hour cells, unavailable for held and in-use stays, and hides contacts from guests', () => {
+  const { store } = setup();
+  bookOnline(store); // P01 10:00–12:00
+  const page = roomsAvailability(store, { guestCount: 5, pageSize: 50 });
+  const text = JSON.stringify(page);
+  assert.ok(!text.includes('DP001') && !text.includes('Nguyễn') && !text.includes('090') && !text.includes('example.com') && !text.includes('busyIntervals'));
+  assert.ok(page.items.every((room) => room.capacity >= 5 && room.slots.length === 32));
+  const p01 = page.items.find((room) => room.id === 1)!;
+  assert.deepEqual([p01.slots[0].startTime, p01.slots[0].endTime, p01.slots[31].endTime], ['07:00', '07:30', '23:00']);
+  assert.deepEqual(p01.slots.slice(6).filter((slot) => !slot.available).map((slot) => slot.startTime), ['10:00', '10:30', '11:00', '11:30']);
+  assert.equal(p01.slots[6].startsAt, at('10:00'));
+  assert.deepEqual([p01.amenities, p01.roundingMinutes, p01.estimate], ['Bảng viết · Wi-Fi · Điều hòa', 15, null]);
+});
+
+test('V3: past cells are unavailable on the guest calendar only; a past date is refused for guests', () => {
+  const { store } = setup('08:10');
+  const guest = roomsAvailability(store, { pageSize: 50 }).items[0];
+  assert.deepEqual(guest.slots.slice(0, 4).map((slot) => slot.available), [false, false, false, true]); // 08:00 has started
+  const staff = staffSchedule(store, { pageSize: 50 }).items[0];
+  assert.ok(staff.slots.every((slot) => slot.available));
+  rejects(() => roomsAvailability(store, { date: '2026-12-04' }), 'INVALID_INPUT');
+  assert.doesNotThrow(() => roomScheduleSchema.parse(staffSchedule(store, { date: '2026-12-04' })));
+});
+
+test('V4: the estimate appears only with a time range, for every room, from the billing rules', () => {
+  const { store } = setup('08:00');
+  const page = roomsAvailability(store, { window: { startTime: '10:00', endTime: '11:00' }, pageSize: 50 });
+  assert.deepEqual(page.window, { startTime: '10:00', endTime: '11:00', startsAt: at('10:00'), endsAt: at('11:00') });
+  assert.deepEqual(page.items.find((room) => room.id === 1)!.estimate, { amount: 80_000, billableMinutes: 60, roundingMinutes: 15, minimumDurationMinutes: 60, estimated: true });
+  // 30 minutes is billed as the room minimum (60).
+  assert.equal(roomsAvailability(store, { window: { startTime: '10:00', endTime: '10:30' }, pageSize: 50 }).items.find((room) => room.id === 1)!.estimate!.billableMinutes, 60);
+  assert.ok(roomsAvailability(store, { pageSize: 50 }).items.every((room) => room.estimate === null));
+});
+
+test('V1: a window is on the grid and inside opening hours; guests cannot start in the past', () => {
+  const { store } = setup('09:00');
+  for (const bad of [{ startTime: '10:15', endTime: '11:00' }, { startTime: '11:00', endTime: '10:00' }, { startTime: '06:30', endTime: '08:00' }, { startTime: '22:00', endTime: '23:30' }]) {
+    rejects(() => roomsAvailability(store, { window: bad }), 'INVALID_INPUT');
+  }
+  rejects(() => roomsAvailability(store, { window: { startTime: '08:00', endTime: '10:00' } }), 'INVALID_INPUT'); // starts before now
+  assert.doesNotThrow(() => staffSchedule(store, { window: { startTime: '08:00', endTime: '10:00' } })); // staff review the past
+  for (const bad of [{ page: 0 }, { pageSize: 51 }, { guestCount: 0 }, { guestCount: 256 }, { date: 'tomorrow' }]) rejects(() => roomsAvailability(store, bad), 'INVALID_INPUT');
+});
+
+test('V5/V6: the staff calendar lists busy intervals with their status, code and contact; a booked rental appears once', () => {
+  const clock = { value: new Date(at('10:10')) };
+  const store = createRoomBookingStore({ now: () => clock.value, rooms: fixtureRooms(), seed: createFixtureSeed(clock.value) });
+  const schedule = staffSchedule(store, { pageSize: 50 });
+  const intervals = (code: string) => schedule.items.find((room) => room.code === code)!.busyIntervals;
+  assert.deepEqual([intervals('P01')[0].bookingCode, intervals('P01')[0].contactName, intervals('P01')[0].phone, intervals('P01')[0].status, intervals('P01')[0].kind], ['DP001', 'Nguyễn Minh Anh', '090 123 4567', 'HELD', 'BOOKING']);
+  assert.deepEqual(intervals('P02').map((item) => [item.kind, item.status]), [['RENTAL', 'IN_USE']]);
+  assert.deepEqual(intervals('P04').map((item) => item.status), ['AWAITING_READY']); // fixture only
+  assert.ok(schedule.items.flatMap((room) => room.busyIntervals).every((item) => item.kind !== 'BOOKING' || item.bookingId !== undefined));
 });

@@ -12,6 +12,8 @@ export type BookingSlot = {
   start: string;
   end: string;
   minutes: number;
+  /** The server's price for exactly this range (V4); the client preview is only a fallback. */
+  estimate?: { amount: number } | null;
 };
 
 /** Room title and date/time/estimate rows shared by KH08, KH09 and BH09. */
@@ -25,7 +27,7 @@ export function BookingSlotSummary({ slot, showCapacity = false }: { slot: Booki
       [t('roomBookings.fields.capacity'), t('roomBookings.fields.capacityValue', { count: slot.room.capacity })],
       [t('roomBookings.fields.referenceRate'), t('roomBookings.fields.perHour', { amount: formatMoney(slot.room.hourlyRate) })],
     ] as [string, string][] : []),
-    [t('roomBookings.fields.estimate'), formatMoney(estimatePrice(slot.room.hourlyRate, slot.minutes))],
+    [t('roomBookings.fields.estimate'), formatMoney(slot.estimate?.amount ?? estimatePrice(slot.room.hourlyRate, slot.minutes))],
   ];
   return (
     <>

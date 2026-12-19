@@ -13,7 +13,7 @@ export type OpeningHours = { opensAt: string; closesAt: string; slotMinutes: num
 export type BookingWindow = { firstDate: LocalDate; lastDate: LocalDate };
 export type DaySlot = { index: number; startMinutes: number; endMinutes: number; label: string };
 /** `current` (the started cell, free) only appears with `allowCurrentCell` (staff walk-in, D12). */
-export type CellState = 'free' | 'busy' | 'maintenance' | 'past' | 'current';
+export type CellState = 'free' | 'busy' | 'past' | 'current';
 export type RoomStatus = 'ACTIVE' | 'MAINTENANCE';
 
 const datePartsFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -99,23 +99,6 @@ export function isDateInWindow(date: LocalDate, window: BookingWindow): boolean 
   return date >= window.firstDate && date <= window.lastDate;
 }
 
-type ScheduleRoom = { status: RoomStatus; busy: readonly Interval[] };
-
-export type CellStateOptions = { allowCurrentCell?: boolean };
-
-export function roomCellStates(room: ScheduleRoom, date: LocalDate, slots: readonly DaySlot[], now: Date, options: CellStateOptions = {}): CellState[] {
-  return slots.map((slot) => {
-    if (room.status === 'MAINTENANCE') return 'maintenance';
-    const cell = { start: toInstant(date, slot.startMinutes), end: toInstant(date, slot.endMinutes) };
-    const busy = room.busy.some((interval) => intervalsOverlap(cell, interval));
-    if (Date.parse(cell.start) < now.getTime()) {
-      const started = now.getTime() < Date.parse(cell.end);
-      return options.allowCurrentCell && started && !busy ? 'current' : 'past';
-    }
-    return busy ? 'busy' : 'free';
-  });
-}
-
 export type CellRef = { roomId: number; index: number };
 /** `walkInOnly`: the range starts at the current cell, so only a walk-in check-in can use it (R6). */
 export type Selection = { roomId: number; startIndex: number; endIndex: number; walkInOnly?: true };
@@ -168,19 +151,28 @@ export function estimatePrice(hourlyRate: number, minutes: number): number {
   return Math.round((hourlyRate * minutes) / 60);
 }
 
+/** True when both times are `HH:MM`, start before end, and the range has not started yet (what a guest request may send, V1). */
+export function isRequestableWindow(date: LocalDate, startTime: string, endTime: string, now: Date): boolean {
+  if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) return false;
+  const start = parseTime(startTime);
+  const end = parseTime(endTime);
+  return Number.isFinite(start) && Number.isFinite(end) && start < end && Date.parse(toInstant(date, start)) >= now.getTime();
+}
+
 export function roomsForGuests<T extends { capacity: number }>(rooms: readonly T[], guests: number): T[] {
   return rooms.filter((room) => room.capacity >= guests);
 }
 
-export function maxGuestCount(rooms: readonly { capacity: number; status: RoomStatus }[]): number {
-  return Math.max(1, ...rooms.filter((room) => room.status === 'ACTIVE').map((room) => room.capacity));
+export function maxGuestCount(rooms: readonly { capacity: number }[]): number {
+  return Math.max(1, ...rooms.map((room) => room.capacity));
 }
 
 export type RequestedSlotFailure =
   | 'INVALID_TIME_RANGE' | 'OUTSIDE_WINDOW' | 'PAST' | 'UNAVAILABLE' | 'BELOW_MINIMUM_DURATION' | 'CAPACITY_EXCEEDED';
 
 type RequestedSlot = {
-  room: ScheduleRoom & { capacity: number };
+  /** The room as the availability calendar returned it: its cells say what is available. */
+  room: { capacity: number; slots: readonly { startsAt: string; endsAt: string; available: boolean }[] };
   date: LocalDate;
   startTime: string;
   endTime: string;
@@ -208,7 +200,7 @@ export function validateRequestedSlot(request: RequestedSlot):
   if (!Number.isInteger(request.guests) || request.guests < 1 || request.guests > room.capacity) return { ok: false, reason: 'CAPACITY_EXCEEDED' };
   const interval = { start: toInstant(date, start), end: toInstant(date, end) };
   if (Date.parse(interval.start) < now.getTime()) return { ok: false, reason: 'PAST' };
-  if (room.status === 'MAINTENANCE' || room.busy.some((busy) => intervalsOverlap(interval, busy))) return { ok: false, reason: 'UNAVAILABLE' };
+  if (room.slots.some((cell) => intervalsOverlap(interval, { start: cell.startsAt, end: cell.endsAt }) && !cell.available)) return { ok: false, reason: 'UNAVAILABLE' };
   if (end - start < request.minimumDurationMinutes) return { ok: false, reason: 'BELOW_MINIMUM_DURATION' };
   return { ok: true, ...interval, minutes: end - start };
 }

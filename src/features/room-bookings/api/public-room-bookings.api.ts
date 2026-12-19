@@ -2,15 +2,15 @@ import {
   bookingLookupSchema, emailVerificationSchema, onlineBookingResultSchema, roomAvailabilitySchema, roomBookingSchema,
   type BookingLookup, type EmailVerification, type OnlineBookingResult, type RoomAvailability, type RoomBooking,
 } from '../schemas/room-booking.schema.ts';
-import type { OnlineBookingInput, VerificationPurpose } from '../types/room-booking.types.ts';
+import type { AvailabilityCriteria, OnlineBookingInput, VerificationPurpose } from '../types/room-booking.types.ts';
 import { simulateRequest } from './fixture-backend.ts';
 
 // Guest endpoints (proposed contract). Backed by the fixture store until the backend exists:
 // replace each body with a `requestJson` call to keep hooks and components unchanged.
 
-/** GET /public/room-availability?date&guestCount */
-export async function getRoomAvailability(query: { date: string; guestCount: number }, signal?: AbortSignal): Promise<RoomAvailability> {
-  return roomAvailabilitySchema.parse(await simulateRequest((backend) => backend.getAvailability(query.date, query.guestCount), signal));
+/** GET /public/rooms/availability?date&guestCount&page&pageSize[&startTime&endTime] */
+export async function getRoomAvailability(criteria: AvailabilityCriteria, signal?: AbortSignal): Promise<RoomAvailability> {
+  return roomAvailabilitySchema.parse(await simulateRequest((backend) => backend.getAvailability(criteria), signal));
 }
 
 /** POST /public/email-verifications */

@@ -1,24 +1,27 @@
 import { ApiError } from '../../../shared/api/api-error.ts';
 import {
-  failingEmailMarker, fixtureVerificationCode, type FixtureBooking, type FixtureRoom,
+  failingEmailMarker, fixtureVerificationCode, type FixtureBooking,
 } from '../fixtures/room-bookings.fixture.ts';
+import { billRental } from '../fixtures/room-rental-billing.ts';
 import { queryRoomBookings } from '../room-booking-list.ts';
 import {
-  bookingWindow, intervalsOverlap, isDateInWindow, parseTime, toInstant, vietnamDate, vietnamMinutes, estimatePrice,
+  bookingWindow, daySlots, formatTime, intervalsOverlap, isDateInWindow, isLocalDate, parseTime, toInstant, vietnamDate, vietnamMinutes, estimatePrice,
   type Interval, type LocalDate,
 } from '../room-schedule.ts';
 import {
   bookingContactSchema, normalizePhone,
   type BookingAction, type BookingLookup, type EmailVerification, type OnlineBookingResult,
-  type RoomAvailability, type RoomBooking, type RoomBookingPage, type RoomSchedule, type RoomScheduleBlock,
+  type BusyInterval, type RoomAvailability, type RoomBooking, type RoomBookingPage, type RoomSchedule,
 } from '../schemas/room-booking.schema.ts';
 import type { MoveTargetReason, ReadyBlocker } from '../schemas/room-rental.schema.ts';
 import type {
-  OnlineBookingInput, RoomBookingListCriteria, StaffBookingInput, VerificationPurpose,
+  AvailabilityCriteria, OnlineBookingInput, RoomBookingListCriteria, StaffBookingInput, VerificationPurpose,
 } from '../types/room-booking.types.ts';
 import {
   bookingCode, createFixtureState, minuteMs, rentalStatus, type FixtureState, type FixtureStateOptions,
 } from './room-fixture-state.ts';
+
+const roomCodeCollator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 
 type RoomBookingErrorDetails = { remainingAttempts?: number; reason?: MoveTargetReason; readyBlockers?: ReadyBlocker[] };
 
@@ -96,30 +99,84 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
   }
 
   const dayInterval = (date: LocalDate): Interval => ({ start: toInstant(date, 0), end: toInstant(date, 24 * 60) });
-  // A checked-in booking is represented on the grid by its rental (R18).
-  const rentalBlocks = (roomId: number, range: Interval) => rentals.filter((rental) => rental.roomId === roomId).flatMap((rental): RoomScheduleBlock[] => {
-    const interval = state.rentalInterval(rental);
-    if (!interval || !intervalsOverlap(interval, range)) return [];
-    return [{
-      kind: 'RENTAL', ...interval, bookingId: rental.bookingId,
-      bookingCode: rental.bookingId === null ? null : bookingCode(rental.bookingId), rentalId: rental.id,
-      status: rentalStatus(rental) === 'IN_USE' ? 'IN_USE' : 'AWAITING_READY', contactName: rental.contactName, phone: rental.phone,
-    }];
-  });
-  const roomBlocks = (roomId: number, range: Interval): RoomScheduleBlock[] => [
-    ...bookings.filter((booking) => booking.roomId === roomId && booking.status === 'HELD' && intervalsOverlap(booking, range)).map((booking): RoomScheduleBlock => ({
-      kind: 'BOOKING', start: booking.start, end: booking.end, bookingId: booking.id, bookingCode: bookingCode(booking.id), rentalId: null,
-      status: 'HELD', contactName: booking.contactName, phone: booking.phone,
-    })),
-    ...rentalBlocks(roomId, range),
-  ].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 
-  const roomSummary = ({ id, code, name, capacity, hourlyRate, minimumDurationMinutes, status }: FixtureRoom) => (
-    { id, code, name, capacity, hourlyRate, minimumDurationMinutes, status }
-  );
-  const dayFields = (date: LocalDate) => ({
-    date, opensAt: policy.opensAt, closesAt: policy.closesAt, slotMinutes: policy.slotMinutes, bookingWindow: window(),
-  });
+  /** Stays that occupy a room on the day, for the staff calendar. A checked-in booking appears once, as its rental (R18). */
+  function busyIntervals(roomId: number, range: Interval): BusyInterval[] {
+    const held = bookings.filter((booking) => booking.roomId === roomId && booking.status === 'HELD' && intervalsOverlap(booking, range)).map((booking): BusyInterval => ({
+      kind: 'BOOKING', status: 'HELD', bookingId: booking.id, bookingCode: bookingCode(booking.id), startsAt: booking.start, endsAt: booking.end,
+      contactName: booking.contactName, phone: booking.phone,
+    }));
+    const rented = rentals.filter((rental) => rental.roomId === roomId).flatMap((rental): BusyInterval[] => {
+      const interval = state.rentalInterval(rental);
+      if (!interval || !intervalsOverlap(interval, range)) return [];
+      return [{
+        kind: 'RENTAL', status: rentalStatus(rental) === 'IN_USE' ? 'IN_USE' : 'AWAITING_READY', rentalId: rental.id,
+        ...(rental.bookingId === null ? {} : { bookingId: rental.bookingId, bookingCode: bookingCode(rental.bookingId) }),
+        startsAt: interval.start, endsAt: interval.end, contactName: rental.contactName, phone: rental.phone,
+      }];
+    });
+    return [...held, ...rented].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  }
+
+  const invalid = () => new RoomBookingError(400, 'INVALID_INPUT');
+
+  /** Reads and checks the request of an availability calendar (V1); a refusal changes nothing. */
+  function readAvailabilityCriteria(criteria: AvailabilityCriteria, audience: Audience) {
+    const { date, guestCount, page = 1, pageSize = 50, window: requested = null } = criteria;
+    const whole = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+    if (!isLocalDate(date) || !whole(guestCount, 1, 255) || !whole(page, 1, 2_000_000) || !whole(pageSize, 1, 50)) throw invalid();
+    if (audience === 'guest' && date < today()) throw invalid();
+    if (requested === null) return { date, guestCount, page, pageSize, window: null };
+    const open = parseTime(policy.opensAt);
+    const start = parseTime(requested.startTime);
+    const end = parseTime(requested.endTime);
+    const aligned = (minutes: number) => (minutes - open) % policy.slotMinutes === 0;
+    if (!(start >= open) || !(end <= parseTime(policy.closesAt)) || !(start < end) || !aligned(start) || !aligned(end)) throw invalid();
+    const range = { start: toInstant(date, start), end: toInstant(date, end) };
+    if (audience === 'guest' && Date.parse(range.start) < time()) throw invalid();
+    return { date, guestCount, page, pageSize, window: { ...requested, startsAt: range.start, endsAt: range.end, minutes: end - start } };
+  }
+
+  /** One page of active rooms that seat the party, each with its half-hour cells; the staff calendar adds the stays. */
+  function availabilityPage(criteria: AvailabilityCriteria, audience: Audience) {
+    expireHolds();
+    const { date, guestCount, page, pageSize, window: range } = readAvailabilityCriteria(criteria, audience);
+    const day = dayInterval(date);
+    const matching = rooms
+      .filter((room) => room.status === 'ACTIVE' && room.capacity >= guestCount)
+      .sort((a, b) => roomCodeCollator.compare(a.code, b.code) || a.id - b.id);
+    const offset = (page - 1) * pageSize;
+    const items = matching.slice(offset, offset + pageSize).map((room) => {
+      const occupied = state.occupiedIntervals(room.id);
+      const slotsOfDay = daySlots(policy).map((slot) => {
+        const cell = { start: toInstant(date, slot.startMinutes), end: toInstant(date, slot.endMinutes) };
+        // Guests only look forward; the staff calendar also reviews cells that have passed.
+        const available = !occupied.some((interval) => intervalsOverlap(cell, interval)) && (audience === 'staff' || Date.parse(cell.start) >= time());
+        return { startTime: slot.label, endTime: formatTime(slot.endMinutes), startsAt: cell.start, endsAt: cell.end, available };
+      });
+      const estimate = range === null ? null : (() => {
+        const billing = billRental({
+          checkedInAt: range.startsAt, checkedOutAt: range.endsAt, endReason: 'CHECKED_OUT',
+          snapshot: { hourlyRate: room.hourlyRate, minimumDurationMinutes: room.minimumDurationMinutes, roundingBlockMinutes: policy.roundingBlockMinutes },
+        });
+        return { amount: billing.amount, billableMinutes: billing.billableMinutes, roundingMinutes: policy.roundingBlockMinutes, minimumDurationMinutes: room.minimumDurationMinutes, estimated: true as const };
+      })();
+      return {
+        id: room.id, code: room.code, name: room.name, capacity: room.capacity, hourlyRate: room.hourlyRate,
+        minimumDurationMinutes: room.minimumDurationMinutes, amenities: room.amenities, roundingMinutes: policy.roundingBlockMinutes,
+        slots: slotsOfDay, estimate, ...(audience === 'staff' ? { busyIntervals: busyIntervals(room.id, day) } : {}),
+      };
+    });
+    return {
+      items,
+      pagination: { page, pageSize, totalItems: matching.length, totalPages: Math.ceil(matching.length / pageSize) },
+      date, timeZone: 'Asia/Ho_Chi_Minh' as const, opensAt: policy.opensAt, closesAt: policy.closesAt, slotMinutes: policy.slotMinutes,
+      bookingWindow: window(),
+      window: range === null ? null : { startTime: range.startTime, endTime: range.endTime, startsAt: range.startsAt, endsAt: range.endsAt },
+      advisoryNote: 'Availability is advisory: a study room is confirmed only when the booking is created.',
+      emptyMessage: matching.length === 0 ? 'No study rooms match these filters. Change the date, guest count, amenities, window, or sort and try again.' : null,
+    };
+  }
 
   function verify(email: string, purpose: VerificationPurpose, code: string) {
     const key = `${purpose}:${email.trim().toLowerCase()}`;
@@ -185,36 +242,14 @@ export function createRoomBookingStore(options: FixtureStateOptions | FixtureSta
   }
 
   return {
-    getAvailability(date: LocalDate, guestCount: number): RoomAvailability {
-      expireHolds();
-      const range = dayInterval(date);
-      return {
-        ...dayFields(date),
-        rooms: rooms.filter((room) => room.capacity >= guestCount).map((room) => ({
-          ...roomSummary(room),
-          busy: roomBlocks(room.id, range).map(({ start, end }) => ({ start, end })),
-        })),
-      };
+    /** GET /public/rooms/availability?date&guestCount&page&pageSize[&startTime&endTime] */
+    getAvailability(criteria: AvailabilityCriteria): RoomAvailability {
+      return availabilityPage(criteria, 'guest') as RoomAvailability;
     },
 
-    getSchedule(date: LocalDate, guestCount: number): RoomSchedule {
-      expireHolds();
-      const range = dayInterval(date);
-      const visibleRooms = rooms.filter((room) => room.capacity >= guestCount);
-      return {
-        ...dayFields(date),
-        rooms: visibleRooms.map((room) => ({ ...roomSummary(room), blocks: roomBlocks(room.id, range) })),
-        contacts: bookings
-          .filter((booking) => booking.status === 'HELD' && intervalsOverlap(booking, range))
-          .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
-          .map((booking) => {
-            const room = roomById(booking.roomId)!;
-            return {
-              bookingId: booking.id, bookingCode: bookingCode(booking.id), roomCode: room.code, roomName: room.name,
-              contactName: booking.contactName, phone: booking.phone, start: booking.start, end: booking.end,
-            };
-          }),
-      };
+    /** GET /rooms/availability?…: the same calendar with the stays that occupy each room (rooms.manage or sales.manage). */
+    getSchedule(criteria: AvailabilityCriteria): RoomSchedule {
+      return availabilityPage(criteria, 'staff') as RoomSchedule;
     },
 
     requestVerification(email: string, purpose: VerificationPurpose): EmailVerification {

@@ -39,7 +39,7 @@ export function RoomBookingsListPage() {
   const closeToast = useCallback(() => setToast(null), []);
   const list = useRoomBookingList(criteria);
   // Room filter options come from the schedule endpoint until a room list endpoint is agreed.
-  const rooms = useRoomSchedule(vietnamDate(now), 1).data?.rooms ?? [];
+  const rooms = useRoomSchedule({ date: vietnamDate(now), guestCount: 1, page: 1, pageSize: 50 }).data?.items ?? [];
   const update = (change: Partial<RoomBookingListCriteria>) => setCriteria((current) => ({ ...current, page: 1, ...change }));
 
   const page = list.data?.pagination;

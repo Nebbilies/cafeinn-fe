@@ -10,7 +10,7 @@ import { apiErrorCode, remainingAttempts, roomBookingErrorKey, slotErrorCodes } 
 import { useNow } from '../../hooks/use-now';
 import { useRoomAvailability } from '../../hooks/use-room-availability';
 import { useCreateOnlineBooking, useRequestEmailVerification } from '../../hooks/use-room-booking-mutations';
-import { isLocalDate, validateRequestedSlot, vietnamDate } from '../../room-schedule';
+import { isLocalDate, isRequestableWindow, validateRequestedSlot, vietnamDate } from '../../room-schedule';
 import type { BookingContactValues, EmailVerification, OnlineBookingResult } from '../../schemas/room-booking.schema';
 import { BookingContactForm, type BookingContact } from '../booking-contact-form';
 import { BookingSlotSummary, type BookingSlot } from '../booking-slot-summary';
@@ -36,7 +36,12 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
   const guests = parseGuests(params.get('guests'));
   const startTime = params.get('start') ?? '';
   const endTime = params.get('end') ?? '';
-  const availability = useRoomAvailability(date, guests);
+  // V4: with a well-formed future range the calendar also returns every room's estimate; a malformed or past
+  // range is reported by the local check below instead of being sent.
+  const requestedWindow = isRequestableWindow(date, startTime, endTime, now) ? { startTime, endTime } : null;
+  const availability = useRoomAvailability({ date, guestCount: guests, page: 1, pageSize: 50, window: requestedWindow });
+  // The server also rejects a range off the half-hour grid or outside opening hours: show the invalid-link state.
+  const rejectedRange = requestedWindow !== null && apiErrorCode(availability.error) === 'INVALID_INPUT';
   const requestCode = useRequestEmailVerification();
   const createBooking = useCreateOnlineBooking();
   const [step, setStep] = useState<Step>('review');
@@ -50,11 +55,11 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
   const backHref = roomsHref(date, guests);
 
   const data = availability.data?.date === date ? availability.data : undefined;
-  const room = data?.rooms.find((item) => String(item.id) === roomId);
+  const room = data?.items.find((item) => String(item.id) === roomId);
   const check = data && room
     ? validateRequestedSlot({ room, date, startTime, endTime, guests, hours: data, window: data.bookingWindow, now, minimumDurationMinutes: room.minimumDurationMinutes })
     : data ? { ok: false as const, reason: 'NOT_FOUND' as const } : null;
-  const slot: BookingSlot | null = check?.ok && room ? { room, date, start: check.start, end: check.end, minutes: check.minutes } : null;
+  const slot: BookingSlot | null = check?.ok && room ? { room, date, start: check.start, end: check.end, minutes: check.minutes, estimate: room.estimate } : null;
 
   const sendCode = (email: string, onSent: (sent: EmailVerification) => void) =>
     requestCode.mutate({ email, purpose: 'ROOM_BOOKING' }, { onSuccess: onSent });
@@ -110,7 +115,13 @@ export function GuestRoomBookingPage({ roomId }: { roomId: string }) {
 
   return (
     <div className={classes.page}>
-      {availability.isError && !data ? (
+      {rejectedRange && !data ? (
+        <div className={classes.stateBox} role="alert">
+          <Text component="h1" className={classes.pageTitle}>{t('roomBookings.guest.invalidTitle')}</Text>
+          <Text size="sm">{t('roomBookings.guest.invalid.INVALID_TIME_RANGE')}</Text>
+          <Button component={Link} href={backHref} variant="default" size="md">{t('roomBookings.guest.backToSchedule')}</Button>
+        </div>
+      ) : availability.isError && !data ? (
         <div className={classes.stateBox} role="alert">
           <Text size="sm">{t('roomBookings.grid.error')}</Text>
           <Button variant="default" size="md" onClick={() => availability.refetch()}>{t('roomBookings.grid.retry')}</Button>

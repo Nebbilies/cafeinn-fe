@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { paginationSchema } from '../../../shared/api/pagination.schema.ts';
 import { checkInBlockerSchema, roomRentalStatusSchema } from './room-rental.schema.ts';
 
 // DTO schemas follow the proposed contract in docs/study-room-booking.md. API functions parse
@@ -7,7 +8,6 @@ import { checkInBlockerSchema, roomRentalStatusSchema } from './room-rental.sche
 
 const isoInstant = z.iso.datetime({ offset: true });
 const localDate = z.iso.date();
-const interval = z.object({ start: isoInstant, end: isoInstant });
 
 export const roomStatusSchema = z.enum(['ACTIVE', 'MAINTENANCE']);
 export const roomBookingStatusSchema = z.enum(['HELD', 'CHECKED_IN', 'CANCELLED', 'NO_SHOW']);
@@ -16,53 +16,75 @@ export const bookingActionSchema = z.enum(['CHECK_IN', 'CANCEL', 'MARK_NO_SHOW']
 export const bookingChannelSchema = z.enum(['ONLINE', 'STAFF_ASSISTED']);
 
 const bookingWindowSchema = z.object({ firstDate: localDate, lastDate: localDate });
-const roomSummarySchema = z.object({
+const clock = z.string().regex(/^\d{2}:\d{2}$/);
+
+/** One half-hour cell of a room's day; the server decides `available` (V3). */
+export const availabilityCellSchema = z.object({ startTime: clock, endTime: clock, startsAt: isoInstant, endsAt: isoInstant, available: z.boolean() });
+
+/** Price preview of a room for the requested time range (V4); present only when a range was sent. */
+export const roomEstimateSchema = z.object({
+  amount: z.number().int().nonnegative(),
+  billableMinutes: z.number().int().nonnegative(),
+  roundingMinutes: z.number().int().positive(),
+  minimumDurationMinutes: z.number().int().positive(),
+  estimated: z.literal(true),
+});
+
+const availabilityRoomFields = {
   id: z.number().int(),
   code: z.string(),
   name: z.string(),
   capacity: z.number().int().positive(),
   hourlyRate: z.number().int().nonnegative(),
   minimumDurationMinutes: z.number().int().positive(),
-  status: roomStatusSchema,
-});
-const dayScheduleFields = {
-  date: localDate,
-  opensAt: z.string().regex(/^\d{2}:\d{2}$/),
-  closesAt: z.string().regex(/^\d{2}:\d{2}$/),
-  slotMinutes: z.number().int().positive(),
-  /** Dates that accept new bookings (proposal; see "Backend gaps"). */
-  bookingWindow: bookingWindowSchema,
+  amenities: z.string().nullable(),
+  roundingMinutes: z.number().int().positive(),
+  slots: z.array(availabilityCellSchema).length(32),
+  estimate: roomEstimateSchema.nullable(),
 };
 
-/** Guest view: busy intervals only, no booking codes or contacts. */
+/** What both calendars share around their `items`: pagination, opening hours, horizon and the requested window. */
+const availabilityEnvelopeFields = {
+  pagination: paginationSchema,
+  date: localDate,
+  timeZone: z.literal('Asia/Ho_Chi_Minh'),
+  opensAt: clock,
+  closesAt: clock,
+  slotMinutes: z.number().int().positive(),
+  /** Dates that accept new bookings. */
+  bookingWindow: bookingWindowSchema,
+  window: z.object({ startTime: clock, endTime: clock, startsAt: isoInstant, endsAt: isoInstant }).nullable(),
+  /** English server text; the screens keep their own Vietnamese note (V7). */
+  advisoryNote: z.string(),
+  emptyMessage: z.string().nullable(),
+};
+
+/** Guest calendar (`GET /public/rooms/availability`): cells only, no booking codes or contacts. */
 export const roomAvailabilitySchema = z.object({
-  ...dayScheduleFields,
-  rooms: z.array(roomSummarySchema.extend({ busy: z.array(interval) }).strict()),
+  items: z.array(z.object(availabilityRoomFields).strict()),
+  ...availabilityEnvelopeFields,
 });
 
-export const roomScheduleBlockSchema = interval.extend({
+/**
+ * A stay that occupies a room on the staff calendar. The backend sends `HELD` and `IN_USE`;
+ * `AWAITING_READY` (checked out, room not confirmed ready) exists only in the fixture (BL-057).
+ */
+export const busyIntervalSchema = z.object({
   kind: z.enum(['BOOKING', 'RENTAL']),
-  bookingId: z.number().int().nullable(),
-  bookingCode: z.string().nullable(),
-  rentalId: z.number().int().nullable(),
   status: z.enum(['HELD', 'IN_USE', 'AWAITING_READY']),
+  bookingId: z.number().int().optional(),
+  bookingCode: z.string().optional(),
+  rentalId: z.number().int().optional(),
+  startsAt: isoInstant,
+  endsAt: isoInstant,
   contactName: z.string().nullable(),
   phone: z.string().nullable(),
 });
 
+/** Staff calendar (`GET /rooms/availability`): the same cells plus the occupying stays. */
 export const roomScheduleSchema = z.object({
-  ...dayScheduleFields,
-  rooms: z.array(roomSummarySchema.extend({ blocks: z.array(roomScheduleBlockSchema) })),
-  contacts: z.array(z.object({
-    bookingId: z.number().int(),
-    bookingCode: z.string(),
-    roomCode: z.string(),
-    roomName: z.string(),
-    contactName: z.string(),
-    phone: z.string(),
-    start: isoInstant,
-    end: isoInstant,
-  })),
+  items: z.array(z.object({ ...availabilityRoomFields, busyIntervals: z.array(busyIntervalSchema) })),
+  ...availabilityEnvelopeFields,
 });
 
 export const roomBookingSchema = z.object({
@@ -95,11 +117,12 @@ export const roomBookingPageSchema = z.object({
 });
 
 export type RoomAvailability = z.infer<typeof roomAvailabilitySchema>;
-export type RoomAvailabilityRoom = RoomAvailability['rooms'][number];
+export type RoomAvailabilityRoom = RoomAvailability['items'][number];
 export type RoomSchedule = z.infer<typeof roomScheduleSchema>;
-export type RoomScheduleRoom = RoomSchedule['rooms'][number];
-export type RoomScheduleBlock = z.infer<typeof roomScheduleBlockSchema>;
-export type RoomScheduleContact = RoomSchedule['contacts'][number];
+export type RoomScheduleRoom = RoomSchedule['items'][number];
+export type BusyInterval = z.infer<typeof busyIntervalSchema>;
+export type AvailabilityCell = z.infer<typeof availabilityCellSchema>;
+export type RoomEstimate = z.infer<typeof roomEstimateSchema>;
 export type RoomBooking = z.infer<typeof roomBookingSchema>;
 export type RoomBookingStatus = z.infer<typeof roomBookingStatusSchema>;
 export type BookingAction = z.infer<typeof bookingActionSchema>;

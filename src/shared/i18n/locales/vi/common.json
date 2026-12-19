@@ -986,17 +986,16 @@
     "guests": "{{count}} người",
     "grid": {
       "room": "Phòng",
-      "maintenance": "Bảo trì · Không khả dụng",
       "label": "Lịch phòng ngày {{date}}",
       "loading": "Đang tải lịch phòng…",
       "error": "Không tải được lịch phòng.",
       "retry": "Thử lại",
-      "noRooms": "Không có phòng phù hợp với {{count}} người. Hãy giảm số người."
+      "noRooms": "Không có phòng phù hợp với {{count}} người. Hãy giảm số người.",
+      "pages": "Các trang phòng"
     },
     "cell": {
       "free": "Trống",
       "busy": "Bận",
-      "maintenance": "Bảo trì",
       "past": "Đã qua",
       "current": "Bây giờ"
     },
@@ -1004,7 +1003,6 @@
       "label": "Chú giải lịch phòng",
       "free": "Trống",
       "busy": "Bận",
-      "maintenance": "Bảo trì",
       "selected": "Đang chọn",
       "held": "Đã đặt",
       "in-use": "Đang dùng",

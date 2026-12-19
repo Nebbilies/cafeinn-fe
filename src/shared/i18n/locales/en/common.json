@@ -995,17 +995,16 @@
     "guests_other": "{{count}} guests",
     "grid": {
       "room": "Room",
-      "maintenance": "Maintenance · Unavailable",
       "label": "Room schedule for {{date}}",
       "loading": "Loading the room schedule…",
       "error": "The room schedule could not be loaded.",
       "retry": "Try again",
-      "noRooms": "No room fits {{count}} guests. Try fewer guests."
+      "noRooms": "No room fits {{count}} guests. Try fewer guests.",
+      "pages": "Room pages"
     },
     "cell": {
       "free": "Free",
       "busy": "Busy",
-      "maintenance": "Maintenance",
       "past": "Past",
       "current": "Now"
     },
@@ -1013,7 +1012,6 @@
       "label": "Schedule legend",
       "free": "Free",
       "busy": "Busy",
-      "maintenance": "Maintenance",
       "selected": "Selected",
       "held": "Booked",
       "in-use": "In use",

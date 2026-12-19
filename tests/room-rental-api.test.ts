@@ -22,8 +22,8 @@ const at = (time: string) => toInstant(today, parseTime(time));
 test('every rental endpoint resolves to parsed data through the fixture', async () => {
   const clock = { value: new Date(at('10:10')) };
   resetFixtureBackend(() => clock.value);
-  const schedule = await getRoomSchedule({ date: today, guestCount: 1 });
-  const block = (code: string) => schedule.rooms.find((room) => room.code === code)!.blocks[0];
+  const schedule = await getRoomSchedule({ date: today, guestCount: 1, pageSize: 50 });
+  const block = (code: string) => schedule.items.find((room) => room.code === code)!.busyIntervals[0];
 
   const p02 = await getRoomRental(block('P02').rentalId!);
   assert.equal(p02.status, 'IN_USE');

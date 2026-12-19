@@ -67,8 +67,8 @@ test('the demo seed shows an overdue order, a paid order still being prepared an
   assert.equal(large.items.length, 18);
   assert.ok((await getPreparationQueue({ ...pending, tab: 'prepared' })).items.length >= 1);
   // The rental flow keeps working: P05's paid order has no items, so its room can still be confirmed ready.
-  const schedule = await getRoomSchedule({ date: today, guestCount: 1 });
-  const p05 = schedule.rooms.find((room) => room.code === 'P05')!.blocks[0].rentalId!;
+  const schedule = await getRoomSchedule({ date: today, guestCount: 1, pageSize: 50 });
+  const p05 = schedule.items.find((room) => room.code === 'P05')!.busyIntervals[0].rentalId!;
   assert.deepEqual((await getRoomRental(p05)).readyBlockers, []);
 });
 
