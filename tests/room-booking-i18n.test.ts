@@ -121,3 +121,7 @@ test('K1–K8: the guest verification codes, the resend countdown and the policy
   }
   for (const key of ['roomBookings.verify.conditions', 'roomBookings.verify.resendIn', 'roomBookings.fields.cancelBy']) for (const tree of [vi, en]) assert.ok(has(tree, key), key);
 });
+
+test('the "check-in not available yet" note exists in both languages', () => {
+  for (const tree of [vi, en]) assert.ok(has(tree, 'roomBookings.staff.checkInUnavailable'));
+});

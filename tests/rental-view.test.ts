@@ -144,3 +144,10 @@ test('the checkout preview shows this rental as a part when the order already ho
   const paidEarlier: Rental = { ...inUse, order: { ...order, status: 'PAID', paymentState: 'PAID', roomCharge: 45_000, total: 45_000, paidAmount: 45_000 } };
   assert.deepEqual(checkoutPreviewChargeView(paidEarlier, { ...preview, roomCharge: 15_000 }), { roomCharge: 15_000, rentalCharge: 15_000, partOfOrder: false });
 });
+
+test('while the backend serves rooms, the BL-057 buttons are hidden and cancel and no-show stay', async () => {
+  const { withoutRentalControls } = await import('../src/features/room-bookings/rental-view.ts');
+  const buttons = [{ id: 'checkIn' }, { id: 'cancel' }, { id: 'markNoShow' }, { id: 'extend' }, { id: 'move' }, { id: 'checkOut' }, { id: 'confirmReady' }, { id: 'orderItems' }, { id: 'pay' }];
+  assert.deepEqual(withoutRentalControls(buttons, true).map((button) => button.id), ['cancel', 'markNoShow']);
+  assert.deepEqual(withoutRentalControls(buttons, false), buttons);
+});

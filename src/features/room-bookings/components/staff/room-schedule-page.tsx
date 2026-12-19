@@ -32,6 +32,7 @@ import { RoomGrid, RoomGridLegend, type GridBlock, type GridRoom } from '../room
 import { RoomPageControls } from '../room-page-controls';
 import { SelectionSummary } from '../selection-summary';
 import { AssistedBookingDialog } from './assisted-booking-dialog';
+import { liveRoomsEnabled } from '@/shared/config/env';
 import { rentalActionToast, walkInEstimateMinutes } from '../../rental-view';
 import { BookingActionsDialog } from './booking-actions-dialog';
 import { RoomRentalDialog } from './room-rental-dialog';
@@ -188,9 +189,9 @@ export function RoomSchedulePage() {
         actions={(
           <>
             <Button component={Link} href={roomBookingListPath} variant="default" size="sm">{t('roomBookings.staff.listLink')}</Button>
-            <Button variant="default" size="sm" disabled={!canWalkIn} onClick={() => { walkIn.reset(); setWalkInStart(new Date().toISOString()); setDialog('walkIn'); }}>
+            {!liveRoomsEnabled && <Button variant="default" size="sm" disabled={!canWalkIn} onClick={() => { walkIn.reset(); setWalkInStart(new Date().toISOString()); setDialog('walkIn'); }}>
               {t('roomBookings.rental.walkIn.action')}
-            </Button>
+            </Button>}
             <Button size="sm" leftSection={<CafeIcon name="plus" />} disabled={!canBook} onClick={() => { createBooking.reset(); setDialog('booking'); }}>
               {t('roomBookings.staff.assist')}
             </Button>
@@ -245,7 +246,7 @@ export function RoomSchedulePage() {
                 duration: formatDuration(range.minutes),
                 price: formatMoney(estimatePrice(selectedRoom.hourlyRate, walkInOnly ? walkInEstimateMinutes(range.minutes, selectedRoom.minimumDurationMinutes) : range.minutes)),
               }),
-              ...(walkInOnly ? [t('roomBookings.rental.walkIn.onlyWalkIn')] : []),
+              ...(walkInOnly && !liveRoomsEnabled ? [t('roomBookings.rental.walkIn.onlyWalkIn')] : []),
             ].join(' · ')
             : null}
           errorKey={errorKey}

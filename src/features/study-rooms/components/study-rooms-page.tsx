@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Button, Paper } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
+import { liveRoomsEnabled } from '@/shared/config/env';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { PortalPageHeader } from '@/features/portal';
 import type { StudyRoom, StudyRoomInput } from '../types/study-room.types.ts';
@@ -29,7 +30,8 @@ type Dialog =
   | { kind: 'edit' | 'detail' | 'delete' | 'maintenance'; room: StudyRoom };
 
 // The capacity filter and sort are fixture-only (D44); the HTTP switch of the rooms hides them.
-const capacityControls = true;
+// The backend has no capacity sort or filter (D44): they exist on the fixture only.
+const capacityControls = !liveRoomsEnabled;
 const capacityOptions = [...new Set(studyRoomFixtures.map((room) => room.capacity))].sort((a, b) => a - b);
 
 /**

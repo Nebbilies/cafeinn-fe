@@ -1139,6 +1139,7 @@
       "actionsTitle": "Chi tiết lượt thuê",
       "markNoShow": "Đánh dấu không đến",
       "noActions": "Lượt đặt này không còn thao tác nào.",
+      "checkInUnavailable": "Nhận phòng chưa dùng được với hệ thống thật. Bạn vẫn có thể hủy đặt phòng hoặc đánh dấu không đến.",
       "outsideWindow": "Chỉ đặt được từ hôm nay đến 6 ngày tới.",
       "heldBlock": "{{code}} · {{name}} · {{time}}. Mở chi tiết"
     },
