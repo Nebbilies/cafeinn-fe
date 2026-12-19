@@ -10,6 +10,8 @@ import { useProgramAccess } from '@/features/events/hooks/use-programs';
 import { programRequest, verifyProgramSession } from '@/features/events/api/programs.queries';
 import { staffBookingActions } from '../api/staff-bookings.api';
 import { staffBookingKey } from '../api/booking-queries';
+import { creationKey } from '../api/pending-attempt';
+import { usePendingAttempt } from '../hooks/use-pending-attempt';
 import { staffSearch, type StaffSearch } from '../schemas/booking.schema';
 import { BookingForm } from './booking-form';
 import { BookingResults } from './booking-results';
@@ -29,6 +31,8 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
   const [value, setValue] = useState('');
   const [invalid, setInvalid] = useState(false);
   const [search, setSearch] = useState<StaffSearch | null>(null);
+  const attemptKey = creationKey(programId, scope.accountId);
+  const pending = usePendingAttempt(attemptKey);
   const api = staffBookingActions(programId);
   async function authorized<T>(fn: () => Promise<T>, signal?: AbortSignal) {
     try { await verifyProgramSession(client, scope); }
@@ -44,8 +48,8 @@ function StaffPanel({ scope, programId, bookingAllowed }: {
     return result;
   }
   return <Stack>
-    {bookingAllowed && !started && <Button onClick={() => setStarted(true)}>{t('staffCreate')}</Button>}
-    {started && <Paper withBorder p="md"><BookingForm programId={programId} available={bookingAllowed} onDone={() => setStarted(false)} mode={{
+    {(bookingAllowed || pending) && !started && <Button onClick={() => setStarted(true)}>{t('staffCreate')}</Button>}
+    {started && <Paper withBorder p="md"><BookingForm attemptKey={attemptKey} programId={programId} available={bookingAllowed} onDone={() => setStarted(false)} mode={{
       staff: true, create: input => authorized(() => api.create(input)),
       lookupPhone: phone => {
         setBy('PHONE'); setValue(phone); setInvalid(false);

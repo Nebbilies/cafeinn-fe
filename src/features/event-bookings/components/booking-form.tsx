@@ -7,6 +7,8 @@ import { ApiError } from '@/shared/api/api-error';
 import { formatEventTime } from '@/shared/lib/format-event-time';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { ambiguousWrite, refreshBookings, termsOptions } from '../api/booking-queries';
+import { beginAttempt, finishAttempt } from '../api/pending-attempt';
+import { usePendingAttempt } from '../hooks/use-pending-attempt';
 import { createOnline, requestCode } from '../api/public-bookings.api';
 import { onlineIntent, staffIntent, type Access, type Challenge, type OnlineIntent, type Receipt, type StaffIntent } from '../schemas/booking.schema';
 import { BookingSummary } from './booking-summary';
@@ -16,10 +18,11 @@ type Mode = { staff: true; create: (input: StaffIntent) => Promise<Receipt>; loo
   staff: false; useEmail: (email: string) => void; grant: (access: Access & { email: string }) => void;
 };
 type Proof = Challenge & { intent: OnlineIntent };
-type Result = { proof: Proof } | { receipt: Receipt; access?: Access };
+type CreationResult = { receipt: Receipt; access?: Access };
+type Result = { proof: Proof } | (CreationResult & { reference: string });
 
-export function BookingForm({ programId, available, mode, onDone }: {
-  programId: number; available: boolean; mode: Mode; onDone?: () => void;
+export function BookingForm({ programId, available, mode, onDone, attemptKey }: {
+  attemptKey: string; programId: number; available: boolean; mode: Mode; onDone?: () => void;
 }) {
   const { t, i18n } = useTranslation('bookings');
   const money = useFormatMoney();
@@ -31,7 +34,18 @@ export function BookingForm({ programId, available, mode, onDone }: {
   const [proof, setProof] = useState<Proof | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [errorCode, setErrorCode] = useState('');
-  const [uncertain, setUncertain] = useState(false);
+  const pending = usePendingAttempt(attemptKey);
+  const [reviewedAttempt, setReviewedAttempt] = useState<string | null>(null);
+  async function create(request: () => Promise<CreationResult>) {
+    const reference = crypto.randomUUID();
+    beginAttempt(attemptKey, reference);
+    try { return { ...await request(), reference }; }
+    catch (error) {
+      if (ambiguousWrite(error)) throw new ApiError(0, 'CREATE_UNKNOWN');
+      finishAttempt(attemptKey, reference);
+      throw error;
+    }
+  }
   const [cooldown, setCooldown] = useState(0);
   const canRequest = useDeadline(cooldown);
   const mutation = useMutation({
@@ -45,8 +59,7 @@ export function BookingForm({ programId, available, mode, onDone }: {
       if (mode.staff) {
         const checked = staffIntent.safeParse({ ...fields, guestConfirmed: true });
         if (!checked.success) throw new ApiError(400, 'INVALID_INPUT');
-        try { return { receipt: await mode.create(checked.data) }; }
-        catch (error) { if (ambiguousWrite(error)) throw new ApiError(0, 'CREATE_UNKNOWN'); throw error; }
+        return create(async () => ({ receipt: await mode.create(checked.data) }));
       }
       const checked = onlineIntent.safeParse(fields);
       if (!checked.success) throw new ApiError(400, 'INVALID_INPUT');
@@ -57,20 +70,21 @@ export function BookingForm({ programId, available, mode, onDone }: {
         return { proof: { ...next, intent } };
       }
       if (!proof || Date.parse(proof.expiresAt) <= Date.now()) throw new ApiError(400, 'INVALID_BOOKING_CODE');
-      try {
+      return create(async () => {
         const { booking, deliveryStatus, accessToken, expiresAt } = await createOnline(programId, proof.intent, proof.challenge, code);
         return { receipt: { booking, deliveryStatus }, access: { accessToken, expiresAt } };
-      } catch (error) { if (ambiguousWrite(error)) throw new ApiError(0, 'CREATE_UNKNOWN'); throw error; }
+      });
     },
   });
   function submit(code?: string) {
-    if (mutation.isPending || uncertain || !available) return;
+    if (mutation.isPending || pending || !available) return;
     setErrorCode('');
     mutation.mutate(code, {
       onSuccess: result => {
         mutation.reset();
         if ('proof' in result) { setProof(result.proof); setCooldown(Date.now() + 60_000); return; }
         setReceipt(result.receipt);
+        finishAttempt(attemptKey, result.reference);
         setProof(null);
         if (!mode.staff && result.access) mode.grant({ ...result.access, email: input.email.trim().toLowerCase() });
         refreshBookings(client);
@@ -78,12 +92,9 @@ export function BookingForm({ programId, available, mode, onDone }: {
       onError: error => {
         const key = error instanceof ApiError ? error.code : 'generic';
         setErrorCode(key);
+        if (key === 'CREATE_UNKNOWN' && mode.staff) mode.lookupPhone(input.phone.trim());
         if (key === 'STAFF_SESSION_CHECK' || key === 'STAFF_SESSION_CHANGED') setConsent(null);
         if (key === 'RATE_LIMITED') setCooldown(Date.now() + 60_000);
-        if (key === 'CREATE_UNKNOWN') {
-          setUncertain(true);
-          if (mode.staff) mode.lookupPhone(input.phone.trim());
-        }
         if (key === 'EVENT_BOOKING_TERMS_CHANGED') { setProof(null); setConsent(null); void offer.refetch(); }
         if (['EVENT_CAPACITY_EXCEEDED', 'EVENT_REGISTRATION_CLOSED', 'EVENT_BOOKING_EVENT_NOT_FOUND'].includes(key)) refreshBookings(client);
       },
@@ -93,9 +104,19 @@ export function BookingForm({ programId, available, mode, onDone }: {
   const lookup = !mode.staff && <Anchor component={Link} href="/booking-lookup">{t('lookup')}</Anchor>;
   if (receipt) return <Stack><Title order={3}>{t('created')}</Title><BookingSummary {...receipt} />{lookup}
     {onDone && <Button variant="light" onClick={onDone}>{t('done')}</Button>}</Stack>;
-  if (uncertain) return <Stack><Alert color="warning" role="alert">{t(mode.staff ? 'unknownStaff' : 'unknownGuest')}</Alert>
-    <Text>{[input.contactName, input.phone, input.email, t('guests', { count: Number(input.guestCount) }), input.notes].filter(Boolean).join(' · ')}</Text>
-    {lookup}</Stack>;
+  if (pending && !mutation.isPending) return <Stack>
+    <Alert color="warning" role="alert">{t(mode.staff ? 'unknownStaff' : 'unknownGuest')}</Alert>
+    {input.contactName && <Text>{[input.contactName, input.phone, input.email, t('guests', { count: Number(input.guestCount) }), input.notes].filter(Boolean).join(' · ')}</Text>}
+    {lookup}
+    <Text>{t('delayedBooking')}</Text>
+    <Checkbox label={t('reviewedLookup')} checked={reviewedAttempt === pending}
+      onChange={event => setReviewedAttempt(event.currentTarget.checked ? pending : null)} />
+    <Button variant="light" disabled={reviewedAttempt !== pending} onClick={() => {
+      finishAttempt(attemptKey, pending);
+      setReviewedAttempt(null); setConsent(null); setProof(null); setErrorCode('');
+      onDone?.();
+    }}>{t('finishReview')}</Button>
+  </Stack>;
   if (!available && !mutation.isPending) return <Alert role="status">{t('offerUnavailable')}</Alert>;
   const busy = mutation.isPending;
   return <Stack>

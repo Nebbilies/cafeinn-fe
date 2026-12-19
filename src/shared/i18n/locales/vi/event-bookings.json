@@ -34,8 +34,11 @@
   "loading": "Đang tải thông tin giữ chỗ…",
   "retry": "Thử lại",
   "readError": "Không thể cập nhật thông tin giữ chỗ. Vui lòng tra cứu lại.",
-  "unknownGuest": "Chưa xác định được kết quả giữ chỗ. Vui lòng xác thực email này và tra cứu trước khi giữ chỗ lại.",
-  "unknownStaff": "Chưa xác định được kết quả giữ chỗ. Hãy tra cứu số điện thoại này trước khi tạo lượt mới.",
+  "unknownGuest": "Chưa rõ kết quả giữ chỗ. Hãy xác thực email đã dùng và tra cứu trước khi đặt thêm chỗ.",
+  "unknownStaff": "Chưa rõ kết quả giữ chỗ. Hãy tra cứu theo số điện thoại của khách trước khi đặt thêm chỗ.",
+  "delayedBooking": "Lượt giữ chỗ có thể xuất hiện sau khi tra cứu nếu yêu cầu được xử lý chậm. Nếu chưa chắc chắn, hãy kiểm tra lại trước khi đặt thêm chỗ.",
+  "reviewedLookup": "Tôi đã tra cứu lượt giữ chỗ.",
+  "finishReview": "Hoàn tất kiểm tra",
   "changeEmail": "Dùng email khác",
   "empty": "Không tìm thấy lượt giữ chỗ.",
   "confirm": "Xác nhận",
@@ -67,6 +70,8 @@
     "UNKNOWN": "Chưa ghi nhận kết quả gửi email xác nhận."
   },
   "errors": {
+    "BOOKING_ATTEMPT_PENDING": "Lần gửi đang chờ đã thay đổi. Vui lòng kiểm tra lại.",
+    "BOOKING_STORAGE_UNAVAILABLE": "Không thể lưu mã đối soát trên trình duyệt. Yêu cầu chưa được gửi.",
     "STAFF_SESSION_CHANGED": "Phiên nhân viên đã thay đổi. Mở lại đặt chỗ và xác nhận lại.",
     "STAFF_SESSION_CHECK": "Không thể xác minh phiên nhân viên. Kiểm tra tài khoản và thử lại.",
     "generic": "Không thể hoàn tất yêu cầu. Vui lòng thử lại.",

@@ -1,8 +1,34 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { guestPage, onlineIntent, staffIntent, staffPage, staffSearch } from '../src/features/event-bookings/schemas/booking.schema.ts';
-import { createOnline, guestBookingActions } from '../src/features/event-bookings/api/public-bookings.api.ts';
+import { createOnline, guestBookingActions, requestCode } from '../src/features/event-bookings/api/public-bookings.api.ts';
 import { staffBookingActions } from '../src/features/event-bookings/api/staff-bookings.api.ts';
+import { beginAttempt, creationKey, finishAttempt, readAttempt } from '../src/features/event-bookings/api/pending-attempt.ts';
+
+test('a remounted form recovers the original attempt and a late response cannot clear its successor', () => {
+  const stored = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
+  };
+  function mount() {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.assign(new EventTarget(), { sessionStorage: storage }) });
+    return creationKey(7, 42);
+  }
+  try {
+    beginAttempt(mount(), 'original');
+    const key = mount();
+    assert.equal(readAttempt(key), 'original');
+    assert.equal(readAttempt(creationKey(7, 43)), null);
+    assert.equal(readAttempt(creationKey(7)), null);
+    assert.throws(() => beginAttempt(key, 'another'));
+    finishAttempt(key, 'original');
+    beginAttempt(key, 'next');
+    finishAttempt(key, 'original');
+    assert.equal(readAttempt(key), 'next');
+  } finally { Reflect.deleteProperty(globalThis, 'window'); }
+});
 
 const at = '2030-12-04T12:15:00.000Z';
 const input = { contactName: 'Guest', phone: '0901234567', guestCount: 2, termsToken: 'b'.repeat(64) };
@@ -58,4 +84,21 @@ test('staff cancellation sends the reason and accepts the common cancellation re
     return Response.json({ ...row, status: 'CANCELLED' });
   });
   assert.equal((await staffBookingActions(7).cancel(row.bookingCode, 'Guest request')).status, 'CANCELLED');
+});
+
+test('creation uses the original guest challenge and strict assisted booking payload', async t => {
+  const online = { action: 'CREATE', programId: 7, booking: { ...input, email: 'guest@example.com' } } as const;
+  const assisted = { ...input, guestConfirmed: true } as const;
+  const challenge = { challenge: 'verification', expiresAt: at };
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/verification/request')) {
+      assert.deepEqual(JSON.parse(String(init.body)), online);
+      return Response.json(challenge);
+    }
+    assert.ok(url.endsWith('/programs/7/bookings'));
+    assert.deepEqual(JSON.parse(String(init.body)), assisted);
+    return Response.json({ booking: { ...row, bookingId: 123, contactName: 'Guest', email: null, phone: input.phone, notes: null }, deliveryStatus: 'NO_EMAIL' });
+  });
+  assert.deepEqual(await requestCode(online), challenge);
+  assert.equal((await staffBookingActions(7).create(assisted)).deliveryStatus, 'NO_EMAIL');
 });
