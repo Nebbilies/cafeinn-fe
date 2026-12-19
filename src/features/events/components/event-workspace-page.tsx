@@ -22,6 +22,7 @@ import { ProgramLifecycleModal, type LifecycleTarget } from './cancel-program-mo
 import { InvitationList } from './invitation-list';
 import { displayStateColor } from './program-detail-modal';
 import { ScheduleTimeline } from './schedule-timeline';
+import { StaffBookings } from '@/features/event-bookings';
 
 type WorkspaceProps = { rawId: string; showOverview: boolean };
 
@@ -218,6 +219,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
                 <Tabs.Tab value="invitations">{t('events.workspace.invitationsTab')}</Tabs.Tab>
                 <Tabs.Tab value="schedules">{t('events.workspace.schedulesTab')}</Tabs.Tab>
                 <Tabs.Tab value="overview">{t('events.workspace.overviewTab')}</Tabs.Tab>
+                {program.kind === 'SPECIAL' && <Tabs.Tab value="bookings">{t('bookings:staffLookup')}</Tabs.Tab>}
               </Tabs.List>
 
               <Tabs.Panel value="schedules" pt="md" keepMounted>
@@ -257,6 +259,9 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
                   </Stack>
                 </Paper>
               </Tabs.Panel>
+              {program.kind === 'SPECIAL' && <Tabs.Panel value="bookings" pt="md" keepMounted>
+                <StaffBookings programId={program.id} bookingAllowed={program.bookingAllowed && ready} />
+              </Tabs.Panel>}
             </Tabs>
 
             {target && <ProgramLifecycleModal

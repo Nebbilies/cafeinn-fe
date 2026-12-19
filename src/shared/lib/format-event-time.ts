@@ -1,5 +1,11 @@
 const timeZone = 'Asia/Ho_Chi_Minh';
 
+export function formatEventTime(iso: string, language: string) {
+  return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'vi-VN', {
+    timeZone, dateStyle: 'medium', timeStyle: 'short',
+  }).format(new Date(iso));
+}
+
 export function formatEventRange(startsAt: string, endsAt: string, language: string) {
   const locale = language === 'en' ? 'en-GB' : 'vi-VN';
   const date = new Intl.DateTimeFormat(locale, { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' });
