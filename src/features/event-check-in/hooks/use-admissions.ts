@@ -1,10 +1,11 @@
+import { useEffect, useMemo } from 'react';
 import { skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { readStaffIdentity, readStaffLoginMarker, sessionQuery } from '@/features/auth/api/auth.api';
 import { hasProgramAccess, programKeys } from '@/features/events/api/programs.queries';
 import { refreshBookings, ambiguousWrite } from '@/features/event-bookings/api/booking-queries';
 import { ApiError } from '@/shared/api/api-error';
 import { handleAccessError } from '@/shared/api/query-access';
-import { updateAdmissionReference } from '../admission-references';
+import { hasAdmissionReference, subscribeAdmissionReferences, updateAdmissionReference } from '../admission-references';
 import { listAttendances, readAttendance, readContext, recordArrival, type AdmissionReceipt, type AdmissionRequest } from '../api/admissions.api';
 
 export type Reception = {
@@ -78,8 +79,24 @@ type Outcome =
 export function useRecordArrival(desk: Reception) {
   const client = useQueryClient();
   // A restored server session can recover its batch even if read access and the UI generation were reset.
-  const key = ['private', 'admission-operations', desk.scope.accountId, desk.sessionId, desk.loginMarker, desk.programId];
+  const key = useMemo(
+    () => ['private', 'admission-operations', desk.scope.accountId, desk.sessionId, desk.loginMarker, desk.programId] as const,
+    [desk.scope.accountId, desk.sessionId, desk.loginMarker, desk.programId],
+  );
   const { data: outcome } = useQuery<Outcome | null>({ queryKey: key, queryFn: skipToken, initialData: null, gcTime: Infinity });
+  useEffect(() => {
+    if (outcome?.status !== 'unknown') return;
+    const operationId = outcome.request.body.operationId;
+    const sync = () => {
+      if (hasAdmissionReference(desk.programId, operationId) !== false) return;
+      const current = client.getQueryData<Outcome>(key);
+      if (current?.status === 'unknown' && current.request.body.operationId === operationId) {
+        client.setQueryData(key, null);
+      }
+    };
+    sync();
+    return subscribeAdmissionReferences(sync);
+  }, [client, desk.programId, key, outcome]);
   const mutation = useMutation({
     retry: false, networkMode: 'always', gcTime: 0,
     mutationFn: async (input: AdmissionRequest) => {

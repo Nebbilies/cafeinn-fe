@@ -16,6 +16,14 @@ export function updateAdmissionReference(programId: number, operationId: string,
   }
 }
 
+export function hasAdmissionReference(programId: number, operationId: string): boolean | null {
+  try {
+    return window.localStorage.getItem(prefix(programId) + operationId) === '1';
+  } catch {
+    return null;
+  }
+}
+
 export function admissionReferences(programId: number) {
   const start = prefix(programId);
   const ids: string[] = [];
