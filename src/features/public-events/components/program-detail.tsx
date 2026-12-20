@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Alert, Button, Container, Group, Stack, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { OnlineBooking } from '@/features/event-bookings';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { CafeImage } from '@/shared/ui/cafe-image';
@@ -50,27 +51,28 @@ export function ProgramDetail({ id }: { id: number }) {
               </Stack>
               <ProgramFacts program={program} />
             </div>
-            {program.publicationState === 'PUBLISHED' && (
-              <section className={classes.schedule} aria-labelledby="public-event-schedule">
-                <Title id="public-event-schedule" order={2} size="h3">{t('schedule')}</Title>
-                {program.slots.length ? (
-                  <ol className={classes.slots}>
-                    {program.slots.map(slot => (
-                      <li key={slot.id} className={classes.slot}>
-                        <ProgramWhen startsAt={slot.startsAt} endsAt={slot.endsAt} contextStartsAt={program.startsAt} />
-                        <Stack gap={4}>
-                          <Title order={3} size="h4">{t(slot.kind)}</Title>
-                          <Text fz="sm" c="dimmed">{slot.stage}</Text>
-                          {!!slot.artists.length && <Text fz="sm" fw={600}>{slot.artists.join(', ')}</Text>}
-                          {slot.content && <Text fz="sm">{slot.content}</Text>}
-                        </Stack>
-                      </li>
-                    ))}
-                  </ol>
-                ) : <Text mt="sm" fz="sm" c="dimmed">{t('noSlots')}</Text>}
-              </section>
-            )}
           </>
+        )}
+        <OnlineBooking key={id} programId={id} eligible={!result.isError && program?.kind === 'SPECIAL' && program.bookingAllowed} />
+        {program && !result.isError && program.publicationState === 'PUBLISHED' && (
+          <section className={classes.schedule} aria-labelledby="public-event-schedule">
+            <Title id="public-event-schedule" order={2} size="h3">{t('schedule')}</Title>
+            {program.slots.length ? (
+              <ol className={classes.slots}>
+                {program.slots.map(slot => (
+                  <li key={slot.id} className={classes.slot}>
+                    <ProgramWhen startsAt={slot.startsAt} endsAt={slot.endsAt} contextStartsAt={program.startsAt} />
+                    <Stack gap={4}>
+                      <Title order={3} size="h4">{t(slot.kind)}</Title>
+                      <Text fz="sm" c="dimmed">{slot.stage}</Text>
+                      {!!slot.artists.length && <Text fz="sm" fw={600}>{slot.artists.join(', ')}</Text>}
+                      {slot.content && <Text fz="sm">{slot.content}</Text>}
+                    </Stack>
+                  </li>
+                ))}
+              </ol>
+            ) : <Text mt="sm" fz="sm" c="dimmed">{t('noSlots')}</Text>}
+          </section>
         )}
       </Stack>
     </Container>
