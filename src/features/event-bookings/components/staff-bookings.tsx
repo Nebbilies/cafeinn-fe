@@ -47,7 +47,12 @@ function StaffPanel({ scope, sessionId, reviewedLogin, programId, bookingAllowed
     signal?.throwIfAborted();
     if (!reviewedLogin) throw new ApiError(0, 'STAFF_SESSION_CHECK');
     if (readStaffLoginMarker() !== reviewedLogin) throw new ApiError(409, 'STAFF_SESSION_CHANGED');
-    const result = await programRequest(client, scope, fn, signal);
+    const result = await programRequest(client, scope, fn, signal).catch(error => {
+      if (error instanceof ApiError && error.code === 'STAFF_SESSION_CHANGED') {
+        void client.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      }
+      throw error;
+    });
     if (readStaffLoginMarker() !== reviewedLogin) {
       void client.invalidateQueries({ queryKey: sessionQuery.queryKey });
       throw new Error('Staff login changed while the booking request was in flight');

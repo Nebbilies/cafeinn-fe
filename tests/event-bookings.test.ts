@@ -135,10 +135,25 @@ test('creation uses the original guest challenge and strict assisted booking pay
   assert.equal((await staffBookingActions(7, sessionId).create(assisted)).deliveryStatus, 'NO_EMAIL');
 });
 
-test('staff writes require a reviewed server session before dispatch', async t => {
+test('staff lookup sends the reviewed session with its criteria and abort signal', async t => {
+  const search = { by: 'CODE', value: row.bookingCode } as const;
+  const { signal } = new AbortController();
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.ok(url.endsWith('/programs/7/bookings/lookup'));
+    assert.equal(init.signal, signal);
+    assert.equal(init.credentials, 'include');
+    assert.deepEqual(JSON.parse(String(init.body)), { search, page: 1, pageSize: 10, expectedSessionId: sessionId });
+    return Response.json({ items: [], pagination });
+  });
+  await staffBookingActions(7, sessionId).list(search, 1, 10, signal);
+});
+
+test('staff booking requests require a reviewed server session before dispatch', async t => {
   const transport = t.mock.method(globalThis, 'fetch', () => { throw new Error('Unexpected request'); });
   const api = staffBookingActions(7, undefined);
   await assert.rejects(api.create({ ...input, guestConfirmed: true }), { code: 'STAFF_SESSION_CHECK' });
+  await assert.rejects(api.list({ by: 'CODE', value: row.bookingCode }, 1, 10, new AbortController().signal),
+    { code: 'STAFF_SESSION_CHECK' });
   await assert.rejects(api.cancel(row.bookingCode, 'Guest request'), { code: 'STAFF_SESSION_CHECK' });
   await assert.rejects(api.resend(row.bookingCode), { code: 'STAFF_SESSION_CHECK' });
   assert.equal(transport.mock.callCount(), 0);
