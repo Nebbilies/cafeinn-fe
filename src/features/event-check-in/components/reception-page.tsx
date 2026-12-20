@@ -1,17 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Alert, Badge, Button, Card, Group, Modal, Paper, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { sessionQuery } from '@/features/auth/api/auth.api';
+import { readStaffLoginMarker, sessionQuery } from '@/features/auth/api/auth.api';
 import { StaffBookings } from '@/features/event-bookings';
 import { useProgramAccess, useProgramDetail, usePrograms } from '@/features/events/hooks/use-programs';
 import { PortalPageHeader } from '@/features/portal/components/portal-page-header';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { useDeadline } from '@/shared/hooks/use-deadline';
 import { formatEventTime } from '@/shared/lib/format-event-time';
-import { useAdmissionContext, useRecordArrival, type Reception } from '../hooks/use-admissions';
+import { useAdmissionContext, useReceptionAccess, useRecordArrival, type Reception } from '../hooks/use-admissions';
 import { ArrivalForm, type ArrivalTarget } from './arrival-form';
 import { AttendanceDialog, AttendanceHistory } from './attendance-history';
 import { ReadState, ReceptionPagination, SearchForm, useReceptionList } from './reception-list';
@@ -55,7 +55,7 @@ function ReceptionDesk({ desk, back }: { desk: Reception; back: () => void }) {
   const event = program.isSuccess ? program.data : undefined;
   const pending = outcome?.status === 'sending' || outcome?.status === 'unknown';
   const closed = useDeadline(Date.parse(offer?.closesAt ?? ''));
-  const canAdmit = !!(event && offer?.canAdmit && context.fetchStatus === 'idle' && !pending && !closed);
+  const canAdmit = !!(desk.sessionId && desk.loginMarker && event && offer?.canAdmit && context.fetchStatus === 'idle' && !pending && !closed);
   function begin(target: ArrivalTarget) {
     if (canAdmit && offer) {
       setAttendanceId(null);
@@ -107,15 +107,35 @@ function ReceptionDesk({ desk, back }: { desk: Reception; back: () => void }) {
   </Stack>;
 }
 
-function ReceptionWorkspace({ scope }: Pick<Reception, 'scope'>) {
+function SelectedReception({ desk, back }: { desk: Reception; back: () => void }) {
+  const { t } = useTranslation('admissions');
+  const { denied, recheck } = useReceptionAccess(desk);
+  if (denied) return <Alert role="alert"><Text>{t('errors.FORBIDDEN')}</Text><Group>
+    <Button onClick={() => recheck.mutate()} loading={recheck.isPending}>{t('retry')}</Button>
+    <Button variant="subtle" onClick={back}>{t('changeEvent')}</Button>
+  </Group></Alert>;
+  return <ReceptionDesk desk={desk} back={back} />;
+}
+function ReceptionWorkspace(login: Omit<Reception, 'programId'>) {
   const [programId, setProgramId] = useState<number | null>(null);
   return programId === null ? <EventPicker select={setProgramId} /> :
-    <ReceptionDesk key={programId} desk={{ programId, scope }} back={() => setProgramId(null)} />;
+    <SelectedReception key={programId} desk={{ programId, ...login }} back={() => setProgramId(null)} />;
+}
+function subscribeLogin(listener: () => void) {
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
 }
 export function ReceptionPage() {
   const { t } = useTranslation('admissions');
-  const { scope, allowed } = useProgramAccess();
-  return <><PortalPageHeader title={t('title')} /><Stack p="lg">{allowed && scope
-    ? <ReceptionWorkspace key={scope.accountId + '/' + scope.generation} scope={scope} />
+  const { scope, allowed, session } = useProgramAccess();
+  const marker = useSyncExternalStore(subscribeLogin, readStaffLoginMarker, () => undefined);
+  const verified = !!session?.sessionId && !!marker && marker === session.loginMarker;
+  const client = useQueryClient();
+  return <><PortalPageHeader title={t('title')} /><Stack p="lg">
+    {allowed && !verified && <Alert role="alert">{t('bookings:errors.STAFF_SESSION_CHECK')}
+      <Button onClick={() => void client.invalidateQueries({ queryKey: sessionQuery.queryKey, exact: true })}>{t('retry')}</Button></Alert>}
+    {allowed && scope
+    ? <ReceptionWorkspace key={[scope.accountId, scope.generation, verified && marker].join('/')} scope={scope}
+        sessionId={session?.sessionId} loginMarker={verified ? marker : undefined} />
     : <Alert role="alert">{t('errors.FORBIDDEN')}</Alert>}</Stack></>;
 }

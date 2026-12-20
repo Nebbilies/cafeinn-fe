@@ -56,8 +56,8 @@ export async function listAttendances(programId: number, page: number, pageSize:
 export async function readAttendance(programId: number, attendanceId: number, signal: AbortSignal) {
   return detail.parse(await staffRequest(path(programId) + '/' + attendanceId, 'GET', undefined, signal));
 }
-export async function recordArrival(programId: number, request: AdmissionRequest) {
+export async function recordArrival(programId: number, request: AdmissionRequest, expectedSessionId: string, signal: AbortSignal) {
   const suffix = request.kind === 'batch' ? request.attendanceId + '/batches'
     : { booking: 'bookings', direct: 'walk-ins' }[request.kind];
-  return receipt.parse(await staffRequest(path(programId) + '/' + suffix, 'POST', request.body));
+  return receipt.parse(await staffRequest(path(programId) + '/' + suffix, 'POST', { ...request.body, expectedSessionId }, signal));
 }

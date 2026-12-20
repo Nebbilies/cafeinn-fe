@@ -38,7 +38,8 @@ export function admissionFixture() {
     assert.match(body.operationId, /^[0-9a-f-]{36}$/);
     assert.equal(body.guestConfirmed, true);
     assert.ok(Number.isInteger(body.guestCount) && body.guestCount > 0);
-    const common = ['operationId', 'guestConfirmed', 'guestCount', 'expectedSurchargePerPerson'];
+    const common = ['expectedSessionId', 'operationId', 'guestConfirmed', 'guestCount', 'expectedSurchargePerPerson'];
+    assert.equal(body.expectedSessionId, state.sessionId);
     if ('diningTableId' in body) common.push('diningTableId');
     const booked = suffix === '/bookings', direct = suffix === '/walk-ins';
     let fields = ['source', 'expectedArrivedGuestCount'];
@@ -130,6 +131,7 @@ export function admissionFixture() {
     if (method === 'POST') { assert.ok(!historical); return record(suffix, body); }
     assert.equal(method, 'GET');
     if (suffix === '/context') {
+      if (!historical && state.readDenial) return reject(state.readDenial, state.readDenial === 401 ? 'SESSION_REQUIRED' : 'FORBIDDEN');
       if (state.failContext) return reject(503, 'READ_FAILED');
       const reason = historical ? 'EVENT_ADMISSION_CLOSED' : state.reason;
       return ok({ programId: Number(admissions[1]), opensAt, closesAt: endsAt, canAdmit: !reason, reason,

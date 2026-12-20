@@ -12,7 +12,7 @@ export function useSignOut() {
     onSuccess: async () => {
       await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
       client.setQueryData(sessionQuery.queryKey, null);
-      for (const feature of ['invitations', 'artists', 'programs', 'schedules']) {
+      for (const feature of ['invitations', 'artists', 'programs', 'schedules', 'admission-operations']) {
         client.removeQueries({ queryKey: ['private', feature] });
       }
       client.removeQueries({ queryKey: ['private', 'employees'] });

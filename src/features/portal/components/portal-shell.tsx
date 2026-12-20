@@ -38,6 +38,11 @@ export function PortalShell({ children }: { children: ReactNode }) {
     if (session.data !== undefined && !session.data?.permissions.includes('users.manage'))
       client.removeQueries({ queryKey: ['private', 'employees'] });
     if (session.data !== undefined) {
+      const staff = session.data;
+      if (staff?.sessionId && staff.loginMarker) {
+        client.removeQueries({ queryKey: ['private', 'admission-operations'], predicate: ({ queryKey }) =>
+          queryKey[2] !== staff.id || queryKey[3] !== staff.sessionId || queryKey[4] !== staff.loginMarker });
+      }
       for (const feature of ['programs', 'invitations']) {
         client.removeQueries({
           queryKey: ['private', feature],

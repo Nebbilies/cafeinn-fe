@@ -57,10 +57,11 @@ try {
   const dialog = () => page.getByRole('dialog');
   const seen = value => page.getByText(value, { exact: true }).first().waitFor();
   const change = () => click('Change event');
-  const open = async (name = 'Acoustic Friday') => {
+  const open = async (name = 'Acoustic Friday', denied = false) => {
     const row = page.getByText(name, { exact: true }).locator('../..');
     await click('Open reception', row);
-    await page.getByRole('heading', { name, exact: true }).waitFor();
+    if (denied) await seen('You do not have event reception access.');
+    else await page.getByRole('heading', { name, exact: true }).waitFor();
   };
   const lookup = async (code = state.booking.bookingCode) => {
     await page.getByRole('tab', { name: 'Booking lookup' }).click();
@@ -110,19 +111,44 @@ try {
   await page.keyboard.press('Escape');
   mark('Opening window, exact lookup, contact mismatch, hold limits and active-hold conflict');
 
+  await direct('0902222444');
+  const beforePreflight = state.writes.length;
+  const heldSession = Promise.withResolvers(), sessionRequested = Promise.withResolvers();
+  await page.route('**/auth/session', async route => {
+    sessionRequested.resolve();
+    await heldSession.promise;
+    await route.fulfill(handle(new URL(route.request().url()), 'GET'));
+  }, { times: 1 });
+  try {
+    await confirm(1); await sessionRequested.promise;
+    await page.clock.fastForward(30_100);
+    await seen('Could not verify your staff session. Check your account and try again.');
+  } finally { heldSession.resolve(); }
+  assert.equal(state.writes.length, beforePreflight);
+  mark('A stalled session check expires before dispatch');
+
   state.loseReceipt = true;
   await booked(2, state.booking.email, 'Minh Le');
   await button('Retry the same batch').waitFor();
   assert.equal(state.booking.arrivedGuestCount, 2);
   const original = state.writes.at(-1);
+  state.failContext = false;
+  for (const status of [401, 403]) {
+    state.readDenial = status;
+    await page.clock.fastForward(31_000);
+    await seen('You do not have event reception access.');
+    assert.equal(await button('Retry the same batch').count(), 0);
+    await change(); await open('Winter archive'); await change(); await open('Acoustic Friday', true);
+    state.readDenial = null;
+    await retryRead(); await button('Retry the same batch').waitFor();
+  }
   await change(); await open();
   await button('Retry the same batch').waitFor();
   await click('Retry the same batch');
   await seen('Original check-in receipt retrieved');
   assert.deepEqual(state.writes.at(-1), original);
   assert.equal(state.rows[0].checkIns.length, 1);
-  await page.getByRole('alert').filter({ hasText: 'Could not load current information.' }).waitFor();
-  state.failContext = false; await retryRead(); await seen('Admission open');
+  await seen('Admission open');
   await lookup(); state.rejectNext = 'BOOKING_ARRIVALS_CHANGED';
   await booked(3, state.booking.phone); await seen('Arrivals changed. Review the updated booking.');
   await booked(3, state.booking.phone);
@@ -198,11 +224,13 @@ try {
   await confirm(1); await lateRequest;
   assert.ok(await button('Admit direct guests').isDisabled());
   await change(); await open('Winter archive');
-  const lateResponse = page.waitForResponse(response => response.url().endsWith('/admissions/walk-ins'));
-  delayedWrite.resolve(); await lateResponse; delayedWrite = undefined;
+  await page.clock.fastForward(30_100);
   assert.equal(await page.getByText('Check-in recorded', { exact: true }).count(), 0);
-  await change(); await open(); await seen('Check-in recorded'); await seen('Late receipt group');
-  mark('A delayed check-in receipt stays with its selected event');
+  await change(); await open(); await click('Retry the same batch'); await seen('Original check-in receipt retrieved');
+  assert.deepEqual(state.writes.at(-1), state.writes.at(-2));
+  delayedWrite.resolve(); delayedWrite = undefined;
+  await seen('Late receipt group'); await seen('Original check-in receipt retrieved');
+  mark('A dispatched timeout recovers the same batch and a late completion leaves its recovered receipt intact');
   await change(); await open('Winter archive');
   await seen('The event is closed for check-in.');
   await page.getByRole('button', { name: /next page/i }).click();
@@ -237,12 +265,24 @@ try {
   await page.getByRole('tab', {name:'Attendance history'}).click();
   await seen('Earlier arrival'); assert.equal(state.writes.length, writesBeforeSwitch);
   mark('Hold cutoff disables an open booking form and preserves the earlier arrival');
+  state.loseReceipt = true;
+  await direct('0908888777'); await confirm(1);
+  await button('Retry the same batch').waitFor();
+  const writesBeforeNewLogin = state.writes.length;
+  state.sessionId = crypto.randomUUID();
+  state.failContext = false;
+  await click('Retry the same batch');
+  await page.getByRole('heading', { name: 'Select a special event' }).waitFor();
+  await open(); await seen('Admission open');
+  assert.equal(await button('Retry the same batch').count(), 0);
+  assert.equal(state.writes.length, writesBeforeNewLogin);
+  mark('A replacement login for the same employee cannot see or resend the previous unresolved batch');
   state.reason = 'EVENT_ADMISSION_UPDATING'; await page.clock.fastForward(31_000);
   await seen('Check-in is paused during a schedule update.');
   assert.ok(await button('Admit direct guests').isDisabled());
   state.reason = 'EVENT_ADMISSION_CLOSED'; await page.clock.fastForward(4_800_000);
   await seen('The event is closed for check-in.');
-  assert.equal(state.writes.length, writesBeforeSwitch);
+  assert.equal(state.writes.length, writesBeforeNewLogin);
   state.deny = true; await page.clock.fastForward(31_000);
   await seen('You do not have event reception access.');
   assert.equal(await page.getByText('Mai Tran', { exact:true }).count(), 0);
