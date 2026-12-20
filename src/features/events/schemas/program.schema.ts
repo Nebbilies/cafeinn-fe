@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { MAX_PROGRAM_DATE, MIN_PROGRAM_DATE } from '../../../shared/lib/program-date.ts';
+
+export { MAX_PROGRAM_DATE, MIN_PROGRAM_DATE } from '../../../shared/lib/program-date.ts';
 
 export const programKinds = ['SPECIAL', 'RECURRING'] as const;
 export const programStatuses = ['DRAFT', 'PUBLISHED', 'CANCELLED'] as const;
@@ -8,8 +11,6 @@ export const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as con
 export const DEFAULT_HOLD_MINUTES = 30;
 export const MAX_RECURRENCE_DAYS = 366;
 export const MAX_SELECTED_DATES = 100;
-export const MIN_PROGRAM_DATE = '1970-01-01';
-export const MAX_PROGRAM_DATE = '2038-01-19';
 const minInstant = Date.parse('1970-01-01T00:00:01Z');
 const maxInstant = Date.parse('2038-01-19T03:14:07Z');
 export const VIETNAM_OFFSET = '+07:00';

@@ -68,11 +68,11 @@ export function createShiftStore(state: PaymentFixtureState, { consumeFailFlag =
     /** POST /cashier-shifts: opens the shift and accepts the handover in one step (S1–S4). */
     openShift({ previousShiftId, topUp, requestId }: OpenShiftInput): CurrentShift {
       return replay('open', previousShiftId ?? 0, requestId, () => {
-        if (!isMoney(topUp)) throw new ShiftError(400, 'VALIDATION_ERROR');
+        if (!isMoney(topUp)) throw new ShiftError(400, 'INVALID_INPUT');
         assertNoneOpen();
         const previous = shifts.latestClosed;
         if (previousShiftId !== (previous?.id ?? null)) throw new ShiftError(409, 'SHIFT_HANDOVER_CHANGED', { openingPreview: openingPreview() });
-        if (!isMoney((previous?.closing?.countedCash ?? 0) + topUp)) throw new ShiftError(400, 'VALIDATION_ERROR');
+        if (!isMoney((previous?.closing?.countedCash ?? 0) + topUp)) throw new ShiftError(400, 'INVALID_INPUT');
         // Writes start here.
         shifts.open({ topUp });
         return { shift: currentShiftDto(shifts) };
@@ -91,7 +91,7 @@ export function createShiftStore(state: PaymentFixtureState, { consumeFailFlag =
         const shift = shifts.current;
         if (shift?.id !== shiftId) throw new ShiftError(409, 'SHIFT_ALREADY_CLOSED');
         const reason = explanation?.trim() || null;
-        if (!isMoney(countedCash) || (reason !== null && reason.length > maxExplanationLength)) throw new ShiftError(400, 'VALIDATION_ERROR');
+        if (!isMoney(countedCash) || (reason !== null && reason.length > maxExplanationLength)) throw new ShiftError(400, 'INVALID_INPUT');
         const now = closingPreview(shift);
         if (expectedCash !== now.cash.expected) throw new ShiftError(409, 'SHIFT_TOTALS_CHANGED', { closingPreview: now });
         const confirmed = new Set(backlogKeys);

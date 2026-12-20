@@ -23,7 +23,7 @@ export function admissionFixture() {
     phone: '0901111222', email: 'linh@example.test', notes: null, program, status: 'HELD', guestCount: 5,
     arrivedGuestCount: 0, heldGuestCount: 5, surchargePerPerson: 50000, holdUntil: program.specialEvent.holdUntil,
     cancellationDeadline: opensAt, createdAt: iso(start), canCancel: false, cancellationReason: null, deliveryStatus: 'SENT' };
-  const state = { start, opensAt, endsAt, booking, program, staffId: 4, permissions: ['events.manage'], reason: 'EVENT_ADMISSION_CLOSED',
+  const state = { start, opensAt, endsAt, booking, program, staffId: 4, sessionId: crypto.randomUUID(), permissions: ['events.manage'], reason: 'EVENT_ADMISSION_CLOSED',
     price: 50000, capacity: 12, extraBooking: null, loseReceipt: false, failContext: false, deny: false,
     rejectNext: null, denyTable: false, tableReads: 0, writes: [], rows: [] };
   const ledger = new Map();
@@ -103,7 +103,8 @@ export function admissionFixture() {
     const path = url.pathname.slice('/api/v1'.length);
     const params = url.searchParams;
     const page = Number(params.get('page') ?? 1), size = Number(params.get('pageSize') ?? 10);
-    if (method === 'GET' && path === '/auth/session') return ok({ id: state.staffId, fullName: 'Reception ' + state.staffId, roles: ['EVENT_STAFF'], permissions: state.permissions });
+    if (method === 'GET' && path === '/auth/session') return ok({ id: state.staffId, sessionId: state.sessionId,
+      fullName: 'Reception ' + state.staffId, roles: ['EVENT_STAFF'], permissions: state.permissions });
     if (method === 'GET' && path === '/programs') {
       assert.equal(params.get('kind'), 'SPECIAL');
       return ok(pageOf([program, archived].filter(p => p.name.includes(params.get('search') ?? '')), page, size));
@@ -118,6 +119,7 @@ export function admissionFixture() {
         status: 'ACTIVE', occupancy: 'VACANT', createdAt: opensAt, updatedAt: opensAt }], page, size));
     }
     if (path === '/programs/7/bookings/lookup' && method === 'POST') {
+      assert.equal(body.expectedSessionId, state.sessionId);
       assert.equal(body.search.by, 'CODE');
       return ok(pageOf([booking, state.extraBooking].filter(row => row?.bookingCode === body.search.value), body.page, body.pageSize));
     }

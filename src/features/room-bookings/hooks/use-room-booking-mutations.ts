@@ -1,9 +1,10 @@
 'use client';
 
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { invalidateMaintenanceImpacts } from '../../study-rooms/index';
 import { apiErrorCode, roomBookingKeys, slotErrorCodes } from '../api/room-bookings.queries';
 import {
-  cancelGuestBooking, createOnlineBooking, lookupBookings, requestEmailVerification,
+  cancelGuestBooking, createOnlineBooking, exchangeManagementToken, lookupBookings, requestBookingChallenge,
 } from '../api/public-room-bookings.api';
 import { cancelRoomBooking, createStaffBooking, markRoomBookingNoShow } from '../api/staff-room-bookings.api';
 import type { RoomBooking } from '../schemas/room-booking.schema';
@@ -17,6 +18,8 @@ async function refreshBookings(client: QueryClient, booking?: RoomBooking) {
     client.invalidateQueries({ queryKey: roomBookingKeys.availability }),
     client.invalidateQueries({ queryKey: roomBookingKeys.schedule }),
     client.invalidateQueries({ queryKey: roomBookingKeys.bookings }),
+    // Which bookings hold a room decides the maintenance preview.
+    invalidateMaintenanceImpacts(client),
   ]);
 }
 
@@ -26,8 +29,8 @@ function refreshAfterSlotError(client: QueryClient, error: unknown) {
   if (code && slotErrorCodes.has(code)) void refreshBookings(client);
 }
 
-export function useRequestEmailVerification() {
-  return useMutation({ mutationFn: requestEmailVerification });
+export function useRequestBookingChallenge() {
+  return useMutation({ mutationFn: requestBookingChallenge });
 }
 
 export function useCreateOnlineBooking() {
@@ -37,6 +40,10 @@ export function useCreateOnlineBooking() {
     onSuccess: () => refreshBookings(client),
     onError: (error) => refreshAfterSlotError(client, error),
   });
+}
+
+export function useExchangeManagementToken() {
+  return useMutation({ mutationFn: exchangeManagementToken });
 }
 
 export function useLookupBookings() {
@@ -59,7 +66,10 @@ export function useCreateStaffBooking() {
 
 export function useCancelRoomBooking() {
   const client = useQueryClient();
-  return useMutation({ mutationFn: cancelRoomBooking, onSuccess: (booking) => refreshBookings(client, booking) });
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => cancelRoomBooking(id, { reason }),
+    onSuccess: (booking) => refreshBookings(client, booking),
+  });
 }
 
 export function useMarkRoomBookingNoShow() {

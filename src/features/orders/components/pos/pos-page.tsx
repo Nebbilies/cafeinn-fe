@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type Dispatch, type MouseEvent } from 'react';
+import { useState, type Dispatch, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
@@ -11,14 +11,15 @@ import { shiftsRoute } from '@/features/shifts';
 import { useCurrentShift } from '../../hooks/use-current-shift';
 import { useOpenOrder } from '../../hooks/use-open-order';
 import { useOrder } from '../../hooks/use-order';
-import { useChangeOrderItem, usePendingOrderItemIds } from '../../hooks/use-order-mutations';
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import {
   confirmState, draftContextConflict, draftUnits, isPlainLeftClick, orderContextOf,
   paymentStateKey, posContextSearch, posExit, sameContext, type Draft, type DraftAction, type DraftLine, type PosContext, type PosExitTarget,
 } from '../../pos-view';
-import type { MenuItem, Order, OrderItem } from '../../schemas/order.schema';
+import type { MenuItem, Order } from '../../schemas/order.schema';
 import { tableBoardFilters, tableBoardPath, withTableBoardFilters } from '../../table-sales-navigation';
+import { CancelItemDialog, type CancelItemTarget } from '../cancel-item-dialog';
+import { CancelOrderDialog } from '../cancel-order-dialog';
 import { OrderDetailDialog } from '../order-detail-dialog';
 import { ItemOptionsDialog } from './item-options-dialog';
 import { MenuBrowser } from './menu-browser';
@@ -35,7 +36,7 @@ const rentalSchedulePath = (rentalId: number) => `/portal/study-room-bookings?re
  * open order and the unsent draft. The server finds or creates the open order on confirmation.
  */
 export function PosPage({
-  context, draft, dispatch, confirmingDraft, message, rejectedItemId, onConfirm, onOrderError, onOrderUpdated, onResetFeedback, onClearRejection,
+  context, draft, dispatch, confirmingDraft, message, rejectedItemId, onConfirm, onOrderUpdated, onResetFeedback, onClearRejection,
 }: {
   context: PosContext | null;
   draft: Draft;
@@ -44,7 +45,6 @@ export function PosPage({
   message: PanelMessage | null;
   rejectedItemId: number | null;
   onConfirm: (order: Order | null) => void;
-  onOrderError: (error: unknown, order: Order | null, sentFrom: PosContext | null) => void;
   onOrderUpdated: (code: string) => void;
   onResetFeedback: () => void;
   onClearRejection: () => void;
@@ -68,8 +68,9 @@ export function PosPage({
   const takeawayOrder = useOrder(context?.serviceType === 'TAKEAWAY' ? context.orderId : null);
   const orderQuery = context?.serviceType === 'TAKEAWAY' ? takeawayOrder : openOrder;
   const order: Order | null = context && !(context.serviceType === 'TAKEAWAY' && context.orderId === null) ? orderQuery.data ?? null : null;
-  const change = useChangeOrderItem();
-  const pendingItemIds = usePendingOrderItemIds(order?.id ?? null);
+  /** "Hủy món" and "Hủy đơn" (BL-062 X6, X7); unsent draft lines stay as they are. */
+  const [cancellingItem, setCancellingItem] = useState<CancelItemTarget | null>(null);
+  const [cancellingOrder, setCancellingOrder] = useState<number | null>(null);
 
   const table = context?.serviceType === 'DINE_IN' ? contexts.data?.tables.find((item) => item.id === context.tableId) : undefined;
   const rental = context?.serviceType === 'STUDY_ROOM' ? contexts.data?.rentals.find((item) => item.id === context.rentalId) : undefined;
@@ -97,22 +98,7 @@ export function PosPage({
     if (!sameContext(next, context)) goTo(next);
   };
 
-  // Drop repeated clicks on a sent line before its pending state renders.
-  const changingLines = useRef(new Set<number>());
-
-  const changeSent = (item: OrderItem, quantity: number) => {
-    if (!order || changingLines.current.has(item.id)) return;
-    changingLines.current.add(item.id);
-    onResetFeedback();
-    // mutateAsync settles every call; mutate() would skip the callbacks of an earlier line still in flight.
-    const sentFrom = context;
-    change.mutateAsync({ orderId: order.id, itemId: item.id, quantity, requestId: crypto.randomUUID(), context: sentFrom ? orderContextOf(sentFrom) : undefined })
-      .then(
-        (result) => onOrderUpdated(result.code),
-        (error: unknown) => onOrderError(error, order, sentFrom),
-      )
-      .finally(() => { changingLines.current.delete(item.id); });
-  };
+  const cancelled = (result: Order) => { onResetFeedback(); onOrderUpdated(result.code); };
 
   /** The cart's "Thanh toán" / "Mở màn thanh toán" and "Xem biên lai": the draft would be lost, so ask first (R1). */
   const leave = (item: Order, target: PosExitTarget) => {
@@ -199,7 +185,6 @@ export function PosPage({
             onRetryOrder={() => orderQuery.refetch()}
             draft={draft}
             rejectedItemId={rejectedItemId}
-            pendingItemIds={pendingItemIds}
             shiftClosed={shift.data?.shift === null}
             onOpenShift={openShift}
             confirm={confirm}
@@ -216,7 +201,8 @@ export function PosPage({
             onDraftDecrement={(key) => dispatch({ type: 'decrement', key })}
             onDraftRemove={(key) => dispatch({ type: 'remove', key })}
             onDraftEdit={setEditing}
-            onChangeSent={changeSent}
+            onCancelSent={(item, quantity) => { if (order) setCancellingItem({ orderId: order.id, itemId: item.id, quantity }); }}
+            onCancelOrder={(item) => setCancellingOrder(item.id)}
             onViewOrder={(item) => setViewing(item.id)}
             onPay={(item) => leave(item, 'payment')}
             onViewReceipt={(item) => leave(item, 'receipt')}
@@ -255,6 +241,8 @@ export function PosPage({
           </Stack>
         )}
       </Modal>
+      <CancelItemDialog target={cancellingItem} context={context ? orderContextOf(context) : undefined} onClose={() => setCancellingItem(null)} onCancelled={cancelled} />
+      <CancelOrderDialog orderId={cancellingOrder} context={context ? orderContextOf(context) : undefined} onClose={() => setCancellingOrder(null)} onCancelled={cancelled} />
       <ItemOptionsDialog
         line={editing}
         onClose={() => setEditing(null)}

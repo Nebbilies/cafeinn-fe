@@ -1,10 +1,14 @@
 import { requestStaffJson } from '../../../shared/api/http-client.ts';
+import { ApiError } from '../../../shared/api/api-error.ts';
 import { publicEnvironment } from '../../../shared/config/env.ts';
 import * as dto from '../schemas/booking.schema.ts';
 
-export function staffBookingActions(programId: number) {
+export function staffBookingActions(programId: number, expectedSessionId: string | undefined) {
   const path = publicEnvironment.apiBaseUrl + '/programs/' + programId + '/bookings';
-  const post = (suffix: string, input: unknown, signal?: AbortSignal) => requestStaffJson(path + suffix, 'POST', input, signal);
+  function post(suffix: string, input: object, signal?: AbortSignal) {
+    if (!expectedSessionId) throw new ApiError(0, 'STAFF_SESSION_CHECK');
+    return requestStaffJson(path + suffix, 'POST', { ...input, expectedSessionId }, signal);
+  }
   return {
     create: async (input: dto.StaffIntent) => dto.staffReceipt.parse(await post('', input)),
     list: async (search: dto.StaffSearch, page: number, pageSize: number, signal: AbortSignal) =>

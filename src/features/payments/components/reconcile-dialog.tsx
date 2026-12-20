@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Badge, Button, Group, Loader, Modal, SegmentedControl, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { CollectionRefundAction } from '@/features/refunds';
 import { OpenShiftLink } from '@/features/shifts';
 import { ApiError } from '@/shared/api/api-error';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
@@ -117,7 +118,7 @@ function ReconcileBody({ detail, onClose, onSettled }: { detail: NonNullable<Ret
         <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('reconcile.backToOrder')}</Button>
         {inReconciliation && (view.recheck
           ? <Button size="sm" loading={recheck.isPending} onClick={submit}>{t('reconcile.recheck')}</Button>
-          : <Button size="sm" variant="default" disabled>{t('reconcile.adjust')}</Button>)}
+          : <CollectionRefundAction payment={payment} orderId={summary.order.id} />)}
       </Group>
     </Stack>
   );

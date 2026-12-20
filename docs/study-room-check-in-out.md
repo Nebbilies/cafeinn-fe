@@ -18,7 +18,7 @@ In scope:
 6. **Room ready confirmation.** A separate staff action that never happens automatically after checkout or payment. The backend decides whether it is allowed. When it is not, the button is disabled and shows the reason. After confirmation the room accepts the next check-in.
 7. **BH08 rental blocks** ("Đang dùng", "Chờ sẵn sàng") come from real rental data and open BH10 in the matching state. This resolves BL-056 backend gaps #12 and #13 on the frontend side.
 
-Out of scope. The Figma layout is kept, but these controls render disabled with "Sắp ra mắt":
+Out of scope. The Figma layout is kept, but these controls rendered disabled with "Sắp ra mắt" (BL-058 and BL-060 enabled them; with `NEXT_PUBLIC_LIVE_ROOMS=true` the check-in, walk-in, extension, transfer, checkout and ready controls are hidden because the backend serves no rentals; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md), M3):
 
 - "Gọi món cho phòng" (BL-058) and "Thanh toán" (BL-060). Until BL-060, the BH10 button reads "Trả phòng" and only checks out and records the room charge (D5). *BL-060 delivered payment; see [Payment, receipts and customer display](payment-and-receipts.md).* "Tiền món" and "Đã thu" are read from the order DTO; BL-057 does not compute them.
 - **A held booking whose room is occupied or not ready** (Q18). The previous guest may be overstaying (`IN_USE`), or the room may be checked out but not confirmed ready (`CHECKED_OUT`). Such a booking cannot be checked in. It cannot be transferred either, because only rentals can be transferred. BL-057 offers no way to check in to another room or to move the booking. BH10 shows the server's reason (`checkInBlocker`, R4a); the UI never infers it. See gap G16.
@@ -170,7 +170,7 @@ The backend returns the actions and the blocker reasons. The UI renders exactly 
 | Rental `COMPLETED` | none | — |
 
 - `checkInBlocker` (booking, `HELD` only, otherwise null): `ROOM_OCCUPIED` (previous rental still `IN_USE`), `ROOM_NOT_READY` (previous rental `CHECKED_OUT`), `ROOM_UNAVAILABLE` (maintenance), `SLOT_CONFLICT`, `TOO_EARLY` (before the check-in window). A booking past the window is already `NO_SHOW`. When several reasons apply, the server reports the first in this order: `TOO_EARLY`, then the room state (`ROOM_UNAVAILABLE`, `ROOM_OCCUPIED`, `ROOM_NOT_READY`), then `SLOT_CONFLICT`. The window comes first so that a booking for a later day never reports the room's current state (owner, 2026-12-05). Guest responses always carry `null`.
-- `readyBlockers` (rental): `ORDER_UNPAID`, `ITEMS_PENDING`, plus `ORDER_CANCELLATION_PENDING`, reserved for BL-062.
+- `readyBlockers` (rental): `ORDER_UNPAID`, `ITEMS_PENDING`, plus `ORDER_CANCELLATION_PENDING`, reserved for BL-062. *BL-062 (implemented 2026-12-19) did not use it: held refund units keep a room from being ready through the remaining units (`remainingOf`); see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md).*
 - "Xác nhận phòng sẵn sàng" is enabled when the action is allowed. It is disabled, showing the blocker reason, when the rental is `CHECKED_OUT` with blockers, and hidden otherwise. "Nhận phòng" works the same way: enabled with `CHECK_IN`, disabled with the `checkInBlocker` reason, hidden when neither is present.
 
 ## Business rules

@@ -133,7 +133,7 @@ export function createRoomRentalStore(state: FixtureState) {
   }
 
   function assertGuestCount(roomId: number, guestCount: number) {
-    if (!Number.isInteger(guestCount) || guestCount < 1) throw new RoomBookingError(400, 'VALIDATION_ERROR');
+    if (!Number.isInteger(guestCount) || guestCount < 1) throw new RoomBookingError(400, 'INVALID_INPUT');
     if (guestCount > roomById(roomId)!.capacity) throw new RoomBookingError(400, 'CAPACITY_EXCEEDED');
   }
 
@@ -289,7 +289,7 @@ export function createRoomRentalStore(state: FixtureState) {
     walkIn(input: WalkInInput): RoomRental {
       expireHolds();
       const parsed = bookingContactSchema({ channel: 'STAFF_ASSISTED', maxGuests: 255 }).safeParse({ ...input, email: '' });
-      if (!parsed.success) throw new RoomBookingError(400, 'VALIDATION_ERROR');
+      if (!parsed.success) throw new RoomBookingError(400, 'INVALID_INPUT');
       const room = roomById(input.roomId);
       if (room?.status !== 'ACTIVE') throw new RoomBookingError(409, 'ROOM_UNAVAILABLE');
       assertGuestCount(room.id, parsed.data.guestCount);
@@ -326,7 +326,7 @@ export function createRoomRentalStore(state: FixtureState) {
      */
     moveRental(id: number, { roomId }: { roomId: number }): MoveResult {
       const rental = findInUse(id);
-      if (roomId === rental.roomId) throw new RoomBookingError(400, 'VALIDATION_ERROR');
+      if (roomId === rental.roomId) throw new RoomBookingError(400, 'INVALID_INPUT');
       const now = time();
       const end = moveEnd(rental, now);
       if (!moveEndAllowed(rental, end)) throw new RoomBookingError(400, 'INVALID_TIME_RANGE');

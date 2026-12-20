@@ -260,7 +260,7 @@ function Workspace({ rawId, showOverview, owner, generation }: WorkspaceProps & 
                 </Paper>
               </Tabs.Panel>
               {program.kind === 'SPECIAL' && <Tabs.Panel value="bookings" pt="md" keepMounted>
-                <StaffBookings programId={program.id} bookingAllowed={program.bookingAllowed && ready} />
+                <StaffBookings programId={program.id} bookingAllowed={program.bookingAllowed && ready} visible={activeTab === 'bookings'} />
               </Tabs.Panel>}
             </Tabs>
 

@@ -96,7 +96,7 @@ function ReceptionDesk({ desk, back }: { desk: Reception; back: () => void }) {
     <Tabs value={tab} onChange={setTab} keepMounted={false}>
       <Tabs.List><Tabs.Tab value="history">{t('history')}</Tabs.Tab><Tabs.Tab value="bookings">{t('bookings')}</Tabs.Tab></Tabs.List>
       <Tabs.Panel value="history" pt="md"><AttendanceHistory desk={desk} open={setAttendanceId} /></Tabs.Panel>
-      <Tabs.Panel value="bookings" pt="md">{event && <Card withBorder><StaffBookings programId={desk.programId} bookingAllowed={event.bookingAllowed}
+      <Tabs.Panel value="bookings" pt="md">{event && <Card withBorder><StaffBookings programId={desk.programId} bookingAllowed={event.bookingAllowed} visible={tab === 'bookings'}
         bookingAction={booking => <Button disabled={!canAdmit || !booking.heldGuestCount || !(booking.phone || booking.email)}
           onClick={() => begin({ kind: 'booking', booking })}>{t('bookedArrival')}</Button>} /></Card>}</Tabs.Panel>
     </Tabs>

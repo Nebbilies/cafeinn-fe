@@ -19,6 +19,7 @@ export const booking = z.object({
   status: z.enum(['HELD', 'PARTIALLY_ARRIVED', 'ARRIVED', 'CANCELLED', 'NO_SHOW', 'HOLD_EXPIRED']),
   guestCount: count, arrivedGuestCount: count, heldGuestCount: count, surchargePerPerson: count,
   holdUntil: instant, cancellationDeadline: instant, createdAt: instant, canCancel: z.boolean(),
+  cancelledByEvent: z.boolean().default(false),
   cancellationReason: z.enum(['BOOKING_ALREADY_CANCELLED', 'BOOKING_ALREADY_CHECKED_IN', 'BOOKING_HOLD_UNAVAILABLE', 'BOOKING_CANCELLATION_CLOSED']).nullable(),
 });
 const assisted = booking.extend({

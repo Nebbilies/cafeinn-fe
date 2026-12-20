@@ -14,13 +14,15 @@ const summary = z.object({
 });
 const detail = summary.extend({
   description: z.string(),
+  venueName: z.string().nullable().optional(),
   slots: z.array(z.object({
     id: z.int().positive(), kind: z.enum(['SOUNDCHECK', 'PERFORMANCE', 'BREAK', 'PREPARATION']),
     stage: z.string(), content: z.string().nullable(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime(),
     artists: z.array(z.string()),
   })),
 });
-const programPage = z.object({ items: z.array(summary), pagination: paginationSchema });
+const listItem = summary.extend({ artistNames: z.array(z.string()).optional() });
+const programPage = z.object({ items: z.array(listItem), pagination: paginationSchema });
 export type PublicProgram = z.infer<typeof summary>;
 export type ProgramFilters = { search: string; fromDate: string; toDate: string; page: number; pageSize: number };
 

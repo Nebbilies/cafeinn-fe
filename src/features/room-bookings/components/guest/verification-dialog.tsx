@@ -3,12 +3,18 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { useNow } from '../../hooks/use-now';
 import { verificationCodeSchema } from '../../schemas/room-booking.schema';
 
 type VerificationDialogProps = {
   opened: boolean;
   title: string;
-  maskedEmail: string;
+  /** The address the code was sent to. */
+  email: string;
+  /** The booking policy of the challenge (K7), shown as a notice when given. */
+  conditions?: { holdGraceMinutes: number; cancellationDeadlineMinutes: number } | null;
+  /** When "Gửi lại mã" becomes available: one code per minute per address (K1). */
+  resendAvailableAt: number;
   verifying: boolean;
   resending: boolean;
   /** Translated error of the last attempt (wrong, expired or exhausted code). */
@@ -21,10 +27,12 @@ type VerificationDialogProps = {
 };
 
 /** KH05 "Xác thực email" (booking and lookup): six-digit code, back, resend, verify. */
-export function VerificationDialog({ opened, title, maskedEmail, verifying, resending, error, notice, onBack, onResend, onVerify }: VerificationDialogProps) {
+export function VerificationDialog({ opened, title, email, conditions = null, resendAvailableAt, verifying, resending, error, notice, onBack, onResend, onVerify }: VerificationDialogProps) {
   const { t } = useTranslation();
   const [code, setCode] = useState('');
   const [formatError, setFormatError] = useState<string | null>(null);
+  const now = useNow(1000);
+  const waitSeconds = Math.max(0, Math.ceil((resendAvailableAt - now.getTime()) / 1000));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -38,10 +46,10 @@ export function VerificationDialog({ opened, title, maskedEmail, verifying, rese
   };
 
   return (
-    <Modal opened={opened} onClose={onBack} size={440} centered title={title} closeButtonProps={{ 'aria-label': t('roomBookings.close') }}>
+    <Modal opened={opened} onClose={onBack} size={440} centered title={title} closeOnEscape={!verifying} closeOnClickOutside={!verifying} closeButtonProps={{ 'aria-label': t('roomBookings.close'), disabled: verifying }}>
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
-          <Text size="sm" c="dimmed">{t('roomBookings.verify.sentTo', { email: maskedEmail })}</Text>
+          <Text size="sm" c="dimmed">{t('roomBookings.verify.sentTo', { email })}</Text>
           <Text fz="lg" fw={600}>{t('roomBookings.verify.heading')}</Text>
           <TextInput
             size="md"
@@ -54,11 +62,14 @@ export function VerificationDialog({ opened, title, maskedEmail, verifying, rese
             onChange={(event) => { setCode(event.currentTarget.value.replace(/\D/g, '')); setFormatError(null); }}
             data-autofocus
           />
+          {conditions && <Text size="sm" c="dimmed">{t('roomBookings.verify.conditions', { hold: conditions.holdGraceMinutes, cancel: conditions.cancellationDeadlineMinutes })}</Text>}
           {error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{error}</Text>}
           {notice && !error && <Text size="sm" c="dimmed" role="status">{notice}</Text>}
           <Group gap="sm">
-            <Button variant="default" size="md" onClick={onBack}>{t('roomBookings.verify.back')}</Button>
-            <Button variant="default" size="md" loading={resending} disabled={verifying} onClick={() => { setCode(''); onResend(); }}>{t('roomBookings.verify.resend')}</Button>
+            <Button variant="default" size="md" disabled={verifying} onClick={onBack}>{t('roomBookings.verify.back')}</Button>
+            <Button variant="default" size="md" loading={resending} disabled={verifying || waitSeconds > 0} onClick={() => { setCode(''); onResend(); }}>
+              {waitSeconds > 0 ? t('roomBookings.verify.resendIn', { seconds: waitSeconds }) : t('roomBookings.verify.resend')}
+            </Button>
             <Button type="submit" size="md" loading={verifying} disabled={resending}>{t('roomBookings.verify.submit')}</Button>
           </Group>
         </Stack>

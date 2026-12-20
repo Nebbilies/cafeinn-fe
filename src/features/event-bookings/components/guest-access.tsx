@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/shared/api/api-error';
-import { guestBookingKey } from '../api/booking-queries';
+import { GuestAccessChangedAfterRequest, guestBookingKey } from '../api/booking-queries';
 import type { Access } from '../schemas/booking.schema';
 
 type Grant = Access & { scope: string; email: string };
@@ -38,13 +38,11 @@ export function GuestBookingProvider({ children }: { children: ReactNode }) {
     client.removeQueries({ queryKey: guestBookingKey });
   }, [client]);
   async function run<T>(expected: Grant, request: () => Promise<T>) {
-    const check = () => {
-      if (current.current !== expected || Date.parse(expected.expiresAt) <= Date.now()) throw new ApiError(401, 'BOOKING_ACCESS_REQUIRED');
-    };
+    const hasAccess = () => current.current === expected && Date.parse(expected.expiresAt) > Date.now();
     try {
-      check();
+      if (!hasAccess()) throw new ApiError(401, 'BOOKING_ACCESS_REQUIRED');
       const result = await request();
-      check();
+      if (!hasAccess()) throw new GuestAccessChangedAfterRequest();
       return result;
     } catch (error) {
       if (current.current === expected && error instanceof ApiError && error.status === 401) {

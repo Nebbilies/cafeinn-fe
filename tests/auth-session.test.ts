@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { QueryClient } from '@tanstack/react-query';
-import { sessionQuery, signIn } from '../src/features/auth/api/auth.api.ts';
+import { readStaffLoginMarker, sessionQuery, signIn } from '../src/features/auth/api/auth.api.ts';
 
-const staff = { id: 1, fullName: 'Staff', roles: ['Admin'], permissions: ['reports.view'] };
+const staff = { id: 1, sessionId: crypto.randomUUID(), fullName: 'Staff', roles: ['Admin'], permissions: ['reports.view'] };
+
+function mockServerLogins(context: TestContext) {
+  let sessionId = staff.sessionId;
+  context.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('/auth/login')) sessionId = crypto.randomUUID();
+    return Response.json({ ...staff, sessionId });
+  });
+}
 
 function createClient(context: TestContext) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -71,4 +79,54 @@ test('session generations are isolated between QueryClients', async context => {
   const [a, b] = await Promise.all([first.fetchQuery(sessionQuery), second.fetchQuery(sessionQuery)]);
   assert.ok(a && b);
   assert.notEqual(a.sessionGeneration, b.sessionGeneration);
+});
+
+test('a same-account sign-in in another tab expires the generation used for review', async context => {
+  const storage = new Map<string, string>();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
+  } });
+  context.after(() => { Reflect.deleteProperty(globalThis, 'window'); });
+  mockServerLogins(context);
+  const reviewingTab = createClient(context);
+  const reviewed = await reviewingTab.fetchQuery(sessionQuery);
+  await signIn('staff', 'password');
+  const current = await reviewingTab.fetchQuery(sessionQuery);
+  assert.ok(reviewed && current);
+  assert.equal(current.id, reviewed.id);
+  assert.notEqual(current.sessionGeneration, reviewed.sessionGeneration);
+  assert.equal((await reviewingTab.fetchQuery(sessionQuery))?.sessionGeneration, current.sessionGeneration);
+});
+
+test('a failed marker publication cannot validate the previous login on a session refetch', async context => {
+  let stored: string | null = null;
+  let readOnly = false;
+  const storage = {
+    getItem: () => stored,
+    setItem: (_key: string, value: string) => {
+      if (readOnly) throw new Error('Storage is read-only');
+      stored = value;
+    },
+    removeItem: () => { if (!readOnly) stored = null; },
+  };
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } });
+  context.after(() => { Reflect.deleteProperty(globalThis, 'window'); });
+  mockServerLogins(context);
+  const client = createClient(context);
+  stored = 'invalid';
+  assert.equal(readStaffLoginMarker(), undefined);
+  const first = await signIn('staff', 'password');
+  assert.equal(readStaffLoginMarker(), first.sessionGeneration);
+  client.setQueryData(sessionQuery.queryKey, first);
+  readOnly = true;
+  const replacement = await signIn('staff', 'password');
+  assert.equal(stored, first.loginMarker);
+  assert.equal(replacement.loginMarker, undefined);
+  const refreshed = await client.fetchQuery(sessionQuery);
+  assert.ok(refreshed);
+  assert.notEqual(refreshed.sessionGeneration, first.sessionGeneration);
+  assert.equal(refreshed.loginMarker, undefined);
+  readOnly = false;
+  const next = await signIn('staff', 'password');
+  assert.equal(readStaffLoginMarker(), next.sessionGeneration);
 });

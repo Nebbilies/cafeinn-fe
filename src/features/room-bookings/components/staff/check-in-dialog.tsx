@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { Button, Modal, NumberInput, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useCheckInRoomBooking } from '../../hooks/use-room-rental-mutations';
 import { formatTimeRange } from '../../room-schedule';
@@ -32,7 +31,6 @@ export function CheckInDialog({ booking, onClose, onDone }: CheckInDialogProps) 
 
 function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (rental: RoomRental) => void }) {
   const { t } = useTranslation();
-  const formatMoney = useFormatMoney();
   const checkIn = useCheckInRoomBooking();
   const [guestCount, setGuestCount] = useState<number | string>(booking.guestCount);
   const valid = typeof guestCount === 'number' && Number.isInteger(guestCount) && guestCount >= 1;
@@ -40,9 +38,8 @@ function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (renta
   return (
     <Stack gap="md">
       <DetailRows rows={[
-        [t('roomBookings.fields.room'), `${booking.room.code} · ${booking.room.name}`],
-        [t('roomBookings.fields.booking'), `${booking.code} · ${formatTimeRange(booking.expectedCheckinAt, booking.expectedCheckoutAt)}`],
-        [t('roomBookings.fields.rate'), t('roomBookings.fields.perHour', { amount: formatMoney(booking.hourlyRate) })],
+        [t('roomBookings.fields.room'), `${booking.roomCode} · ${booking.roomName}`],
+        [t('roomBookings.fields.booking'), `${booking.bookingCode} · ${formatTimeRange(booking.expectedCheckinAt, booking.expectedCheckoutAt)}`],
       ]} />
       <NumberInput
         size="md" label={t('roomBookings.rental.checkIn.guestCount')} withAsterisk min={1} allowDecimal={false} allowNegative={false}

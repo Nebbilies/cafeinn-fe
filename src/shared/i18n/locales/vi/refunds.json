@@ -1,0 +1,226 @@
+{
+  "close": "Đóng",
+  "back": "Quay lại",
+  "retry": "Thử lại",
+  "loading": "Đang tải…",
+  "status": {
+    "PENDING_APPROVAL": "Chờ duyệt",
+    "APPROVED": "Đã duyệt",
+    "PROCESSING": "Chờ xử lý",
+    "COMPLETED": "Đã hoàn",
+    "REJECTED": "Từ chối",
+    "notes": {
+      "PENDING": "Đang chờ kết quả chuyển khoản hoàn.",
+      "FAILED": "Ngân hàng từ chối lần hoàn trước. Có thể hoàn lại hoặc rút yêu cầu."
+    }
+  },
+  "sources": {
+    "ITEMS": "Tiền món",
+    "SURCHARGE": "Phụ thu",
+    "ROOM_CHARGE": "Tiền phòng",
+    "COLLECTION": "Khoản thu cần đối soát"
+  },
+  "collectionReasons": {
+    "LATE_PAYMENT": "Tiền về sau khi đơn đã được thu",
+    "AMOUNT_MISMATCH": "Số tiền nhận khác số tiền cần thu",
+    "REFERENCE_MISMATCH": "Nội dung chuyển khoản không khớp đơn nào",
+    "SOURCE_INVALID": "Nguồn chuyển khoản không hợp lệ",
+    "ORDER_UPDATE_FAILED": "Đã nhận tiền nhưng chưa cập nhật được đơn",
+    "NO_OPEN_SHIFT": "Tiền về khi chưa mở ca"
+  },
+  "request": {
+    "open": "Đề nghị điều chỉnh",
+    "title": "Đề nghị điều chỉnh",
+    "order": "Đơn {{code}}",
+    "source": "Nguồn hoàn",
+    "noSources": "Đơn này không có khoản thu nào để hoàn.",
+    "amounts": {
+      "collected": "Đã thu {{amount}}",
+      "refunded": "Đã hoàn {{amount}}",
+      "held": "Đang giữ {{amount}}",
+      "refundable": "Còn hoàn được {{amount}}"
+    },
+    "modes": {
+      "items": "Chọn món",
+      "amount": "Số tiền khác"
+    },
+    "items": {
+      "item": "Món",
+      "unitPrice": "Đơn giá",
+      "prepared": "Đã làm",
+      "unprepared": "Chưa làm",
+      "preparedFor": "Số phần đã làm của {{name}} cần hoàn, tối đa {{max}}",
+      "unpreparedFor": "Số phần chưa làm của {{name}} cần hoàn, tối đa {{max}}",
+      "none": "Không còn món nào để chọn."
+    },
+    "amount": "Số tiền hoàn",
+    "amountHint": "Tối đa {{amount}}",
+    "reason": "Lý do",
+    "submit": "Gửi yêu cầu hoàn",
+    "submitAmount": "Gửi yêu cầu hoàn {{amount}}",
+    "created": "Đã gửi yêu cầu {{code}}: {{amount}}",
+    "viewSent": "Xem yêu cầu đã gửi",
+    "existing": "Yêu cầu hoàn {{code}}",
+    "collection": {
+      "code": "Khoản thu",
+      "reason": "Lý do đối soát",
+      "amount": "Số tiền hoàn",
+      "fullOnly": "Khoản thu cần đối soát chỉ được hoàn toàn bộ."
+    },
+    "reasons": {
+      "noPermission": "Bạn chưa có quyền lập yêu cầu hoàn.",
+      "chooseSource": "Chọn nguồn hoàn.",
+      "nothingLeft": "Nguồn này không còn tiền để hoàn.",
+      "chooseItems": "Chọn ít nhất một phần món.",
+      "itemsUnavailable": "Số phần chọn vượt quá số còn hoàn được.",
+      "enterAmount": "Nhập số tiền nguyên dương.",
+      "amountTooHigh": "Số tiền vượt quá số còn hoàn được.",
+      "reasonRequired": "Nhập lý do.",
+      "reasonTooLong": "Lý do tối đa 255 ký tự."
+    }
+  },
+  "apiErrors": {
+    "generic": "Không thực hiện được. Vui lòng thử lại.",
+    "INVALID_INPUT": "Dữ liệu chưa hợp lệ. Kiểm tra lại các ô đã nhập.",
+    "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
+    "SELF_APPROVAL_NOT_ALLOWED": "Người gửi không được tự duyệt.",
+    "REFUND_REQUEST_NOT_FOUND": "Không tìm thấy yêu cầu hoàn.",
+    "PAYMENT_NOT_FOUND": "Không tìm thấy khoản thu.",
+    "ORDER_NOT_FOUND": "Không tìm thấy đơn.",
+    "ORDER_ITEM_NOT_FOUND": "Không tìm thấy món trong đơn.",
+    "REFUND_NOT_ALLOWED": "Khoản này không hoàn được. Dữ liệu đã được tải lại.",
+    "REFUND_AMOUNT_EXCEEDED": "Số tiền vượt quá số còn hoàn được ({{amount}}). Số tiền đã được tải lại.",
+    "REFUND_ITEMS_UNAVAILABLE": "Một số phần món không còn hoàn được. Danh sách đã được tải lại.",
+    "REFUND_STATE_CHANGED": "Yêu cầu đã được người khác xử lý. Trạng thái mới đang hiển thị.",
+    "REFUND_IN_PROGRESS": "Yêu cầu đang chờ kết quả chuyển khoản hoàn.",
+    "REFUND_ALREADY_COMPLETED": "Yêu cầu đã được hoàn tiền.",
+    "BANK_REFERENCE_USED": "Mã giao dịch ngân hàng này đã được dùng.",
+    "INSUFFICIENT_DRAWER_CASH": "Két chỉ còn {{amount}}. Hãy hoàn bằng chuyển khoản.",
+    "SHIFT_NOT_OPEN": "Chưa mở ca. Mở ca để hoàn tiền."
+  },
+  "methods": {
+    "CASH": "Tiền mặt",
+    "BANK_TRANSFER": "Chuyển khoản"
+  },
+  "list": {
+    "title": "Duyệt điều chỉnh",
+    "context": "Yêu cầu hoàn tiền chờ quyết định.",
+    "salesTitle": "Yêu cầu hoàn",
+    "salesContext": "Theo dõi, hoàn tiền và ghi kết quả chuyển khoản.",
+    "search": "Tìm theo mã yêu cầu hoặc mã đơn",
+    "status": "Trạng thái",
+    "filters": {
+      "ALL": "Tất cả",
+      "PENDING_APPROVAL": "Chờ duyệt",
+      "APPROVED": "Đã duyệt",
+      "PROCESSING": "Chờ xử lý",
+      "COMPLETED": "Đã hoàn",
+      "REJECTED": "Từ chối"
+    },
+    "columns": {
+      "code": "Mã yêu cầu",
+      "order": "Đơn",
+      "source": "Nguồn",
+      "amount": "Số tiền",
+      "requestedBy": "Người gửi",
+      "requestedAt": "Thời gian gửi",
+      "status": "Trạng thái"
+    },
+    "empty": "Không có yêu cầu phù hợp.",
+    "loadError": "Không tải được danh sách yêu cầu.",
+    "open": "Xem {{code}}",
+    "noOrder": "Không có đơn",
+    "tabs": {
+      "requests": "Yêu cầu hoàn",
+      "unresolved": "Cần đối soát"
+    },
+    "entry": "Yêu cầu hoàn"
+  },
+  "detail": {
+    "title": "Yêu cầu {{code}}",
+    "requestGroup": "Nội dung yêu cầu",
+    "outcomeGroup": "Kết quả xử lý",
+    "order": "Đơn",
+    "collection": "Khoản thu",
+    "method": "Phương thức thu",
+    "shift": "Ca thu",
+    "source": "Nguồn",
+    "amount": "Số tiền hoàn",
+    "sourceCollected": "Đã thu từ nguồn",
+    "sourceRefunded": "Đã hoàn từ nguồn",
+    "sourceHeld": "Đang giữ",
+    "sourceRefundable": "Còn hoàn được",
+    "items": "Món",
+    "itemLine": "{{name}}: {{prepared}} phần đã làm, {{unprepared}} phần chưa làm",
+    "reason": "Lý do",
+    "requestedBy": "Người gửi",
+    "requestedAt": "Thời gian gửi",
+    "decidedBy": "Người quyết định",
+    "basis": "Căn cứ",
+    "decidedAt": "Thời gian quyết định",
+    "refundMethod": "Phương thức hoàn",
+    "refundShift": "Ca hoàn",
+    "refundTime": "Thời gian hoàn",
+    "bankReference": "Mã giao dịch ngân hàng",
+    "original": "Thu ban đầu",
+    "refunded": "Đã hoàn",
+    "net": "Thu ròng"
+  },
+  "decision": {
+    "basis": "Căn cứ",
+    "approve": "Duyệt yêu cầu",
+    "reject": "Từ chối",
+    "withdraw": "Rút yêu cầu",
+    "ownRequest": "Người gửi không được tự duyệt.",
+    "done": {
+      "approve": "Đã duyệt {{code}}.",
+      "reject": "Đã từ chối {{code}}.",
+      "withdraw": "Đã rút {{code}}."
+    },
+    "basisRequired": "Nhập căn cứ.",
+    "basisTooLong": "Căn cứ tối đa 255 ký tự."
+  },
+  "execution": {
+    "open": "Hoàn tiền",
+    "title": "Hoàn tiền {{code}}",
+    "amount": "Số tiền hoàn",
+    "originalMethod": "Phương thức thu ban đầu",
+    "method": "Hoàn bằng",
+    "confirmCash": "Xác nhận hoàn tiền mặt",
+    "startTransfer": "Bắt đầu hoàn chuyển khoản",
+    "cashDone": "Đã ghi nhận. Đưa {{amount}} cho khách.",
+    "transferStarted": "Đã bắt đầu hoàn chuyển khoản. Ghi kết quả khi ngân hàng trả lời.",
+    "noAccount": "Quán không lưu tài khoản của khách. Chuyển khoản thủ công rồi ghi kết quả."
+  },
+  "result": {
+    "open": "Ghi kết quả",
+    "title": "Kết quả chuyển khoản {{code}}",
+    "outcome": "Kết quả",
+    "outcomes": {
+      "SUCCEEDED": "Đã chuyển thành công",
+      "REFUSED": "Ngân hàng từ chối",
+      "UNKNOWN": "Chưa rõ"
+    },
+    "bankReference": "Mã giao dịch ngân hàng",
+    "bankReferenceRequired": "Nhập mã giao dịch ngân hàng.",
+    "bankReferenceTooLong": "Mã giao dịch tối đa 50 ký tự.",
+    "submit": "Ghi kết quả",
+    "done": {
+      "SUCCEEDED": "Đã hoàn {{code}}.",
+      "REFUSED": "Ngân hàng từ chối {{code}}. Có thể hoàn lại hoặc rút yêu cầu.",
+      "UNKNOWN": "Yêu cầu {{code}} vẫn chờ xử lý. Có thể ghi kết quả sau."
+    }
+  },
+  "unresolved": {
+    "columns": {
+      "payment": "Khoản thu",
+      "order": "Đơn",
+      "reason": "Lý do",
+      "amount": "Số tiền",
+      "action": "Thao tác"
+    },
+    "empty": "Không có khoản thu cần đối soát.",
+    "loadError": "Không tải được danh sách khoản thu.",
+    "toPayment": "Mở thanh toán"
+  }
+}

@@ -96,7 +96,7 @@ test('R5 a print request is recorded as a delivery of the same receipt; reading 
   const printed = env.receipts.issueReceipt(payment.id, { channel: 'PRINT', requestId: env.id() });
   assert.deepEqual([printed.firstIssue, env.state.receipts[0].deliveries], [true, [{ channel: 'PRINT', at: env.room.nowIso(), delivered: true }]]);
   assert.equal(env.receipts.getOrderReceipt(summary.order.id)?.code, 'BL001');
-  rejects(() => env.receipts.issueReceipt(payment.id, { channel: 'FAX' as never, requestId: env.id() }), 'VALIDATION_ERROR');
+  rejects(() => env.receipts.issueReceipt(payment.id, { channel: 'FAX' as never, requestId: env.id() }), 'INVALID_INPUT');
 });
 
 test('B5 (PR #15) R2: a receipt keeps the content of its first issue; a room move after payment changes neither reads nor reprints', async () => {

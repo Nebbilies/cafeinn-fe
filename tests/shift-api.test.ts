@@ -43,7 +43,7 @@ test('every shift endpoint resolves to parsed data through the shared fixture', 
   // The seed: opening cash from shift 1, the cash of the paid orders and the 4a collection on B08.
   assert.equal(preview.cash.opening, 500_000);
   assert.ok(preview.cash.cashInReconciliation > 0 && preview.cash.cashCollected > preview.cash.cashInReconciliation);
-  assert.deepEqual([...new Set(preview.backlog.map((entry) => entry.kind))], ['ORDER', 'RENTAL', 'PAYMENT']);
+  assert.deepEqual([...new Set(preview.backlog.map((entry) => entry.kind))], ['ORDER', 'RENTAL', 'PAYMENT', 'REFUND']);
   const closed = await api.closeShift(2, await closeInput('close'));
   assert.deepEqual((await api.getLatestClosedShift()).shift, closed);
   assert.equal((await api.getOpeningPreview()).handoverCash, closed.countedCash);

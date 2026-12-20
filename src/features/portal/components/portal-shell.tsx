@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { orderKeys } from '@/features/orders';
+import { refundKeys } from '@/features/refunds';
 import { canAccessSection, getPortalSection, permittedSections } from '../portal-navigation';
 import Link from 'next/link';
 import { ActionIcon, AppShell, Avatar, Burger, Drawer, Group, Text } from '@mantine/core';
@@ -66,6 +67,12 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({
         queryKey: ['private', 'menu'],
         predicate: ({ queryKey }) => !scope || queryKey[2] !== session.data?.id || queryKey[3] !== scope,
+      });
+      // BL-062: refund entries carry the generation, because `allowedActions` depend on the person.
+      const refundAccess = ['sales.manage', 'refunds.request', 'refunds.approve'].some((key) => session.data?.permissions.includes(key));
+      client.removeQueries({
+        queryKey: refundKeys.all,
+        predicate: ({ queryKey }) => !refundAccess || queryKey[refundKeys.all.length] !== session.data?.sessionGeneration,
       });
       client.removeQueries({
         queryKey: ['private', 'tables'],

@@ -32,6 +32,7 @@ try {
   assert.match(log, /ready in/i);
   browser = await chromium.launch({ headless: true, slowMo: 35 });
   context = await browser.newContext({ viewport: { width: 1250, height: 900 }, serviceWorkers: 'block',
+    storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: 'cafeinn.staff.login', value: crypto.randomUUID() }] }] },
     recordVideo: { dir: artifacts, size: { width: 1152, height: 830 } } });
   await context.addCookies([{ name: 'cafeinn-locale', value: 'en', url: origin }, { name: 'staff-fixture', value: 'check-in', url: origin }]);
   await context.route('**/*', async route => {
@@ -63,7 +64,7 @@ try {
   };
   const lookup = async (code = state.booking.bookingCode) => {
     await page.getByRole('tab', { name: 'Booking lookup' }).click();
-    await page.getByLabel('Exact value').fill(code);
+    await page.getByRole('textbox', { name: 'Booking code', exact: true }).fill(code);
     await click('Find booking'); await seen(code);
   };
   const confirm = async count => {
@@ -214,6 +215,8 @@ try {
   await direct('0902222333');
   const writesBeforeSwitch = state.writes.length;
   state.staffId = 9;
+  state.sessionId = crypto.randomUUID();
+  await page.evaluate(() => localStorage.setItem('cafeinn.staff.login', crypto.randomUUID()));
   await confirm(1);
   await page.getByRole('heading', { name: 'Select a special event' }).waitFor();
   assert.equal(state.writes.length, writesBeforeSwitch);

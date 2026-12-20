@@ -31,7 +31,7 @@ export function useProgramAccess() {
     queryFn: skipToken,
     initialData: false,
   });
-  return { scope, allowed: !!scope && !denied };
+  return { scope, allowed: !!scope && !denied, session: session.data };
 }
 
 export function usePrograms(query: ProgramListQuery, enabled = true) {

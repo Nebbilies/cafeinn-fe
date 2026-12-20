@@ -103,6 +103,7 @@
       "REFUND": {
         "PENDING_APPROVAL": "Waiting for approval",
         "APPROVED": "Approved, not refunded",
+        "PROCESSING": "Waiting for result",
         "FAILED": "Refund not successful"
       }
     }
@@ -116,7 +117,7 @@
     "BACKLOG_NOT_CONFIRMED": "The unfinished work has changed. Check and confirm it again.",
     "SHIFT_CLOSE_FAILED": "Not saved. The shift is still open.",
     "EXPLANATION_REQUIRED": "Enter an explanation for the difference.",
-    "VALIDATION_ERROR": "The information is not valid. Check the amount.",
+    "INVALID_INPUT": "The information is not valid. Check the amount.",
     "FORBIDDEN": "You do not have permission for this action.",
     "generic": "Something went wrong. Please try again."
   },
