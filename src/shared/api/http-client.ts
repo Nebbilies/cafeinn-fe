@@ -35,8 +35,10 @@ async function checkResponse(response: Response) {
     let data: unknown;
     try { data = await response.json(); } catch { /* Non-JSON errors use the generic code. */ }
     let code: string | undefined;
+    let details: unknown;
     if (typeof data === 'object' && data !== null && 'error' in data) {
       const detail = data.error;
+      details = detail;
       if (
         typeof detail === 'object' &&
         detail !== null &&
@@ -47,6 +49,6 @@ async function checkResponse(response: Response) {
         code = detail.code;
       }
     }
-    throw new ApiError(response.status, code);
+    throw new ApiError(response.status, code, details);
   }
 }

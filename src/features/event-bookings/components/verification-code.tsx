@@ -1,17 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { useDeadline } from '@/shared/hooks/use-deadline';
 import type { Challenge } from '../schemas/booking.schema';
 import classes from './event-bookings.module.css';
 
-export function useDeadline(at: number) {
-  const [observed, setObserved] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setTimeout(() => setObserved(Date.now()), Math.max(0, at - Date.now()));
-    return () => clearTimeout(timer);
-  }, [at]);
-  return at <= observed;
-}
 export function VerificationCode({ proof, cooldown, busy, verify, resend, edit }: {
   proof: Challenge; cooldown: number; busy: boolean; verify: (code: string) => void; resend: () => void; edit: () => void;
 }) {

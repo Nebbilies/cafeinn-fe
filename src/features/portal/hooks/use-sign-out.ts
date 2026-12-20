@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { sessionQuery, staffRequest } from '@/features/auth/api/auth.api';
+import { clearUnownedPendingArrivals } from '@/features/event-check-in';
 import { orderKeys } from '@/features/orders';
 
 /** Ends the session and removes the private data of the features; the shell then shows the login page. */
@@ -10,9 +11,10 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => staffRequest('/auth/logout', 'POST'),
     onSuccess: async () => {
+      clearUnownedPendingArrivals();
       await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
       client.setQueryData(sessionQuery.queryKey, null);
-      for (const feature of ['invitations', 'artists', 'programs', 'schedules']) {
+      for (const feature of ['invitations', 'artists', 'programs', 'schedules', 'admission-operations']) {
         client.removeQueries({ queryKey: ['private', feature] });
       }
       client.removeQueries({ queryKey: ['private', 'employees'] });

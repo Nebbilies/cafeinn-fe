@@ -19,6 +19,9 @@ const identity = z.object({
 // Refetches of the same server session preserve the generation; every successful signIn
 // creates a new one, even for that account. Logout/401 or cache removal ends it.
 type StaffSession = z.infer<typeof identity> & { sessionGeneration: string; loginMarker?: string };
+export async function readStaffIdentity(signal: AbortSignal) {
+  return identity.parse(await staffRequest('/auth/session', 'GET', undefined, signal));
+}
 const sessionKey = ['private', 'session'] as const;
 const loginKey = 'cafeinn.staff.login';
 const markerFormat = z.uuidv4();
@@ -71,7 +74,7 @@ export const sessionQuery = queryOptions({
     const previous = client.getQueryData<StaffSession | null>(sessionKey);
     const loginMarker = readStaffLoginMarker();
     try {
-      const staff = identity.parse(await staffRequest('/auth/session', 'GET', undefined, signal));
+      const staff = await readStaffIdentity(signal);
       return {
         ...staff,
         loginMarker,

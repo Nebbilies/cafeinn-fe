@@ -11,7 +11,8 @@ import { guestBookingKey } from '../api/booking-queries';
 import type { Access, Challenge } from '../schemas/booking.schema';
 import { BookingResults } from './booking-results';
 import { useGuestAccess } from './guest-access';
-import { useDeadline, VerificationCode } from './verification-code';
+import { useDeadline } from '@/shared/hooks/use-deadline';
+import { VerificationCode } from './verification-code';
 import { BookingFacts } from './booking-facts';
 import classes from './event-bookings.module.css';
 

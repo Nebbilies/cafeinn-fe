@@ -1,12 +1,12 @@
 import { Alert, Button, Group, Modal, Stack, Text, Textarea } from '@mantine/core';
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { listPageSizes, ListPagination, summarizeListPage } from '@/shared/ui/list-pagination';
 import { ambiguousWrite, refreshBookings } from '../api/booking-queries';
-import type { BookingPage, Receipt } from '../schemas/booking.schema';
+import type { BookingPage, Receipt, StaffBooking } from '../schemas/booking.schema';
 import { finishAttempt, isResending, subscribeAttempts, withResendAttempt } from '../api/pending-attempt';
 import { usePendingAttempt } from '../hooks/use-pending-attempt';
 import { BookingSummary } from './booking-summary';
@@ -14,6 +14,7 @@ import classes from './event-bookings.module.css';
 
 type Props = {
   scope: QueryKey; staffId?: number;
+  bookingAction?: (booking: StaffBooking) => ReactNode;
   list: (page: number, pageSize: number, signal: AbortSignal) => Promise<BookingPage>;
   cancel: (code: string, reason: string) => Promise<Receipt['booking']>;
   resend: (code: string) => Promise<{ deliveryStatus: NonNullable<Receipt['deliveryStatus']> }>;
@@ -21,8 +22,9 @@ type Props = {
 type Resend = { kind: 'resend'; code: string; key: string; previous: string | null; attemptId: string };
 type Action = { kind: 'cancel'; code: string } | Resend;
 
-function BookingRow({ row, staffId, select }: {
+function BookingRow({ row, staffId, select, bookingAction }: {
   row: BookingPage['items'][number]; staffId?: number; select: (action: Action) => void;
+  bookingAction?: Props['bookingAction'];
 }) {
   const { t } = useTranslation('bookings');
   const code = row.bookingCode;
@@ -30,16 +32,18 @@ function BookingRow({ row, staffId, select }: {
   const previous = usePendingAttempt(key);
   const sending = useSyncExternalStore(subscribeAttempts, () => isResending(key), () => false);
   const eligible = ['HELD', 'PARTIALLY_ARRIVED'].includes(row.status) && row.deliveryStatus !== 'NO_EMAIL';
+  const arrivalAction = staffId && 'bookingId' in row ? bookingAction?.(row) : null;
   return <BookingSummary booking={row} deliveryStatus={row.deliveryStatus} showDelivery={!previous}>
     {previous && !sending && <Alert role="status" color="warning" icon={<CafeIcon name="info" />}>{t('resendUnknown')}</Alert>}
-    {(row.canCancel || eligible) && <Group gap="xs">
+    {(arrivalAction || row.canCancel || eligible) && <Group gap="xs">
+      {arrivalAction}
       {row.canCancel && <Button variant="subtle" color="error" onClick={() => select({ kind: 'cancel', code })}>{t('cancel')}</Button>}
       {eligible && <Button variant="light" loading={sending} onClick={() => select({ kind: 'resend', code, key, previous, attemptId: crypto.randomUUID() })}>
         {t(previous && !sending ? 'separateResend' : 'resend')}</Button>}
     </Group>}
   </BookingSummary>;
 }
-export function BookingResults({ scope, staffId, list, cancel, resend }: Props) {
+export function BookingResults({ scope, staffId, list, cancel, resend, bookingAction }: Props) {
   const { t } = useTranslation('bookings');
   const client = useQueryClient();
   const [page, setPage] = useState(1);
@@ -48,10 +52,16 @@ export function BookingResults({ scope, staffId, list, cancel, resend }: Props) 
   const [reason, setReason] = useState('');
   const [message, setMessage] = useState('');
   const result = useQuery({ queryKey: [...scope, page, pageSize], queryFn: ({ signal }) => list(page, pageSize, signal),
-    retry: false, gcTime: 0, staleTime: 0, refetchInterval: 30_000, refetchOnWindowFocus: true });
+    retry: false, gcTime: 0, staleTime: 0, refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) => {
+      const now = Date.now();
+      const deadlines = (state.data?.items ?? []).map(row => Date.parse(row.holdUntil) - now).filter(delay => delay > 0);
+      return Math.min(30_000, ...deadlines.map(delay => delay + 1));
+    } });
   const data = result.data;
   const pagination = data && summarizeListPage(data.pagination, data.items.length);
-  if (data && page > Math.max(1, data.pagination.totalPages)) setPage(Math.max(1, data.pagination.totalPages));
+  if (data && result.isSuccess && result.isFetchedAfterMount && result.fetchStatus === 'idle' &&
+      page > Math.max(1, data.pagination.totalPages)) setPage(Math.max(1, data.pagination.totalPages));
   const mutate = useMutation({
     retry: false, gcTime: 0, networkMode: 'always',
     mutationFn: async (target: Action) => {
@@ -101,7 +111,7 @@ export function BookingResults({ scope, staffId, list, cancel, resend }: Props) 
       <Button variant="subtle" onClick={() => void result.refetch()}>{t('retry')}</Button></Alert>}
     {data && !result.isError && <>
       {!data.items.length && <Text>{t('empty')}</Text>}
-      {data.items.map(row => <BookingRow key={row.bookingCode} row={row} staffId={staffId} select={select} />)}
+      {data.items.map(row => <BookingRow key={row.bookingCode} row={row} staffId={staffId} select={select} bookingAction={bookingAction} />)}
       {pagination && pagination.total > listPageSizes[0] && <ListPagination label={t('lookup')} summary={pagination} pageSize={pageSize}
         pageSizes={listPageSizes} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1); }} />}
       {pagination && pagination.total > 0 && pagination.total <= listPageSizes[0] &&

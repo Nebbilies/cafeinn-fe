@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert, Button, Group, NativeSelect, Paper, Stack, TextInput, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -13,22 +13,23 @@ import { staffBookingActions } from '../api/staff-bookings.api';
 import { staffBookingKey } from '../api/booking-queries';
 import { creationKey } from '../api/pending-attempt';
 import { usePendingAttempt } from '../hooks/use-pending-attempt';
-import { staffSearch, type StaffSearch } from '../schemas/booking.schema';
+import { staffSearch, type StaffBooking, type StaffSearch } from '../schemas/booking.schema';
 import { BookingForm } from './booking-form';
 import { BookingResults } from './booking-results';
 import classes from './event-bookings.module.css';
 
-export function StaffBookings({ programId, bookingAllowed, visible }: {
+type Props = {
   programId: number; bookingAllowed: boolean; visible: boolean;
-}) {
+  bookingAction?: (booking: StaffBooking) => ReactNode;
+};
+export function StaffBookings(props: Props) {
   const { scope, allowed, session } = useProgramAccess();
   if (!allowed || !scope || !session) return null;
-  return <StaffPanel key={[scope.accountId, scope.generation, session.loginMarker, programId].join('/')} scope={scope}
-    sessionId={session.sessionId} reviewedLogin={session.loginMarker} programId={programId}
-    bookingAllowed={bookingAllowed} visible={visible} />;
+  return <StaffPanel key={[scope.accountId, scope.generation, session.loginMarker, props.programId].join('/')} scope={scope}
+    sessionId={session.sessionId} reviewedLogin={session.loginMarker} {...props} />;
 }
-function StaffPanel({ scope, sessionId, reviewedLogin, programId, bookingAllowed, visible }: {
-  scope: NonNullable<ReturnType<typeof useProgramAccess>['scope']>; programId: number; bookingAllowed: boolean; visible: boolean;
+function StaffPanel({ scope, sessionId, reviewedLogin, programId, bookingAllowed, visible, bookingAction }: Props & {
+  scope: NonNullable<ReturnType<typeof useProgramAccess>['scope']>;
   sessionId?: string; reviewedLogin?: string;
 }) {
   const { t } = useTranslation('bookings');
@@ -90,8 +91,9 @@ function StaffPanel({ scope, sessionId, reviewedLogin, programId, bookingAllowed
         onChange={event => { setValue(event.currentTarget.value); setSearch(null); setInvalid(false); }} />
       <Button type="submit" className={classes.primaryAction}>{t('search')}</Button>
     </Group></Stack></form>
-    {!bookingAllowed && !started && <Alert>{t('errors.EVENT_REGISTRATION_CLOSED')}</Alert>}
-    {search && <BookingResults key={JSON.stringify(search)} staffId={scope.accountId} scope={[...staffBookingKey, scope.accountId, scope.generation, programId, search]}
+    {!bookingAllowed && !started && !bookingAction && <Alert>{t('errors.EVENT_REGISTRATION_CLOSED')}</Alert>}
+    {search && <BookingResults key={JSON.stringify(search)} staffId={scope.accountId} bookingAction={bookingAction}
+      scope={[...staffBookingKey, scope.accountId, scope.generation, programId, search]}
       list={(page, size, signal) => authorized(() => api.list(search, page, size, signal), signal)}
       cancel={(code, reason) => authorized(() => api.cancel(code, reason))} resend={code => authorized(() => api.resend(code))} />}
   </Stack>;
