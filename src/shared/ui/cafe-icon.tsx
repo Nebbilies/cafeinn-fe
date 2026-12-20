@@ -3,7 +3,7 @@ import classes from './cafe-icon.module.css';
 
 export const cafeIconNames = [
   'calendar', 'chevron-down', 'chevron-left', 'chevron-right', 'chevrons-left', 'chevrons-right', 'clock',
-  'eye', 'info', 'menu-book', 'minus', 'pencil', 'phone', 'plus', 'room', 'search', 'trash', 'upload',
+  'eye', 'info', 'menu-book', 'minus', 'pencil', 'phone', 'plus', 'room', 'search', 'trash', 'upload', 'users',
 ] as const;
 
 export type CafeIconName = (typeof cafeIconNames)[number];
@@ -11,6 +11,7 @@ export type CafeIconName = (typeof cafeIconNames)[number];
 const reusedIconPaths: Partial<Record<CafeIconName, string>> = {
   clock: '/portal/icons/shifts.svg',
   search: '/portal/icons/search.svg',
+  users: '/portal/icons/users.svg',
 };
 
 /** Decorative Cafe icon tinted with the current text color. */

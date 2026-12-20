@@ -111,7 +111,7 @@ function SessionSalesWorkspace() {
       {usesPosWorkspace(params) ? (
         <PosPage context={context} draft={draft} dispatch={dispatch} confirmingDraft={confirmingDraft}
           message={currentFeedback?.message ?? null} rejectedItemId={currentFeedback?.rejectedItemId ?? null}
-          onConfirm={submit} onOrderError={showOrderError}
+          onConfirm={submit}
           onOrderUpdated={(code) => setToast({ id: Date.now(), text: t('orders.pos.toast.updated', { code }) })}
           onResetFeedback={() => setFeedback(null)}
           onClearRejection={() => setFeedback((current) => current?.rejectedItemId == null ? current : { ...current, rejectedItemId: null })}

@@ -37,7 +37,7 @@ export function shiftBacklog(state: PaymentFixtureState): BacklogEntry[] {
 
   const paymentEntries = state.payments.flatMap((payment): BacklogEntry[] => {
     const pending = payment.status === 'PENDING';
-    if (!pending && payment.status !== 'NEEDS_RECONCILIATION') return [];
+    if (!pending && (payment.status !== 'NEEDS_RECONCILIATION' || payment.resolvedAt !== null)) return [];
     return [{
       key: `PAYMENT:${payment.id}`, kind: 'PAYMENT', code: state.toDto(payment).code, location: locationOf(payment.orderId), order: refOf(payment.orderId),
       paid: pending ? 0 : payment.reportedAmount ?? payment.amount, due: pending ? payment.amount : 0, pendingUnits: 0,
@@ -45,5 +45,11 @@ export function shiftBacklog(state: PaymentFixtureState): BacklogEntry[] {
     }];
   });
 
-  return [...orderEntries, ...rentalEntries, ...paymentEntries];
+  // BL-062: a request neither completed nor rejected still holds its amount.
+  const refundEntries = state.refunds.open().map((request): BacklogEntry => ({
+    key: `REFUND:${request.id}`, kind: 'REFUND', code: request.code, location: locationOf(request.orderId), order: refOf(request.orderId),
+    paid: 0, due: request.amount, pendingUnits: 0, state: request.status, targetId: request.id,
+  }));
+
+  return [...orderEntries, ...rentalEntries, ...paymentEntries, ...refundEntries];
 }

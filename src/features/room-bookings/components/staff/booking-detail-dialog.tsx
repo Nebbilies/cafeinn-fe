@@ -11,10 +11,10 @@ import classes from '../room-booking.module.css';
 export function BookingDetailDialog({ booking, onClose }: { booking: RoomBooking | null; onClose: () => void }) {
   const { t } = useTranslation();
   const rows: [string, string][] = booking ? [
-    [t('roomBookings.fields.booking'), booking.code],
+    [t('roomBookings.fields.booking'), booking.bookingCode],
     [t('roomBookings.fields.guest'), [booking.contactName, booking.phone, booking.email].filter(Boolean).join(' · ')],
     [t('roomBookings.fields.guestCount'), t('roomBookings.guests', { count: booking.guestCount })],
-    [t('roomBookings.fields.room'), `${booking.room.code} · ${booking.room.name}`],
+    [t('roomBookings.fields.room'), `${booking.roomCode} · ${booking.roomName}`],
     [t('roomBookings.fields.date'), formatLocalDate(vietnamDate(new Date(booking.expectedCheckinAt)))],
     [t('roomBookings.fields.time'), formatTimeRange(booking.expectedCheckinAt, booking.expectedCheckoutAt)],
     [t('roomBookings.fields.channel'), t(`roomBookings.channel.${booking.channel}`)],

@@ -52,8 +52,8 @@ test('remaining = ordered − prepared − cancelled; invalid quantities are rej
   }
   rejects(() => env.queue.prepareItems(order.id, { operationId: env.id(), lines: [{ orderItemId: item.id, quantity: 1 }, { orderItemId: item.id, quantity: 2 }] }), 'PREPARE_QUANTITY_INVALID');
   rejects(() => env.queue.prepareItems(order.id, { operationId: env.id(), lines: [{ orderItemId: 999, quantity: 1 }] }), 'ORDER_ITEM_NOT_FOUND');
-  rejects(() => env.queue.prepareItems(order.id, { operationId: env.id(), lines: [] }), 'VALIDATION_ERROR');
-  rejects(() => env.queue.prepareItems(order.id, { operationId: '', all: true }), 'VALIDATION_ERROR');
+  rejects(() => env.queue.prepareItems(order.id, { operationId: env.id(), lines: [] }), 'INVALID_INPUT');
+  rejects(() => env.queue.prepareItems(order.id, { operationId: '', all: true }), 'INVALID_INPUT');
   rejects(() => env.queue.prepareItems(999, { operationId: env.id(), all: true }), 'PREPARATION_ORDER_NOT_FOUND');
   assert.equal(JSON.stringify(env.pos.lines), before);
   const result = env.queue.prepareItems(order.id, { operationId: env.id(), lines: [{ orderItemId: item.id, quantity: 2 }] });

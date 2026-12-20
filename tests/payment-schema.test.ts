@@ -8,6 +8,7 @@ const shift = { id: 1, code: 'Ca 01' };
 const cash = {
   id: 1, code: 'GD001', method: 'CASH', status: 'CONFIRMED', amount: 175_000, cashReceived: 200_000, change: 25_000,
   transferContent: null, bankReference: null, reconciliationReason: null, reportedAmount: null, shift, createdAt: '2026-12-10T03:10:00.000Z',
+  refundRequest: null, resolvedAt: null,
 };
 const transfer = {
   ...cash, id: 2, code: 'GD002', method: 'BANK_TRANSFER', status: 'PENDING', cashReceived: null, change: null, transferContent: 'CAFEINN DH001 GD002',
@@ -17,8 +18,9 @@ const summary = {
   items: [{ id: 1, name: 'Cà phê sữa', notes: 'Ít đá', quantity: 2, cancelledQuantity: 0, unitPrice: 35_000, amount: 70_000 }],
   surcharges: [{ id: 1, label: 'Acoustic', unitPrice: 30_000, quantity: 2, amount: 60_000 }],
   roomCharges: [],
-  amounts: { items: 115_000, surcharges: 60_000, roomCharge: 0, total: 175_000, paid: 0, due: 175_000 },
+  amounts: { items: 115_000, surcharges: 60_000, roomCharge: 0, total: 175_000, paid: 0, due: 175_000, refunded: 0 },
   activePayment: null, unresolvedPayments: [], lastPayment: null, shift, allowedActions: ['PAY_CASH', 'PAY_QR'], blockers: [],
+  refunds: [{ id: 1, code: 'YC001', status: 'COMPLETED', processing: false, amount: 20_000, method: 'CASH', completedAt: '2026-12-10T04:00:00.000Z' }],
 };
 const qr = { imageDataUrl: 'data:image/svg+xml;base64,AAAA', transferContent: 'CAFEINN DH001 GD002', amount: 175_000, accountLabel: 'MB Bank', expiresAt: null };
 const receipt = {
@@ -38,6 +40,11 @@ test('payment DTOs parse', () => {
   assert.equal(schema.paymentDetailSchema.parse({ payment: transfer, qr: null, summary }).qr, null);
   assert.equal(schema.receiptResultSchema.parse({ receipt, firstIssue: true }).receipt.code, 'BL001');
   assert.equal(schema.orderReceiptSchema.parse(null), null);
+  // BL-062: the request on a collection and its resolution, and the order's refunds.
+  assert.equal(schema.paymentSchema.safeParse({ ...transfer, refundRequest: { id: 1, code: 'YC001', status: 'APPROVED' }, resolvedAt: '2026-12-10T04:00:00.000Z' }).success, true);
+  assert.equal(schema.paymentSchema.safeParse({ ...cash, refundRequest: undefined }).success, false);
+  assert.equal(schema.paymentSummarySchema.safeParse({ ...summary, refunds: undefined }).success, false);
+  assert.equal(schema.paymentSummarySchema.safeParse({ ...summary, amounts: { ...summary.amounts, refunded: -1 } }).success, false);
   assert.equal(schema.paymentSchema.parse({ ...transfer, status: 'NEEDS_RECONCILIATION', reconciliationReason: 'AMOUNT_MISMATCH', reportedAmount: 170_000 }).reportedAmount, 170_000);
 });
 

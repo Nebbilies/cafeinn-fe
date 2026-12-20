@@ -5,6 +5,7 @@ const {
   buildItemNote, confirmState, draftContextConflict, draftEstimate, draftReducer, draftSnapshot, draftToOrderLines, draftUnits, emptyDraft,
   followsCreatedOrder, orderContextOf, orderLocationView,
   parsePosContext, posContextSearch, searchText, sentLineActions, visibleMenuItems,
+  cancelOrderState, cancelFormState, cancelQuickReasons, totalAfterCancel,
 } = await import('../src/features/orders/pos-view.ts');
 
 type Draft = typeof emptyDraft;
@@ -117,23 +118,44 @@ test('D7 the URL holds exactly one valid context', () => {
   assert.deepEqual(orderContextOf({ serviceType: 'TAKEAWAY', orderId: 7 }), { serviceType: 'TAKEAWAY' });
 });
 
-test('R8a sent lines: − and remove only for unprepared units of a changeable order; both disabled while pending', () => {
-  const open = { allowedActions: ['ADD_ITEMS', 'CHANGE_ITEMS'] as Array<'ADD_ITEMS' | 'CHANGE_ITEMS'> };
-  assert.deepEqual(sentLineActions(open, { quantity: 3, minQuantity: 1 }, false), {
-    decrease: { quantity: 2, disabled: false }, remove: { quantity: 1, disabled: false },
+test('X7 sent lines: − opens the cancellation at one unit, remove at the whole unprepared remainder', () => {
+  const open = { allowedActions: ['ADD_ITEMS', 'CANCEL_ITEMS'] as Array<'ADD_ITEMS' | 'CANCEL_ITEMS'> };
+  assert.deepEqual(sentLineActions(open, { remainingQuantity: 3 }), { decrease: 1, remove: 3 });
+  assert.deepEqual(sentLineActions(open, { remainingQuantity: 1 }), { decrease: 1, remove: 1 });
+  assert.equal(sentLineActions(open, { remainingQuantity: 0 }), null); // prepared or cancelled: nothing to cancel
+  assert.equal(sentLineActions({ allowedActions: ['PAY'] }, { remainingQuantity: 3 }), null); // locked, paid or cancelled
+});
+
+test('X6 "Hủy đơn" shows for an open order and states every blocker when it is disabled', () => {
+  assert.deepEqual(cancelOrderState({ status: 'OPEN', allowedActions: ['CANCEL_ORDER'], cancelBlockers: [] }), { visible: true, disabled: false, reasonKeys: [] });
+  assert.deepEqual(cancelOrderState({ status: 'OPEN', allowedActions: ['PAY'], cancelBlockers: ['ITEMS_PREPARED', 'OTHER_CHARGES'] }), {
+    visible: true, disabled: true, reasonKeys: ['orders.cancel.blockers.ITEMS_PREPARED', 'orders.cancel.blockers.OTHER_CHARGES'],
   });
-  assert.deepEqual(sentLineActions(open, { quantity: 2, minQuantity: 0 }, false)?.remove, { quantity: 0, disabled: false });
-  assert.equal(sentLineActions(open, { quantity: 2, minQuantity: 2 }, false), null); // nothing left to reduce
-  assert.equal(sentLineActions({ allowedActions: [] }, { quantity: 3, minQuantity: 0 }, false), null); // paid or cancelled
-  // A change in flight carries an absolute quantity: the next click must wait for the answer.
-  assert.deepEqual(sentLineActions(open, { quantity: 3, minQuantity: 1 }, true), {
-    decrease: { quantity: 2, disabled: true }, remove: { quantity: 1, disabled: true },
-  });
+  assert.deepEqual(cancelOrderState({ status: 'OPEN', allowedActions: ['PAY'], cancelBlockers: ['PAYMENT_IN_PROGRESS'] }).reasonKeys, ['orders.cancel.blockers.PAYMENT_IN_PROGRESS']);
+  assert.equal(cancelOrderState({ status: 'PAID', allowedActions: [], cancelBlockers: [] }).visible, false);
+  assert.equal(cancelOrderState({ status: 'CANCELLED', allowedActions: [], cancelBlockers: [] }).visible, false);
+});
+
+test('X2/X4 the cancellation form: a whole quantity within the remainder and a reason of 1–255 characters', () => {
+  assert.deepEqual(cancelFormState({ quantity: 1, max: 2, reason: 'Khách đổi ý' }), { quantityValid: true, reasonKey: null, disabled: false });
+  assert.deepEqual(cancelFormState({ quantity: 1, max: 2, reason: '   ' }), { quantityValid: true, reasonKey: 'orders.cancel.reason.required', disabled: true });
+  assert.deepEqual(cancelFormState({ quantity: 1, max: 2, reason: 'x'.repeat(256) }), { quantityValid: true, reasonKey: 'orders.cancel.reason.tooLong', disabled: true });
+  assert.equal(cancelFormState({ quantity: 1, max: 2, reason: 'x'.repeat(255) }).disabled, false);
+  for (const quantity of [0, 3, 1.5, Number.NaN]) assert.equal(cancelFormState({ quantity, max: 2, reason: 'Nhập nhầm' }).quantityValid, false);
+  assert.equal(cancelFormState({ quantity: null, reason: 'Nhập nhầm' }).disabled, false); // the order dialog has no quantity
+  assert.deepEqual(cancelQuickReasons, ['changedMind', 'enteredWrong']);
+});
+
+test('the item dialog previews the order total after the cancellation; the server confirms it', () => {
+  const order = { amounts: { total: 115_000 } };
+  assert.equal(totalAfterCancel(order, { unitPrice: 35_000 }, 2), 45_000);
+  assert.equal(totalAfterCancel(order, { unitPrice: 35_000 }, 0), 115_000);
+  assert.equal(totalAfterCancel({ amounts: { total: 10_000 } }, { unitPrice: 35_000 }, 1), 0);
 });
 
 test('R2/R7 confirm is disabled with a reason: no context, ended rental, closed shift, closed order, empty draft', () => {
   const table = { serviceType: 'DINE_IN', tableId: 1 } as const;
-  const open = { status: 'OPEN' as const, paymentState: 'UNPAID' as const, allowedActions: ['ADD_ITEMS' as const, 'CHANGE_ITEMS' as const] };
+  const open = { status: 'OPEN' as const, paymentState: 'UNPAID' as const, allowedActions: ['ADD_ITEMS' as const, 'CANCEL_ITEMS' as const] };
   const state = (overrides: Partial<Parameters<typeof confirmState>[0]>) => confirmState({ shiftOpen: true, context: table, draftCount: 1, order: open, ...overrides });
   assert.deepEqual(state({}), { disabled: false, reasonKey: null });
   assert.deepEqual(state({ order: null }), { disabled: false, reasonKey: null });

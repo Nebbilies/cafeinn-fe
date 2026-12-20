@@ -20,7 +20,7 @@
   border-top: 1px solid var(--cafe-border-default);
 }
 .roomName { overflow: hidden; font-size: var(--mantine-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
-.roomCapacity { font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
+.roomCapacity { display: flex; flex-wrap: wrap; column-gap: .5rem; font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); }
 
 .viewport { flex: 1; min-width: 0; overflow-x: auto; border-left: 1px solid var(--cafe-border-default); overscroll-behavior-x: contain; }
 .timeline { width: calc(var(--grid-cell) * var(--grid-slots)); min-width: 100%; }
@@ -50,11 +50,10 @@
 /* Staff walk-in (D12): the started cell, marked at its leading edge. */
 .cell[data-state='current'] { box-shadow: inset 2px 0 0 var(--cafe-border-focus); }
 .cell[data-state='past'] { background: var(--cafe-background-disabled); cursor: not-allowed; }
-.cell[data-state='maintenance'] { cursor: not-allowed; }
 .cell[data-selected] { position: relative; z-index: 1; background: var(--cafe-background-primary-light); box-shadow: inset 0 0 0 2px var(--cafe-border-focus); }
 .cell:focus-visible { position: relative; z-index: 3; outline: 2px solid var(--cafe-border-focus); outline-offset: -2px; }
 
-.block, .maintenance {
+.block {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -69,18 +68,19 @@
   pointer-events: none;
 }
 .block { text-align: center; border-right: 1px solid var(--cafe-border-default); }
+.block:has(.blockState) { line-height: 1.25; align-content: center; }
+.blockState { display: block; overflow: hidden; color: var(--cafe-text-dimmed); text-overflow: ellipsis; }
 .block[data-tone='busy'], .block[data-tone='held'] { background: var(--cafe-background-primary-light); color: var(--cafe-text-primary); }
 .block[data-tone='in-use'] { background: var(--cafe-background-body); color: var(--cafe-text-default); }
 .block[data-tone='awaiting'] { background: var(--cafe-background-filled); color: var(--cafe-text-dimmed); }
 button.block { pointer-events: auto; cursor: pointer; }
 button.block:hover { background: var(--cafe-background-primary-light-hover); }
 button.block:focus-visible { outline: 2px solid var(--cafe-border-focus); outline-offset: -2px; }
-.maintenance { left: 0; right: 0; padding-inline: .5rem; background: var(--cafe-background-filled); color: var(--cafe-text-dimmed); }
 
 .legend { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; list-style: none; font-size: var(--mantine-font-size-sm); color: var(--cafe-text-dimmed); }
 .legend li { display: flex; align-items: center; gap: .375rem; }
 .swatch { width: .75rem; height: .75rem; border: 1px solid var(--cafe-border-default); border-radius: .1875rem; background: var(--cafe-background-surface); }
 .swatch[data-swatch='busy'], .swatch[data-swatch='held'] { background: var(--cafe-background-primary-light); }
 .swatch[data-swatch='in-use'] { background: var(--cafe-background-body); }
-.swatch[data-swatch='awaiting'], .swatch[data-swatch='maintenance'] { background: var(--cafe-background-filled); }
+.swatch[data-swatch='awaiting'] { background: var(--cafe-background-filled); }
 .swatch[data-swatch='selected'] { border-color: var(--cafe-border-focus); background: var(--cafe-background-primary-light); }

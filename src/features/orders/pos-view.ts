@@ -141,31 +141,56 @@ export const draftUnits = (draft: Draft) => draft.lines.reduce((sum, line) => su
 /** "Món mới (tạm tính)": the only amount the client computes (D6); the server confirms prices. */
 export const draftEstimate = (draft: Draft) => draft.lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
 
-// Sent lines (R8a).
-
-export type SentLineChange = { quantity: number; disabled: boolean };
+// Sent lines and cancellation (BL-062 X2–X7, replacing BL-058 R8a).
 
 /**
- * − and remove for a sent line with unprepared units on an order the server lets us change; null
- * hides both. "Remove" sets the lowest allowed quantity. While a change of the line is in flight,
- * both are disabled: the request carries an absolute quantity.
+ * − and remove for a sent line with unprepared units on an order the server lets us cancel from;
+ * null hides both. Each opens the cancellation dialog with its starting quantity: − one unit, remove
+ * the whole unprepared remainder (X7). The dialog blocks repeated clicks, so there is no pending state.
  */
 export function sentLineActions(
   order: Pick<Order, 'allowedActions'>,
-  item: Pick<OrderItem, 'quantity' | 'minQuantity'>,
-  pending: boolean,
-): { decrease: SentLineChange; remove: SentLineChange } | null {
-  if (!order.allowedActions.includes('CHANGE_ITEMS') || item.quantity <= item.minQuantity) return null;
+  item: Pick<OrderItem, 'remainingQuantity'>,
+): { decrease: number; remove: number } | null {
+  if (!order.allowedActions.includes('CANCEL_ITEMS') || item.remainingQuantity < 1) return null;
+  return { decrease: 1, remove: item.remainingQuantity };
+}
+
+/** "Hủy đơn" for an open order; when the server does not offer it, every blocker says why (X6). */
+export function cancelOrderState(order: Pick<Order, 'status' | 'allowedActions' | 'cancelBlockers'>) {
+  const disabled = !order.allowedActions.includes('CANCEL_ORDER');
   return {
-    decrease: { quantity: item.quantity - 1, disabled: pending },
-    remove: { quantity: item.minQuantity, disabled: pending },
+    visible: order.status === 'OPEN',
+    disabled,
+    reasonKeys: disabled ? order.cancelBlockers.map((blocker) => `orders.cancel.blockers.${blocker}`) : [],
   };
 }
 
-/** Status text of a sent line: "Chưa làm", "1/2 đã làm", "Đã làm", "Đã hủy". */
-export function lineStatusView(item: Pick<OrderItem, 'status' | 'quantity' | 'preparedQuantity' | 'cancelledQuantity'>): { key: string; values: Record<string, number> } {
+/** Quick reasons that fill the reason field and stay editable (X2). */
+export const cancelQuickReasons = ['changedMind', 'enteredWrong'] as const;
+export const maxCancelReasonLength = 255;
+
+/**
+ * X2/X4: the dialog's own checks before sending. `quantity` is null for the order dialog; `max` is the
+ * line's unprepared remainder from the server. The server checks both again.
+ */
+export function cancelFormState({ quantity, max = 0, reason }: { quantity: number | null; max?: number; reason: string }) {
+  const quantityValid = quantity === null || (Number.isInteger(quantity) && quantity >= 1 && quantity <= max);
+  const trimmed = reason.trim();
+  const reasonKey = trimmed === '' ? 'orders.cancel.reason.required' : trimmed.length > maxCancelReasonLength ? 'orders.cancel.reason.tooLong' : null;
+  return { quantityValid, reasonKey, disabled: !quantityValid || reasonKey !== null };
+}
+
+/** The new order total shown in the item dialog, like the draft estimate (D6); the server confirms it. */
+export function totalAfterCancel(order: { amounts: Pick<Order['amounts'], 'total'> }, item: Pick<OrderItem, 'unitPrice'>, quantity: number) {
+  return Math.max(0, order.amounts.total - quantity * item.unitPrice);
+}
+
+/** Status text of a sent line: "Chưa làm", "1/2 đã làm", "Đã làm", "Đã hủy", "Đang chờ hoàn", "Đã hoàn" (F19). */
+export function lineStatusView(item: Pick<OrderItem, 'status' | 'preparedQuantity' | 'remainingQuantity'>): { key: string; values: Record<string, number> } {
   if (item.status === 'PENDING' && item.preparedQuantity > 0) {
-    return { key: 'orders.lineStatus.partial', values: { prepared: item.preparedQuantity, total: item.quantity - item.cancelledQuantity } };
+    // Units to make: held and refunded units are not counted (F19).
+    return { key: 'orders.lineStatus.partial', values: { prepared: item.preparedQuantity, total: item.preparedQuantity + item.remainingQuantity } };
   }
   return { key: `orders.lineStatus.${item.status}`, values: {} };
 }

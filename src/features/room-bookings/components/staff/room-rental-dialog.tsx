@@ -4,12 +4,13 @@ import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { liveRoomsEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useRoomRental } from '../../hooks/use-room-rental';
 import { useConfirmRoomReady } from '../../hooks/use-room-rental-mutations';
 import {
-  checkoutResultView, rentalDialogButtons, rentalStatusKey, type RentalActionResult, type RentalButtonId,
+  checkoutResultView, rentalDialogButtons, rentalStatusKey, withoutRentalControls, type RentalActionResult, type RentalButtonId,
 } from '../../rental-view';
 import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
 import type { RoomRental } from '../../schemas/room-rental.schema';
@@ -117,7 +118,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
               onClick: () => router.push(paymentPath(rental.order!.id, 'rental', true)),
               buttonProps: { variant: 'default' },
             }] : []),
-            ...rentalDialogButtons(rental).map((button) => ({
+            ...withoutRentalControls(rentalDialogButtons(rental), liveRoomsEnabled).map((button) => ({
               id: button.id,
               label: t(button.id === 'pay' && checkedOutNow ? 'roomBookings.rental.payNow' : buttonLabels[button.id]),
               reasonKey: button.reasonKey,

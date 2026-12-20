@@ -71,6 +71,16 @@ export function bookingDialogButtons(booking: RoomBooking): DialogButton<Booking
   ];
 }
 
+const cancelAndNoShow: ReadonlySet<string> = new Set(['cancel', 'markNoShow']);
+
+/**
+ * While the backend serves rooms (NEXT_PUBLIC_LIVE_ROOMS), check-in, rentals, extension, transfer, checkout and
+ * readiness have no endpoints: only cancel and no-show stay. Pass the flag in; this file never reads it.
+ */
+export function withoutRentalControls<Button extends { id: string }>(buttons: Button[], live: boolean): Button[] {
+  return live ? buttons.filter((button) => cancelAndNoShow.has(button.id)) : buttons;
+}
+
 const primaryButtons: ReadonlySet<string> = new Set(['checkIn', 'checkOut', 'confirmReady']);
 
 /**

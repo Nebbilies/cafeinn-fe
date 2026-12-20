@@ -6,3 +6,10 @@ export const publicEnvironment = {
     process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1',
   ).replace(/\/+$/, ''),
 };
+
+/**
+ * Serves study rooms, availability and bookings (BL-054 to BL-056) from the backend instead of the fixture.
+ * Off by default. Check-in, rentals and checkout (BL-057) have no endpoints yet, so their controls are
+ * hidden while it is on. Read it in the API layer and in those BL-057 controls only.
+ */
+export const liveRoomsEnabled = process.env.NEXT_PUBLIC_LIVE_ROOMS === 'true';

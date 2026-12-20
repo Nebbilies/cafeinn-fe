@@ -3,15 +3,23 @@ import { ApiError } from '../../../shared/api/api-error.ts';
 import {
   moveTargetReasonSchema, readyBlockerSchema, type MoveTargetReason, type ReadyBlocker,
 } from '../schemas/room-rental.schema.ts';
-import type { RoomBookingListCriteria } from '../types/room-booking.types.ts';
+import type { AvailabilityCriteria, RoomBookingListCriteria } from '../types/room-booking.types.ts';
 import { getRoomAvailability } from './public-room-bookings.api.ts';
 import { getRoomBooking, getRoomSchedule, listRoomBookings } from './staff-room-bookings.api.ts';
 
+type RoomSlotCriteria = {
+  audience: 'guest' | 'staff';
+  date: string;
+  guestCount: number;
+  roomId: number;
+  window: NonNullable<AvailabilityCriteria['window']> | null;
+};
+
 export const roomBookingKeys = {
   availability: ['public', 'room-availability'] as const,
-  availabilityFor: (date: string, guestCount: number) => [...roomBookingKeys.availability, date, guestCount] as const,
+  availabilityFor: (criteria: AvailabilityCriteria) => [...roomBookingKeys.availability, criteria] as const,
   schedule: ['private', 'room-schedule'] as const,
-  scheduleFor: (date: string, guestCount: number) => [...roomBookingKeys.schedule, date, guestCount] as const,
+  scheduleFor: (criteria: AvailabilityCriteria) => [...roomBookingKeys.schedule, criteria] as const,
   bookings: ['private', 'room-bookings'] as const,
   list: (criteria: RoomBookingListCriteria) => [...roomBookingKeys.bookings, 'list', criteria] as const,
   detail: (id: number) => [...roomBookingKeys.bookings, 'detail', id] as const,
@@ -20,19 +28,41 @@ export const roomBookingKeys = {
 // Availability is advisory and changes as others book: refresh often, keep the grid while refetching.
 const scheduleCache = { staleTime: 15_000, refetchInterval: 60_000, placeholderData: keepPreviousData, retry: false } as const;
 
-export function roomAvailabilityQueryOptions(date: string, guestCount: number) {
+export function roomAvailabilityQueryOptions(criteria: AvailabilityCriteria) {
   return queryOptions({
-    queryKey: roomBookingKeys.availabilityFor(date, guestCount),
-    queryFn: ({ signal }) => getRoomAvailability({ date, guestCount }, signal),
+    queryKey: roomBookingKeys.availabilityFor(criteria),
+    queryFn: ({ signal }) => getRoomAvailability(criteria, signal),
     ...scheduleCache,
   });
 }
 
-export function roomScheduleQueryOptions(date: string, guestCount: number) {
+export function roomScheduleQueryOptions(criteria: AvailabilityCriteria) {
   return queryOptions({
-    queryKey: roomBookingKeys.scheduleFor(date, guestCount),
-    queryFn: ({ signal }) => getRoomSchedule({ date, guestCount }, signal),
+    queryKey: roomBookingKeys.scheduleFor(criteria),
+    queryFn: ({ signal }) => getRoomSchedule(criteria, signal),
     ...scheduleCache,
+  });
+}
+
+export function roomSlotQueryOptions({ audience, date, guestCount, roomId, window }: RoomSlotCriteria) {
+  const getPage = audience === 'guest' ? getRoomAvailability : getRoomSchedule;
+  const rootKey = audience === 'guest' ? roomBookingKeys.availability : roomBookingKeys.schedule;
+
+  return queryOptions({
+    queryKey: [...rootKey, 'slot', { date, guestCount, roomId, window }] as const,
+    enabled: roomId > 0 && window !== null,
+    staleTime: scheduleCache.staleTime,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      // A time filter removes busy rooms, so a room's calendar page can change.
+      for (let page = 1; ; page += 1) {
+        signal.throwIfAborted();
+        const data = await getPage({ date, guestCount, window, page, pageSize: 50 }, signal);
+        const room = data.items.find((item) => item.id === roomId);
+        if (room) return { data, room };
+        if (page >= data.pagination.totalPages) return null;
+      }
+    },
   });
 }
 
@@ -55,9 +85,13 @@ export function roomBookingDetailQueryOptions(id: number) {
 }
 
 const knownErrorCodes = new Set([
-  'ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'GUEST_OVERLAP', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE', 'BELOW_MINIMUM_DURATION',
-  'OTP_INVALID', 'OTP_EXPIRED', 'OTP_ATTEMPTS_EXCEEDED', 'EMAIL_SEND_FAILED', 'BOOKING_NOT_CANCELLABLE', 'BOOKING_NOT_FOUND',
-  'LOOKUP_EXPIRED', 'VALIDATION_ERROR',
+  // Backend codes of bookings (B8, B9)
+  'ROOM_UNAVAILABLE', 'ROOM_NOT_FOUND', 'BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED', 'BOOKING_CONFLICT',
+  // The rental flow (BL-057) keeps its own fixture codes until it is integrated
+  'SLOT_CONFLICT', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE',
+  // Guest verification and management (K1–K8)
+  'VERIFICATION_INVALID', 'VERIFICATION_EXPIRED', 'BOOKING_ACCESS_REQUIRED', 'RATE_LIMITED', 'ORIGIN_REJECTED',
+  'ROOM_BOOKING_VERIFICATION_UNAVAILABLE', 'EMAIL_SEND_FAILED', 'BOOKING_NOT_CANCELLABLE', 'BOOKING_NOT_FOUND', 'INVALID_INPUT',
   // BL-057 rentals
   'CHECK_IN_NOT_ALLOWED', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_FOUND', 'RENTAL_NOT_IN_USE', 'INVALID_EXTENSION',
   'MOVE_TARGET_UNAVAILABLE', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED',
@@ -69,7 +103,7 @@ const knownErrorCodes = new Set([
 export const rentalDataErrorCodes = new Set(['SLOT_CONFLICT', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_IN_USE', 'MOVE_TARGET_UNAVAILABLE', 'CHECK_IN_NOT_ALLOWED']);
 
 /** Errors that mean the chosen slot is no longer bookable: the guest must pick again. */
-export const slotErrorCodes = new Set(['ROOM_UNAVAILABLE', 'SLOT_CONFLICT', 'GUEST_OVERLAP', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE', 'BELOW_MINIMUM_DURATION']);
+export const slotErrorCodes = new Set(['ROOM_UNAVAILABLE', 'ROOM_NOT_FOUND', 'BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED']);
 
 /** Translation key for an API error; unknown errors fall back to a generic message. */
 export function roomBookingErrorKey(error: unknown): string {
@@ -97,10 +131,4 @@ export function errorReadyBlockers(error: unknown): ReadyBlocker[] {
   if (!(error instanceof ApiError) || !('readyBlockers' in error)) return [];
   const parsed = readyBlockerSchema.array().safeParse(error.readyBlockers);
   return parsed.success ? parsed.data : [];
-}
-
-/** Attempts left after a wrong verification code, when the error reports it. */
-export function remainingAttempts(error: unknown): number | null {
-  if (!(error instanceof ApiError) || !('remainingAttempts' in error)) return null;
-  return typeof error.remainingAttempts === 'number' ? error.remainingAttempts : null;
 }

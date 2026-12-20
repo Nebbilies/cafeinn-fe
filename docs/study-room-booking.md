@@ -1,6 +1,6 @@
 # Study room availability and booking (BL-055, BL-056)
 
-Status: UI implemented with a fixture-backed API adapter on 2026-12-04. No HTTP calls are made for rooms or bookings; data lives in an in-memory store in the browser and resets on reload. Business values the backend must own are listed under [Backend gaps](#backend-gaps).
+Status: UI implemented with a fixture-backed API adapter on 2026-12-04. *Since 2026-12-19 availability (paged rooms with half-hour cells), staff bookings (backend names, a cancel reason) and the guest verification flow (challenge, management token) follow the backend, and `NEXT_PUBLIC_LIVE_ROOMS=true` sends them over HTTP; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md), V1–V10, B1–B14 and K1–K9. The live checks were not run (see its verification).* With the switch off, no HTTP calls are made for rooms or bookings; data lives in an in-memory store in the browser and resets on reload. Business values the backend must own are listed under [Backend gaps](#backend-gaps).
 
 ## Scope
 

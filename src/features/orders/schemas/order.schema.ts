@@ -13,8 +13,11 @@ const roomRef = z.object({ id, code: z.string(), name: z.string() });
 export const serviceTypeSchema = z.enum(['DINE_IN', 'STUDY_ROOM', 'TAKEAWAY']);
 export const orderStatusSchema = z.enum(['OPEN', 'PAID', 'CANCELLED']);
 export const menuItemStatusSchema = z.enum(['AVAILABLE', 'OUT_OF_STOCK', 'DISCONTINUED']);
-export const orderItemStatusSchema = z.enum(['PENDING', 'PREPARED', 'CANCELLED']);
-export const orderActionSchema = z.enum(['ADD_ITEMS', 'CHANGE_ITEMS', 'PAY']);
+/** REFUND_HELD and REFUNDED (BL-062 F19): nothing left to prepare, no prepared unit, and units on hold or refunded. */
+export const orderItemStatusSchema = z.enum(['PENDING', 'PREPARED', 'CANCELLED', 'REFUND_HELD', 'REFUNDED']);
+export const orderActionSchema = z.enum(['ADD_ITEMS', 'CANCEL_ITEMS', 'CANCEL_ORDER', 'PAY', 'REQUEST_REFUND']);
+/** Why "Hủy đơn" is not offered (BL-062 X3, X6). */
+export const cancelBlockerSchema = z.enum(['ITEMS_PREPARED', 'OTHER_CHARGES', 'PAYMENT_IN_PROGRESS']);
 /** Derived by the server from the order and its collections (BL-060 D6). */
 export const orderPaymentStateSchema = z.enum(['UNPAID', 'AWAITING_BANK', 'NEEDS_RECONCILIATION', 'PAID', 'CANCELLED']);
 
@@ -73,6 +76,9 @@ export const orderItemSchema = z.object({
   preparedQuantity: count,
   cancelledQuantity: count,
   remainingQuantity: count,
+  /** F19: unprepared units on hold for a refund, and refunded ones. The live preparation API does not send them. */
+  refundHeldQuantity: count.default(0),
+  refundedQuantity: count.default(0),
   minQuantity: count,
   unitPrice: money,
   amount: money,
@@ -81,7 +87,7 @@ export const orderItemSchema = z.object({
   status: orderItemStatusSchema,
 }).refine(
   (item) => item.preparedQuantity + item.cancelledQuantity <= item.quantity
-    && item.remainingQuantity === item.quantity - item.preparedQuantity - item.cancelledQuantity
+    && item.remainingQuantity === item.quantity - item.preparedQuantity - item.cancelledQuantity - item.refundHeldQuantity - item.refundedQuantity
     && item.minQuantity === item.preparedQuantity + item.cancelledQuantity,
   { message: 'Inconsistent line counts' },
 );
@@ -98,9 +104,11 @@ export const orderSchema = z.object({
   shiftId: id.nullable(),
   items: z.array(orderItemSchema),
   surcharges: z.array(z.object({ id, label: z.string(), unitPrice: money, quantity: z.number().int().positive(), amount: money })),
-  amounts: z.object({ items: money, surcharges: money, roomCharge: money, total: money, paid: money, due: money }),
+  /** `refunded`: completed refunds; they never change `total`, `paid` or `due` (F16). */
+  amounts: z.object({ items: money, surcharges: money, roomCharge: money, total: money, paid: money, due: money, refunded: money }),
   preparation: z.object({ pendingUnits: count, preparedUnits: count, cancelledUnits: count }),
   allowedActions: z.array(orderActionSchema),
+  cancelBlockers: z.array(cancelBlockerSchema),
 });
 
 export const placeOrderResultSchema = z.object({ order: orderSchema, created: z.boolean() });
@@ -111,6 +119,7 @@ export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export type MenuItemStatus = z.infer<typeof menuItemStatusSchema>;
 export type OrderItemStatus = z.infer<typeof orderItemStatusSchema>;
 export type OrderAction = z.infer<typeof orderActionSchema>;
+export type CancelBlocker = z.infer<typeof cancelBlockerSchema>;
 export type OrderPaymentState = z.infer<typeof orderPaymentStateSchema>;
 export type MenuCategory = z.infer<typeof menuCategorySchema>;
 export type MenuItem = z.infer<typeof menuItemSchema>;
@@ -132,3 +141,5 @@ export type OrderContext =
   | { serviceType: 'STUDY_ROOM'; rentalId: number }
   | { serviceType: 'TAKEAWAY' };
 export type NewOrderLine = { menuItemId: number; quantity: number; notes: string | null };
+export type CancelItemInput = { quantity: number; reason: string; requestId: string };
+export type CancelOrderInput = { reason: string; requestId: string };

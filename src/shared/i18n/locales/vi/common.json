@@ -199,14 +199,16 @@
       "code-asc": "Mã phòng (tăng dần)",
       "code-desc": "Mã phòng (giảm dần)",
       "name-asc": "Tên phòng (A–Z)",
+      "name-desc": "Tên phòng (Z–A)",
       "capacity-asc": "Sức chứa (tăng dần)",
       "capacity-desc": "Sức chứa (giảm dần)",
-      "rate-asc": "Giá / giờ (tăng dần)",
-      "rate-desc": "Giá / giờ (giảm dần)"
+      "hourlyRate-asc": "Giá / giờ (tăng dần)",
+      "hourlyRate-desc": "Giá / giờ (giảm dần)"
     },
     "filter": "Bộ lọc",
     "filterWithCount": "Bộ lọc ({{count}})",
     "filterSummary": "Sức chứa: {{capacity}} · Trạng thái: {{status}}",
+    "filterSummaryStatus": "Trạng thái: {{status}}",
     "all": "Tất cả",
     "clearFilters": "Xóa lọc",
     "columns": {
@@ -227,37 +229,98 @@
       "delete": "Xóa"
     },
     "rowAction": "{{action}} {{name}}",
-    "deleteLocked": "Phòng đã có lịch sử sử dụng nên không thể xóa.",
     "empty": "Không có phòng phù hợp.",
     "fields": {
+      "code": "Mã phòng",
       "name": "Tên phòng",
       "capacity": "Sức chứa",
       "hourlyRate": "Giá / giờ (đ)",
+      "minimumDuration": "Thời gian thuê tối thiểu (phút)",
       "amenities": "Tiện ích"
     },
     "errors": {
+      "codeRequired": "Vui lòng nhập mã phòng.",
+      "codeTooLong": "Mã phòng tối đa 10 ký tự.",
       "nameRequired": "Vui lòng nhập tên phòng.",
       "nameTooLong": "Tên phòng tối đa 50 ký tự.",
       "capacityInvalid": "Sức chứa phải là số nguyên từ 1 đến 255.",
       "hourlyRateInvalid": "Giá / giờ phải là số nguyên không âm.",
+      "minimumDurationInvalid": "Thời gian tối thiểu phải là số phút nguyên từ 1 đến 65535.",
       "amenitiesTooLong": "Tiện ích tối đa 200 ký tự."
     },
     "createTitle": "Thêm phòng",
     "editTitle": "Sửa phòng học",
-    "detailTitle": "Chi tiết bản ghi",
-    "maintenanceTitle": "Phòng tạm ngừng hoạt động",
-    "needsAction": "Cần xử lý",
-    "maintenanceNotice": "{{code}} tạm ngừng nhận đặt. Kiểm tra lịch bị ảnh hưởng trước khi mở lại.",
+    "detailTitle": "Chi tiết phòng",
     "reopen": "Đánh dấu hoạt động lại",
     "deleteTitle": "Xóa bản ghi?",
-    "deleteNotice": "Chỉ xóa dữ liệu chưa được sử dụng. Thao tác này không áp dụng cho lịch sử giao dịch.",
+    "deleteNotice": "Phòng bị xóa khỏi danh sách và lịch; mã phòng vẫn được giữ lại. Phòng đã có lịch sử thuê, lịch đặt sắp tới hoặc tiền chưa thanh toán sẽ không xóa được.",
     "save": "Lưu",
     "cancel": "Hủy",
     "back": "Quay lại",
     "close": "Đóng",
     "saved": "Đã lưu thay đổi.",
     "deleted": "Đã xóa phòng.",
-    "paginationLabel": "Phân trang danh sách phòng"
+    "paginationLabel": "Phân trang danh sách phòng",
+    "apiErrors": {
+      "generic": "Chưa thực hiện được. Thử lại sau.",
+      "INVALID_INPUT": "Thông tin chưa hợp lệ. Kiểm tra lại các ô đã nhập.",
+      "FORBIDDEN": "Bạn không có quyền quản lý phòng học.",
+      "RATE_LIMITED": "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.",
+      "ROOM_CODE_EXISTS": "Mã phòng đã được dùng, kể cả bởi phòng đã xóa.",
+      "ROOM_NOT_FOUND": "Không tìm thấy phòng. Danh sách đã được tải lại.",
+      "ROOM_IN_USE": "Phòng đang có khách thuê nên không thể xóa.",
+      "ROOM_HAS_FUTURE_BOOKING": "Phòng còn lịch đặt chưa diễn ra nên không thể xóa.",
+      "ROOM_HAS_OUTSTANDING_CHARGE": "Phòng còn tiền thuê chưa thanh toán nên không thể xóa.",
+      "ROOM_HAS_RENTAL_HISTORY": "Phòng đã có lịch sử thuê nên không thể xóa.",
+      "ROOM_ALREADY_IN_MAINTENANCE": "Phòng đã tạm ngừng hoạt động.",
+      "ROOM_NOT_IN_MAINTENANCE": "Phòng không ở trạng thái tạm ngừng. Danh sách đã được tải lại.",
+      "ROOM_MAINTENANCE_PLAN_CHANGED": "Các lịch đặt của phòng vừa thay đổi. Kiểm tra lại cách xử lý rồi xác nhận lại.",
+      "BOOKING_NOT_RESOLVABLE": "Một lịch đặt không còn xử lý được. Kiểm tra lại rồi xác nhận lại.",
+      "ROOM_CAPACITY_EXCEEDED": "Một phòng nhận không đủ sức chứa cho khách.",
+      "BOOKING_SLOT_TAKEN": "Một phòng nhận đã có lịch trong khung giờ đó.",
+      "ROOM_UNAVAILABLE": "Một phòng nhận không còn nhận đặt.",
+      "BOOKING_POLICY_INVALID": "Cấu hình đặt phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên hệ thống."
+    },
+    "duration": {
+      "minutes": "{{count}} phút",
+      "hours": "{{count}} giờ",
+      "hoursMinutes": "{{hours}} giờ {{minutes}} phút"
+    },
+    "loading": "Đang tải danh sách phòng…",
+    "retry": "Thử lại",
+    "maintenanceStatusNote": "Phòng đang tạm ngừng hoạt động.",
+    "maintenance": {
+      "enter": "Tạm ngừng hoạt động",
+      "title": "Tạm ngừng hoạt động",
+      "intro": "Phòng {{code}} sẽ ngừng nhận đặt ngay khi xác nhận. Mỗi lịch đặt đang giữ phòng cần được chuyển sang phòng khác hoặc hủy.",
+      "noBookings": "Không có lịch đặt nào đang giữ phòng này.",
+      "guests": "{{count}} khách",
+      "noEmail": "Khách không có email. Hãy gọi {{phone}} sau khi xác nhận.",
+      "choiceLabel": "Xử lý lịch của {{name}}",
+      "transfer": "Chuyển phòng",
+      "cancel": "Hủy",
+      "targetRoom": "Phòng nhận",
+      "targetPlaceholder": "Chọn phòng",
+      "reason": "Lý do hủy",
+      "quickReasons": {
+        "broken": "Phòng hỏng",
+        "repair": "Phòng đang sửa chữa"
+      },
+      "rentalsTitle": "Phòng đang có khách thuê",
+      "rentalsHint": "Hãy hoàn tất lượt thuê trước khi tạm ngừng phòng.",
+      "blocked": {
+        "RENTAL_ACTIVE": "Không thể tạm ngừng khi phòng đang có khách thuê.",
+        "CHOICE_MISSING": "Chọn cách xử lý cho từng lịch đặt.",
+        "TARGET_MISSING": "Chọn phòng nhận cho lịch cần chuyển.",
+        "REASON_MISSING": "Nhập lý do cho lịch cần hủy.",
+        "REASON_TOO_LONG": "Lý do tối đa 255 ký tự."
+      },
+      "confirm": "Xác nhận tạm ngừng",
+      "done": "Phòng {{code}} đã tạm ngừng hoạt động.",
+      "callTitle": "Gọi cho các khách không có email",
+      "wasCancelled": "đã hủy lịch",
+      "wasMoved": "đã chuyển sang phòng {{room}}"
+    }
   },
   "foundations": {
     "colorScheme": "Giao diện",
@@ -923,17 +986,16 @@
     "guests": "{{count}} người",
     "grid": {
       "room": "Phòng",
-      "maintenance": "Bảo trì · Không khả dụng",
       "label": "Lịch phòng ngày {{date}}",
       "loading": "Đang tải lịch phòng…",
       "error": "Không tải được lịch phòng.",
       "retry": "Thử lại",
-      "noRooms": "Không có phòng phù hợp với {{count}} người. Hãy giảm số người."
+      "noRooms": "Không có phòng phù hợp với {{count}} người. Hãy giảm số người.",
+      "pages": "Các trang phòng"
     },
     "cell": {
       "free": "Trống",
       "busy": "Bận",
-      "maintenance": "Bảo trì",
       "past": "Đã qua",
       "current": "Bây giờ"
     },
@@ -941,7 +1003,6 @@
       "label": "Chú giải lịch phòng",
       "free": "Trống",
       "busy": "Bận",
-      "maintenance": "Bảo trì",
       "selected": "Đang chọn",
       "held": "Đã đặt",
       "in-use": "Đang dùng",
@@ -957,13 +1018,14 @@
     "selection": {
       "none": "Chưa chọn khung giờ",
       "instruction": "Chọn ô bắt đầu và ô cuối trên cùng một phòng.",
-      "detail": "{{duration}} · Giá dự kiến {{price}}",
+      "loadingPrice": "Đang lấy giá…",
+      "priceError": "Chưa lấy được giá cho khung giờ này.",
+      "minimumCharge": "Tính tiền theo tối thiểu {{duration}}",
       "clear": "Bỏ chọn",
       "continue": "Tiếp tục",
       "errors": {
         "UNAVAILABLE_CELL": "Ô này không thể chọn. Hãy chọn một ô trống.",
-        "RANGE_UNAVAILABLE": "Khung giờ có ô đã bận, bảo trì hoặc đã qua. Hãy chọn lại.",
-        "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng. Hãy chọn dài hơn."
+        "RANGE_UNAVAILABLE": "Khung giờ có ô đã bận, bảo trì hoặc đã qua. Hãy chọn lại."
       }
     },
     "duration": {
@@ -984,6 +1046,7 @@
       "referenceRate": "Đơn giá tham khảo",
       "perHour": "{{amount}} / giờ",
       "estimate": "Giá dự kiến",
+      "cancelBy": "Hạn hủy trực tuyến",
       "booking": "Lượt đặt",
       "room": "Phòng",
       "contact": "Người đặt",
@@ -1017,7 +1080,12 @@
     "cancel": {
       "title": "Hủy đặt phòng?",
       "confirm": "Xác nhận hủy",
-      "action": "Hủy đặt phòng"
+      "action": "Hủy đặt phòng",
+      "reason": "Lý do hủy",
+      "quickReasons": {
+        "customerCancelled": "Khách báo hủy",
+        "bookedByMistake": "Đặt nhầm"
+      }
     },
     "status": {
       "HELD": "Đã đặt",
@@ -1034,19 +1102,18 @@
       "generic": "Không thực hiện được. Thử lại sau.",
       "ROOM_UNAVAILABLE": "Phòng đang bảo trì hoặc không còn nhận đặt. Chọn phòng khác.",
       "SLOT_CONFLICT": "Khung giờ vừa có người đặt. Chọn khung giờ khác.",
-      "GUEST_OVERLAP": "Khách đã có lượt đặt trùng khung giờ này.",
       "CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
       "INVALID_TIME_RANGE": "Khung giờ không hợp lệ hoặc đã qua. Chọn lại.",
-      "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng.",
-      "OTP_INVALID": "Mã xác thực không đúng.",
-      "OTP_EXPIRED": "Mã xác thực đã hết hạn. Gửi lại mã.",
-      "OTP_ATTEMPTS_EXCEEDED": "Nhập sai quá số lần cho phép. Gửi lại mã mới.",
       "EMAIL_SEND_FAILED": "Không gửi được email. Thử lại sau.",
       "BOOKING_NOT_CANCELLABLE": "Lượt đặt này không còn hủy được.",
       "BOOKING_NOT_FOUND": "Không tìm thấy lượt đặt.",
-      "LOOKUP_EXPIRED": "Phiên tra cứu đã hết hạn. Xác thực email lại.",
-      "VALIDATION_ERROR": "Thông tin chưa hợp lệ. Kiểm tra lại.",
-      "remainingAttempts": "Còn {{count}} lần thử.",
+      "VERIFICATION_INVALID": "Mã xác thực không đúng hoặc đã hết lượt thử. Nhập lại hoặc gửi mã mới.",
+      "VERIFICATION_EXPIRED": "Mã xác thực đã hết hạn. Gửi lại mã mới.",
+      "BOOKING_ACCESS_REQUIRED": "Phiên tra cứu đã hết hạn. Xác thực email lại bằng mã mới.",
+      "RATE_LIMITED": "Bạn thao tác quá nhanh. Chờ khoảng một phút rồi thử lại.",
+      "ORIGIN_REJECTED": "Chưa thể gửi mã lúc này. Thử lại sau.",
+      "ROOM_BOOKING_VERIFICATION_UNAVAILABLE": "Chưa thể gửi mã lúc này. Thử lại sau.",
+      "INVALID_INPUT": "Thông tin chưa hợp lệ. Kiểm tra lại.",
       "CHECK_IN_NOT_ALLOWED": "Lượt đặt không còn nhận phòng được: sai trạng thái hoặc ngoài giờ nhận phòng.",
       "ROOM_OCCUPIED": "Phòng đang có khách.",
       "ROOM_NOT_READY": "Phòng chưa được xác nhận sẵn sàng.",
@@ -1056,7 +1123,12 @@
       "MOVE_TARGET_UNAVAILABLE": "Phòng mới không còn nhận được khách. Chọn phòng khác.",
       "ROOM_NOT_READY_TO_CONFIRM": "Chưa thể xác nhận phòng sẵn sàng.",
       "CHECKOUT_FAILED": "Không ghi được việc trả phòng. Thử lại.",
-      "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Cần mở ca để tạo đơn cho tiền phòng."
+      "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Cần mở ca để tạo đơn cho tiền phòng.",
+      "ROOM_NOT_FOUND": "Không tìm thấy phòng này.",
+      "BOOKING_SLOT_TAKEN": "Khung giờ vừa có người đặt. Chọn khung giờ khác.",
+      "CUSTOMER_BOOKING_CONFLICT": "Khách đã có lượt đặt trùng khung giờ này.",
+      "ROOM_CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
+      "BOOKING_CONFLICT": "Hệ thống đang bận, thử lại."
     },
     "staff": {
       "scheduleTitle": "Lịch phòng học",
@@ -1069,6 +1141,7 @@
       "actionsTitle": "Chi tiết lượt thuê",
       "markNoShow": "Đánh dấu không đến",
       "noActions": "Lượt đặt này không còn thao tác nào.",
+      "checkInUnavailable": "Nhận phòng chưa dùng được với hệ thống thật. Bạn vẫn có thể hủy đặt phòng hoặc đánh dấu không đến.",
       "outsideWindow": "Chỉ đặt được từ hôm nay đến 6 ngày tới.",
       "heldBlock": "{{code}} · {{name}} · {{time}}. Mở chi tiết"
     },
@@ -1117,7 +1190,6 @@
         "OUTSIDE_WINDOW": "Ngày này nằm ngoài thời gian nhận đặt phòng.",
         "PAST": "Khung giờ này đã bắt đầu hoặc đã qua.",
         "UNAVAILABLE": "Khung giờ này vừa có người đặt hoặc phòng đang bảo trì.",
-        "BELOW_MINIMUM_DURATION": "Khung giờ ngắn hơn thời lượng tối thiểu của phòng.",
         "CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
         "NOT_FOUND": "Không tìm thấy phòng phù hợp với số người đã chọn."
       }
@@ -1131,12 +1203,16 @@
       "back": "Quay lại",
       "resend": "Gửi lại mã",
       "submit": "Xác thực và tiếp tục",
-      "resent": "Đã gửi mã mới. Mã cũ không còn dùng được."
+      "resent": "Đã gửi mã mới. Mã cũ không còn dùng được.",
+      "conditions": "Giữ chỗ {{hold}} phút sau giờ bắt đầu. Hủy trực tuyến được đến {{cancel}} phút trước giờ bắt đầu.",
+      "resendIn": "Gửi lại mã sau {{seconds}} giây"
     },
     "lookup": {
       "title": "Tra cứu lượt đặt",
       "description": "Xác thực email để xem thông tin của bạn.",
       "emailHeading": "Email đặt chỗ",
+      "loading": "Đang tải lượt đặt…",
+      "loadError": "Chưa tải được lượt đặt.",
       "sendCode": "Gửi mã xác thực",
       "resultFor": "Lượt đặt phòng của {{email}}",
       "empty": "Không có lượt đặt phòng nào với email này.",
@@ -1245,7 +1321,9 @@
         "toast": "Đã trả phòng · {{room}}"
       },
       "readyToast": "Phòng {{room}} đã sẵn sàng"
-    }
+    },
+    "bookedEstimateToast": "Đã đặt phòng · {{code}} · Tạm tính {{amount}}, giá chốt khi nhận phòng",
+    "belowMinimumNotice": "Khung giờ ngắn hơn thời lượng tối thiểu {{minutes}} phút của phòng: tiền phòng tính theo thời lượng tối thiểu."
   },
   "customer": {
     "nav": {
@@ -1278,6 +1356,8 @@
       "PENDING": "Chưa làm",
       "PREPARED": "Đã làm",
       "CANCELLED": "Đã hủy",
+      "REFUND_HELD": "Đang chờ hoàn",
+      "REFUNDED": "Đã hoàn",
       "partial": "{{prepared}}/{{total}} đã làm"
     },
     "ice": {
@@ -1311,7 +1391,10 @@
       "ORDER_NOT_FOUND": "Không tìm thấy đơn.",
       "ORDER_ITEM_NOT_FOUND": "Dòng món không còn trong đơn. Đơn đã được tải lại.",
       "ORDER_ALREADY_PAID": "Đơn đã thu tiền. Món mới sẽ vào đơn mới.",
-      "ORDER_CHANGE_NOT_ALLOWED": "Không giảm được phần món đã làm, đã hủy hoặc đơn đã thu. Dùng điều chỉnh hoặc hủy món.",
+      "ORDER_CHANGE_NOT_ALLOWED": "Đơn không còn thay đổi được. Đơn đã được tải lại.",
+      "ORDER_CANCELLED": "Đơn đã hủy. Không thay đổi được nữa.",
+      "CANCEL_QUANTITY_EXCEEDED": "Bếp vừa làm thêm món. Chỉ còn hủy được {{remaining}} phần chưa làm.",
+      "ORDER_NOT_CANCELLABLE": "Đơn không hủy được nữa. Đơn đã được tải lại.",
       "PAYMENT_PENDING": "Đơn đang chờ ngân hàng xác nhận chuyển khoản. Hủy mã QR hoặc chờ kết quả trước khi đổi món.",
       "PAYMENT_NEEDS_RECONCILIATION": "Đơn có khoản thu cần đối soát. Không đổi món cho tới khi đối soát xong.",
       "PREPARE_QUANTITY_INVALID": "Số lượng vượt phần còn phải làm. Dữ liệu đã được tải lại.",
@@ -1319,8 +1402,46 @@
       "PREPARATION_OPERATION_CONFLICT": "Mã thao tác không khớp với lần gửi trước.",
       "PREPARATION_SETTINGS_INVALID": "Ngưỡng cảnh báo chờ đang được cấu hình sai.",
       "PREPARATION_ORDER_NOT_FOUND": "Không tìm thấy đơn trong hàng chế biến.",
-      "VALIDATION_ERROR": "Dữ liệu chưa hợp lệ.",
+      "INVALID_INPUT": "Dữ liệu chưa hợp lệ.",
       "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này."
+    },
+    "cancel": {
+      "cancelItem": "Hủy món",
+      "cancelItemNamed": "Hủy món {{name}}",
+      "cancelOrder": "Hủy đơn",
+      "itemTitle": "Hủy món",
+      "orderTitle": "Hủy đơn",
+      "counts": {
+        "quantity": "Đã gọi",
+        "preparedQuantity": "Đã làm",
+        "cancelledQuantity": "Đã hủy",
+        "remainingQuantity": "Còn hủy được"
+      },
+      "quantity": "Số lượng hủy",
+      "quantityInvalid": "Nhập số nguyên từ 1 đến {{max}}.",
+      "nothingToCancel": "Món này không còn phần chưa làm. Phần đã làm: thu tiền rồi lập yêu cầu hoàn.",
+      "reason": {
+        "label": "Lý do hủy",
+        "required": "Nhập lý do hủy.",
+        "tooLong": "Lý do tối đa 255 ký tự."
+      },
+      "quickReasons": {
+        "label": "Lý do nhanh",
+        "changedMind": "Khách đổi ý",
+        "enteredWrong": "Nhập nhầm"
+      },
+      "newTotal": "Tổng đơn sau khi hủy",
+      "orderList": "Các món chưa làm sẽ bị hủy:",
+      "orderItem": "{{name}} × {{count}}",
+      "nothingLeft": "Đơn không còn món nào chưa làm.",
+      "contextStays": "Bàn hoặc phòng vẫn đang được sử dụng sau khi hủy đơn.",
+      "blockers": {
+        "ITEMS_PREPARED": "Không hủy được cả đơn vì có món đã làm. Thu tiền rồi lập yêu cầu hoàn.",
+        "OTHER_CHARGES": "Không hủy được cả đơn vì có phụ thu hoặc tiền phòng. Vẫn hủy được từng món.",
+        "PAYMENT_IN_PROGRESS": "Không hủy được vì đơn đang có khoản thu chờ xử lý. Xử lý thanh toán trước."
+      },
+      "back": "Quay lại",
+      "confirm": "Xác nhận hủy"
     },
     "detail": {
       "title": "Thông tin đơn",
@@ -1334,7 +1455,10 @@
       "quantity": "Số lượng",
       "preparedCount": "Đã làm {{count}}",
       "remainingCount": "Còn {{count}}",
-      "cancelledCount": "Hủy {{count}}"
+      "cancelledCount": "Hủy {{count}}",
+      "refundHeldCount": "Đang chờ hoàn {{count}}",
+      "refundedCount": "Đã hoàn {{count}}",
+      "refunded": "Đã hoàn {{amount}}"
     },
     "pos": {
       "title": "Nhập đơn tại quầy",
@@ -1445,9 +1569,8 @@
         "increase": "Tăng {{name}}",
         "edit": "Tùy chọn {{name}}",
         "remove": "Bỏ {{name}}",
-        "decreaseSent": "Giảm một phần chưa làm của {{name}}",
-        "removeSent": "Bỏ {{name}} khỏi đơn",
-        "removeUnprepared": "Bỏ phần chưa làm của {{name}}",
+        "decreaseSent": "Hủy một phần chưa làm của {{name}}",
+        "removeUnprepared": "Hủy phần chưa làm của {{name}}",
         "pay": "Thanh toán"
       }
     },
@@ -1478,6 +1601,7 @@
       "selectOrder": "Chọn đơn để xem chi tiết",
       "pendingUnits": "Còn {{count}} phần",
       "preparedUnits": "Đã làm {{count}} phần",
+      "refundHeldUnits": "{{count}} phần đang chờ hoàn",
       "waited": "Đã chờ {{duration}}",
       "deadline": "Hạn {{time}}",
       "overdueBy": "Quá hạn {{duration}}",
@@ -1497,6 +1621,7 @@
       "prepareAll": "Làm xong tất cả ({{count}})",
       "hint": "Cập nhật từng món hoặc phần còn lại của đơn.",
       "finished": "Đã làm xong phần còn lại. Chọn đơn tiếp hoặc xem đã làm.",
+      "onlyRefundHeld": "Phần còn lại đang chờ hoàn tiền, không cần làm.",
       "showPrepared": "Xem đã làm",
       "toast": {
         "prepared": "Đã cập nhật chế biến cho đơn {{code}}",

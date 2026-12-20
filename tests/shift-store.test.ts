@@ -44,9 +44,9 @@ test('S3 a negative or fractional top-up is refused and nothing changes', () => 
   const env = setupPayments('07:00', { shiftOpen: false });
   const before = dump(env);
   for (const topUp of [-1, 0.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2]) {
-    rejects(() => env.shifts.openShift({ previousShiftId: null, topUp, requestId: env.id() }), 'VALIDATION_ERROR');
+    rejects(() => env.shifts.openShift({ previousShiftId: null, topUp, requestId: env.id() }), 'INVALID_INPUT');
   }
-  rejects(() => env.shifts.openShift({ previousShiftId: null, topUp: 0, requestId: '' }), 'VALIDATION_ERROR');
+  rejects(() => env.shifts.openShift({ previousShiftId: null, topUp: 0, requestId: '' }), 'INVALID_INPUT');
   assert.equal(dump(env), before);
 });
 
@@ -165,7 +165,7 @@ test('S8 closing needs a counted amount and every unfinished item confirmed', ()
   env.tableOrder(2); // arrives after the form was loaded
   const before = dump(env);
   rejects(() => env.shifts.closeShift(1, input), 'BACKLOG_NOT_CONFIRMED', { closingPreview: env.shifts.getClosingPreview() });
-  for (const countedCash of [-1, 1.5, Number.NaN]) rejects(() => env.shifts.closeShift(1, closeInput(env, { countedCash })), 'VALIDATION_ERROR');
+  for (const countedCash of [-1, 1.5, Number.NaN]) rejects(() => env.shifts.closeShift(1, closeInput(env, { countedCash })), 'INVALID_INPUT');
   assert.equal(dump(env), before);
   // An item that was finished meanwhile does not block: it is simply no longer in the list.
   const closed = closedShiftSchema.parse(env.shifts.closeShift(1, closeInput(env, { countedCash: 0, backlogKeys: [...closeInput(env).backlogKeys, 'ORDER:999'] })));
@@ -180,7 +180,7 @@ test('S9 a difference in either direction needs an explanation; none is needed a
     for (const explanation of [null, '', '   ']) {
       rejects(() => env.shifts.closeShift(1, closeInput(env, { countedCash: 115_000 + difference, explanation })), 'EXPLANATION_REQUIRED');
     }
-    rejects(() => env.shifts.closeShift(1, closeInput(env, { countedCash: 115_000 + difference, explanation: 'x'.repeat(256) })), 'VALIDATION_ERROR');
+    rejects(() => env.shifts.closeShift(1, closeInput(env, { countedCash: 115_000 + difference, explanation: 'x'.repeat(256) })), 'INVALID_INPUT');
     assert.equal(dump(env), before);
     const closed = env.shifts.closeShift(1, closeInput(env, { countedCash: 115_000 + difference, explanation: '  Trả nhầm tiền thừa  ' }));
     assert.deepEqual([closed.difference, closed.explanation, closed.cash.expected, closed.countedCash], [difference, 'Trả nhầm tiền thừa', 115_000, 115_000 + difference]);
@@ -245,6 +245,6 @@ test('W1 a repeated request id returns the stored result; the same id for anothe
   const opened = env.shifts.openShift(opening);
   assert.deepEqual(env.shifts.openShift(opening), opened);
   assert.equal(env.pos.shift.shifts.length, 2);
-  rejects(() => env.shifts.openShift({ ...opening, previousShiftId: 2 }), 'VALIDATION_ERROR');
-  rejects(() => env.shifts.closeShift(2, input), 'VALIDATION_ERROR');
+  rejects(() => env.shifts.openShift({ ...opening, previousShiftId: 2 }), 'INVALID_INPUT');
+  rejects(() => env.shifts.closeShift(2, input), 'INVALID_INPUT');
 });

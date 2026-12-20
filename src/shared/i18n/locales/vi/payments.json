@@ -111,8 +111,7 @@
     "received": "Đã nhận tiền. Không tạo giao dịch thu lại.",
     "backToOrder": "Quay lại đơn",
     "recheck": "Kiểm tra lại giao dịch",
-    "managerNeeded": "Cần quản lý xử lý điều chỉnh hoặc hoàn tiền.",
-    "adjust": "Đề nghị điều chỉnh · Sắp ra mắt",
+    "managerNeeded": "Khoản thu này chỉ được xử lý bằng một yêu cầu hoàn toàn bộ, do người duyệt quyết định.",
     "settled": "Đã đồng bộ giao dịch {{code}}."
   },
   "paid": {
@@ -162,7 +161,7 @@
     "PRINT_NOT_RECORDED": "Không ghi nhận được lần in.",
     "EMAIL_DELIVERY_FAILED": "Không gửi được email biên lai.",
     "INVALID_EMAIL": "Nhập địa chỉ email hợp lệ (tối đa 100 ký tự).",
-    "VALIDATION_ERROR": "Dữ liệu gửi lên không hợp lệ.",
+    "INVALID_INPUT": "Dữ liệu gửi lên không hợp lệ.",
     "FORBIDDEN": "Bạn không có quyền thu tiền."
   },
   "receipt": {
@@ -188,7 +187,10 @@
     "tableBusy": "Bàn còn khách",
     "tableBusyText": "Bàn {{code}} còn khách",
     "served": "Đã phục vụ đủ món. Kết thúc bàn khi khách rời.",
-    "adjust": "Đề nghị điều chỉnh · Sắp ra mắt",
+    "refunds": {
+      "title": "Đã hoàn sau khi thu (không in trên biên lai)",
+      "row": "{{code}}: {{amount}} bằng {{method}}"
+    },
     "email": {
       "open": "Gửi email",
       "label": "Email khách",
