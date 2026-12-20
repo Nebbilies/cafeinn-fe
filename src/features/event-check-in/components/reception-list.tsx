@@ -22,9 +22,9 @@ export function useReceptionList() {
     changeSize: (value: number) => { setSize(value); setPage(1); },
     find: (value: string) => { setSearch(value); setPage(1); } };
 }
-export function SearchForm({ label, onSearch }: { label: string; onSearch: (value: string) => void }) {
+export function SearchForm({ label, onSearch, initialSearch = '' }: { label: string; onSearch: (value: string) => void; initialSearch?: string }) {
   const { t } = useTranslation('admissions');
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialSearch);
   return <form onSubmit={event => { event.preventDefault(); onSearch(draft.trim()); }}>
     <Group align="end"><TextInput label={label} type="search" maxLength={100} value={draft}
       onChange={event => setDraft(event.currentTarget.value)} /><Button type="submit" variant="light">{t('search')}</Button></Group>

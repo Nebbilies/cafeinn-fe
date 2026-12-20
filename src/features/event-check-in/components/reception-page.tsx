@@ -50,12 +50,17 @@ function ReceptionDesk({ desk, back }: { desk: Reception; back: () => void }) {
   const [tab, setTab] = useState<string | null>('history');
   const [review, setReview] = useState<{ target: ArrivalTarget; price: number } | null>(null);
   const [attendanceId, setAttendanceId] = useState<number | null>(null);
-  const [reconciling, setReconciling] = useState(false);
+  const [receiptReference, setReceiptReference] = useState<string>();
+  const [reconciling, setReconciling] = useState<string | null>(null);
   const offer = context.isSuccess && context.data.programId === desk.programId ? context.data : undefined;
   const event = program.isSuccess ? program.data : undefined;
   const pending = outcome?.status === 'sending' || outcome?.status === 'unknown';
   const closed = useDeadline(Date.parse(offer?.closesAt ?? ''));
   const canAdmit = !!(desk.sessionId && desk.loginMarker && event && offer?.canAdmit && context.fetchStatus === 'idle' && !pending && !closed);
+  function openAttendance(id: number, reference?: string) {
+    setAttendanceId(id);
+    setReceiptReference(reference);
+  }
   function begin(target: ArrivalTarget) {
     if (canAdmit && offer) {
       setAttendanceId(null);
@@ -78,29 +83,32 @@ function ReceptionDesk({ desk, back }: { desk: Reception; back: () => void }) {
     {outcome?.status === 'sending' && <Text role="status">{t('sending')}</Text>}
     {outcome?.status === 'unknown' && <Alert color="yellow" role="alert"><Stack gap="xs">
       <Text>{t('unknown')}</Text>
+      <Text>{t('operationId', { id: outcome.request.body.operationId })}</Text>
       <Text>{t('pendingBatch', { count: outcome.request.body.guestCount, amount: money(outcome.request.body.expectedSurchargePerPerson * outcome.request.body.guestCount) })}
         {' · '}{outcome.request.kind === 'booking' ? outcome.request.body.bookingCode : outcome.request.kind === 'direct' ? outcome.request.body.contactName : t('attendance', { id: outcome.request.attendanceId })}</Text>
       {outcome.code && <Text>{t(['errors.' + outcome.code, 'bookings:errors.' + outcome.code, 'retryHint'])}</Text>}
       <Group><Button onClick={() => submit(outcome.request)}>{t('retryBatch')}</Button>
-        <Button variant="subtle" onClick={() => setReconciling(true)}>{t('resolve')}</Button></Group></Stack></Alert>}
-    {reconciling && outcome?.status === 'unknown' && <Modal opened onClose={() => setReconciling(false)} title={t('resolve')}>
-      <Stack><Text>{t('resolveHint')}</Text><Button onClick={() => {
-        resolveAfterReview(outcome.request); setReconciling(false);
+        <Button variant="subtle" onClick={() => setReconciling(outcome.request.body.operationId)}>{t('resolve')}</Button></Group></Stack></Alert>}
+    {reconciling && <Modal opened onClose={() => setReconciling(null)} title={t('resolve')}>
+      <Stack><Text>{t('operationId', { id: reconciling })}</Text><Text>{t('resolveHint')}</Text><Button onClick={() => {
+        resolveAfterReview(reconciling); setReconciling(null);
       }}>{t('resolved')}</Button></Stack></Modal>}
     {outcome?.status === 'rejected' && <Alert color="error" role="alert">{t(['errors.' + outcome.code, 'bookings:errors.' + outcome.code, 'writeError'])}</Alert>}
     {outcome?.status === 'recorded' && <Alert color="green" role="status" title={t(outcome.receipt.replayed ? 'replayed' : 'recorded')}>
       <Group justify="space-between"><Text>{t('receipt', { id: outcome.receipt.checkInId, count: outcome.receipt.guestCount, amount: money(outcome.receipt.amount) })}</Text>
-        <Button variant="subtle" onClick={() => setAttendanceId(outcome.receipt.attendanceId)}>{t('view')}</Button></Group>
+        <Button variant="subtle" onClick={() => openAttendance(outcome.receipt.attendanceId, outcome.operationId)}>{t('originalReceipt')}</Button></Group>
+      <Text size="sm">{t('operationId', { id: outcome.operationId })}</Text>
       {outcome.receipt.bookingCode && <Text size="sm">{t('receiptBooking', { code: outcome.receipt.bookingCode,
         arrived: outcome.receipt.bookingArrivedGuestCount, held: outcome.receipt.bookingHeldGuestCount })}</Text>}</Alert>}
     <Tabs value={tab} onChange={setTab} keepMounted={false}>
       <Tabs.List><Tabs.Tab value="history">{t('history')}</Tabs.Tab><Tabs.Tab value="bookings">{t('bookings')}</Tabs.Tab></Tabs.List>
-      <Tabs.Panel value="history" pt="md"><AttendanceHistory desk={desk} open={setAttendanceId} /></Tabs.Panel>
+      <Tabs.Panel value="history" pt="md"><AttendanceHistory desk={desk} open={openAttendance} reconcile={setReconciling} /></Tabs.Panel>
       <Tabs.Panel value="bookings" pt="md">{event && <Card withBorder><StaffBookings programId={desk.programId} bookingAllowed={event.bookingAllowed} visible={tab === 'bookings'}
         bookingAction={booking => <Button disabled={!canAdmit || !booking.heldGuestCount || !(booking.phone || booking.email)}
           onClick={() => begin({ kind: 'booking', booking })}>{t('bookedArrival')}</Button>} /></Card>}</Tabs.Panel>
     </Tabs>
-    {attendanceId !== null && <AttendanceDialog desk={desk} id={attendanceId} close={() => setAttendanceId(null)}
+    {attendanceId !== null && <AttendanceDialog desk={desk} id={attendanceId} reference={receiptReference} close={() => setAttendanceId(null)}
+      onReconciled={resolveAfterReview}
       append={canAdmit && offer && offer.remaining > 0 ? attendance => begin({ kind: 'batch', attendance }) : undefined} />}
     {review && event && <ArrivalForm desk={desk} target={review.target} unitPrice={review.price} offer={context.isPaused ? undefined : offer}
       areaId={event.areaId} tableAccess={tableAccess} close={() => setReview(null)} submit={request => { setReview(null); submit(request); }} />}

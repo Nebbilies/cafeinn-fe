@@ -22,6 +22,7 @@ export function ArrivalForm({ desk, target, unitPrice, offer, areaId, tableAcces
   const [contactType, setContactType] = useState<'PHONE' | 'EMAIL'>(target.kind === 'booking' && !target.booking.phone ? 'EMAIL' : 'PHONE');
   const [verifiedContact, setVerifiedContact] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const [operationId] = useState(() => crypto.randomUUID());
   const [newGuests, setNewGuests] = useState(false);
   const [table, setTable] = useState<string | null>(null);
   const booked = target.kind === 'booking' ? target.booking : undefined;
@@ -36,7 +37,7 @@ export function ArrivalForm({ desk, target, unitPrice, offer, areaId, tableAcces
       amount <= 4294967295 && confirmed;
   function send() {
     if (!eligible || Date.now() >= deadline || typeof count !== 'number') return;
-    const common = { operationId: crypto.randomUUID(), guestCount: count, guestConfirmed: true as const,
+    const common = { operationId, guestCount: count, guestConfirmed: true as const,
       expectedSurchargePerPerson: unitPrice, ...(tableAccess && table && { diningTableId: Number(table) }) };
     if (target.kind === 'booking') {
       if (!verifiedContact.trim()) return;
@@ -80,6 +81,7 @@ export function ArrivalForm({ desk, target, unitPrice, offer, areaId, tableAcces
       {amount > 4294967295 && <Alert color="error">{t('errors.EVENT_SURCHARGE_OUT_OF_RANGE')}</Alert>}
       {!available && <Alert color="error">{t('offerChanged')}</Alert>}
       <Checkbox required label={t('consent')} checked={confirmed} onChange={e => setConfirmed(e.currentTarget.checked)} />
+      <Text size="sm">{t('handoffReference', { id: operationId })}</Text>
       <Button type="submit" disabled={!eligible}>{t('confirm')}</Button>
     </Stack></form>
   </Modal>;

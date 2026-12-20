@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { staffRequest } from '../../auth/api/auth.api.ts';
 import { paginationSchema } from '../../../shared/api/pagination.schema.ts';
+import { admissionReference } from '../admission-references.ts';
 
 const id = z.int().positive();
 const count = z.int().nonnegative();
@@ -15,9 +16,16 @@ const attendance = z.object({
   phone: z.string().nullable(), arrivedGuestCount: count, createdAt: instant,
 });
 const history = z.object({ items: z.array(attendance), pagination: paginationSchema });
+const storedReceipt = z.object({
+  attendanceId: id, checkInId: id, surchargeId: id, guestCount: count, unitPrice: count, amount: count,
+  bookingCode: z.string().nullable(), bookingStatus: z.enum(['PARTIALLY_ARRIVED', 'ARRIVED']).nullable(),
+  bookingArrivedGuestCount: count.nullable(), bookingHeldGuestCount: count.nullable(),
+  arrived: count, held: count, remaining: count, createdAt: instant,
+});
 const detail = attendance.extend({
   checkIns: z.array(z.object({
     id, guestCount: count, createdAt: instant,
+    operation: z.object({ operationId: admissionReference, receipt: storedReceipt }).nullish(),
     metadata: z.object({
       source: z.enum(['BOOKING', 'WALK_IN', 'ALREADY_SEATED']), employeeId: id.nullable(),
       representativeName: z.string().nullable(), diningTableId: id.nullable(),
@@ -26,12 +34,7 @@ const detail = attendance.extend({
       collectedAmount: count, remainingAmount: count }).nullable(),
   })),
 });
-const receipt = z.object({
-  attendanceId: id, checkInId: id, surchargeId: id, guestCount: count, unitPrice: count, amount: count,
-  bookingCode: z.string().nullable(), bookingStatus: z.enum(['PARTIALLY_ARRIVED', 'ARRIVED']).nullable(),
-  bookingArrivedGuestCount: count.nullable(), bookingHeldGuestCount: count.nullable(),
-  arrived: count, held: count, remaining: count, createdAt: instant, replayed: z.boolean(),
-});
+const receipt = storedReceipt.extend({ replayed: z.boolean() });
 export type AdmissionContext = z.infer<typeof contextSchema>;
 export type Attendance = z.infer<typeof attendance>;
 export type AttendanceDetail = z.infer<typeof detail>;

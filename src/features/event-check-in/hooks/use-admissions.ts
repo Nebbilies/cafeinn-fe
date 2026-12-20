@@ -4,6 +4,7 @@ import { hasProgramAccess, programKeys } from '@/features/events/api/programs.qu
 import { refreshBookings, ambiguousWrite } from '@/features/event-bookings/api/booking-queries';
 import { ApiError } from '@/shared/api/api-error';
 import { handleAccessError } from '@/shared/api/query-access';
+import { updateAdmissionReference } from '../admission-references';
 import { listAttendances, readAttendance, readContext, recordArrival, type AdmissionReceipt, type AdmissionRequest } from '../api/admissions.api';
 
 export type Reception = {
@@ -71,7 +72,7 @@ export function useAttendance(desk: Reception, id: number) {
 type Outcome =
   | { status: 'sending'; request: AdmissionRequest; attempt: string }
   | { status: 'unknown'; request: AdmissionRequest; code?: string }
-  | { status: 'recorded'; receipt: AdmissionReceipt }
+  | { status: 'recorded'; operationId: string; receipt: AdmissionReceipt }
   | { status: 'rejected'; code: string };
 
 export function useRecordArrival(desk: Reception) {
@@ -102,6 +103,8 @@ export function useRecordArrival(desk: Reception) {
           throw new ApiError(409, 'STAFF_SESSION_CHANGED');
         }
         if (!staff.permissions.includes('events.manage') || client.getQueryData(deniedKey(desk))) throw new ApiError(403, 'FORBIDDEN');
+        if (previous?.status === 'recorded') updateAdmissionReference(desk.programId, previous.operationId, false);
+        updateAdmissionReference(desk.programId, request.body.operationId, true);
         dispatched = true;
         return recordArrival(desk.programId, request, desk.sessionId, signal);
       }
@@ -111,7 +114,7 @@ export function useRecordArrival(desk: Reception) {
         const deadline = new Promise<never>((_resolve, reject) => {
           timer = setTimeout(() => { controller.abort(); reject(new Error('Check-in timed out')); }, submissionTimeoutMs);
         });
-        next = { status: 'recorded', receipt: await Promise.race([send(), deadline]) };
+        next = { status: 'recorded', operationId: request.body.operationId, receipt: await Promise.race([send(), deadline]) };
       } catch (error) {
         admissionError(client, desk, error);
         const code = error instanceof ApiError ? error.code : undefined;
@@ -121,6 +124,7 @@ export function useRecordArrival(desk: Reception) {
       } finally { clearTimeout(timer); }
       const current = client.getQueryData<Outcome>(key);
       if (current?.status !== 'sending' || current.attempt !== attempt) return;
+      if (next.status === 'rejected' && dispatched) updateAdmissionReference(desk.programId, request.body.operationId, false);
       client.setQueryData<Outcome>(key, next);
       if (hasProgramAccess(client, desk.scope) && !client.getQueryData(deniedKey(desk))) {
         void client.invalidateQueries({ queryKey: reads(desk) });
@@ -128,9 +132,11 @@ export function useRecordArrival(desk: Reception) {
       }
     },
   });
-  function resolveAfterReview(request: AdmissionRequest) {
+  function resolveAfterReview(operationId: string) {
+    if (!hasProgramAccess(client, desk.scope)) return;
+    updateAdmissionReference(desk.programId, operationId, false);
     const current = client.getQueryData<Outcome>(key);
-    if (hasProgramAccess(client, desk.scope) && current?.status === 'unknown' && current.request === request) {
+    if (current?.status === 'unknown' && current.request.body.operationId === operationId) {
       client.setQueryData(key, null);
     }
   }
