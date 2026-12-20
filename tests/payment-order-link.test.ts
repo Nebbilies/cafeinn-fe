@@ -30,7 +30,7 @@ test('P14 paying a checked-out rental clears ORDER_UNPAID only; readiness still 
   // A paid order with pending lines stays in the preparation queue, and preparing never changes payment.
   const queue = env.preparation.getPreparationQueue({ tab: 'pending', search: '', serviceType: null });
   assert.ok(queue.items.some((item) => item.orderId === 1 && item.status === 'PAID'));
-  env.preparation.prepareItems(1, { operationId: env.id(), all: true });
+  env.preparation.prepareItems(1, { operationId: env.id(), all: true, throughOrderItemId: env.preparation.getPreparationOrder(1).items.at(-1)!.id });
   assert.deepEqual([env.pos.findOrder(1)!.status, env.pos.findOrder(1)!.paidAmount], ['PAID', 115_000]);
   assert.deepEqual(env.rentals.getRental(1).allowedActions, ['CHECK_OUT', 'CONFIRM_READY']);
   assert.equal(env.rentals.getRental(1).status, 'CHECKED_OUT');

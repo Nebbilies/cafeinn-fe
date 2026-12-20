@@ -71,7 +71,11 @@ export function PreparationPage() {
   };
   const operationId = (orderId: number) => `${orderId}:${crypto.randomUUID()}`;
   const prepareLine = (order: PreparationOrder, item: { id: number }, quantity: number) => run(order, { orderId: order.orderId, operationId: operationId(order.orderId), lines: [{ orderItemId: item.id, quantity }] });
-  const prepareAll = (order: PreparationOrder) => run(order, { orderId: order.orderId, operationId: operationId(order.orderId), all: true });
+  const prepareAll = (order: PreparationOrder) => {
+    const throughOrderItemId = order.items.reduce((highest, item) => Math.max(highest, item.id), 0);
+    if (throughOrderItemId === 0) return;
+    run(order, { orderId: order.orderId, operationId: operationId(order.orderId), all: true, throughOrderItemId });
+  };
 
   return (
     <>

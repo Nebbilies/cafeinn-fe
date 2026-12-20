@@ -43,7 +43,7 @@ test('S13 preparation and receipts work without an open shift', () => {
   const order = env.tableOrder();
   const { payment } = env.payments.payCash(order.id, { expectedAmount: 115_000, cashReceived: 115_000, requestId: env.id() });
   env.pos.shift.close({ countedCash: 115_000, explanation: null });
-  assert.equal(env.preparation.prepareItems(order.id, { operationId: 'prepare', all: true }).order.pendingUnits, 0);
+  assert.equal(env.preparation.prepareItems(order.id, { operationId: 'prepare', all: true, throughOrderItemId: order.items.at(-1)!.id }).order.pendingUnits, 0);
   assert.equal(env.receipts.issueReceipt(payment.id, { channel: 'VIEW', requestId: env.id() }).receipt.shift.id, 1);
 });
 
