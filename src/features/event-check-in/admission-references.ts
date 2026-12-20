@@ -10,10 +10,26 @@ export function updateAdmissionReference(programId: number, operationId: string,
   try {
     if (pending) window.localStorage.setItem(key, '1');
     else window.localStorage.removeItem(key);
-    window.dispatchEvent(new Event(changeEvent));
+    window.dispatchEvent(new CustomEvent(changeEvent, { detail: { key, pending } }));
   } catch {
     // With browser storage disabled, the reference shown at confirmation can still be looked up.
   }
+}
+
+export function subscribeReconciledAdmissionReference(programId: number, operationId: string, listener: () => void) {
+  const key = prefix(programId) + operationId;
+  function onStorage(event: StorageEvent) {
+    if (event.key === key && event.oldValue === '1' && event.newValue === null) listener();
+  }
+  function onChange(event: Event) {
+    if (event instanceof CustomEvent && event.detail?.key === key && event.detail.pending === false) listener();
+  }
+  window.addEventListener('storage', onStorage);
+  window.addEventListener(changeEvent, onChange);
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener(changeEvent, onChange);
+  };
 }
 
 export function hasAdmissionReference(programId: number, operationId: string): boolean | null {

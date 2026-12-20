@@ -91,7 +91,7 @@ function StaffPanel({ scope, sessionId, reviewedLogin, programId, bookingAllowed
         onChange={event => { setValue(event.currentTarget.value); setSearch(null); setInvalid(false); }} />
       <Button type="submit" className={classes.primaryAction}>{t('search')}</Button>
     </Group></Stack></form>
-    {!bookingAllowed && !started && <Alert>{t('errors.EVENT_REGISTRATION_CLOSED')}</Alert>}
+    {!bookingAllowed && !started && !bookingAction && <Alert>{t('errors.EVENT_REGISTRATION_CLOSED')}</Alert>}
     {search && <BookingResults key={JSON.stringify(search)} staffId={scope.accountId} bookingAction={bookingAction}
       scope={[...staffBookingKey, scope.accountId, scope.generation, programId, search]}
       list={(page, size, signal) => authorized(() => api.list(search, page, size, signal), signal)}

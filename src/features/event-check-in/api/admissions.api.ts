@@ -35,17 +35,33 @@ const detail = attendance.extend({
   })),
 });
 const receipt = storedReceipt.extend({ replayed: z.boolean() });
+const tableOptions = z.object({
+  items: z.array(z.object({ id, code: z.string() })),
+  pagination: paginationSchema,
+});
 export type AdmissionContext = z.infer<typeof contextSchema>;
 export type Attendance = z.infer<typeof attendance>;
 export type AttendanceDetail = z.infer<typeof detail>;
 export type AdmissionReceipt = z.infer<typeof receipt>;
-export type DirectSource = 'WALK_IN' | 'ALREADY_SEATED';
-type Batch = { operationId: string; guestCount: number; guestConfirmed: true; expectedSurchargePerPerson: number; diningTableId?: number };
-export type AdmissionRequest =
-  | { kind: 'booking'; body: Batch & { bookingCode: string; bookingContact: { type: 'PHONE' | 'EMAIL'; value: string };
-      representativeName?: string; expectedArrivedGuestCount: number } }
-  | { kind: 'direct'; body: Batch & { source: DirectSource; contactName: string; phone: string; newGuestsConfirmed: boolean } }
-  | { kind: 'batch'; attendanceId: number; body: Batch & { source: DirectSource; expectedArrivedGuestCount: number } };
+const directSource = z.enum(['WALK_IN', 'ALREADY_SEATED']);
+const batch = z.strictObject({
+  operationId: z.uuid(), guestCount: id, guestConfirmed: z.literal(true),
+  expectedSurchargePerPerson: count, diningTableId: id.optional(),
+});
+export const admissionRequestSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('booking'), body: batch.extend({
+    bookingCode: z.string(), bookingContact: z.strictObject({ type: z.enum(['PHONE', 'EMAIL']), value: z.string() }),
+    representativeName: z.string().optional(), expectedArrivedGuestCount: count,
+  }) }),
+  z.strictObject({ kind: z.literal('direct'), body: batch.extend({
+    source: directSource, contactName: z.string(), phone: z.string(), newGuestsConfirmed: z.boolean(),
+  }) }),
+  z.strictObject({ kind: z.literal('batch'), attendanceId: id, body: batch.extend({
+    source: directSource, expectedArrivedGuestCount: count,
+  }) }),
+]);
+export type DirectSource = z.infer<typeof directSource>;
+export type AdmissionRequest = z.infer<typeof admissionRequestSchema>;
 
 const path = (programId: number) => '/programs/' + programId + '/admissions';
 export async function readContext(programId: number, signal: AbortSignal) {
@@ -58,6 +74,11 @@ export async function listAttendances(programId: number, page: number, pageSize:
 }
 export async function readAttendance(programId: number, attendanceId: number, signal: AbortSignal) {
   return detail.parse(await staffRequest(path(programId) + '/' + attendanceId, 'GET', undefined, signal));
+}
+export async function readAdmissionTables(programId: number, page: number, search: string, signal: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page), pageSize: '50' });
+  if (search) params.set('search', search);
+  return tableOptions.parse(await staffRequest(path(programId) + '/tables?' + params, 'GET', undefined, signal));
 }
 export async function recordArrival(programId: number, request: AdmissionRequest, expectedSessionId: string, signal: AbortSignal) {
   const suffix = request.kind === 'batch' ? request.attendanceId + '/batches'

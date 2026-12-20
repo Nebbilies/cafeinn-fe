@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { sessionQuery } from '@/features/auth/api/auth.api';
+import { readStaffLoginMarker, sessionQuery } from '@/features/auth/api/auth.api';
+import { clearUnownedPendingArrivals } from '@/features/event-check-in';
 import { orderKeys } from '@/features/orders';
 import { refundKeys } from '@/features/refunds';
 import { canAccessSection, getPortalSection, permittedSections } from '../portal-navigation';
@@ -39,11 +40,13 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: ['private', 'employees'] });
     if (session.data !== undefined) {
       const staff = session.data;
-      if (staff?.sessionId) {
-        client.removeQueries({ queryKey: ['private', 'admission-operations'], predicate: ({ queryKey }) =>
-          queryKey[2] !== staff.id || queryKey[3] !== staff.sessionId ||
-          (staff.loginMarker !== undefined && queryKey[4] !== staff.loginMarker) });
-      }
+      const reception = staff?.sessionId && staff.loginMarker && staff.permissions.includes('events.manage')
+        && staff.loginMarker === readStaffLoginMarker()
+        ? { accountId: staff.id, sessionId: staff.sessionId, loginMarker: staff.loginMarker }
+        : undefined;
+      clearUnownedPendingArrivals(reception);
+      client.removeQueries({ queryKey: ['private', 'admission-operations'], predicate: ({ queryKey }) =>
+        !reception || queryKey[2] !== reception.accountId || queryKey[3] !== reception.sessionId || queryKey[4] !== reception.loginMarker });
       for (const feature of ['programs', 'invitations']) {
         client.removeQueries({
           queryKey: ['private', feature],
@@ -88,6 +91,18 @@ export function PortalShell({ children }: { children: ReactNode }) {
     }
     if (destination) router.replace(destination);
   }, [client, destination, router, session.data]);
+  useEffect(() => {
+    const marker = session.data?.loginMarker;
+    function onStorage() {
+      if (marker && marker !== readStaffLoginMarker()) {
+        clearUnownedPendingArrivals();
+        client.removeQueries({ queryKey: ['private', 'admission-operations'] });
+        void client.invalidateQueries({ queryKey: sessionQuery.queryKey, exact: true });
+      }
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [client, session.data?.loginMarker]);
   const signOut = useSignOut();
   const logoutAction = (
     <>
