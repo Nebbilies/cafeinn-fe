@@ -151,8 +151,9 @@ export function useRecordArrival(desk: Reception) {
   });
   function resolveAfterReview(operationId: string) {
     if (!hasProgramAccess(client, desk.scope)) return;
-    updateAdmissionReference(desk.programId, operationId, false);
     const current = client.getQueryData<Outcome>(key);
+    if (current?.status === 'sending' && current.request.body.operationId === operationId) return;
+    updateAdmissionReference(desk.programId, operationId, false);
     if (current?.status === 'unknown' && current.request.body.operationId === operationId) {
       client.setQueryData(key, null);
     }

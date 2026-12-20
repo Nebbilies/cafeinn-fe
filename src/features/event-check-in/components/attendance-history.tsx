@@ -8,8 +8,8 @@ import type { Attendance } from '../api/admissions.api';
 import { admissionReference, admissionReferences, subscribeAdmissionReferences } from '../admission-references';
 import { ReadState, ReceptionPagination, SearchForm, useReceptionList } from './reception-list';
 
-export function AttendanceHistory({ desk, open, reconcile }: {
-  desk: Reception; open: (id: number, reference?: string) => void; reconcile: (reference: string) => void;
+export function AttendanceHistory({ desk, open }: {
+  desk: Reception; open: (id: number, reference?: string) => void;
 }) {
   const { t, i18n } = useTranslation('admissions');
   const list = useReceptionList();
@@ -28,8 +28,7 @@ export function AttendanceHistory({ desk, open, reconcile }: {
         {saved.split(',').map(id => <Button key={id} size="compact-sm" variant="light" onClick={() => list.find(id)}>{id}</Button>)}
       </Group></Stack>}
       {!result.data.items.length && <Text>{t(reference ? 'receiptPending' : 'emptyHistory')}</Text>}
-      {reference && !result.data.items.length && <Group><Button variant="subtle" onClick={() => void result.refetch()}>{t('retry')}</Button>
-        {saved.split(',').includes(reference) && <Button variant="subtle" onClick={() => reconcile(reference)}>{t('resolve')}</Button>}</Group>}
+      {reference && !result.data.items.length && <Group><Button variant="subtle" onClick={() => void result.refetch()}>{t('retry')}</Button></Group>}
       {result.data.items.map(row => <Card key={row.attendanceId} withBorder>
         <Group justify="space-between"><Stack gap={2}>
           <Text fw={600}>{row.contactName ?? t('attendance', { id: row.attendanceId })}</Text>
