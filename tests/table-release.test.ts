@@ -35,7 +35,7 @@ test('table release identifies the exact unpaid order and waits for preparation 
     status: 'BLOCKED', blockers: [{ ...blocked[0], unpaid: false }],
   });
 
-  await prepareItems(order.id, { operationId: 'release-prepare', all: true });
+  await prepareItems(order.id, { operationId: 'release-prepare', all: true, throughOrderItemId: order.items.at(-1)!.id });
   const attempts = await Promise.all([releaseTable(1, visit), releaseTable(1, visit)]);
   assert.deepEqual(attempts.map((result) => result.status), ['RELEASED', 'STALE_VISIT']);
   const released = await getTableOrders(1);
@@ -51,7 +51,7 @@ test('orders placed after payment share the visit and an old receipt cannot rele
   const first = (await placeOrder({ context, lines, requestId: 'visit-first' })).order;
   const { amounts: { due: amountDue } } = await getPaymentSummary(first.id);
   await payCash(first.id, { expectedAmount: amountDue, cashReceived: amountDue, requestId: 'visit-pay-first' });
-  await prepareItems(first.id, { operationId: 'visit-first-prepared', all: true });
+  await prepareItems(first.id, { operationId: 'visit-first-prepared', all: true, throughOrderItemId: first.items.at(-1)!.id });
   const second = (await placeOrder({ context, lines, requestId: 'visit-second' })).order;
   const active = await getTableOrders(tableId);
   assert.equal(active.table.visitId, first.id);
@@ -59,7 +59,7 @@ test('orders placed after payment share the visit and an old receipt cannot rele
 
   const secondPayment = await getPaymentSummary(second.id);
   await payCash(second.id, { expectedAmount: secondPayment.amounts.due, cashReceived: secondPayment.amounts.due, requestId: 'visit-pay-second' });
-  await prepareItems(second.id, { operationId: 'visit-second-prepared', all: true });
+  await prepareItems(second.id, { operationId: 'visit-second-prepared', all: true, throughOrderItemId: second.items.at(-1)!.id });
   assert.deepEqual(await releaseTable(tableId, first.id), { status: 'RELEASED' });
 
   const next = (await placeOrder({ context, lines, requestId: 'next-visit' })).order;

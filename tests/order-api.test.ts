@@ -47,9 +47,9 @@ test('every order and preparation endpoint resolves to parsed data through the s
   const queue = await getPreparationQueue(pending);
   assert.ok(queue.items.some((item) => item.orderId === takeaway.order.id));
   const detail = await getPreparationOrder(takeaway.order.id);
-  const done = await prepareItems(takeaway.order.id, { operationId: 'api-5', all: true });
+  const done = await prepareItems(takeaway.order.id, { operationId: 'api-5', all: true, throughOrderItemId: detail.items.at(-1)!.id });
   assert.deepEqual([detail.pendingUnits, done.order.pendingUnits, done.alreadyProcessed], [1, 0, false]);
-  assert.equal((await prepareItems(takeaway.order.id, { operationId: 'api-5', all: true })).alreadyProcessed, true);
+  assert.equal((await prepareItems(takeaway.order.id, { operationId: 'api-5', all: true, throughOrderItemId: detail.items.at(-1)!.id })).alreadyProcessed, true);
 
   await assert.rejects(getOrder(999), (error: unknown) => error instanceof OrderError && error.code === 'ORDER_NOT_FOUND');
   await assert.rejects(getPreparationOrder(999), (error: unknown) => error instanceof OrderError && error.code === 'PREPARATION_ORDER_NOT_FOUND');

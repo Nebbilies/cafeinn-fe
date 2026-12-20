@@ -8,6 +8,7 @@ import { orderItemDto } from './order-store.ts';
 import type { PosFixtureState } from './pos-fixture-state.ts';
 
 const minuteMs = 60_000;
+type PreparedOperation = { order: PreparationOrder; throughOrderItemId: number | undefined };
 
 /**
  * In-memory stand-in for the preparation endpoints (BL-059). Preparing never touches payment, the
@@ -94,14 +95,23 @@ export function createPreparationStore(pos: PosFixtureState) {
     prepareItems(orderId: number, request: PrepareRequest): PrepareResult {
       const operationId = request?.operationId;
       if (typeof operationId !== 'string' || operationId === '') throw new OrderError(400, 'INVALID_INPUT');
+      const throughOrderItemId = 'all' in request ? request.throughOrderItemId : undefined;
+      if ('all' in request && (!Number.isSafeInteger(request.throughOrderItemId) || request.throughOrderItemId < 1)) {
+        throw new OrderError(400, 'INVALID_INPUT');
+      }
       const key = `prepare:${operationId}`;
-      // R15: the stored response of the first call, not the order as it is now.
-      if (pos.processed.has(key)) return { order: structuredClone(pos.processed.get(key) as PreparationOrder), alreadyProcessed: true };
+      const previous = pos.processed.get(key) as PreparedOperation | undefined;
+      if (previous) {
+        if (previous.throughOrderItemId !== throughOrderItemId) throw new OrderError(409, 'PREPARATION_OPERATION_CONFLICT');
+        return { order: structuredClone(previous.order), alreadyProcessed: true };
+      }
       const order = findOrder(orderId);
       const lines = pos.linesOf(order.id);
       let plan: { line: (typeof lines)[number]; quantity: number }[];
-      if ('all' in request && request.all === true) {
-        plan = lines.filter((line) => pos.remainingOf(line) > 0).map((line) => ({ line, quantity: pos.remainingOf(line) }));
+      if (throughOrderItemId !== undefined) {
+        if (!lines.some((line) => line.id === throughOrderItemId)) throw new OrderError(409, 'PREPARATION_CHANGED');
+        plan = lines.map((line) => ({ line, quantity: pos.remainingOf(line) }))
+          .filter(({ line, quantity }) => line.id <= throughOrderItemId && quantity > 0);
         if (plan.length === 0) throw new OrderError(409, 'PREPARE_QUANTITY_INVALID');
       } else if ('lines' in request && Array.isArray(request.lines) && request.lines.length > 0) {
         const requested = new Map<number, number>();
@@ -125,7 +135,7 @@ export function createPreparationStore(pos: PosFixtureState) {
       }
       pos.syncOrderSummary(order);
       const result = detail(order);
-      pos.processed.set(key, structuredClone(result));
+      pos.processed.set(key, { order: structuredClone(result), throughOrderItemId } satisfies PreparedOperation);
       return { order: result, alreadyProcessed: false };
     },
   };

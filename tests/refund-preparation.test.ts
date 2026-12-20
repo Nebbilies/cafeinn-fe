@@ -51,7 +51,7 @@ test('F19 held units cannot be prepared, show as held, and return after a reject
   const summary = env.queue().items.find((entry) => entry.orderId === order.id)!;
   assert.deepEqual([summary.pendingUnits, summary.refundHeldUnits], [2, 1]);
   rejects(() => env.preparation.prepareItems(order.id, { operationId: env.id(), lines: [{ orderItemId: coffee.id, quantity: 2 }] }), 'PREPARE_QUANTITY_INVALID', { remainingQuantity: 1 });
-  env.preparation.prepareItems(order.id, { operationId: env.id(), all: true }); // "Làm xong tất cả"
+  env.preparation.prepareItems(order.id, { operationId: env.id(), all: true, throughOrderItemId: order.items.at(-1)!.id }); // "Làm xong tất cả"
   const detail = env.preparation.getPreparationOrder(order.id);
   assert.ok(preparationOrderSchema.safeParse(detail).success);
   assert.deepEqual([detail.pendingUnits, detail.refundHeldUnits, detail.preparedUnits], [0, 1, 2]);
