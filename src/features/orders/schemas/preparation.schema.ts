@@ -51,4 +51,4 @@ export type PrepareResult = z.infer<typeof prepareResultSchema>;
 export type PreparationCriteria = { tab: PreparationTab; search: string; serviceType: z.infer<typeof serviceTypeSchema> | null; page?: number; pageSize?: number };
 export type PrepareRequest =
   | { operationId: string; lines: { orderItemId: number; quantity: number }[] }
-  | { operationId: string; all: true };
+  | { operationId: string; all: true; throughOrderItemId: number };

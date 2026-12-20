@@ -136,7 +136,7 @@ test('S7 the backlog lists open orders, paid orders still being prepared, rental
   payCash(env, cooking.id);
   const done = env.tableOrder(3);
   payCash(env, done.id);
-  env.preparation.prepareItems(done.id, { operationId: 'done', all: true });
+  env.preparation.prepareItems(done.id, { operationId: 'done', all: true, throughOrderItemId: done.items.at(-1)!.id });
   const qrOrder = env.tableOrder(4);
   const qr = env.payments.requestQr(qrOrder.id, { expectedAmount: 115_000, requestId: env.id() });
   env.bank.receiveTransfer({ bankTxnId: 'FT-X', content: 'sai nội dung', amount: 90_000 });
