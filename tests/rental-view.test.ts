@@ -4,6 +4,7 @@ import test from 'node:test';
 const {
   bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, initialExtensionTarget,
   checkoutPreviewChargeView, formatInstantTime, moveReasonKey, splitDialogButtons, walkInEstimateMinutes, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
+  visibleRentalDialogButtons,
 } = await import('../src/features/room-bookings/rental-view.ts');
 
 type Rental = Parameters<typeof rentalDialogButtons>[0];
@@ -150,4 +151,19 @@ test('while the backend serves rooms, the BL-057 buttons are hidden and cancel a
   const buttons = [{ id: 'checkIn' }, { id: 'cancel' }, { id: 'markNoShow' }, { id: 'extend' }, { id: 'move' }, { id: 'checkOut' }, { id: 'confirmReady' }, { id: 'orderItems' }, { id: 'pay' }];
   assert.deepEqual(withoutRentalControls(buttons, true).map((button) => button.id), ['cancel', 'markNoShow']);
   assert.deepEqual(withoutRentalControls(buttons, false), buttons);
+});
+
+test('fixture BH10 cannot pass a rental ID to live POS when rooms are not live', () => {
+  assert.deepEqual(
+    visibleRentalDialogButtons(inUse, false, true).map((button) => button.id),
+    ['extend', 'move', 'checkOut'],
+  );
+  assert.deepEqual(
+    visibleRentalDialogButtons(inUse, false, false).map((button) => button.id),
+    ['orderItems', 'extend', 'move', 'checkOut'],
+  );
+  assert.deepEqual(
+    visibleRentalDialogButtons(inUse, true, true).map((button) => button.id),
+    [],
+  );
 });
