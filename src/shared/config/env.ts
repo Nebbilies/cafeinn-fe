@@ -13,3 +13,10 @@ export const publicEnvironment = {
  * hidden while it is on. Read it in the API layer and in those BL-057 controls only.
  */
 export const liveRoomsEnabled = process.env.NEXT_PUBLIC_LIVE_ROOMS === 'true';
+
+/**
+ * Serves the cashier shift, POS menu, service contexts and order entry (BL-058) from the backend instead of the
+ * fixture. Off by default. Table orders, table release, cancellation, payments, refunds and preparation keep their
+ * current behavior. Read it in the orders API layer only.
+ */
+export const liveOrdersEnabled = process.env.NEXT_PUBLIC_LIVE_ORDERS === 'true';
