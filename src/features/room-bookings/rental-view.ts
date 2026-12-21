@@ -81,6 +81,15 @@ export function withoutRentalControls<Button extends { id: string }>(buttons: Bu
   return live ? buttons.filter((button) => cancelAndNoShow.has(button.id)) : buttons;
 }
 
+/**
+ * A fixture rental cannot be passed to live POS ordering. Keep the BH10 action
+ * only when its rental source and the live order source share the same backend.
+ */
+export function visibleRentalDialogButtons(rental: RoomRental, liveRooms: boolean, liveOrders: boolean): DialogButton<RentalButtonId>[] {
+  const buttons = withoutRentalControls(rentalDialogButtons(rental), liveRooms);
+  return liveOrders && !liveRooms ? buttons.filter((button) => button.id !== 'orderItems') : buttons;
+}
+
 const primaryButtons: ReadonlySet<string> = new Set(['checkIn', 'checkOut', 'confirmReady']);
 
 /**
