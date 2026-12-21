@@ -1,12 +1,12 @@
 import { requestStaffJson } from '../../../shared/api/http-client.ts';
-import { publicEnvironment } from '../../../shared/config/env.ts';
+import { livePreparationEnabled, publicEnvironment } from '../../../shared/config/env.ts';
 import { simulateRequest } from '../../room-bookings/index.ts';
 import {
   preparationOrderSchema, preparationQueueSchema, prepareResultSchema,
   type PreparationCriteria, type PreparationOrder, type PreparationQueue, type PrepareRequest, type PrepareResult,
 } from '../schemas/preparation.schema.ts';
 
-export const livePreparationEnabled = process.env.NEXT_PUBLIC_LIVE_PREPARATION === 'true';
+export { livePreparationEnabled };
 const endpoint = `${publicEnvironment.apiBaseUrl}/preparation-queue`;
 
 /** GET /preparation-queue?tab&search&serviceType */

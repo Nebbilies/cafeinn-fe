@@ -3,11 +3,13 @@ import test from 'node:test';
 
 // The flag is read when the modules load, so it is set before any of them is imported.
 process.env.NEXT_PUBLIC_LIVE_ORDERS = 'true';
+process.env.NEXT_PUBLIC_LIVE_PREPARATION = 'true';
 const base = 'http://localhost:4000/api/v1';
 
 const { liveOrdersEnabled } = await import('../src/shared/config/env.ts');
 const orders = await import('../src/features/orders/api/orders.api.ts');
 const { ApiError } = await import('../src/shared/api/api-error.ts');
+const { tableAvailable } = await import('../src/features/orders/table-sales-navigation.ts');
 
 type Call = { url: string; init: RequestInit };
 function stub(context: test.TestContext, answer: (call: Call) => { body?: unknown; status?: number }) {
@@ -78,7 +80,7 @@ test('contexts read active tables and the rentals in use from today\'s availabil
   assert.equal(contexts.tables[0].code, 'A4');
   assert.equal(contexts.rentals[0].id, 3);
   const tables = new URL(calls.find((call) => call.url.includes('/tables'))!.url);
-  assert.equal(tables.searchParams.get('status'), 'ACTIVE');
+  assert.equal(tables.searchParams.get('status'), null, 'inactive tables are read too');
   assert.equal(tables.searchParams.get('pageSize'), '50');
   const rooms = new URL(calls.find((call) => call.url.includes('/rooms/availability'))!.url);
   assert.equal(rooms.searchParams.get('guestCount'), '1');
@@ -117,14 +119,17 @@ test('POST /orders sends each strict body and keeps the request id', async (cont
   assert.deepEqual(sent(calls[1]), { serviceType: 'STUDY_ROOM', roomRentalId: 3, lines, requestId: 'req-2' });
 });
 
-test('a dine-in order is named from the table list and a replay answers 200', async (context) => {
-  const calls = stub(context, ({ url }) => url.includes('/tables')
+test('a dine-in order is named from the loaded table list and a replay answers 200', async (context) => {
+  const dineIn = liveOrder({ serviceType: 'DINE_IN', diningTableId: 4 });
+  const calls = stub(context, ({ url, init }) => url.includes('/tables')
     ? { body: { items: [{ id: 4, areaId: 1, areaName: 'Tầng 1', areaStatus: 'ACTIVE', code: 'A4', seats: 4, status: 'ACTIVE', occupancy: 'OCCUPIED' }], pagination: pagination(1, 1) } }
-    : { status: 200, body: { order: liveOrder({ serviceType: 'DINE_IN', diningTableId: 4 }), created: false } });
+    : init.method === 'POST' ? { status: 200, body: { order: dineIn, created: false } } : { body: dineIn });
+  // A read waits for the list and loads it; the write after it reuses what is loaded.
+  assert.deepEqual((await orders.getOrder(12)).table, { id: 4, code: 'A4', areaName: 'Tầng 1' });
   const result = await orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 4 }, lines, requestId: 'req-3' });
   assert.equal(result.created, false);
   assert.deepEqual(result.order.table, { id: 4, code: 'A4', areaName: 'Tầng 1' });
-  assert.deepEqual(sent(calls[0]), { serviceType: 'DINE_IN', diningTableId: 4, lines, requestId: 'req-3' });
+  assert.deepEqual(sent(calls.find((call) => call.init.method === 'POST')!), { serviceType: 'DINE_IN', diningTableId: 4, lines, requestId: 'req-3' });
 });
 
 test('add-on items post to the order and read the wrapped order', async (context) => {
@@ -150,4 +155,31 @@ test('an order is read unwrapped and an open order wrapped; takeaway has no open
 test('an error code from the server reaches the caller', async (context) => {
   stub(context, () => ({ status: 422, body: { error: { code: 'AREA_UNAVAILABLE', message: 'x' } } }));
   await assert.rejects(orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 4 }, lines, requestId: 'r' }), (error) => error instanceof ApiError && error.code === 'AREA_UNAVAILABLE' && error.status === 422);
+});
+
+test('a list longer than the page limit is an error, not a cut-off list', async (context) => {
+  stub(context, () => ({ body: { items: [], pagination: pagination(1, 41) } }));
+  await assert.rejects(orders.getServiceContexts(), /more than/);
+});
+
+test('an inactive table or area is listed but not available for service', async (context) => {
+  const row = (id: number, status: string, areaStatus: string) => ({ id, areaId: 1, areaName: 'Tầng 1', areaStatus, code: `A${id}`, seats: 4, status, occupancy: 'VACANT' });
+  stub(context, ({ url }) => url.includes('/tables')
+    ? { body: { items: [row(1, 'ACTIVE', 'ACTIVE'), row(2, 'INACTIVE', 'ACTIVE'), row(3, 'ACTIVE', 'INACTIVE')], pagination: pagination(1, 1) } }
+    : { body: { items: [], pagination: pagination(1, 1) } });
+  const { tables } = await orders.getServiceContexts();
+  assert.deepEqual(tables.map(tableAvailable), [true, false, false]);
+});
+
+test('a write answers without waiting for the table list', async (context) => {
+  context.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (String(url).includes('/tables')) return new Promise<Response>(() => undefined);
+    return Response.json({ order: liveOrder({ serviceType: 'DINE_IN', diningTableId: 4 }), created: true }, { status: 201 });
+  });
+  const result = await Promise.race([
+    orders.placeOrder({ context: { serviceType: 'DINE_IN', tableId: 4 }, lines, requestId: 'req-5' }),
+    new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 500)),
+  ]);
+  assert.notEqual(result, 'hung');
+  assert.deepEqual((result as { order: { table: unknown } }).order.table, { id: 4, code: 'Bàn #4', areaName: '' });
 });

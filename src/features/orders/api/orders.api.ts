@@ -20,20 +20,22 @@ import {
 
 const base = publicEnvironment.apiBaseUrl;
 const livePageSize = 50;
-/** A safety stop for a runaway `totalPages`; the cafe has far fewer than this many tables, rooms or dishes. */
+/** A safety stop for a runaway `totalPages`: a longer list is an error, not a cut-off. */
 const maxLivePages = 40;
 
 /** Reads page 1, then the rest in order until `totalPages` is reached. */
 async function readAllPages<T extends { pagination: { totalPages: number } }>(fetchPage: (page: number) => Promise<T>): Promise<T[]> {
   const first = await fetchPage(1);
+  // A silently shortened list would hide tables, dishes or rentals from the cashier.
+  if (first.pagination.totalPages > maxLivePages) throw new Error(`The list has ${first.pagination.totalPages} pages, more than the ${maxLivePages} that are read.`);
   const pages = [first];
-  for (let page = 2; page <= Math.min(first.pagination.totalPages, maxLivePages); page += 1) pages.push(await fetchPage(page));
+  for (let page = 2; page <= first.pagination.totalPages; page += 1) pages.push(await fetchPage(page));
   return pages;
 }
 
 async function fetchLiveTables(signal?: AbortSignal): Promise<PosTable[]> {
   const pages = await readAllPages(async (page) => liveTablePageSchema.parse(
-    await requestStaffJson(`${base}/tables${queryString({ status: 'ACTIVE', page, pageSize: livePageSize })}`, 'GET', undefined, signal)));
+    await requestStaffJson(`${base}/tables${queryString({ page, pageSize: livePageSize })}`, 'GET', undefined, signal)));
   return mapLiveTables(pages);
 }
 
@@ -50,7 +52,7 @@ async function fetchLiveRentals(signal?: AbortSignal): Promise<PosRental[]> {
  * Each list is fetched on first use, without a request signal, so one cancelled read cannot fail the others.
  */
 const contextCacheMs = 30_000;
-type ContextCache = { at: number; tables?: Promise<PosTable[]>; rentals?: Promise<PosRental[]> };
+type ContextCache = { at: number; tables?: Promise<PosTable[]>; rentals?: Promise<PosRental[]>; loadedTables?: PosTable[]; loadedRentals?: PosRental[] };
 let contextCache: ContextCache | null = null;
 
 export function resetLiveContextCache() {
@@ -64,6 +66,7 @@ function contextList<K extends 'tables' | 'rentals'>(kind: K, load: () => Promis
   if (cached) return cached;
   const pending = load();
   (entry as Record<K, Promise<unknown>>)[kind] = pending;
+  void pending.then((list) => { (entry as Record<string, unknown>)[kind === 'tables' ? 'loadedTables' : 'loadedRentals'] = list; }, () => undefined);
   // A failed read is not kept for the next one.
   pending.catch(() => { if (contextCache === entry) delete entry[kind]; });
   return pending;
@@ -71,6 +74,19 @@ function contextList<K extends 'tables' | 'rentals'>(kind: K, load: () => Promis
 
 const cachedTables = () => contextList('tables', () => fetchLiveTables());
 const cachedRentals = () => contextList('rentals', () => fetchLiveRentals());
+
+/**
+ * Maps the order a write returned without waiting for the table or rental list: it uses a list that is already
+ * loaded, otherwise the id stands in for the name, and the list is loaded in the background for the next read.
+ */
+function toOrderNow(order: LiveOrder): Order {
+  const tablesNeeded = order.diningTableId !== null;
+  const rentalsNeeded = order.roomRentalId !== null;
+  if (tablesNeeded) void cachedTables().catch(() => undefined);
+  if (rentalsNeeded) void cachedRentals().catch(() => undefined);
+  const fresh = contextCache && Date.now() - contextCache.at <= contextCacheMs ? contextCache : null;
+  return mapLiveOrder(order, { tables: fresh?.loadedTables ?? [], rentals: fresh?.loadedRentals ?? [] });
+}
 
 /** Maps a live order, loading only the context list that its service type needs. */
 async function toOrder(order: LiveOrder, signal?: AbortSignal): Promise<Order> {
@@ -175,7 +191,7 @@ export async function placeOrder(body: { context: OrderContext; lines: NewOrderL
   if (liveOrdersEnabled) {
     const { order, created } = livePlaceOrderSchema.parse(
       await requestStaffJson(`${base}/orders`, 'POST', liveOrderEntryBody(body.context, body.lines, body.requestId)));
-    return placeOrderResultSchema.parse({ order: await toOrder(order), created });
+    return placeOrderResultSchema.parse({ order: toOrderNow(order), created });
   }
   return placeOrderResultSchema.parse(await simulateRequest((backend) => backend.placeOrder(body)));
 }
@@ -184,7 +200,7 @@ export async function placeOrder(body: { context: OrderContext; lines: NewOrderL
 export async function addOrderItems(orderId: number, body: { lines: NewOrderLine[]; requestId: string }): Promise<Order> {
   if (liveOrdersEnabled) {
     const { order } = liveAddItemsSchema.parse(await requestStaffJson(`${base}/orders/${orderId}/items`, 'POST', liveAddItemsBody(body.lines, body.requestId)));
-    return orderSchema.parse(await toOrder(order));
+    return orderSchema.parse(toOrderNow(order));
   }
   return orderSchema.parse(await simulateRequest((backend) => backend.addOrderItems(orderId, body)));
 }
