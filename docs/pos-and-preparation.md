@@ -253,13 +253,13 @@ Additive change to the BL-057 rental DTO: `RoomRental.order` keeps its shape (`i
 
 ### Live order entry (BL-058)
 
-Set `NEXT_PUBLIC_LIVE_ORDERS=true` (default `false`) to serve the shift gate, POS menu, service contexts, order reads and order entry from the backend. With the flag off, every function and test uses the fixture as before. `getTableOrders`, `releaseTable`, `cancelOrderItem`, `cancelOrder` and all payment, refund and preparation functions are not affected by the flag.
+Set `NEXT_PUBLIC_LIVE_ORDERS=true` (default `false`) **together with** `NEXT_PUBLIC_LIVE_PREPARATION=true` to serve the shift gate, POS menu, service contexts, order reads and order entry from the backend. Live order entry takes effect only when both flags are `true`, so an order created in the backend always reaches the backend preparation queue; `liveOrdersEnabled` in `env.ts` is the combined value. With either flag off, every function and test uses the fixture as before. `getTableOrders`, `releaseTable`, `cancelOrderItem`, `cancelOrder` and all payment, refund and preparation functions are not affected by the flag.
 
 | Frontend function | Live request | Notes |
 | --- | --- | --- |
 | `getCurrentShift` | `GET /shifts/current` | `409 SHIFT_NOT_OPEN` becomes `{ shift: null }`. `code` is `CA<id>`, `employeeName` is empty, `openingCash` is `shift.openingBalance`. |
 | `getPosMenu` | `GET /public/menu/categories` and `GET /public/menu/items?page&pageSize=50` (all pages, `credentials: 'omit'`) | The staff `/menu/items` route needs a `menu.*` permission that a sales employee lacks, so the public catalog is used. `category.id` becomes `categoryId`. |
-| `getServiceContexts` | `GET /tables?status=ACTIVE&pageSize=50` and `GET /rooms/availability?date=<today, Asia/Ho_Chi_Minh>&guestCount=1&pageSize=50` (all pages) | Every `busyIntervals` entry with `status === 'IN_USE'` and a `rentalId` is a rental. Neither list says which context has an open order, so each `OCCUPIED` table and each rental is then asked with `GET /orders/open?tableId=` or `?rentalId=` in parallel, sharing the request signal, and its `openOrder` is `{ id, code }` when the answer has an order. A failed lookup leaves only that entry's `openOrder` as `null`. Tables carry `visitId` and `latestPaidOrder` as `null` and `hasOrderHistory` as `false`. On the table board the order code links to `/portal/sales?table=<id>` (with the board filters) while live, because the per-table order page still runs on the fixture. |
+| `getServiceContexts` | `GET /tables?pageSize=50` and `GET /rooms/availability?date=<today, Asia/Ho_Chi_Minh>&guestCount=1&pageSize=50` (all pages) | Every `busyIntervals` entry with `status === 'IN_USE'` and a `rentalId` is a rental. Inactive tables are listed too; the context dialog and the board lock them through `tableAvailable`. Neither list says which context has an open order, so each `OCCUPIED` table and each rental is then asked with `GET /orders/open?tableId=` or `?rentalId=` in parallel, sharing the request signal, and its `openOrder` is `{ id, code }` when the answer has an order. A failed lookup leaves only that entry's `openOrder` as `null`. Tables carry `visitId` and `latestPaidOrder` as `null` and `hasOrderHistory` as `false`. On the table board the order code links to `/portal/sales?table=<id>` (with the board filters) while live, because the per-table order page still runs on the fixture. |
 | `getOrder` | `GET /orders/:id` | Response is the order itself, not wrapped. |
 | `getOpenOrder` | `GET /orders/open?tableId=` or `?rentalId=` | Exactly one parameter; `{ order: null }` when none. Takeaway makes no request. |
 | `placeOrder` | `POST /orders` | `201` when created, `200` for a reuse or replay. Body is strict per service type (below). |
@@ -277,6 +277,20 @@ Line = { menuItemId: number; quantity: number; notes: string | null }
 Mapping of the live order to `Order` (`orders.adapter.ts`, pure functions): `shiftId` is `createdInShiftId`; `amounts` come from `itemsAmount`, `surchargeAmount`, `roomCharge`, `totalAmount`, `paidAmount`, `dueAmount` and `refundedAmount`; `table` and `rental` are matched from the loaded table and rental lists (an unknown table shows `Bàn #<id>` with no area, an unknown rental is `null`); each surcharge is one line labelled "Phụ thu sự kiện" with quantity 1; `preparation` sums the line counts; `paymentState` is `CANCELLED`, `PAID` or `UNPAID` by order status; a line's `minQuantity` is `preparedQuantity + cancelledQuantity` and `refundHeldQuantity` and `refundedQuantity` are 0. The table and rental lists used for naming are shared by order reads for 30 seconds.
 
 Until payment and cancellation have live endpoints (BL-060, BL-062), `allowedActions` is `['ADD_ITEMS']` for an open order and `[]` for a paid or cancelled one, and `cancelBlockers` is empty, so the "Thanh toán" and cancel controls stay hidden.
+
+A list with more pages than the client reads (40) is an error, not a shortened list. After `POST /orders` and `POST /orders/:id/items` the returned order is shown at once: it is named from the table and rental lists if they are already loaded, otherwise by id (`Bàn #<id>`), and the lists load in the background for the next read. `GET /orders/:id` and `GET /orders/open` still wait for them.
+
+Entries hidden while live, because the screens behind them still run on the fixture and cannot take a real order, shift or rental id:
+
+| Hidden | Reason |
+| --- | --- |
+| "Mở ca" link and the close-shift prompt (POS panel and table board), replaced by a note that shifts are opened on the system | The shift screen (BL-063) is fixture-backed. Until BL-063 connects it, open a shift with `POST /api/v1/shifts/open`. |
+| "Quay lại lượt thuê" in the POS | BH10 (rental schedule) runs on the fixture. |
+| "Xem biên lai" and "Yêu cầu hoàn" in the order panel and order detail | Receipts and refunds (BL-060, BL-062) are fixture-backed. |
+| "Yêu cầu hoàn" list on the table board | The refund list is fixture data keyed to fixture orders. |
+| The per-table order page (`/portal/sales/tables/<id>/orders`) | It reads `getTableOrders` from the fixture. Visiting it redirects to the table board and keeps the board filters. |
+
+Turning the flag off does not cancel or move orders already sent to the backend: they stay there and are not visible to the fixture.
 
 Request ids: a request id is created when the user confirms a draft and is kept for that exact snapshot (context and lines). After a network error, confirming the unchanged draft sends the same id, so the backend replays the first request instead of adding a second round. A changed draft, a success or any answer from the server starts a new id. Confirming an order or adding items is still not retried automatically. If an add-on to a takeaway order answers `ORDER_ALREADY_PAID`, the next confirmation goes through `POST /orders` with the takeaway context and creates a new order.
 
