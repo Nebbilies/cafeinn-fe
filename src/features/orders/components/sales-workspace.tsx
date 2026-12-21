@@ -10,6 +10,7 @@ import { OrderError } from '../api/order-error';
 import { orderErrorCode, orderErrorKey } from '../api/orders.queries';
 import { useAddOrderItems, usePlaceOrder } from '../hooks/use-order-mutations';
 import { draftReducer, draftSnapshot, emptyDraft, followsCreatedOrder, orderContextOf, parsePosContext, sameContext, type PosContext } from '../pos-view';
+import { createRequestIdKeeper } from '../order-request-id';
 import type { Order } from '../schemas/order.schema';
 import { tableBoardFilters, usesPosWorkspace, withTableBoardFilters, type TableBoardFilters } from '../table-sales-navigation';
 import { PosPage, posPath } from './pos/pos-page';
@@ -37,6 +38,7 @@ function SessionSalesWorkspace() {
   const place = usePlaceOrder();
   const addItems = useAddOrderItems();
   const confirming = useRef(false);
+  const requestIds = useRef(createRequestIdKeeper());
   const confirmingDraft = place.isPending || addItems.isPending;
   const cart = useMemo<ActiveCart>(() => ({
     context: parsePosContext(params) ?? (params.get('new') === 'takeaway' ? { serviceType: 'TAKEAWAY', orderId: null } : null),
@@ -84,13 +86,14 @@ function SessionSalesWorkspace() {
     confirming.current = true;
     const sentFrom = context;
     const snapshot = draftSnapshot(draft, (ice) => ice === 'NORMAL' ? null : t(`orders.ice.${ice}`));
-    const input = { lines: snapshot.lines, requestId: crypto.randomUUID() };
+    const input = { lines: snapshot.lines, requestId: requestIds.current.take(sentFrom, snapshot.lines) };
     setFeedback(null);
 
     try {
       const result = sentFrom.serviceType === 'TAKEAWAY' && sentFrom.orderId !== null
         ? await addItems.mutateAsync({ ...input, orderId: sentFrom.orderId })
         : (await place.mutateAsync({ ...input, context: orderContextOf(sentFrom) })).order;
+      requestIds.current.settle();
       const rest: PosContext = sentFrom.serviceType === 'TAKEAWAY' ? { serviceType: 'TAKEAWAY', orderId: result.id } : sentFrom;
       dispatch({ type: 'sent', keys: snapshot.keys, context: rest });
       setToast({ id: Date.now(), text: t('orders.pos.toast.sent', { count: snapshot.units, code: result.code }) });
@@ -100,6 +103,7 @@ function SessionSalesWorkspace() {
         router.replace(withTableBoardFilters(`${posPath}?order=${result.id}`, cart.filters));
       }
     } catch (error) {
+      requestIds.current.settle(error);
       showOrderError(error, order, sentFrom);
     } finally {
       confirming.current = false;
