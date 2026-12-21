@@ -27,10 +27,13 @@ test('live BH04 uses staff transport and sends pagination and a stable operation
   assert.equal(requests[0].url, 'http://127.0.0.1:4000/api/v1/preparation-queue?tab=pending&page=2&pageSize=10&search=B01&serviceType=DINE_IN');
   assert.equal(requests[0].options?.credentials, 'include');
   assert.equal(requests[0].options?.signal, signal);
-  const body = { operationId: '42:046ec427-37d5-49b2-875f-a539c65de062', all: true, throughOrderItemId: 12 } as const;
+  const operationId = '42:046ec427-37d5-49b2-875f-a539c65de062';
+  const body = { operationId, lines: [{ orderItemId: 12, quantity: 2 }, { orderItemId: 13, quantity: 1 }] };
   await assert.rejects(prepareItems(42, body), { code: 'PREPARATION_ALREADY_PROCESSED' });
   assert.equal(requests[1].url, 'http://127.0.0.1:4000/api/v1/preparation-queue/42/prepare');
   assert.deepEqual(JSON.parse(String(requests[1].options?.body)), body);
+  await assert.rejects(prepareItems(42, { operationId, all: true, throughOrderItemId: 12 }), { code: 'PREPARATION_ALREADY_PROCESSED' });
+  assert.deepEqual(JSON.parse(String(requests[2].options?.body)), { operationId, all: true });
 });
 
 test('retained BH04 cards keep the clock of their own response while new filters load', async (context) => {

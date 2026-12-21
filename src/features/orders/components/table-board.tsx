@@ -12,6 +12,7 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { ListPagination } from '@/shared/ui/list-pagination';
 import { parsePositiveId } from '@/shared/utils/url-id';
+import { liveOrdersEnabled } from '@/shared/config/env';
 import { useCurrentShift } from '../hooks/use-current-shift';
 import { useServiceContexts } from '../hooks/use-service-contexts';
 import {
@@ -21,6 +22,8 @@ import {
 import { TableReleaseDialog, type TableReleaseTarget } from './table-release-dialog';
 import classes from './table-sales.module.css';
 import tableStyles from '@/shared/ui/data-table.module.css';
+
+const occupancyColors = { VACANT: 'success', OCCUPIED: 'info', PAID: 'warning' } as const;
 
 export function TableBoard() {
   const { t } = useTranslation('tables');
@@ -50,9 +53,9 @@ export function TableBoard() {
 
   return (
     <>
-      <PortalPageHeader title={t('sales.title')} context={t('sales.context')} actions={
+      <PortalPageHeader title={t('sales.title')} context={t(liveOrdersEnabled ? 'sales.liveContext' : 'sales.context')} actions={
         <>
-          <RefundRequestsLink />
+          {!liveOrdersEnabled && <RefundRequestsLink />}
           <Button component={Link} href={withTableBoardFilters('/portal/sales?choose=1', boardContext)} variant="default" size="sm">{t('sales.chooseContext')}</Button>
           <Button component={Link} href={withTableBoardFilters('/portal/sales?new=takeaway', boardContext)} size="sm" leftSection={<CafeIcon name="plus" />}>{t('sales.newTakeaway')}</Button>
         </>
@@ -70,18 +73,21 @@ export function TableBoard() {
               data={tableBoardStates.map((value) => ({ value, label: t(value === 'INACTIVE' ? 'status.INACTIVE' : 'occupancies.' + value) }))}
               onChange={(value) => update({ state: tableBoardStates.find((state) => state === value) ?? null })} />
             <TextInput className={classes.search} size="sm" value={filters.search} aria-label={t('searchCode')} placeholder={t('searchCode')} maxLength={10}
+              leftSection={<CafeIcon name="search" />} leftSectionPointerEvents="none"
               onChange={(event) => update({ search: event.currentTarget.value })} />
           </Group>
-          <Group justify="space-between">
-            <Text size="xs" c="dimmed">{t('sales.demo')}</Text>
-            {shiftClosed && (
-              <Group gap="xs" role="status">
-                <Text size="sm" c="dimmed">{t('sales.closeShift')}</Text>
-                <OpenShiftLink />
-              </Group>
-            )}
-          </Group>
-          <Table.ScrollContainer minWidth={800} type="native" className={tableStyles.scroll}>
+          {(!liveOrdersEnabled || shiftClosed) && (
+            <Group justify="space-between">
+              {!liveOrdersEnabled && <Text size="xs" c="dimmed">{t('sales.demo')}</Text>}
+              {shiftClosed && (
+                <Group gap="xs" role="status">
+                  <Text size="sm" c="dimmed">{t('sales.closeShift')}</Text>
+                  {liveOrdersEnabled ? <Text size="sm" c="dimmed">{t('sales.closeShiftLive')}</Text> : <OpenShiftLink />}
+                </Group>
+              )}
+            </Group>
+          )}
+          <Table.ScrollContainer minWidth={800} type="native" className={`${tableStyles.scroll} ${classes.tableViewport}`}>
             <Table stickyHeader className={`${tableStyles.list} ${classes.table}`} aria-label={t('sales.title')} aria-busy={contexts.isFetching}>
               <Table.Thead><Table.Tr>
                 <Table.Th className={classes.codeColumn}>{t('code')}</Table.Th>
@@ -98,7 +104,9 @@ export function TableBoard() {
                   const state = tableServiceState(table);
                   const posHref = withTableBoardFilters(`/portal/sales?table=${table.id}`, boardContext);
                   const visitId = table.visitId;
-                  const showPosAction = available && (state === 'VACANT' || table.openOrder !== null);
+                  const showPosAction = available && (
+                    state === 'VACANT' || table.openOrder !== null || (liveOrdersEnabled && state === 'OCCUPIED')
+                  );
                   const showEndAction = visitId !== null && table.openOrder === null;
                   const showEndInMenu = visitId !== null && !showEndAction;
                   const showMenu = table.hasOrderHistory || showEndInMenu;
@@ -112,13 +120,13 @@ export function TableBoard() {
                       <Table.Td ta="center">{table.seats}</Table.Td>
                       <Table.Td>
                         <Group gap={6}>
-                          <Text size="sm">{t('occupancies.' + state)}</Text>
-                          {!available && <Badge color="gray" variant="light" tt="none">{t('status.INACTIVE')}</Badge>}
+                          <Badge color={occupancyColors[state]} variant="light" tt="none">{t('occupancies.' + state)}</Badge>
+                          {!available && <Badge color="neutral" variant="light" tt="none">{t('status.INACTIVE')}</Badge>}
                         </Group>
                       </Table.Td>
                       <Table.Td>{current ? (
-                        <Anchor component={Link} href={tableOrderPath(table.id, current.id, boardContext)} size="sm">{current.code}</Anchor>
-                      ) : '—'}</Table.Td>
+                        <Anchor component={Link} href={liveOrdersEnabled ? posHref : tableOrderPath(table.id, current.id, boardContext)} size="sm">{current.code}</Anchor>
+                      ) : liveOrdersEnabled && state === 'OCCUPIED' ? t('sales.noOpenOrder') : '—'}</Table.Td>
                       <Table.Td>
                         <div className={classes.rowActions}>
                           {showPosAction ? (

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { paymentPath, type PaymentOrigin } from '@/features/payments';
 import { RequestRefundButton } from '@/features/refunds';
+import { liveOrdersEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { orderErrorKey } from '../api/orders.queries';
 import { useOrder } from '../hooks/use-order';
@@ -137,7 +138,7 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
       <Group justify="space-between" align="center" gap="sm" className={classes.orderDetailFooter}>
         <Group gap="sm">
           <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('orders.close')}</Button>
-          {order.status === 'PAID' && <RequestRefundButton target={{ kind: 'ORDER', orderId: order.id }} variant="subtle" />}
+          {order.status === 'PAID' && !liveOrdersEnabled && <RequestRefundButton target={{ kind: 'ORDER', orderId: order.id }} variant="subtle" />}
           {mayCancel && cancelOrder.visible && (
             <Button variant="subtle" color="var(--cafe-status-error)" size="sm" disabled={cancelOrder.disabled}
               aria-describedby={cancelOrder.reasonKeys.length > 0 ? cancelReasonId : undefined} onClick={() => setCancellingOrder(true)}>
@@ -151,7 +152,7 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
             <Text component="strong" size="lg" fw={700}>{formatMoney(order.amounts.total)}</Text>
             {order.amounts.refunded > 0 && <Text size="xs" c="dimmed">{t('orders.detail.refunded', { amount: formatMoney(order.amounts.refunded) })}</Text>}
           </Stack>
-          {order.paymentState === 'PAID' && (
+          {order.paymentState === 'PAID' && !liveOrdersEnabled && (
             <Button component={Link} href={paymentPath(order.id, from, true, boardFilters)} onClick={leave('receipt')} variant="default" size="sm">{t('orders.pos.cart.viewReceipt')}</Button>
           )}
           {pay.visible && (pay.disabled

@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import { Button, Group, Loader, Modal, Radio, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { orderErrorKey } from '../../api/orders.queries';
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import { tableAvailable } from '../../table-sales-navigation';
 import type { PosContext } from '../../pos-view';
-import type { PosRental, ServiceType } from '../../schemas/order.schema';
+import type { ServiceType } from '../../schemas/order.schema';
 import classes from '../orders.module.css';
 
 export type ContextSelection =
@@ -30,11 +31,6 @@ export function ServiceContextDialog({ opened, current, onClose, onSelect }: Ser
       {opened && <ContextForm current={current} onClose={onClose} onSelect={onSelect} />}
     </Modal>
   );
-}
-
-/** "DP001 · Phòng Mộc", or "Nhận phòng trực tiếp · Phòng Mộc · <name>" for a walk-in. */
-export function rentalLabel(rental: Pick<PosRental, 'booking' | 'room' | 'contactName'>, walkInText: string) {
-  return rental.booking ? `${rental.booking.code} · ${rental.room.name}` : `${walkInText} · ${rental.room.name} · ${rental.contactName}`;
 }
 
 function ContextForm({ current, onClose, onSelect }: Omit<ServiceContextDialogProps, 'opened'>) {
@@ -91,10 +87,16 @@ function ContextForm({ current, onClose, onSelect }: Omit<ServiceContextDialogPr
             <Radio.Card key={rental.id} value={String(rental.id)} className={classes.rentalOption}>
               <Group gap="sm" wrap="nowrap">
                 <Radio.Indicator />
-                <div>
-                  <Text size="sm" fw={500}>{rentalLabel(rental, t('orders.pos.context.walkIn'))}</Text>
-                  <Text size="xs" c="dimmed">{[rental.room.code, rental.openOrder?.code].filter(Boolean).join(' · ')}</Text>
-                </div>
+                <Stack gap={2}>
+                  <Group gap="xs">
+                    <CafeIcon name="room" />
+                    <Text size="sm" fw={600}>{t('orders.location.room', { code: rental.room.code, name: rental.room.name })}</Text>
+                  </Group>
+                  <Text size="xs" c="dimmed">
+                    {rental.booking?.code ?? t('orders.pos.context.walkInContact', { name: rental.contactName })}
+                  </Text>
+                  {rental.openOrder && <Text size="xs" c="dimmed">{t('orders.pos.header.roomOrder', { code: rental.openOrder.code })}</Text>}
+                </Stack>
               </Group>
             </Radio.Card>
           ))}

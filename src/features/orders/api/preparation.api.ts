@@ -1,12 +1,12 @@
 import { requestStaffJson } from '../../../shared/api/http-client.ts';
-import { publicEnvironment } from '../../../shared/config/env.ts';
+import { livePreparationEnabled, publicEnvironment } from '../../../shared/config/env.ts';
 import { simulateRequest } from '../../room-bookings/index.ts';
 import {
   preparationOrderSchema, preparationQueueSchema, prepareResultSchema,
-  type PreparationCriteria, type PreparationOrder, type PreparationQueue, type PrepareRequest, type PrepareResult,
+  type FixturePrepareRequest, type PreparationCriteria, type PreparationOrder, type PreparationQueue, type PrepareResult,
 } from '../schemas/preparation.schema.ts';
 
-export const livePreparationEnabled = process.env.NEXT_PUBLIC_LIVE_PREPARATION === 'true';
+export { livePreparationEnabled };
 const endpoint = `${publicEnvironment.apiBaseUrl}/preparation-queue`;
 
 /** GET /preparation-queue?tab&search&serviceType */
@@ -29,9 +29,11 @@ export async function getPreparationOrder(orderId: number, signal?: AbortSignal)
 }
 
 /** POST /preparation-queue/:orderId/prepare (idempotent by operation id) */
-export async function prepareItems(orderId: number, body: PrepareRequest): Promise<PrepareResult> {
-  const result: unknown = livePreparationEnabled
-    ? await requestStaffJson(`${endpoint}/${orderId}/prepare`, 'POST', body)
-    : await simulateRequest((backend) => backend.prepareItems(orderId, body));
+export async function prepareItems(orderId: number, body: FixturePrepareRequest): Promise<PrepareResult> {
+  if (!livePreparationEnabled) {
+    return prepareResultSchema.parse(await simulateRequest((backend) => backend.prepareItems(orderId, body)));
+  }
+  const payload = 'all' in body ? { operationId: body.operationId, all: true } : body;
+  const result = await requestStaffJson(`${endpoint}/${orderId}/prepare`, 'POST', payload);
   return prepareResultSchema.parse(result);
 }

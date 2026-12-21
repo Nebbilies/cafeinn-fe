@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert, Anchor, Button, Paper, Table, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { PortalPageHeader } from '@/features/portal';
+import { liveOrdersEnabled } from '@/shared/config/env';
 import { parsePositiveId } from '@/shared/utils/url-id';
 import { tableOrdersQueryOptions } from '../api/orders.queries';
 import { vietnamClock } from '../order-time';
@@ -24,9 +26,15 @@ export function TableOrdersPage({ tableId }: { tableId: number }) {
   const selection = params.get('order');
   const orderId = parsePositiveId(selection);
   const session = useQuery(sessionQuery);
-  const query = useQuery(tableOrdersQueryOptions(tableId, session.data));
+  const query = useQuery(tableOrdersQueryOptions(liveOrdersEnabled ? null : tableId, session.data));
   const data = query.data;
   const selected = data?.orders.find((order) => order.id === orderId);
+  // The table's order history has no live endpoint yet: the board is the way back while live.
+  const boardHref = tableBoardPath(filters);
+  useEffect(() => {
+    if (liveOrdersEnabled) router.replace(boardHref);
+  }, [boardHref, router]);
+  if (liveOrdersEnabled) return null;
 
   return (
     <>

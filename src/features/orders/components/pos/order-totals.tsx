@@ -13,7 +13,7 @@ export function OrderTotals({ order, estimate }: { order: Order | null; estimate
   if (order) {
     rows.push([t('orders.amounts.items'), order.amounts.items]);
     for (const surcharge of order.surcharges) {
-      rows.push([t('orders.amounts.surcharge', { label: surcharge.label, quantity: surcharge.quantity, price: formatMoney(surcharge.unitPrice) }), surcharge.amount]);
+      rows.push([t('orders.amounts.surcharge', { label: surcharge.label.startsWith('orders.') ? t(surcharge.label) : surcharge.label, quantity: surcharge.quantity, price: formatMoney(surcharge.unitPrice) }), surcharge.amount]);
     }
     if (order.amounts.roomCharge > 0) rows.push([t('orders.amounts.roomCharge'), order.amounts.roomCharge]);
     rows.push([t('orders.amounts.total'), order.amounts.total, classes.grandTotal]);
@@ -23,8 +23,8 @@ export function OrderTotals({ order, estimate }: { order: Order | null; estimate
   if (rows.length === 0) return null;
   return (
     <dl className={classes.totals}>
-      {rows.map(([label, value, className]) => (
-        <div key={label} className={`${classes.totalRow} ${className ?? ''}`}>
+      {rows.map(([label, value, className], index) => (
+        <div key={`${index}-${label}`} className={`${classes.totalRow} ${className ?? ''}`}>
           <dt>{label}</dt>
           <dd>{formatMoney(value)}</dd>
         </div>

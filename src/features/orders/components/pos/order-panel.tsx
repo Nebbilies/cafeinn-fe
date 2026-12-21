@@ -1,17 +1,26 @@
 'use client';
 
 import { useId, type MouseEvent, type ReactNode } from 'react';
-import { Alert, Anchor, Button, Loader, Paper, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Button, Group, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { liveOrdersEnabled } from '@/shared/config/env';
 import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { cancelOrderState, draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
-import type { Order, OrderItem } from '../../schemas/order.schema';
+import type { Order, OrderItem, OrderPaymentState } from '../../schemas/order.schema';
 import { DraftLineRow, SentLine } from './order-line';
 import { OrderTotals } from './order-totals';
 import classes from '../orders.module.css';
 
 export type PanelMessage = { text: string; tone: 'error' | 'info' };
+
+const paymentColors = {
+  UNPAID: 'warning',
+  AWAITING_BANK: 'info',
+  NEEDS_RECONCILIATION: 'warning',
+  PAID: 'success',
+  CANCELLED: 'neutral',
+} satisfies Record<OrderPaymentState, string>;
 
 type OrderPanelProps = {
   title: string;
@@ -57,18 +66,31 @@ export function OrderPanel(props: OrderPanelProps) {
 
   return (
     <Paper withBorder radius="md" className={classes.cart} aria-label={props.title} component="section">
-      <Stack gap={2}>
+      <Stack gap="xs">
         <h2 className={classes.cartTitle}>{props.title}</h2>
-        <Text size="sm" c="dimmed">
-          {order
-            ? <>{t('orders.pos.cart.orderLine', { code: order.code, count: units, status: t(paymentStateKey(order)) })} · <Anchor component="button" size="sm" onClick={() => props.onViewOrder(order)}>{t('orders.pos.cart.viewOrder')}</Anchor></>
-            : props.orderState === 'ready' ? t('orders.pos.cart.newOrder') : null}
-        </Text>
+        {order ? (
+          <Stack gap={6}>
+            <Group justify="space-between" gap={6}>
+              <Text size="sm" fw={600}>{order.code}</Text>
+              <Badge color={paymentColors[order.paymentState]} variant="light" tt="none">{t(paymentStateKey(order))}</Badge>
+            </Group>
+            <Group justify="space-between" gap={6}>
+              <Text size="sm" c="dimmed">{t('orders.pos.cart.units', { count: units })}</Text>
+              <Button variant="subtle" size="xs" px="xs" leftSection={<CafeIcon name="eye" />} onClick={() => props.onViewOrder(order)}>
+                {t('orders.pos.cart.viewOrder')}
+              </Button>
+            </Group>
+          </Stack>
+        ) : props.orderState === 'ready' && (
+          <Text size="sm" c="dimmed">{t('orders.pos.cart.newOrder')}</Text>
+        )}
       </Stack>
 
       {props.shiftClosed && (
         <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
-          <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink onClick={props.onOpenShift} /></Text>
+          {liveOrdersEnabled
+            ? <Text size="sm">{t('orders.pos.shift.closedLive')}</Text>
+            : <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink onClick={props.onOpenShift} /></Text>}
         </Alert>
       )}
 
@@ -122,10 +144,10 @@ export function OrderPanel(props: OrderPanelProps) {
       {order && payAction({ order, draftLines: draft.lines.length, confirming: props.confirming }).visible && (
         <PayButton order={order} draftLines={draft.lines.length} confirming={props.confirming} reasonId={payReasonId} onPay={props.onPay} />
       )}
-      {order?.paymentState === 'PAID' && (
+      {order?.paymentState === 'PAID' && !liveOrdersEnabled && (
         <Button fullWidth variant="default" onClick={() => props.onViewReceipt(order)}>{t('orders.pos.cart.viewReceipt')}</Button>
       )}
-      {order && <CancelOrderButton order={order} confirming={props.confirming} onCancel={props.onCancelOrder} />}
+      {order && !liveOrdersEnabled && <CancelOrderButton order={order} confirming={props.confirming} onCancel={props.onCancelOrder} />}
       {props.footer}
     </Paper>
   );

@@ -1378,7 +1378,7 @@
     },
     "location": {
       "table": "Table {{code}}",
-      "room": "{{code}} · {{name}}",
+      "room": "{{name}} ({{code}})",
       "roomText": "{{label}}",
       "DINE_IN": "Dine-in",
       "STUDY_ROOM": "Study room",
@@ -1388,6 +1388,7 @@
     "amounts": {
       "items": "Items",
       "surcharge": "{{label}} · {{quantity}} × {{price}}",
+      "eventSurcharge": "Event surcharge",
       "roomCharge": "Room charge",
       "total": "Total",
       "paid": "Paid",
@@ -1398,6 +1399,11 @@
       "SHIFT_NOT_OPEN": "No cashier shift is open. Open a shift before confirming orders.",
       "TABLE_UNAVAILABLE": "This table is out of service. Choose another table.",
       "RENTAL_NOT_IN_USE": "The rental has ended. Choose the service type again.",
+      "AREA_UNAVAILABLE": "This table's area is out of service. Choose another table.",
+      "TABLE_NOT_FOUND": "Table not found. The list has been reloaded.",
+      "RENTAL_NOT_FOUND": "Rental not found. The list has been reloaded.",
+      "ORDER_NOT_OPEN": "The order is no longer open. It has been reloaded.",
+      "ORDER_REQUEST_CONFLICT": "This request was already sent with different content. Check the order and confirm again.",
       "MENU_ITEM_UNAVAILABLE": "This item is sold out or discontinued. Remove it and confirm again.",
       "ORDER_NOT_FOUND": "Order not found.",
       "ORDER_ITEM_NOT_FOUND": "The line is no longer on the order. The order was reloaded.",
@@ -1488,14 +1494,15 @@
       },
       "shift": {
         "closed": "No cashier shift is open",
-        "closedBanner": "No cashier shift is open. Open a shift before confirming orders."
+        "closedBanner": "No cashier shift is open. Open a shift before confirming orders.",
+        "closedLive": "No cashier shift is open. Shifts are opened on the system; the open-shift screen will be connected in BL-063."
       },
       "room": {
         "ended": "The rental has ended"
       },
       "toast": {
-        "sent_one": "Sent {{count}} item · {{code}}",
-        "sent_other": "Sent {{count}} items · {{code}}",
+        "sent_one": "Sent {{count}} item to order {{code}}",
+        "sent_other": "Sent {{count}} items to order {{code}}",
         "updated": "Updated {{code}}"
       },
       "confirm": {
@@ -1519,7 +1526,8 @@
         "rental": "Choose a rental in use",
         "noRental": "No rental is in use.",
         "walkIn": "Walk-in",
-        "takeawayHint": "Takeaway · Paid at the counter right away",
+        "walkInContact": "Walk-in: {{name}}",
+        "takeawayHint": "Pay at the counter.",
         "submit": {
           "DINE_IN": "Continue table order",
           "STUDY_ROOM": "Continue room order",
@@ -1544,13 +1552,13 @@
         "discard": "Discard items and continue"
       },
       "menu": {
-        "categories": "CATEGORIES",
+        "categories": "Categories",
         "search": "Search items",
         "searchPlaceholder": "Search items by name",
-        "group_one": "{{name}} · {{count}} item",
-        "group_other": "{{name}} · {{count}} items",
-        "results_one": "Search results · {{count}} item",
-        "results_other": "Search results · {{count}} items",
+        "group_one": "{{name}} ({{count}} item)",
+        "group_other": "{{name}} ({{count}} items)",
+        "results_one": "Search results ({{count}} item)",
+        "results_other": "Search results ({{count}} items)",
         "empty": "No matching items.",
         "loading": "Loading the menu",
         "soldOut": "Sold out",
@@ -1558,19 +1566,19 @@
         "addLabel": "Add {{name}}, {{price}}"
       },
       "options": {
-        "title": "Item options · {{name}}",
+        "title": "Options for {{name}}",
         "ice": "Ice",
         "note": "Preparation note",
         "apply": "Apply"
       },
       "cart": {
         "title": {
-          "DINE_IN": "Table order · {{code}}",
-          "STUDY_ROOM": "Room order · {{name}}",
+          "DINE_IN": "Order for table {{code}}",
+          "STUDY_ROOM": "Order for {{name}}",
           "TAKEAWAY": "Takeaway order"
         },
-        "orderLine_one": "{{code}} · {{count}} unit · {{status}}",
-        "orderLine_other": "{{code}} · {{count}} units · {{status}}",
+        "units_one": "{{count}} unit",
+        "units_other": "{{count}} units",
         "newOrder": "New order",
         "viewOrder": "View order",
         "payDraftFirst": "Send the unsent items before taking payment",
@@ -1640,7 +1648,7 @@
       "chooseQuantity": "Choose how many {{name}} are done",
       "prepareCount": "{{count}} done",
       "prepareAll": "All done ({{count}})",
-      "hint": "Update one line or everything left on the order.",
+      "bulkLimit": "More than {{count}} lines are pending. Finish individual items first.",
       "finished": "Everything left is prepared. Choose the next order or view prepared orders.",
       "onlyRefundHeld": "The rest is awaiting a refund and does not need preparing.",
       "showPrepared": "View prepared",

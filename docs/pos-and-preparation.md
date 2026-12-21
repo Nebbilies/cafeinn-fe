@@ -1,6 +1,6 @@
 # POS ordering and preparation queue (BL-058, BL-059)
 
-Status: **implemented on the fixture adapter (2026-12-07); review follow-up of PR #13 applied (2026-12-09, see [Review follow-up](#review-follow-up-pr-13)).** The specification was approved by the owner on 2026-12-07 with the answers to Q1–Q11, and the [implementation plan](#implementation-plan) was approved the same day with four adjustments (a separate room-rentals commit, the R8a lock while a line change is in flight, the commit pattern sentence, and no browser-test dependency). See [Verification](#verification) and [Deviations](#deviations). POS and BH04 use local fixture data by default. Set `NEXT_PUBLIC_LIVE_PREPARATION=true` and configure `NEXT_PUBLIC_API_BASE_URL` to connect BH04 to the live preparation API for integration testing. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
+Status: **implemented on the fixture adapter (2026-12-07); review follow-up of PR #13 applied (2026-12-09, see [Review follow-up](#review-follow-up-pr-13)).** The specification was approved by the owner on 2026-12-07 with the answers to Q1–Q11, and the [implementation plan](#implementation-plan) was approved the same day with four adjustments (a separate room-rentals commit, the R8a lock while a line change is in flight, the commit pattern sentence, and no browser-test dependency). See [Verification](#verification) and [Deviations](#deviations). POS and BH04 use local fixture data by default. Set `NEXT_PUBLIC_LIVE_ORDERS=true` to serve the shift gate, menu, contexts and order entry from the API (see [Live order entry](#live-order-entry-bl-058)). Set `NEXT_PUBLIC_LIVE_PREPARATION=true` and configure `NEXT_PUBLIC_API_BASE_URL` to connect BH04 to the live preparation API for integration testing. Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
 ## Scope
 
@@ -201,7 +201,9 @@ The POS rows describe proposed backend endpoints for the fixture adapter. POS fi
 | `PATCH /orders/:id/items/:itemId` | `{ quantity, requestId }` (new absolute quantity, lower than the current one; 0 deletes) | `Order` | Reduce or remove the unprepared part of a sent line (R8a). *Removed by BL-062 in favor of the cancellation endpoints (implemented 2026-12-19); see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md).* | BL-058 |
 | `GET /preparation-queue?tab&search&serviceType&page&pageSize` | — | `{ items: PreparationOrderSummary[], pagination: { page, pageSize, totalItems, totalPages }, counts: { pending, prepared }, serverTime }` | `tab=pending` selects "Chưa làm" (default when omitted). `tab=prepared` selects "Đã làm". These are the only accepted values. | BL-059 |
 | `GET /preparation-queue/:orderId` | — | `LivePreparationOrder` | BH04 detail | BL-059 |
-| `POST /preparation-queue/:orderId/prepare` | `{ operationId, lines: [{ orderItemId, quantity }] } \| { operationId, all: true, throughOrderItemId }` | `200 { order: LivePreparationOrder, alreadyProcessed: false }` or `409 {"error":{"code":"PREPARATION_ALREADY_PROCESSED","message":"PREPARATION_ALREADY_PROCESSED"}}` for an identical committed retry | R13–R15 | BL-059 |
+| `POST /preparation-queue/:orderId/prepare` | `{ operationId, lines: [{ orderItemId, quantity }] } \| { operationId, all: true }` | `200 { order: LivePreparationOrder, alreadyProcessed: false }` or `409 {"error":{"code":"PREPARATION_ALREADY_PROCESSED","message":"PREPARATION_ALREADY_PROCESSED"}}` for an identical committed retry | R13–R15 | BL-059 |
+
+The live bulk action sends the remaining quantities for the lines visible in the detail. Lines added after that read stay pending. The API accepts up to 100 explicit lines per request. Above that limit, the detail prompts the employee to finish individual items first.
 
 The live BH04 list applies `search` (up to 100 characters after trimming) and `serviceType` (`DINE_IN`, `STUDY_ROOM`, or `TAKEAWAY`) to both tab counts. Pagination applies to the selected tab. The list uses one-based pagination with defaults of page 1 and page size 10, and a maximum page size of 50. The live API always returns `pagination`, including on empty pages. The fixture adapter keeps its unpaged response. The live detail response includes `serverTime` on the returned order. On a successful prepare response, BH04 uses `order.serverTime`. The live `operationId` is an order ID followed by a colon and a UUID v4. On an identical committed retry, the frontend reads `error.code` from the `409` response, shows the already-processed toast, and refetches the list and detail. The fresh detail GET supplies the next `serverTime`.
 
@@ -251,7 +253,52 @@ LivePreparationOrder = PreparationOrder & { serverTime: string };
 
 Additive change to the BL-057 rental DTO: `RoomRental.order` keeps its shape (`itemsAmount` now comes from real lines), and `readyBlockers` follows R20.
 
+### Live order entry (BL-058)
+
+Set `NEXT_PUBLIC_LIVE_ORDERS=true` (default `false`) **together with** `NEXT_PUBLIC_LIVE_PREPARATION=true` to serve the shift gate, POS menu, service contexts, order reads and order entry from the backend. Live order entry takes effect only when both flags are `true`, so an order created in the backend always reaches the backend preparation queue; `liveOrdersEnabled` in `env.ts` is the combined value. With either flag off, every function and test uses the fixture as before. `getTableOrders`, `releaseTable`, `cancelOrderItem`, `cancelOrder` and all payment, refund and preparation functions are not affected by the flag.
+
+| Frontend function | Live request | Notes |
+| --- | --- | --- |
+| `getCurrentShift` | `GET /shifts/current` | `409 SHIFT_NOT_OPEN` becomes `{ shift: null }`. `code` is `CA<id>`, `employeeName` is empty, `openingCash` is `shift.openingBalance`. |
+| `getPosMenu` | `GET /public/menu/categories` and `GET /public/menu/items?page&pageSize=50` (all pages, `credentials: 'omit'`) | The staff `/menu/items` route needs a `menu.*` permission that a sales employee lacks, so the public catalog is used. `category.id` becomes `categoryId`. |
+| `getServiceContexts` | `GET /tables?pageSize=50` and `GET /rooms/availability?date=<today, Asia/Ho_Chi_Minh>&guestCount=1&pageSize=50` (all pages) | Every `busyIntervals` entry with `status === 'IN_USE'` and a `rentalId` is a rental. Inactive tables are listed too; the context dialog and the board lock them through `tableAvailable`. Neither list says which context has an open order, so each `OCCUPIED` table and each rental is then asked with `GET /orders/open?tableId=` or `?rentalId=` in parallel, sharing the request signal, and its `openOrder` is `{ id, code }` when the answer has an order. A failed lookup leaves only that entry's `openOrder` as `null`. Tables carry `visitId` and `latestPaidOrder` as `null` and `hasOrderHistory` as `false`. On the table board the order code links to `/portal/sales?table=<id>` (with the board filters) while live, because the per-table order page still runs on the fixture. |
+| `getOrder` | `GET /orders/:id` | Response is the order itself, not wrapped. |
+| `getOpenOrder` | `GET /orders/open?tableId=` or `?rentalId=` | Exactly one parameter; `{ order: null }` when none. Takeaway makes no request. |
+| `placeOrder` | `POST /orders` | `201` when created, `200` for a reuse or replay. Body is strict per service type (below). |
+| `addOrderItems` | `POST /orders/:id/items` | At least one line. `201`, or `200` for a replay. |
+
+Bodies of `POST /orders` (extra fields are rejected with `400`, so the context object is never sent):
+
+```ts
+{ serviceType: 'DINE_IN'; diningTableId: number; lines: Line[]; requestId: string }
+{ serviceType: 'STUDY_ROOM'; roomRentalId: number; lines: Line[]; requestId: string }
+{ serviceType: 'TAKEAWAY'; lines: Line[]; requestId: string }
+Line = { menuItemId: number; quantity: number; notes: string | null }
+```
+
+Mapping of the live order to `Order` (`orders.adapter.ts`, pure functions): `shiftId` is `createdInShiftId`; `amounts` come from `itemsAmount`, `surchargeAmount`, `roomCharge`, `totalAmount`, `paidAmount`, `dueAmount` and `refundedAmount`; `table` and `rental` are matched from the loaded table and rental lists (an unknown table shows `Bàn #<id>` with no area, an unknown rental is `null`); each surcharge is one line labelled "Phụ thu sự kiện" with quantity 1; `preparation` sums the line counts; `paymentState` is `CANCELLED`, `PAID` or `UNPAID` by order status; a line's `minQuantity` is `preparedQuantity + cancelledQuantity` and `refundHeldQuantity` and `refundedQuantity` are 0. The table and rental lists used for naming are shared by order reads for 30 seconds.
+
+Until payment and cancellation have live endpoints (BL-060, BL-062), `allowedActions` is `['ADD_ITEMS']` for an open order and `[]` for a paid or cancelled one, and `cancelBlockers` is empty, so the "Thanh toán" and cancel controls stay hidden.
+
+A list with more pages than the client reads (40) is an error, not a shortened list. After `POST /orders` and `POST /orders/:id/items` the returned order is shown at once: it is named from the table and rental lists if they are already loaded, otherwise by id (`Bàn #<id>`), and the lists load in the background for the next read. `GET /orders/:id` and `GET /orders/open` still wait for them.
+
+Entries hidden while live, because the screens behind them still run on the fixture and cannot take a real order, shift or rental id:
+
+| Hidden | Reason |
+| --- | --- |
+| "Mở ca" link and the close-shift prompt (POS panel and table board), replaced by a note that shifts are opened on the system | The shift screen (BL-063) is fixture-backed. Until BL-063 connects it, open a shift with `POST /api/v1/shifts/open`. |
+| "Quay lại lượt thuê" in the POS | BH10 (rental schedule) runs on the fixture. |
+| "Xem biên lai" and "Yêu cầu hoàn" in the order panel and order detail | Receipts and refunds (BL-060, BL-062) are fixture-backed. |
+| "Yêu cầu hoàn" list on the table board | The refund list is fixture data keyed to fixture orders. |
+| The per-table order page (`/portal/sales/tables/<id>/orders`) | It reads `getTableOrders` from the fixture. Visiting it redirects to the table board and keeps the board filters. |
+
+Turning the flag off does not cancel or move orders already sent to the backend: they stay there and are not visible to the fixture.
+
+A request ID belongs to the confirmed snapshot (context and lines). Confirming an unchanged draft after a transport failure, HTTP 408, 429, or 5xx reuses the same ID so the backend can replay a committed write. A changed draft, a success, or another 4xx response starts a new ID. The client leaves confirmation retries to the cashier. If a takeaway add-on returns `ORDER_ALREADY_PAID`, the next confirmation uses `POST /orders` to create a new takeaway order.
+
 ### Error codes
+
+Codes added by BL-058: `ORDER_NOT_OPEN`, `ORDER_REQUEST_CONFLICT` (a request id reused with different content), `AREA_UNAVAILABLE` (`422`, like `TABLE_UNAVAILABLE`), `TABLE_NOT_FOUND` and `RENTAL_NOT_FOUND`. Codes that name a stale table, area or rental refresh the service contexts and the order; `ORDER_NOT_OPEN` refreshes the order.
 
 New codes: `SHIFT_NOT_OPEN`, `TABLE_UNAVAILABLE`, `MENU_ITEM_UNAVAILABLE` (with `menuItemId`), `ORDER_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND`, `ORDER_ALREADY_PAID`, `ORDER_CHANGE_NOT_ALLOWED` (with `minQuantity` when the quantity is too low), `PREPARE_QUANTITY_INVALID` (with `orderItemId` and `remainingQuantity`), `PREPARATION_ORDER_NOT_FOUND`.
 
@@ -319,6 +366,7 @@ Source "owner" means the owner decisions of 2026-12-07.
 | G15 | Preparation permission | `sales.manage` | The live API requires `sales.manage` for list, detail and prepare requests. |
 | G16 | Surcharge labels | "Acoustic · 2 × 30.000" from fixture data | A label or program name with each surcharge in the order DTO. |
 | G17 | Prepare on a cancelled order (BL-062) | The fixture rejects a `CANCELLED` order with `PREPARATION_ORDER_NOT_FOUND`; the queue never lists one (R12) | The live queue excludes cancelled orders. A new prepare request for a cancelled order returns `404 PREPARATION_ORDER_NOT_FOUND`. |
+| G18 | Live order entry (BL-058) | Flag `NEXT_PUBLIC_LIVE_ORDERS`; see [Live order entry](#live-order-entry-bl-058) | Open: (a) the table board gets open orders with one `GET /orders/open` call per occupied table and rental; proposal: add `openOrder: { id, code } \| null` to `GET /tables` (and the rental source) so one request is enough. Table release ("Kết thúc phục vụ"), the visit id and a table's order history stay with BL-045; (b) the table directory has no area kind; (c) `MENU_ITEM_UNAVAILABLE` carries no `menuItemId`, so the rejected line is not highlighted (the whole batch is refused and the draft stays); (d) no endpoint lists a rental's booking and contact apart from the availability calendar; (e) no shift employee name; (f) an order has no event-surcharge label (G16). |
 
 ## Open questions
 

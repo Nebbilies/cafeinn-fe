@@ -1,0 +1,1266 @@
+{
+  "version": 1,
+  "targets": [
+    "src/features/orders",
+    "src/shared/i18n/locales/vi/common.json",
+    "src/shared/i18n/locales/en/common.json",
+    "src/shared/i18n/locales/vi/tables.json",
+    "src/shared/i18n/locales/en/tables.json"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/order-error.ts",
+      "file": "src/features/orders/api/order-error.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/order-store.ts",
+      "file": "src/features/orders/api/order-store.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/orders.adapter.ts",
+      "file": "src/features/orders/api/orders.adapter.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/orders.api.ts",
+      "file": "src/features/orders/api/orders.api.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/orders.queries.ts",
+      "file": "src/features/orders/api/orders.queries.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/pos-fixture-state.ts",
+      "file": "src/features/orders/api/pos-fixture-state.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/preparation-store.ts",
+      "file": "src/features/orders/api/preparation-store.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/preparation.api.ts",
+      "file": "src/features/orders/api/preparation.api.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/api/preparation.queries.ts",
+      "file": "src/features/orders/api/preparation.queries.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/cancel-item-dialog.tsx",
+      "file": "src/features/orders/components/cancel-item-dialog.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 30,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 31,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelled onCancelled",
+      "line": 31,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick query.refetch",
+      "line": 46,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 52,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelled onCancelled",
+      "line": 52,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange edit",
+      "line": 122,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange edit",
+      "line": 125,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 132,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 133,
+      "file": "src/features/orders/components/cancel-item-dialog.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/cancel-order-dialog.tsx",
+      "file": "src/features/orders/components/cancel-order-dialog.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 23,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 24,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelled onCancelled",
+      "line": 24,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick query.refetch",
+      "line": 38,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 43,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelled onCancelled",
+      "line": 43,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setReason",
+      "line": 89,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 92,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 93,
+      "file": "src/features/orders/components/cancel-order-dialog.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/cancel-reason-field.tsx",
+      "file": "src/features/orders/components/cancel-reason-field.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onChange",
+      "line": 19,
+      "file": "src/features/orders/components/cancel-reason-field.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onChange",
+      "line": 33,
+      "file": "src/features/orders/components/cancel-reason-field.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/order-detail-dialog.tsx",
+      "file": "src/features/orders/components/order-detail-dialog.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 51,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick query.refetch",
+      "line": 55,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 60,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setCancellingItem",
+      "line": 123,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 140,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setCancellingOrder",
+      "line": 144,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick leave",
+      "line": 156,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick leave",
+      "line": 160,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setCancellingItem",
+      "line": 163,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelled undefined",
+      "line": 163,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setCancellingOrder",
+      "line": 164,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelled undefined",
+      "line": 164,
+      "file": "src/features/orders/components/order-detail-dialog.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/order-line-preparation.tsx",
+      "file": "src/features/orders/components/order-line-preparation.tsx",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/orders.module.css",
+      "file": "src/features/orders/components/orders.module.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/pos/item-options-dialog.tsx",
+      "file": "src/features/orders/components/pos/item-options-dialog.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 20,
+      "file": "src/features/orders/components/pos/item-options-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 26,
+      "file": "src/features/orders/components/pos/item-options-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onApply onApply",
+      "line": 26,
+      "file": "src/features/orders/components/pos/item-options-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setIce",
+      "line": 41,
+      "file": "src/features/orders/components/pos/item-options-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setNote",
+      "line": 53,
+      "file": "src/features/orders/components/pos/item-options-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 56,
+      "file": "src/features/orders/components/pos/item-options-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onApply",
+      "line": 57,
+      "file": "src/features/orders/components/pos/item-options-dialog.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/pos/menu-browser.tsx",
+      "file": "src/features/orders/components/pos/menu-browser.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick menu.refetch",
+      "line": 28,
+      "file": "src/features/orders/components/pos/menu-browser.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setChosenCategory",
+      "line": 52,
+      "file": "src/features/orders/components/pos/menu-browser.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSearch",
+      "line": 61,
+      "file": "src/features/orders/components/pos/menu-browser.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAdd onAdd",
+      "line": 72,
+      "file": "src/features/orders/components/pos/menu-browser.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/pos/order-line.tsx",
+      "file": "src/features/orders/components/pos/order-line.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onCancel",
+      "line": 42,
+      "file": "src/features/orders/components/pos/order-line.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onCancel",
+      "line": 50,
+      "file": "src/features/orders/components/pos/order-line.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onDecrement",
+      "line": 87,
+      "file": "src/features/orders/components/pos/order-line.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onIncrement",
+      "line": 91,
+      "file": "src/features/orders/components/pos/order-line.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onEdit",
+      "line": 96,
+      "file": "src/features/orders/components/pos/order-line.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onRemove",
+      "line": 99,
+      "file": "src/features/orders/components/pos/order-line.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/pos/order-panel.tsx",
+      "file": "src/features/orders/components/pos/order-panel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick props.onViewOrder",
+      "line": 65,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick props.onOpenShift",
+      "line": 74,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick props.onRetryOrder",
+      "line": 82,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancel props.onCancelSent",
+      "line": 89,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onIncrement props.onDraftIncrement",
+      "line": 103,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDecrement props.onDraftDecrement",
+      "line": 104,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRemove props.onDraftRemove",
+      "line": 105,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onEdit props.onDraftEdit",
+      "line": 106,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick props.onConfirm",
+      "line": 122,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPay props.onPay",
+      "line": 126,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick props.onViewReceipt",
+      "line": 129,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancel props.onCancelOrder",
+      "line": 131,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onCancel",
+      "line": 150,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onPay",
+      "line": 170,
+      "file": "src/features/orders/components/pos/order-panel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/pos/order-totals.tsx",
+      "file": "src/features/orders/components/pos/order-totals.tsx",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/pos/pos-page.tsx",
+      "file": "src/features/orders/components/pos/pos-page.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick const",
+      "line": 165,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setContextDialog",
+      "line": 173,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAdd addProduct",
+      "line": 180,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRetryOrder orderQuery.refetch",
+      "line": 186,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpenShift openShift",
+      "line": 190,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick dispatch",
+      "line": 196,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onConfirm if",
+      "line": 200,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDraftIncrement dispatch",
+      "line": 201,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDraftDecrement dispatch",
+      "line": 202,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDraftRemove dispatch",
+      "line": 203,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDraftEdit setEditing",
+      "line": 204,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelSent if",
+      "line": 205,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelOrder setCancellingOrder",
+      "line": 206,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onViewOrder setViewing",
+      "line": 207,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPay leave",
+      "line": 208,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onViewReceipt leave",
+      "line": 209,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setContextDialog",
+      "line": 215,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setContextDialog",
+      "line": 222,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSelect selectContext",
+      "line": 222,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose undefined",
+      "line": 226,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick dispatch",
+      "line": 238,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick goTo",
+      "line": 239,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick dispatch",
+      "line": 240,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setCancellingItem",
+      "line": 245,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelled cancelled",
+      "line": 245,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setCancellingOrder",
+      "line": 246,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancelled cancelled",
+      "line": 246,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setEditing",
+      "line": 249,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onApply dispatch",
+      "line": 250,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setLeaving",
+      "line": 253,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setLeaving",
+      "line": 257,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick discardAndLeave",
+      "line": 258,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setViewing",
+      "line": 266,
+      "file": "src/features/orders/components/pos/pos-page.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/pos/product-card.tsx",
+      "file": "src/features/orders/components/pos/product-card.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onAdd",
+      "line": 18,
+      "file": "src/features/orders/components/pos/product-card.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/pos/service-context-dialog.tsx",
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 29,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 30,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSelect onSelect",
+      "line": 30,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick contexts.refetch",
+      "line": 64,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTableId",
+      "line": 77,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRentalId",
+      "line": 88,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setType",
+      "line": 114,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 120,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 121,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "service-type-label",
+      "line": 109,
+      "file": "src/features/orders/components/pos/service-context-dialog.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/preparation/preparation-detail.tsx",
+      "file": "src/features/orders/components/preparation/preparation-detail.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick query.refetch",
+      "line": 39,
+      "file": "src/features/orders/components/preparation/preparation-detail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onViewOrder",
+      "line": 72,
+      "file": "src/features/orders/components/preparation/preparation-detail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPrepare onPrepareLine",
+      "line": 85,
+      "file": "src/features/orders/components/preparation/preparation-detail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onShowPrepared",
+      "line": 94,
+      "file": "src/features/orders/components/preparation/preparation-detail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onPrepareAll",
+      "line": 99,
+      "file": "src/features/orders/components/preparation/preparation-detail.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/preparation/preparation-line.tsx",
+      "file": "src/features/orders/components/preparation/preparation-line.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onPrepare",
+      "line": 31,
+      "file": "src/features/orders/components/preparation/preparation-line.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onPrepare",
+      "line": 43,
+      "file": "src/features/orders/components/preparation/preparation-line.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/preparation/preparation-order-card.tsx",
+      "file": "src/features/orders/components/preparation/preparation-order-card.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSelect",
+      "line": 16,
+      "file": "src/features/orders/components/preparation/preparation-order-card.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/preparation/preparation-page.tsx",
+      "file": "src/features/orders/components/preparation/preparation-page.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onCriteriaChange setCriteria",
+      "line": 84,
+      "file": "src/features/orders/components/preparation/preparation-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSelect select",
+      "line": 84,
+      "file": "src/features/orders/components/preparation/preparation-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPrepareLine prepareLine",
+      "line": 89,
+      "file": "src/features/orders/components/preparation/preparation-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPrepareAll prepareAll",
+      "line": 90,
+      "file": "src/features/orders/components/preparation/preparation-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onViewOrder setViewing",
+      "line": 91,
+      "file": "src/features/orders/components/preparation/preparation-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onShowPrepared setCriteria",
+      "line": 92,
+      "file": "src/features/orders/components/preparation/preparation-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setViewing",
+      "line": 95,
+      "file": "src/features/orders/components/preparation/preparation-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose closeToast",
+      "line": 96,
+      "file": "src/features/orders/components/preparation/preparation-page.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/preparation/preparation-queue.tsx",
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick queue.refetch",
+      "line": 47,
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onCriteriaChange",
+      "line": 57,
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSelect onSelect",
+      "line": 68,
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onCriteriaChange",
+      "line": 80,
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onCriteriaChange",
+      "line": 87,
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onCriteriaChange",
+      "line": 95,
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPageChange onCriteriaChange",
+      "line": 118,
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPageSizeChange onCriteriaChange",
+      "line": 119,
+      "file": "src/features/orders/components/preparation/preparation-queue.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/preparation/wait-label.tsx",
+      "file": "src/features/orders/components/preparation/wait-label.tsx",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/sales-workspace.tsx",
+      "file": "src/features/orders/components/sales-workspace.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onConfirm submit",
+      "line": 118,
+      "file": "src/features/orders/components/sales-workspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOrderUpdated setToast",
+      "line": 119,
+      "file": "src/features/orders/components/sales-workspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onResetFeedback setFeedback",
+      "line": 120,
+      "file": "src/features/orders/components/sales-workspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClearRejection setFeedback",
+      "line": 121,
+      "file": "src/features/orders/components/sales-workspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose closeToast",
+      "line": 124,
+      "file": "src/features/orders/components/sales-workspace.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/table-board.tsx",
+      "file": "src/features/orders/components/table-board.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onChange update",
+      "line": 68,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange update",
+      "line": 72,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange update",
+      "line": 74,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openRelease",
+      "line": 130,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openRelease",
+      "line": 145,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick contexts.refetch",
+      "line": 158,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPageChange update",
+      "line": 167,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPageSizeChange update",
+      "line": 167,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setTarget",
+      "line": 171,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onReleased setFeedback",
+      "line": 172,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose clearFeedback",
+      "line": 174,
+      "file": "src/features/orders/components/table-board.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/table-orders-page.tsx",
+      "file": "src/features/orders/components/table-orders-page.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick query.refetch",
+      "line": 54,
+      "file": "src/features/orders/components/table-orders-page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose router.replace",
+      "line": 82,
+      "file": "src/features/orders/components/table-orders-page.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/table-release-dialog.tsx",
+      "file": "src/features/orders/components/table-release-dialog.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 65,
+      "file": "src/features/orders/components/table-release-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick detail.refetch",
+      "line": 75,
+      "file": "src/features/orders/components/table-release-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 92,
+      "file": "src/features/orders/components/table-release-dialog.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick confirm",
+      "line": 94,
+      "file": "src/features/orders/components/table-release-dialog.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/components/table-sales.module.css",
+      "file": "src/features/orders/components/table-sales.module.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/constants/preparation.constants.ts",
+      "file": "src/features/orders/constants/preparation.constants.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/fixture.ts",
+      "file": "src/features/orders/fixture.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-current-shift.ts",
+      "file": "src/features/orders/hooks/use-current-shift.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-open-order.ts",
+      "file": "src/features/orders/hooks/use-open-order.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-order-mutations.ts",
+      "file": "src/features/orders/hooks/use-order-mutations.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-order.ts",
+      "file": "src/features/orders/hooks/use-order.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-pos-menu.ts",
+      "file": "src/features/orders/hooks/use-pos-menu.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-preparation-order.ts",
+      "file": "src/features/orders/hooks/use-preparation-order.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-preparation-queue.ts",
+      "file": "src/features/orders/hooks/use-preparation-queue.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-prepare-items.ts",
+      "file": "src/features/orders/hooks/use-prepare-items.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-service-contexts.ts",
+      "file": "src/features/orders/hooks/use-service-contexts.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/hooks/use-ticking-now.ts",
+      "file": "src/features/orders/hooks/use-ticking-now.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/index.ts",
+      "file": "src/features/orders/index.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/order-request-id.ts",
+      "file": "src/features/orders/order-request-id.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/order-time.ts",
+      "file": "src/features/orders/order-time.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/pos-view.ts",
+      "file": "src/features/orders/pos-view.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/preparation-view.ts",
+      "file": "src/features/orders/preparation-view.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/schemas/order-live.schema.ts",
+      "file": "src/features/orders/schemas/order-live.schema.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/schemas/order.schema.ts",
+      "file": "src/features/orders/schemas/order.schema.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/schemas/preparation.schema.ts",
+      "file": "src/features/orders/schemas/preparation.schema.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/features/orders/table-sales-navigation.ts",
+      "file": "src/features/orders/table-sales-navigation.ts",
+      "line": 1
+    }
+  ]
+}

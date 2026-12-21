@@ -1367,7 +1367,7 @@
     },
     "location": {
       "table": "Bàn {{code}}",
-      "room": "{{code}} · {{name}}",
+      "room": "{{name}} ({{code}})",
       "roomText": "{{label}}",
       "DINE_IN": "Tại bàn",
       "STUDY_ROOM": "Phòng học",
@@ -1377,6 +1377,7 @@
     "amounts": {
       "items": "Tiền món",
       "surcharge": "{{label}} · {{quantity}} × {{price}}",
+      "eventSurcharge": "Phụ thu sự kiện",
       "roomCharge": "Tiền phòng",
       "total": "Tổng phải trả",
       "paid": "Đã thu",
@@ -1387,6 +1388,11 @@
       "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Mở ca trước khi xác nhận đơn.",
       "TABLE_UNAVAILABLE": "Bàn này đang ngừng sử dụng. Chọn bàn khác.",
       "RENTAL_NOT_IN_USE": "Lượt thuê đã kết thúc. Chọn lại hình thức phục vụ.",
+      "AREA_UNAVAILABLE": "Khu vực của bàn này đang ngừng sử dụng. Chọn bàn khác.",
+      "TABLE_NOT_FOUND": "Không tìm thấy bàn. Danh sách đã được tải lại.",
+      "RENTAL_NOT_FOUND": "Không tìm thấy lượt thuê. Danh sách đã được tải lại.",
+      "ORDER_NOT_OPEN": "Đơn không còn mở. Đơn đã được tải lại.",
+      "ORDER_REQUEST_CONFLICT": "Yêu cầu này đã được gửi với nội dung khác. Kiểm tra đơn rồi xác nhận lại.",
       "MENU_ITEM_UNAVAILABLE": "Món này đã hết hoặc ngừng bán. Bỏ món rồi xác nhận lại.",
       "ORDER_NOT_FOUND": "Không tìm thấy đơn.",
       "ORDER_ITEM_NOT_FOUND": "Dòng món không còn trong đơn. Đơn đã được tải lại.",
@@ -1476,13 +1482,14 @@
       },
       "shift": {
         "closed": "Chưa mở ca quầy",
-        "closedBanner": "Chưa mở ca quầy. Mở ca trước khi xác nhận đơn."
+        "closedBanner": "Chưa mở ca quầy. Mở ca trước khi xác nhận đơn.",
+        "closedLive": "Chưa mở ca quầy. Ca được mở trên hệ thống; màn hình mở ca sẽ được gắn ở BL-063."
       },
       "room": {
         "ended": "Lượt thuê đã kết thúc"
       },
       "toast": {
-        "sent": "Đã gửi {{count}} món · {{code}}",
+        "sent": "Đã gửi {{count}} món vào đơn {{code}}",
         "updated": "Đã cập nhật {{code}}"
       },
       "confirm": {
@@ -1506,7 +1513,8 @@
         "rental": "Chọn lượt thuê đang sử dụng",
         "noRental": "Không có lượt thuê đang sử dụng.",
         "walkIn": "Nhận phòng trực tiếp",
-        "takeawayHint": "Mang đi · Thanh toán ngay tại quầy",
+        "walkInContact": "Nhận phòng trực tiếp: {{name}}",
+        "takeawayHint": "Thanh toán tại quầy.",
         "submit": {
           "DINE_IN": "Tiếp tục đơn tại bàn",
           "STUDY_ROOM": "Tiếp tục đơn phòng",
@@ -1529,11 +1537,11 @@
         "discard": "Bỏ các món và tiếp tục"
       },
       "menu": {
-        "categories": "DANH MỤC",
+        "categories": "Danh mục",
         "search": "Tìm món",
         "searchPlaceholder": "Tìm món theo tên",
-        "group": "{{name}} · {{count}} món",
-        "results": "Kết quả tìm kiếm · {{count}} món",
+        "group": "{{name}} ({{count}} món)",
+        "results": "Kết quả tìm kiếm ({{count}} món)",
         "empty": "Không có món phù hợp.",
         "loading": "Đang tải thực đơn",
         "soldOut": "Hết hàng",
@@ -1541,18 +1549,18 @@
         "addLabel": "Thêm {{name}}, {{price}}"
       },
       "options": {
-        "title": "Tùy chọn món · {{name}}",
+        "title": "Tùy chọn cho {{name}}",
         "ice": "Đá",
         "note": "Ghi chú chế biến",
         "apply": "Áp dụng"
       },
       "cart": {
         "title": {
-          "DINE_IN": "Đơn tại bàn · {{code}}",
-          "STUDY_ROOM": "Đơn phòng · {{name}}",
+          "DINE_IN": "Đơn tại bàn {{code}}",
+          "STUDY_ROOM": "Đơn tại {{name}}",
           "TAKEAWAY": "Đơn mang đi"
         },
-        "orderLine": "{{code}} · {{count}} phần · {{status}}",
+        "units": "{{count}} phần",
         "newOrder": "Đơn mới",
         "viewOrder": "Xem đơn",
         "payDraftFirst": "Gửi các món chưa gửi trước khi thanh toán",
@@ -1619,7 +1627,7 @@
       "chooseQuantity": "Chọn số lượng đã làm cho {{name}}",
       "prepareCount": "Làm xong {{count}}",
       "prepareAll": "Làm xong tất cả ({{count}})",
-      "hint": "Cập nhật từng món hoặc phần còn lại của đơn.",
+      "bulkLimit": "Đơn còn hơn {{count}} dòng món. Hãy hoàn tất từng món trước.",
       "finished": "Đã làm xong phần còn lại. Chọn đơn tiếp hoặc xem đã làm.",
       "onlyRefundHeld": "Phần còn lại đang chờ hoàn tiền, không cần làm.",
       "showPrepared": "Xem đã làm",

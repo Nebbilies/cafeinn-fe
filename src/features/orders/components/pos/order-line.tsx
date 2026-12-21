@@ -1,6 +1,6 @@
 'use client';
 
-import { ActionIcon, Group, Text } from '@mantine/core';
+import { ActionIcon, Badge, Group, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
@@ -14,6 +14,14 @@ type SentLineProps = {
   /** Opens the cancellation dialog with its starting quantity (X7). */
   onCancel: (item: OrderItem, quantity: number) => void;
 };
+
+const preparationColors = {
+  PENDING: 'warning',
+  PREPARED: 'success',
+  CANCELLED: 'error',
+  REFUND_HELD: 'neutral',
+  REFUNDED: 'neutral',
+} satisfies Record<OrderItem['status'], string>;
 
 /** A line already sent: status, snapshot amount, and − / remove, which cancel unprepared units with a reason (X7). */
 export function SentLine({ order, item, onCancel }: SentLineProps) {
@@ -31,7 +39,7 @@ export function SentLine({ order, item, onCancel }: SentLineProps) {
       <div className={classes.lineRow}>
         <Group gap="xs">
           <span className={classes.lineMeta}>{t('orders.pos.cart.sentQuantity', { count: item.quantity, price: formatMoney(item.unitPrice) })}</span>
-          <Text span size="xs" fw={600}>{t(status.key, status.values)}</Text>
+          <Badge color={preparationColors[item.status]} variant="light" size="sm" tt="none">{t(status.key, status.values)}</Badge>
         </Group>
         {actions && (
           <Group gap={4} wrap="nowrap">
