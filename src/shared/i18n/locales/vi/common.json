@@ -1482,7 +1482,8 @@
       },
       "shift": {
         "closed": "Chưa mở ca quầy",
-        "closedBanner": "Chưa mở ca quầy. Mở ca trước khi xác nhận đơn."
+        "closedBanner": "Chưa mở ca quầy. Mở ca trước khi xác nhận đơn.",
+        "closedLive": "Chưa mở ca quầy. Ca được mở trên hệ thống; màn hình mở ca sẽ được gắn ở BL-063."
       },
       "room": {
         "ended": "Lượt thuê đã kết thúc"

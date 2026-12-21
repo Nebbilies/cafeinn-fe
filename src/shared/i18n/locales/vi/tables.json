@@ -121,6 +121,7 @@
     "stale": "Lượt phục vụ này đã thay đổi. Hãy kiểm tra lại bàn.",
     "released": "Đã kết thúc phục vụ bàn {{code}}.",
     "closeShift": "Chưa mở ca",
+    "closeShiftLive": "Ca được mở trên hệ thống (gắn ở BL-063).",
     "currentVisit": "Lượt hiện tại",
     "addMore": "Gọi thêm",
     "demo": "Dữ liệu bán hàng giả lập",

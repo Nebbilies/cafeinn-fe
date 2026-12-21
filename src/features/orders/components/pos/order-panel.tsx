@@ -3,6 +3,7 @@
 import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Alert, Anchor, Button, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { liveOrdersEnabled } from '@/shared/config/env';
 import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { cancelOrderState, draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
@@ -68,7 +69,9 @@ export function OrderPanel(props: OrderPanelProps) {
 
       {props.shiftClosed && (
         <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
-          <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink onClick={props.onOpenShift} /></Text>
+          {liveOrdersEnabled
+            ? <Text size="sm">{t('orders.pos.shift.closedLive')}</Text>
+            : <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink onClick={props.onOpenShift} /></Text>}
         </Alert>
       )}
 
@@ -122,7 +125,7 @@ export function OrderPanel(props: OrderPanelProps) {
       {order && payAction({ order, draftLines: draft.lines.length, confirming: props.confirming }).visible && (
         <PayButton order={order} draftLines={draft.lines.length} confirming={props.confirming} reasonId={payReasonId} onPay={props.onPay} />
       )}
-      {order?.paymentState === 'PAID' && (
+      {order?.paymentState === 'PAID' && !liveOrdersEnabled && (
         <Button fullWidth variant="default" onClick={() => props.onViewReceipt(order)}>{t('orders.pos.cart.viewReceipt')}</Button>
       )}
       {order && <CancelOrderButton order={order} confirming={props.confirming} onCancel={props.onCancelOrder} />}

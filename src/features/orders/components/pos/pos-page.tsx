@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { paymentPath } from '@/features/payments';
 import { PortalPageHeader } from '@/features/portal';
 import { shiftsRoute } from '@/features/shifts';
+import { liveOrdersEnabled } from '@/shared/config/env';
 import { useCurrentShift } from '../../hooks/use-current-shift';
 import { useOpenOrder } from '../../hooks/use-open-order';
 import { useOrder } from '../../hooks/use-order';
@@ -166,7 +167,7 @@ export function PosPage({
               if (draft.lines.length) setLeaving(href);
               else router.push(href);
             }}>{tableText('sales.board')}</Button>
-            {context?.serviceType === 'STUDY_ROOM' && (
+            {context?.serviceType === 'STUDY_ROOM' && !liveOrdersEnabled && (
               <Button component={Link} href={rentalSchedulePath(order?.rental?.id ?? context.rentalId)} variant="default" size="sm">{t('orders.pos.backToRental')}</Button>
             )}
             <Button variant={context ? 'default' : 'filled'} size="sm" disabled={confirmingDraft} onClick={() => setContextDialog(true)}>

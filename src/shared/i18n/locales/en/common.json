@@ -1494,7 +1494,8 @@
       },
       "shift": {
         "closed": "No cashier shift is open",
-        "closedBanner": "No cashier shift is open. Open a shift before confirming orders."
+        "closedBanner": "No cashier shift is open. Open a shift before confirming orders.",
+        "closedLive": "No cashier shift is open. Shifts are opened on the system; the open-shift screen will be connected in BL-063."
       },
       "room": {
         "ended": "The rental has ended"

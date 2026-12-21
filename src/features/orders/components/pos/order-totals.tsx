@@ -23,8 +23,8 @@ export function OrderTotals({ order, estimate }: { order: Order | null; estimate
   if (rows.length === 0) return null;
   return (
     <dl className={classes.totals}>
-      {rows.map(([label, value, className]) => (
-        <div key={label} className={`${classes.totalRow} ${className ?? ''}`}>
+      {rows.map(([label, value, className], index) => (
+        <div key={`${index}-${label}`} className={`${classes.totalRow} ${className ?? ''}`}>
           <dt>{label}</dt>
           <dd>{formatMoney(value)}</dd>
         </div>

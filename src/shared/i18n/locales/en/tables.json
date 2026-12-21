@@ -122,6 +122,7 @@
     "stale": "This table visit changed. Check the table's current status.",
     "released": "Service has ended for table {{code}}.",
     "closeShift": "No open shift",
+    "closeShiftLive": "Shifts are opened on the system (connected in BL-063).",
     "currentVisit": "Current visit",
     "addMore": "Add another order",
     "demo": "Simulated sales data",

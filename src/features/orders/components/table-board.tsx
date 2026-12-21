@@ -53,7 +53,7 @@ export function TableBoard() {
     <>
       <PortalPageHeader title={t('sales.title')} context={t('sales.context')} actions={
         <>
-          <RefundRequestsLink />
+          {!liveOrdersEnabled && <RefundRequestsLink />}
           <Button component={Link} href={withTableBoardFilters('/portal/sales?choose=1', boardContext)} variant="default" size="sm">{t('sales.chooseContext')}</Button>
           <Button component={Link} href={withTableBoardFilters('/portal/sales?new=takeaway', boardContext)} size="sm" leftSection={<CafeIcon name="plus" />}>{t('sales.newTakeaway')}</Button>
         </>
@@ -78,7 +78,7 @@ export function TableBoard() {
             {shiftClosed && (
               <Group gap="xs" role="status">
                 <Text size="sm" c="dimmed">{t('sales.closeShift')}</Text>
-                <OpenShiftLink />
+                {liveOrdersEnabled ? <Text size="sm" c="dimmed">{t('sales.closeShiftLive')}</Text> : <OpenShiftLink />}
               </Group>
             )}
           </Group>
