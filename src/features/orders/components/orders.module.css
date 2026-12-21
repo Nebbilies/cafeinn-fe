@@ -16,6 +16,7 @@
   text-align: left;
 }
 .railButton:hover { background: var(--cafe-background-hover); }
+.railButton:focus-visible { outline: 2px solid var(--cafe-border-focus); outline-offset: 2px; }
 .railButton[aria-pressed='true'] { background: var(--cafe-background-primary-light); color: var(--cafe-text-primary); font-weight: 600; }
 .products { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
 .groupTitle { margin: 0; font-size: var(--mantine-font-size-sm); color: var(--cafe-text-dimmed); }

@@ -4,7 +4,7 @@ import test from 'node:test';
 // The device runs in UTC−8; deadlines and send times must still read in Vietnam time.
 process.env.TZ = 'America/Los_Angeles';
 
-const { prepareQuantityOptions, preparationLocationView, selectedOrderFromUrl, waitView } = await import('../src/features/orders/preparation-view.ts');
+const { pendingPreparationLines, prepareQuantityOptions, preparationLocationView, selectedOrderFromUrl, waitView } = await import('../src/features/orders/preparation-view.ts');
 
 const sent = '2026-12-05T13:42:00.000Z'; // 20:42 in Vietnam
 const deadline = '2026-12-05T13:57:00.000Z'; // + 15 minutes
@@ -28,6 +28,14 @@ test('R17 the order is overdue exactly at the deadline, not one second before', 
 test('the quantity picker offers 1 … remaining', () => {
   assert.deepEqual(prepareQuantityOptions({ remainingQuantity: 3 }), [1, 2, 3]);
   assert.deepEqual(prepareQuantityOptions({ remainingQuantity: 0 }), []);
+});
+
+test('R14 bulk preparation sends only remaining quantities from the displayed lines', () => {
+  assert.deepEqual(pendingPreparationLines([
+    { id: 12, remainingQuantity: 2 },
+    { id: 13, remainingQuantity: 0 },
+    { id: 14, remainingQuantity: 1 },
+  ]), [{ orderItemId: 12, quantity: 2 }, { orderItemId: 14, quantity: 1 }]);
 });
 
 test('queue locations and the selected order from the URL', () => {

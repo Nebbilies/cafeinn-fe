@@ -15,7 +15,7 @@ import { useOrder } from '../../hooks/use-order';
 import { useServiceContexts } from '../../hooks/use-service-contexts';
 import {
   confirmState, draftContextConflict, draftUnits, isPlainLeftClick, orderContextOf,
-  paymentStateKey, posContextSearch, posExit, sameContext, type Draft, type DraftAction, type DraftLine, type PosContext, type PosExitTarget,
+  posContextSearch, posExit, sameContext, type Draft, type DraftAction, type DraftLine, type PosContext, type PosExitTarget,
 } from '../../pos-view';
 import type { MenuItem, Order } from '../../schemas/order.schema';
 import { tableBoardFilters, tableBoardPath, withTableBoardFilters } from '../../table-sales-navigation';
@@ -25,7 +25,7 @@ import { OrderDetailDialog } from '../order-detail-dialog';
 import { ItemOptionsDialog } from './item-options-dialog';
 import { MenuBrowser } from './menu-browser';
 import { OrderPanel, type PanelMessage } from './order-panel';
-import { rentalLabel, ServiceContextDialog, type ContextSelection } from './service-context-dialog';
+import { ServiceContextDialog, type ContextSelection } from './service-context-dialog';
 import classes from '../orders.module.css';
 
 export const posPath = '/portal/sales';
@@ -148,11 +148,10 @@ export function PosPage({
   };
   const headerContext = () => {
     if (context?.serviceType === 'STUDY_ROOM') {
-      const who = rental ? rentalLabel(rental, t('orders.pos.context.walkIn')).split(' · ')[0] : null;
-      return [who, order ? t('orders.pos.header.roomOrder', { code: order.code }) : null].filter(Boolean).join(' · ');
+      return rental && (rental.booking?.code ?? t('orders.pos.context.walkIn'));
     }
     if (!context) return undefined;
-    return [panelTitle(), order?.code, order ? t(paymentStateKey(order)) : null].filter(Boolean).join(' · ');
+    return panelTitle();
   };
 
   return (

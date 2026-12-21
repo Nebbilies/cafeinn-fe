@@ -133,7 +133,7 @@ test('the availability date is today in Ho Chi Minh time', () => {
   assert.equal(vietnamDateOf(new Date('2026-12-05T16:59:00.000Z')), '2026-12-05');
 });
 
-test('the request id is kept for an unchanged draft after a network error and renewed otherwise', () => {
+test('the request id survives ambiguous responses and resets after a definitive rejection or success', () => {
   let n = 0;
   const keeper = createRequestIdKeeper(() => `id-${++n}`);
   const context = { serviceType: 'DINE_IN', tableId: 4 } as const;
@@ -141,10 +141,16 @@ test('the request id is kept for an unchanged draft after a network error and re
   assert.equal(keeper.take(context, lines), 'id-1');
   keeper.settle(new TypeError('network'));
   assert.equal(keeper.take(context, [...lines]), 'id-1');
+  for (const status of [408, 429, 500, 504]) {
+    keeper.settle(new ApiError(status, 'REQUEST_FAILED'));
+    assert.equal(keeper.take(context, lines), 'id-1');
+  }
   assert.equal(keeper.take(context, [{ ...lines[0], quantity: 2 }]), 'id-2');
   assert.equal(keeper.take({ serviceType: 'DINE_IN', tableId: 5 }, [{ ...lines[0], quantity: 2 }]), 'id-3');
   keeper.settle(new ApiError(409, 'MENU_ITEM_UNAVAILABLE'));
   assert.equal(keeper.take({ serviceType: 'DINE_IN', tableId: 5 }, [{ ...lines[0], quantity: 2 }]), 'id-4');
   keeper.settle();
   assert.equal(keeper.take({ serviceType: 'DINE_IN', tableId: 5 }, [{ ...lines[0], quantity: 2 }]), 'id-5');
+  keeper.settle(new ApiError(400, 'INVALID_INPUT'));
+  assert.equal(keeper.take({ serviceType: 'DINE_IN', tableId: 5 }, [{ ...lines[0], quantity: 2 }]), 'id-6');
 });

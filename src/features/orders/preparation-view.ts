@@ -1,7 +1,7 @@
 import { parsePositiveId } from '../../shared/utils/url-id.ts';
 import { vietnamClock } from './order-time.ts';
 import type { OrderItem } from './schemas/order.schema.ts';
-import type { PreparationOrderSummary } from './schemas/preparation.schema.ts';
+import type { PreparationOrderSummary, PrepareRequest } from './schemas/preparation.schema.ts';
 
 // Pure view model for the preparation queue (BH04). Times come from the server (R17); the screen
 // only counts the elapsed time locally between refreshes.
@@ -29,6 +29,16 @@ export function waitView({ oldestPendingAt, deadlineAt, now }: { oldestPendingAt
 /** Choices of "Chọn số lượng": 1 … remaining (R13). */
 export function prepareQuantityOptions(item: Pick<OrderItem, 'remainingQuantity'>): number[] {
   return Array.from({ length: Math.max(0, item.remainingQuantity) }, (_, index) => index + 1);
+}
+
+/** The live API caps explicit line writes at 100 lines per operation. */
+export const maxPreparationLinesPerRequest = 100;
+
+/** Mark only the quantities shown when the employee clicks, so later rounds stay pending. */
+export function pendingPreparationLines(items: readonly Pick<OrderItem, 'id' | 'remainingQuantity'>[]): PrepareRequest['lines'] {
+  return items
+    .filter((item) => item.remainingQuantity > 0)
+    .map((item) => ({ orderItemId: item.id, quantity: item.remainingQuantity }));
 }
 
 /** Room codes and names arrive in a single location field. */

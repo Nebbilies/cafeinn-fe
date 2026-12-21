@@ -1,7 +1,7 @@
 import { orderCode, vietnamDate, type FixtureOrder } from '../../room-bookings/fixture.ts';
 import { searchText } from '../pos-view.ts';
 import type {
-  PreparationCriteria, PreparationOrder, PreparationOrderSummary, PreparationQueue, PrepareRequest, PrepareResult,
+  FixturePrepareRequest, PreparationCriteria, PreparationOrder, PreparationOrderSummary, PreparationQueue, PrepareResult,
 } from '../schemas/preparation.schema.ts';
 import { OrderError } from './order-error.ts';
 import { orderItemDto } from './order-store.ts';
@@ -92,7 +92,7 @@ export function createPreparationStore(pos: PosFixtureState) {
     },
 
     /** R13 by line, R14 all remaining units of this order only, R15 idempotent by operation id. */
-    prepareItems(orderId: number, request: PrepareRequest): PrepareResult {
+    prepareItems(orderId: number, request: FixturePrepareRequest): PrepareResult {
       const operationId = request?.operationId;
       if (typeof operationId !== 'string' || operationId === '') throw new OrderError(400, 'INVALID_INPUT');
       const throughOrderItemId = 'all' in request ? request.throughOrderItemId : undefined;

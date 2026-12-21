@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Loader, Paper, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { usePosMenu } from '../../hooks/use-pos-menu';
 import { orderErrorKey } from '../../api/orders.queries';
 import { visibleMenuItems } from '../../pos-view';
@@ -58,6 +59,8 @@ export function MenuBrowser({ onAdd, locked = false }: { onAdd: (item: MenuItem)
       <div className={classes.products}>
         <TextInput
           value={search}
+          leftSection={<CafeIcon name="search" />}
+          leftSectionPointerEvents="none"
           onChange={(event) => setSearch(event.currentTarget.value)}
           placeholder={t('orders.pos.menu.searchPlaceholder')}
           aria-label={t('orders.pos.menu.search')}

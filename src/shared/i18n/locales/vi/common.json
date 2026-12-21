@@ -1367,7 +1367,7 @@
     },
     "location": {
       "table": "Bàn {{code}}",
-      "room": "{{code}} · {{name}}",
+      "room": "{{name}} ({{code}})",
       "roomText": "{{label}}",
       "DINE_IN": "Tại bàn",
       "STUDY_ROOM": "Phòng học",
@@ -1489,7 +1489,7 @@
         "ended": "Lượt thuê đã kết thúc"
       },
       "toast": {
-        "sent": "Đã gửi {{count}} món · {{code}}",
+        "sent": "Đã gửi {{count}} món vào đơn {{code}}",
         "updated": "Đã cập nhật {{code}}"
       },
       "confirm": {
@@ -1513,7 +1513,8 @@
         "rental": "Chọn lượt thuê đang sử dụng",
         "noRental": "Không có lượt thuê đang sử dụng.",
         "walkIn": "Nhận phòng trực tiếp",
-        "takeawayHint": "Mang đi · Thanh toán ngay tại quầy",
+        "walkInContact": "Nhận phòng trực tiếp: {{name}}",
+        "takeawayHint": "Thanh toán tại quầy.",
         "submit": {
           "DINE_IN": "Tiếp tục đơn tại bàn",
           "STUDY_ROOM": "Tiếp tục đơn phòng",
@@ -1536,11 +1537,11 @@
         "discard": "Bỏ các món và tiếp tục"
       },
       "menu": {
-        "categories": "DANH MỤC",
+        "categories": "Danh mục",
         "search": "Tìm món",
         "searchPlaceholder": "Tìm món theo tên",
-        "group": "{{name}} · {{count}} món",
-        "results": "Kết quả tìm kiếm · {{count}} món",
+        "group": "{{name}} ({{count}} món)",
+        "results": "Kết quả tìm kiếm ({{count}} món)",
         "empty": "Không có món phù hợp.",
         "loading": "Đang tải thực đơn",
         "soldOut": "Hết hàng",
@@ -1548,18 +1549,18 @@
         "addLabel": "Thêm {{name}}, {{price}}"
       },
       "options": {
-        "title": "Tùy chọn món · {{name}}",
+        "title": "Tùy chọn cho {{name}}",
         "ice": "Đá",
         "note": "Ghi chú chế biến",
         "apply": "Áp dụng"
       },
       "cart": {
         "title": {
-          "DINE_IN": "Đơn tại bàn · {{code}}",
-          "STUDY_ROOM": "Đơn phòng · {{name}}",
+          "DINE_IN": "Đơn tại bàn {{code}}",
+          "STUDY_ROOM": "Đơn tại {{name}}",
           "TAKEAWAY": "Đơn mang đi"
         },
-        "orderLine": "{{code}} · {{count}} phần · {{status}}",
+        "units": "{{count}} phần",
         "newOrder": "Đơn mới",
         "viewOrder": "Xem đơn",
         "payDraftFirst": "Gửi các món chưa gửi trước khi thanh toán",
@@ -1626,7 +1627,7 @@
       "chooseQuantity": "Chọn số lượng đã làm cho {{name}}",
       "prepareCount": "Làm xong {{count}}",
       "prepareAll": "Làm xong tất cả ({{count}})",
-      "hint": "Cập nhật từng món hoặc phần còn lại của đơn.",
+      "bulkLimit": "Đơn còn hơn {{count}} dòng món. Hãy hoàn tất từng món trước.",
       "finished": "Đã làm xong phần còn lại. Chọn đơn tiếp hoặc xem đã làm.",
       "onlyRefundHeld": "Phần còn lại đang chờ hoàn tiền, không cần làm.",
       "showPrepared": "Xem đã làm",

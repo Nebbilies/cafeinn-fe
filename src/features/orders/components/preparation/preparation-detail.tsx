@@ -6,7 +6,7 @@ import { livePreparationEnabled } from '../../api/preparation.api';
 import { orderErrorKey } from '../../api/orders.queries';
 import { usePreparationOrder } from '../../hooks/use-preparation-order';
 import { vietnamClock } from '../../order-time';
-import { preparationLocationView } from '../../preparation-view';
+import { maxPreparationLinesPerRequest, pendingPreparationLines, preparationLocationView } from '../../preparation-view';
 import type { OrderItem } from '../../schemas/order.schema';
 import type { PreparationOrder } from '../../schemas/preparation.schema';
 import { PreparationLine } from './preparation-line';
@@ -57,6 +57,7 @@ function DetailBody({ order, receivedAt, busy, error, onPrepareLine, onPrepareAl
   const locationName = t(location.key, location.values);
   const locationLabel = location.roomCode ? `${locationName} (${location.roomCode})` : locationName;
   const finished = order.pendingUnits === 0;
+  const overBulkLimit = livePreparationEnabled && pendingPreparationLines(order.items).length > maxPreparationLinesPerRequest;
   return (
     <Stack gap="md" className={classes.preparationDetailBody}>
       <Group justify="space-between" align="flex-start">
@@ -95,8 +96,10 @@ function DetailBody({ order, receivedAt, busy, error, onPrepareLine, onPrepareAl
           </>
         ) : (
           <>
-            <Text size="xs" c="dimmed">{t('orders.preparation.hint')}</Text>
-            <Button size="sm" loading={busy} onClick={() => onPrepareAll(order)}>{t('orders.preparation.prepareAll', { count: order.pendingUnits })}</Button>
+            {overBulkLimit && (
+              <Text size="sm" c="dimmed">{t('orders.preparation.bulkLimit', { count: maxPreparationLinesPerRequest })}</Text>
+            )}
+            <Button ml="auto" size="sm" loading={busy} disabled={overBulkLimit} onClick={() => onPrepareAll(order)}>{t('orders.preparation.prepareAll', { count: order.pendingUnits })}</Button>
           </>
         )}
       </Group>

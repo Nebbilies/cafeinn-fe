@@ -3,9 +3,8 @@ import type { NewOrderLine } from './schemas/order.schema.ts';
 import type { PosContext } from './pos-view.ts';
 
 /**
- * One request id per confirmed draft snapshot (BL-058). A confirmation after a lost answer (a network error)
- * with the same context and lines sends the same id, so the backend replays the first request instead of
- * creating a second round. A changed draft, a success or an answer from the server starts a new id.
+ * One request id per confirmed draft snapshot (BL-058). If the response does not confirm whether
+ * the write succeeded, reuse the id for the same context and lines so the backend can replay it.
  */
 export function createRequestIdKeeper(newId: () => string = () => crypto.randomUUID()) {
   let current: { fingerprint: string; requestId: string } | null = null;
@@ -16,9 +15,12 @@ export function createRequestIdKeeper(newId: () => string = () => crypto.randomU
       if (current?.fingerprint !== fingerprint) current = { fingerprint, requestId: newId() };
       return current.requestId;
     },
-    /** After a success or an answer from the server, the next confirmation is a new request. */
+    /** A success or a definitive rejection ends this attempt. */
     settle(error?: unknown) {
-      if (error === undefined || error instanceof ApiError) current = null;
+      if (error === undefined || (
+        error instanceof ApiError && error.status >= 400 && error.status < 500
+        && error.status !== 408 && error.status !== 429
+      )) current = null;
     },
   };
 }

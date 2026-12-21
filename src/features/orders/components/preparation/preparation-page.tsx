@@ -8,7 +8,7 @@ import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast'
 import { livePreparationEnabled } from '../../api/preparation.api';
 import { orderErrorCode, orderErrorKey } from '../../api/orders.queries';
 import { usePendingPreparationOrderIds, usePrepareItems, type PrepareItemsInput } from '../../hooks/use-prepare-items';
-import { selectedOrderFromUrl } from '../../preparation-view';
+import { maxPreparationLinesPerRequest, pendingPreparationLines, selectedOrderFromUrl } from '../../preparation-view';
 import type { PreparationCriteria, PreparationOrder } from '../../schemas/preparation.schema';
 import { OrderDetailDialog } from '../order-detail-dialog';
 import { PreparationDetail } from './preparation-detail';
@@ -72,9 +72,9 @@ export function PreparationPage() {
   const operationId = (orderId: number) => `${orderId}:${crypto.randomUUID()}`;
   const prepareLine = (order: PreparationOrder, item: { id: number }, quantity: number) => run(order, { orderId: order.orderId, operationId: operationId(order.orderId), lines: [{ orderItemId: item.id, quantity }] });
   const prepareAll = (order: PreparationOrder) => {
-    const throughOrderItemId = order.items.reduce((highest, item) => Math.max(highest, item.id), 0);
-    if (throughOrderItemId === 0) return;
-    run(order, { orderId: order.orderId, operationId: operationId(order.orderId), all: true, throughOrderItemId });
+    const lines = pendingPreparationLines(order.items);
+    if (lines.length === 0 || (livePreparationEnabled && lines.length > maxPreparationLinesPerRequest)) return;
+    run(order, { orderId: order.orderId, operationId: operationId(order.orderId), lines });
   };
 
   return (
