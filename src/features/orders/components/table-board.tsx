@@ -12,6 +12,7 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { ListPagination } from '@/shared/ui/list-pagination';
 import { parsePositiveId } from '@/shared/utils/url-id';
+import { liveOrdersEnabled } from '@/shared/config/env';
 import { useCurrentShift } from '../hooks/use-current-shift';
 import { useServiceContexts } from '../hooks/use-service-contexts';
 import {
@@ -117,7 +118,7 @@ export function TableBoard() {
                         </Group>
                       </Table.Td>
                       <Table.Td>{current ? (
-                        <Anchor component={Link} href={tableOrderPath(table.id, current.id, boardContext)} size="sm">{current.code}</Anchor>
+                        <Anchor component={Link} href={liveOrdersEnabled ? posHref : tableOrderPath(table.id, current.id, boardContext)} size="sm">{current.code}</Anchor>
                       ) : '—'}</Table.Td>
                       <Table.Td>
                         <div className={classes.rowActions}>

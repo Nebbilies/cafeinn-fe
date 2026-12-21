@@ -85,6 +85,25 @@ test('contexts read active tables and the rentals in use from today\'s availabil
   assert.match(rooms.searchParams.get('date')!, /^\d{4}-\d{2}-\d{2}$/);
 });
 
+test('contexts fill openOrder for occupied tables and every rental, and one failed lookup only empties its own entry', async (context) => {
+  const tableRow = (id: number, occupancy: string) => ({ id, areaId: 1, areaName: 'Tầng 1', areaStatus: 'ACTIVE', code: `A${id}`, seats: 4, status: 'ACTIVE', occupancy });
+  const interval = (rentalId: number) => ({ status: 'IN_USE', rentalId, contactName: 'An' });
+  const calls = stub(context, ({ url }) => {
+    if (url.includes('/tables')) return { body: { items: [tableRow(1, 'VACANT'), tableRow(2, 'OCCUPIED'), tableRow(3, 'OCCUPIED')], pagination: pagination(1, 1) } };
+    if (url.includes('/rooms/availability')) return { body: { items: [{ id: 2, code: 'P2', name: 'Phòng 2', busyIntervals: [interval(3), interval(4)] }], pagination: pagination(1, 1) } };
+    if (url.endsWith('/orders/open?tableId=2')) return { body: { order: liveOrder({ id: 21, code: 'DH000021' }) } };
+    if (url.endsWith('/orders/open?tableId=3')) return { status: 500, body: { error: { code: 'INTERNAL', message: 'x' } } };
+    if (url.endsWith('/orders/open?rentalId=3')) return { body: { order: liveOrder({ id: 22, code: 'DH000022' }) } };
+    return { body: { order: null } };
+  });
+  const contexts = await orders.getServiceContexts();
+  assert.deepEqual(contexts.tables.map((table) => table.openOrder), [null, { id: 21, code: 'DH000021' }, null]);
+  assert.deepEqual(contexts.rentals.map((rental) => rental.openOrder), [{ id: 22, code: 'DH000022' }, null]);
+  const lookups = calls.map((call) => call.url).filter((url) => url.includes('/orders/open'));
+  assert.equal(lookups.length, 4, 'the vacant table is not asked');
+  assert.ok(!lookups.some((url) => url.endsWith('tableId=1')));
+});
+
 test('POST /orders sends each strict body and keeps the request id', async (context) => {
   const calls = stub(context, () => ({ status: 201, body: { order: liveOrder(), created: true } }));
   const result = await orders.placeOrder({ context: { serviceType: 'TAKEAWAY' }, lines, requestId: 'req-1' });

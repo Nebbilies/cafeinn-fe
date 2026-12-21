@@ -119,7 +119,22 @@ export async function getPosMenu(signal?: AbortSignal): Promise<PosMenu> {
 /** GET /pos/service-contexts; live: `GET /tables` and the rentals in use from `GET /rooms/availability`. */
 export async function getServiceContexts(signal?: AbortSignal): Promise<ServiceContexts> {
   if (liveOrdersEnabled) {
-    const [tables, rentals] = await Promise.all([fetchLiveTables(signal), fetchLiveRentals(signal)]);
+    const [loadedTables, loadedRentals] = await Promise.all([fetchLiveTables(signal), fetchLiveRentals(signal)]);
+    // Neither list says which context has an open order, so each occupied table and each rental is asked.
+    // One failed lookup leaves only its own entry without an order.
+    const openRef = async (query: { tableId: number } | { rentalId: number }) => {
+      try {
+        const { order } = liveOpenOrderSchema.parse(await requestStaffJson(`${base}/orders/open${queryString(query)}`, 'GET', undefined, signal));
+        return order === null ? null : { id: order.id, code: order.code };
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return null;
+      }
+    };
+    const [tables, rentals] = await Promise.all([
+      Promise.all(loadedTables.map(async (table) => table.occupancy === 'OCCUPIED' ? { ...table, openOrder: await openRef({ tableId: table.id }) } : table)),
+      Promise.all(loadedRentals.map(async (rental) => ({ ...rental, openOrder: await openRef({ rentalId: rental.id }) }))),
+    ]);
     // A fresh read also refreshes what order reads share.
     contextCache = { at: Date.now(), tables: Promise.resolve(tables), rentals: Promise.resolve(rentals) };
     return serviceContextsSchema.parse({ tables, rentals });
