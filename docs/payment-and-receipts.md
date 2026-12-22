@@ -76,6 +76,235 @@ Out of scope:
 | C13 | The webhook sender is "Dịch vụ thanh toán" in the use case diagram (linked only to "Tạo QR") and "Hệ thống xác nhận giao dịch ngân hàng" in UC-042 | Use case diagram vs UC-042 | One external provider (G1) |
 | C14 | UC-042 generates a "maThamChieuQR", which has no column; CL-22 says `noi_dung` (transfer content with the order code) is what the webhook matches | UC-042 vs ERD CL-22 | `transferContent` is the QR reference (P8) |
 
+## Live API integration (BL-060)
+
+Status: **Owner decisions Q1–Q7 recorded. Implementation plan awaiting approval.** Frontend main inspected at `fcf7198` (after PR #32). Backend main inspected at `146d5ae` (BL-060 merge). This section specifies live behavior. The fixture specification above remains the reference for fixture mode.
+
+### Evidence and scope
+
+The [Project Backlog, BL-060, A71:S71](https://docs.google.com/spreadsheets/d/10zo6VnxdG0717c1-fFU2mubHBDwoNxcpugBJCsDYapo/edit?gid=952162677#gid=952162677&range=A71:S71) was verified directly in Google Sheets by the owner. Status is **Cần tích hợp**. Post-receipt errors must retain **Cần đối soát**, transactions must be attributed to the actual receiving shift, and the related payment flows require integration and smoke testing. The December 9 export corroborates the referenced IDs. Missing primary text remains listed below.
+
+| Source | Evidence and limits |
+| --- | --- |
+| UC-041 / US-041 | Activity and sequence diagrams cover cash, open shift, actual receipt, and post-receipt exceptions. Full story text is unavailable. |
+| UC-042 / US-042 | Activity and sequence diagrams cover QR, payment-provider confirmation and exceptions including reconciliation. Full story text is unavailable. |
+| UC-044 / US-044 | Activity and sequence diagrams cover BM24 internal receipt, print/reprint/email and reuse of the original receipt. Full story text is unavailable. |
+| UC-043 / US-043 | Backlog and existing customer-display specification support a read-only guest display. Full UC/US text is unavailable. |
+| UC-046 / US-046 and UC-047 / US-047 | Available text extract covers approval and holding refundable funds by source, actual refund confirmation, unresolved refunds and duplicate prevention. These are separate from applying an unresolved collection to an order. |
+| BM24, BM25 and QD51–QD57 | Form and rule identifiers are corroborated by the export, diagrams and UC extract. Full authoritative forms and rule texts were unavailable. No new amount thresholds or deadlines are inferred. |
+
+FE evidence includes [POS and preparation](pos-and-preparation.md), [BH10 N5/N14/N16 and PR #32 verification](study-room-check-in-out.md#live-api-integration-bl-057), [refunds and shifts](refunds-and-shifts.md), the payment and customer-display routes, POS panel and detail dialog, preparation page, rental dialog, and Shift Backlog link builder. Backend evidence at the named commit is `src/app.ts`, `src/config/payments-openapi.ts`, the payment routes, schemas, service, repository, settlement, webhook and reconciliation services, plus `tests/payments.routes.test.ts` and `tests/payments.integration.ts`. These checks were static.
+
+### Fixture to live contract
+
+All paths below are under `/api/v1`. Staff calls use the authenticated staff session and existing trusted-origin policy for writes. Order payment operations require `sales.manage`. Unauthenticated or forbidden responses stay in the same source. Parse each DTO at the feature API boundary and map codes to Vietnamese and English messages.
+
+| Fixture behavior | Shipped API | Proposed live behavior |
+| --- | --- | --- |
+| BH05 summary and per-payment polling | **GET /orders/{orderId}/payment-sources[?transactionId=...]**, 200. Order ID/code, service type, `OPEN/PAID/CANCELLED`, `totalAmount`, `collectedAmount`, `refundedAmount`, `dueAmount`, `sources.items/eventSurcharges/roomRentals`, nullable `qrIntent` and `reconciliationTransactions` (ID, method, amount). Every source has its own amount, collected/refunded/due and identity. | Use BE totals and each source's due. BE computes source due as amount less collected, floored at zero, with refunds reported separately. Without an ID BE returns the newest unexpired pending intent. With an ID it looks up that order's QR intent, including expired or settled intents. A missing, foreign, cash or returned transaction yields a null QR field on a valid order. Keep order-level exceptions visible independently of the watched intent. |
+| Cash entry, change preview and fixture request replay | **POST /orders/{orderId}/payments/cash** with `{requestKey, amount, cashTendered, allocations}`. Each of 1–100 allocations targets exactly one of `orderId/eventSurchargeId/roomRentalId` with positive integer VND, and sum equal to amount. BE validates membership and aggregates repeated source identifiers against source due. 201 new, 200 replay. Returns `transactionId, transaction, change, order, replayed`. Transaction includes allocations, tender, change and `receivedInShiftId`. | Collect the full BE due with one allocation for every positive source due. Send the fresh reviewed snapshot; display the returned change and shift ID. On changed balances require review. Keep the existing cash change preview. |
+| Illustrative QR, fixture bank simulator | **POST /orders/{orderId}/payments/qr-intents** with `{requestKey, amount?}`. Omitted amount uses BE due. 201 new, 200 replay. Returns `transactionId, orderId, orderCode, amount, status, transferContent, qrPayload, expiresAt`. **POST /webhooks/payments** is the BE provider callback. | Request the full due by omitting amount. Block creation during a known pending intent or uncertain write. Follow the BE state and show the real payload in both displays. |
+| Cần đối soát in BH05 and fixture lists | **GET /payments/reconciliation?page=&pageSize=**, 200 paginated `items/pagination`, requires `refunds.approve` or `reports.read`. Item includes `transactionId, method, amount, bankReference, transferContent, receivedInShiftId, reconciliationNote, createdAt, updatedAt`. | Show a live queue reachable from payment, including cases without an order. Sales can see order-linked status and reference through payment-sources. Reporting-only access is read-only if exposed through an authorized surface. |
+| Fixture checks, cancellation and refund handling | **POST /payments/{transactionId}/reconcile** requires `refunds.approve`, takes `{reconciliationNote, allocations}` with distinct sources, validated against actual receipt and current source dues. 200 includes `SUCCEEDED`, recorded shift, allocations and `fullyPaidOrderIds`. **POST /payments/{transactionId}/record-return** has the same permission, takes `{returnReference}`, and returns `transactionId, status: RETURNED, returnReference`. | Reconcile applies funds already received. Allocate to one order across its eligible sources. Keep cases requiring multiple orders visible and unresolved in the queue for handoff by transaction ID and bank reference. Record return only after an external full bank return for an unresolved, unallocated transfer with bank reference. It requires no open shift and sends no money. Both writes use a single-submit guard and reread before any further action. Queue disappearance alone does not identify the resolution after a lost response. |
+
+**Errors.** Common responses include 400 `INVALID_INPUT`, 401 `SESSION_REQUIRED` for missing/invalid session, 403 `FORBIDDEN` or `ORIGIN_REJECTED` on writes, and 500. Order operations use 404 `ORDER_NOT_FOUND`. Insufficient tender is 400 `CASH_INSUFFICIENT`. Cash and QR use 409 `SHIFT_NOT_OPEN`, `ORDER_CANCELLED`, `ORDER_ALREADY_PAID`, `PAYMENT_RECONCILIATION_REQUIRED`, `PAYMENT_EXCEEDS_DUE`, and `PAYMENT_REQUEST_CONFLICT`. QR configuration failure is 503 `PAYMENT_QR_UNAVAILABLE`. Reconciliation writes use 404 `PAYMENT_TRANSACTION_NOT_FOUND` and 409 `PAYMENT_NOT_RECONCILABLE`; applying funds can also return shift, order status and due conflicts. Validation and definitive refusal remain visible without changing payment state locally.
+
+**Unclear writes.** Use a unique trimmed `requestKey` (1–128 characters) per logical cash or QR write. Keep the same validated body and key for explicit recovery within the staff session across reload. Clear recovery data on resolution or session change. After a timeout, ambiguous failure or unreadable response, block a new collection and reread payment-sources. That read shows dues and cases but cannot identify a cash commit by key. Explicit recovery uses the identical key and body after readback. No automatic mutation retry or fresh key.
+
+- **Cash committed in A, response lost.** `loadCashReplay` runs before the open-shift lock. The identical request returns the original transaction, change and `receivedInShiftId=A` with current order sources, even after A closes or B opens.
+- **Cash received in A, write rolled back or never reached BE.** With no replay row, the same request can create a collection in open shift B if the order still qualifies, or return `SHIFT_NOT_OPEN` without an open shift. FE allows staff to explicitly resend the original key and body only after a fresh current-shift read verifies that original shift A is still open. If A is closed, has changed or cannot be verified, keep the recovery warning and block the resend. Cash POST carries no expected shift or revision, so a shift change between the read and the write can still attribute a previously uncommitted request to a new shift.
+- **Cross-shift cash handoff (Q3).** The cashier in A verifies physical receipt before collecting again and explains a positive drawer difference when closing A. Backend requires an explanation for any nonzero difference. A's `countedCash` becomes the carried basis for B's `openingBalance` (plus any opening adjustment). Unpaid `OPEN` orders appear in `handover.orders`. Existing `RECONCILIATION_REQUIRED` cases remain visible in the reconciliation queue and in the applicable `reconciliationTransactions` handover data. Cash that never committed has no transaction or reconciliation case. The current API cannot create or backdate that record. Show staff a blocking warning to verify receipt and follow the drawer discrepancy and order handoff procedure before taking more money.
+- **Other uncertain writes.** Recover QR by targeted read or identical replay. After an ambiguous reconciliation or return, reread queue and affected orders. Queue disappearance alone does not identify the outcome.
+
+### BH05 and customer display
+
+```mermaid
+flowchart TD
+  A[BH05 reads live payment sources] --> B{BE has pending intent}
+  B -->|Yes| D[Resume by transactionId]
+  B -->|No| C[Staff requests VietQR]
+  C --> D
+  D --> E[Render exact qrPayload in BH05 and guest display]
+  D --> F[Read payment sources with transactionId]
+  F -->|Pending| D
+  F -->|Succeeded| G[Show collection result and refresh order and rental]
+  F -->|Expired| H[Remove QR and reread before offering new intent]
+  F -->|Requires reconciliation| I[Remove QR and show staff handoff]
+  F -->|Network or ambiguous| J[Show stale or checking and retry read]
+  J --> F
+```
+
+Open or reload with a validated live order and saved watched ID where available. Adopt the latest pending intent from the order read when there is no watched ID. Retain the watched ID across a pending-to-terminal transition so that a plain order refresh cannot hide the result. Keep polling the targeted read while pending, refetch on focus/reconnect and allow manual read-only refresh. Locally stop showing a scannable QR at `expiresAt` or when trusted status is lost beyond the display freshness window. Use the next BE read for the outcome, including any late receipt requiring reconciliation. Treat null on a targeted read as unavailable and refresh the order and exceptions. A local countdown cannot settle or cancel a transaction. A successful collection with remaining due shows the balance and never implies the order has been paid in full. BE handles SePay and decides confirmation, exceptions and shift attribution. The QR status DTO has no receiving-shift field.
+
+**Concurrent use.** `createQrIntentInTransaction` and `collectCashInTransaction` lock the order and check payable sources. Pending QR reserves no allocation and does not block either write. Distinct keys can create multiple pending intents even though their writes serialize. Identical keys replay one intent. Cash can settle while QR remains pending. A later transfer for that settled order can enter reconciliation without another allocation to the paid order. If the webhook settles first, a new full-due cash write is refused. FE withholds cash and new QR controls while it knows an intent is pending and requires BE expiry readback before creating another. Local guards and rereads cannot enforce this atomically across devices. The approved counter procedure is one collecting terminal per order. If two real transfers reach BE from distinct QR intents, BE handles each receipt by its own reference. Verify a later transfer enters Cần đối soát after the first fully settles the order.
+
+Both screens encode the exact `qrPayload` string. Show BE `amount`, `transferContent` and `expiresAt`. Use the existing authenticated, read-only `/customer-display` route and tab-scoped snapshot publisher. Publish a fresh, minimal snapshot for the active order and clear stale QR on expiry, terminal status, source/order change, lost publisher or logout. Show confirmation only after BE confirms; show a neutral ask-staff state for exceptions. Keep bank references, internal notes, shift data and mutating controls in staff UI. Apply the existing [foundations](foundations.md) tokens, text labels alongside semantic status color, an opaque high-contrast QR with quiet zone, and accessible status announcements. The current two panels consume a fixture image data URL. The manifest and lockfile have no QR encoder dependency. One stable local QR encoder shared by both panels is approved. Select the package and version during Plan after compatibility and patch review. Decode both rendered codes and compare exactly with the BE payload.
+
+### Entry points and flags
+
+P = `NEXT_PUBLIC_LIVE_PREPARATION`, O = effective live orders (raw `NEXT_PUBLIC_LIVE_ORDERS && P`), R = `NEXT_PUBLIC_LIVE_ROOMS`. With P off the raw orders flag makes no difference. Couple live payment availability to the originating live surface, with explicit source in generated links and source/session-scoped reads. In the following table F means fixture and L means live. An arrow indicates current to proposed behavior.
+
+| P/O/R | POS and order detail | BH04 preparation | BH10 checkout and detail | Shift Backlog |
+| --- | --- | --- | --- | --- |
+| 0/0/0 | F payment and receipt | F detail can open BH05 | F pay, checkout pay-now and receipt | F order/payment and rental links |
+| 0/0/1 | F; rental cross-link gated | F detail can open BH05 | Pay/pay-now/receipt hidden → L pay/pay-now | F order/payment; rental plain text |
+| 1/0/0 | F payment and receipt | L queue, fixture payment dialog absent | F pay/pay-now and receipt | F order/payment; paid order link needs source check |
+| 1/0/1 | F; rental cross-link gated | L queue, fixture payment dialog absent | Hidden → L pay/pay-now | F order/payment; rental plain text; paid order link needs source check |
+| 1/1/0 | L POS, fixture payment actions unavailable → L pay; fixture table detail route redirects | L queue, no current payment entry | F payment and receipt; incompatible POS links gated | F order/payment; rental stays F; paid order link needs source check |
+| 1/1/1 | L POS → L pay; live receipt unavailable | L queue, no current payment entry | Hidden → L pay/pay-now | F order/payment; rental plain text; paid order link needs source check |
+
+| Entry inspected | Proposed routing, source guard and post-payment refresh |
+| --- | --- |
+| POS order panel and order detail | Preserve draft confirmation and board filters. Live entry reads BE order/payment sources. Back and completion share a source-compatible POS/table context or neutral filtered sales. Refresh order detail, active order/table board and preparation queue/detail where live. |
+| BH04 preparation | Keep fixture order detail/payment with P off. Live BH04 currently has no payment entry. Keep it absent unless approved, and refresh its data after live settlement. A fixture paid backlog order must never select a live preparation ID. |
+| BH10 | N5 hides actions because BH05 was fixture-only and BE rental DTO lacks PAY. Offer pay/pay-now after successful checkout when the linked live order has BE-confirmed due. Use checkout/readback data for the originating rental, carry validated rental context even with O off, then return to BH10 after collection. Refresh rental detail, booking/rental lists, room schedule and payment/order caches. N14 ends only when BE stops reporting ORDER_UNPAID. Confirm readiness separately via POST /room-rentals/{id}/ready using existing guards and remaining blockers. |
+| Shift Backlog | Existing screen is fixture. Unpaid ORDER and linked PAYMENT can open fixture BH05 even with live orders. Preserve PR #32/N16 for Back and completion: fixture study-room payment with O on returns to filtered neutral sales, with O off/R on to fixture POS, and with both off may return to fixture BH10. RENTAL remains plain text when R is on. Live handoff is available via order exceptions and the proposed reconciliation queue. |
+| Direct BH05 link | Existing `?order=&from=&receipt=&paymentId=` reads fixture. Support explicitly sourced live links including tracked QR ID. Treat legacy unmarked links as fixture only when unambiguous, otherwise offer a safe sales exit/entry choice. Never infer data source from a matching integer, a failure or an untrusted return destination. A wrong-source ID shows unavailable without fallback. A live receipt deep link shows the payment result or availability notice. |
+| Customer display | Follow the staff publisher's selected source regardless of P/O/R. Fixture shows fixture QR; live shows BE QR. A direct display without a fresh authorized publisher snapshot is idle. The display never picks an order using an ID alone. |
+
+Use feature-level TanStack Query with source, staff scope, order and optional transaction identity in the cache key. Refresh payment sources and exceptions after confirmed cash, observed webhook outcome or manual resolution. Invalidate affected order/rental/preparation reads and any live shift reads; keep fixture caches isolated. Validate trusted origin context before returning, with neutral sales as fallback. Never use fixture shift status to gate live collection.
+
+### Deviations
+
+| Fixture or business expectation | Backend difference and evidence |
+| --- | --- |
+| Summary and generic payment detail | Order-scoped payment-sources and targeted QR only; no cash lookup by ID or request key. `payments.routes.ts`, `payments.repository.ts`. |
+| Cash received and fixture request ID | `cashTendered`, `requestKey`, explicit allocations, returned `change` and `receivedInShiftId`; cash POST returns base order sources without activity fields. `payments.schema.ts`, route replay tests. |
+| Fixture `CONFIRMED/NEEDS_RECONCILIATION/CANCELLED`, QR image/account label | `SUCCEEDED/RECONCILIATION_REQUIRED`, read-time `EXPIRED`, raw `qrPayload`, no separate account label. No live cancel endpoint. GET is a status check; reconcile and record-return change the ledger. Routes, schemas and service. |
+| Fixture errors and simulated failed collection | Use BE `INVALID_INPUT` for malformed requests, `PAYMENT_EXCEEDS_DUE` for amounts above current due, `PAYMENT_QR_UNAVAILABLE` for QR configuration and `PAYMENT_RECONCILIATION_REQUIRED` for unresolved collections. There is no one-to-one equivalent for the fixture pending/cancel/recheck errors. Cash creates a successful transaction atomically; the public cash API offers no operation to create a cash reconciliation case after physical receipt with no committed write. Reconciliation can list existing cash cases. Cash and reconciliation services. |
+| Full payment/no second pending QR in fixture | BE accepts a smaller explicit amount and can create another intent under another key. FE collects the full due and blocks conflicting actions while a pending intent is known. The counter procedure uses one collecting terminal per order. Intent service and repository. |
+| BH10 PAY in fixture | BE rental presenter has no PAY action. Use server due and post-checkout context as proposed, with backend authorization and settlement blockers. Rental presenter, rental routes, N5/N14. |
+| Actual receipt shift versus bank reconciliation | For an unresolved bank case, BE can hold null or A. Successful reconciliation records B, the current open shift at confirmation, even when A was present. Trace the handler and time through `PAYMENT_CONFIRMED` audit. |
+| Fixture can preserve cash exceptions directly | Live cash without a committed write has no ledger case. Cash retry is guarded by a fresh read proving A is open. Over-shift cases use verification, closing discrepancy and OPEN-order handoff. Cash POST cannot assert A atomically. |
+
+### Adjacent backlog and approval questions
+
+- **BL-061.** BL-060 ships live results and live QR on both displays. No mounted live receipt issuance, lookup, print history or email contract was found. Payment DTOs support a collection result but lack a persisted receipt identity. Live receipt, print/reprint and email buttons remain unavailable.
+- **BL-062.** Reconciliation of an unresolved collection and recording a completed bank return are supported above. Collection-refund reporting routes provide reads, not operational refund request, approval, execution or cancellation. Hide fixture refund/cancel actions for live transactions. The ordinary paid-order refund flow waits for BL-062.
+- **BL-063.** Current shift, handover preview, list/detail, open, current cash movements and close are mounted under `/shifts`. Live payment needs a BE open shift. A read-only current shift indicator can use `GET /shifts/current` under its BE permission, or show BE shift refusal. Opening/closing and a live Shift Backlog belong to BL-063. Smoke uses an authorized test environment with a pre-opened BE shift. Fixture shifts never satisfy the BE gate.
+
+### Approved decisions and open questions
+
+| Decision | Owner approval |
+| --- | --- |
+| Q1 | Shared stable local QR encoder. Package and version selection belongs to Plan. Decode both screens and compare with the exact BE payload. |
+| Q2 | Full due, resume pending QR, wait for BE expiry and omit live Cancel QR. One collecting terminal per order. BE handles distinct transfers, including receipts after the order is fully paid. |
+| Q5 | Source-aware routes, BH10 payment for BE-confirmed due, return to the originating rental, PR #32 fixture returns and current live BH04 scope. |
+| Q6 | Live results, real QR on both screens and approved reconciliation scope. BL-061 owns receipts, BL-062 ordinary refunds and BL-063 shift management. Smoke with an authorized pre-opened BE shift. |
+| Q7 | Use the owner-verified backlog row and retain supporting evidence gaps. |
+
+**Q3 approved.** Read `GET /api/v1/shifts/current` using `sales.manage` and match the fresh `shift.id` to the original attempt. The response is 200 with `shift` and preview data when open, or 409 `SHIFT_NOT_OPEN`. Session, permission, transport and decoding failures cannot verify A. Check again before explicit replay. After a shift change or unverifiable shift, follow the verification and handoff procedure above. The race between shift read and cash write is a contract limitation.
+
+**Q4 approved.** A null `receivedInShiftId` remains null while the bank case waits. On successful reconciliation in B, BE writes B even if the case held A. Label B as the shift recorded at reconciliation confirmation. `resolveReconciliationShiftId` preserves a non-null existing shift for cash only. Bank and null-shift cash require an open shift. Trace the processing employee and time using `employeeId` and `createdAt` of the backend `PAYMENT_CONFIRMED` audit record for the transaction. Use the existing audit surface under `audit.read`. The queue and payment responses do not supply that audit trail to cashiers. Allocate to one order across eligible sources. Leave cross-order cases visible and unresolved for handoff by transaction ID and bank reference. `record-return` records only a completed external bank return.
+
+### Acceptance and smoke matrix
+
+Acceptance requires cash and VietQR through every enabled live payment entry, byte-identical QR in both displays, backend-authoritative results, durable visibility of backend reconciliation cases, no duplicate collection on recovery, receiving-shift attribution for normal collections, the approved shift-at-confirmation rule for bank reconciliation, the Q3 recovery guard and the approved cash handoff, and successful BH10 checkout–payment–ready with all other ready blockers satisfied. Verify bilingual status/error labels, safe back/complete routes, and absence of fixture simulator and fixture writes on live surfaces. Backend-column cases require an authorized isolated test environment. Stub verification covers UI and request contracts only.
+
+| Scenario | Stub or fixture check | Backend or provider check |
+| --- | --- | --- |
+| Cash by sources, tender/change, shift closed, stale due | Request and DTO, returned change, refusal behavior, refresh | Integer ledger allocations by source, shift actually credited, stale/concurrent rejection |
+| Real QR on BH05 and guest display | Decode rendered QR on both screens and compare byte-for-byte with supplied payload. Verify amount, content, expiry and no simulator | Decode a real BE intent and verify bank app shows agreed amount/content in controlled environment |
+| Confirmation and duplicates | Pending → succeeded, one result, balance and dependent refresh | Authorized test callback/SePay confirmation, repeated delivery and one collection; compare creation shift A to receiving shift B |
+| Reopen and expire | Reload staff/display, resume exact ID; network outage, null and expiry remove QR safely | Default/targeted lookups, wrong-order transaction, late or mismatched receipt enters reconciliation |
+| Error after receipt and cash handoff | Cases survive reload. Unknown cash outcome blocks new collection and directs staff to verify | For never-committed cash, verify discrepancy explanation at A close, counted cash carried into B and the OPEN order in handover. Verify existing reconciliation cases remain visible and no synthetic transaction appears for missing cash. |
+| Unknown cash or QR write | Reread; permit explicit same-body/key cash recovery only when fresh read proves A remains open. Verify no POST on B, closed A, or read failure | Drop a response after commit in A and recover in A once. After change to B, verify FE stops. Separately prove direct BE replay preserves A and that an uncommitted request can be posted into B under the current contract. |
+| Bank reconciliation shift | A-tagged and null-shift cases remain visible. Result uses B as the shift recorded at confirmation | Resolve A-tagged and null-shift bank cases in open B. Verify B and the audit employee/time, and verify null stays null before resolution. |
+| Two QR receipts | Known pending QR blocks local new QR and cash controls | Create distinct QR intents for the same order in controlled test data. Send two real test receipts with distinct references, confirm first settlement and verify the later receipt stays in Cần đối soát. |
+| BH10 and readiness | Checkout, BH05, result, return to the same live BH10, including R on with O off. Verify safe Back and remaining blockers | Checkout charged rental, pay, return to the originating rental, verify ORDER_UNPAID clears and explicitly confirm room ready when other blockers clear |
+| Mixed flags, direct links, backlog, permissions | All matrix rows including numeric ID collision, fixture QR/simulator, neutral PR #32 returns and live buttons | Staff permission/origin checks and live query isolation; read actual shift handoff data |
+
+### CodeRabbit scope
+
+One BL-060 PR, estimated **52–77 changed files** across the entire diff against the PR base. Count unique added, modified, deleted and renamed paths conservatively, including tests, docs and package files. Keep at least **23 files** available for review at the upper estimate. This range assumes the existing read contracts, one-order allocation UI and queue handoff. Budget includes the verified-current-shift recovery guard and the approved one-order reconciliation flow.
+
+| Group | Files |
+| --- | ---: |
+| Payment API, schemas, hooks and session/query handling | 9–13 |
+| BH05, QR, customer display and styles | 9–13 |
+| POS/order detail, BH10, preparation and navigation guards | 8–12 |
+| Reconciliation and handoff UI | 7–10 |
+| Shared configuration and translations | 5–8 |
+| Contract, behavior and smoke tests | 11–16 |
+| Documentation, manifest and lockfile | 3–5 |
+
+Range risks are cross-order reconciliation, durable cash exception recording, live shift navigation and receipt/refund expansion. Reuse current panels and leave full receipt, refund and shift management with their owners. If the base diff approaches 100, propose a scope decision before expanding. A separate adjacent-backlog PR can deliver full operations, while BL-060 remains incomplete until all agreed live payment surfaces, including the customer display, use real QR and mandatory post-receipt and room flows pass.
+
+### Implementation plan (BL-060)
+
+Status: **Approved by the owner.** Base is FE main `fcf7198`. Read-only backend reference is main `146d5ae`. Baseline on December 23 with Node 26.13.1 and npm 11.20.0: `npm test` ran the configured `node --test tests/*.test.ts` suite, **667 passed, 0 failed, 0 skipped**. Backend and browser smoke were not run at Plan time.
+
+#### Feature layout, steps and commits
+
+Paths below are relative to `src/features/` unless qualified. File groups identify the planned touch points. New files have explicit names. Keep the fixture adapter and its existing contracts intact. After approval, write regression tests first within each implementation step. Run existing lint, typecheck and test scripts for each commit, then build for default flags and the live deployment combination before browser verification. Review the installed Next.js App Router guides before changing route composition.
+
+| Step and proposed commit | Files and dependencies | Verification for the step |
+| --- | --- | --- |
+| 1. `feat(payments): read live payment sources and cashier shift (BL-060)` | Add `payments/api/payments-live.api.ts`, `payments/schemas/payment-live.schema.ts`, `payments/api/payments-live.queries.ts` and `payments/hooks/use-live-payment.ts`. Reuse the shared staff transport and extract the existing live shift read from `orders/api/orders.api.ts` and `orders/schemas/order-live.schema.ts` into a reusable shifts feature read if required. Export via `shifts/index.ts`. Add `tests/payment-live-api.test.ts` and `tests/payment-live-queries.test.ts`. | Strict payment DTOs, targeted/null QR, no-shift read, independent rooms-only live shift read, staff session and cache isolation, cancellation signal and typed errors. |
+| 2. `feat(payments): collect live cash with shift-checked recovery (BL-060)` | Depends on 1. Extend live API/query/hook and add `payments/payment-recovery.ts` and `payments/components/live-payment-page.tsx`. Compose through existing `payment-page.tsx`, `cash-payment-form.tsx`, `payment-sources.tsx`, `payment-result-dialog.tsx`, `payment-error.ts` and payments vi/en resources. Add `tests/payment-recovery.test.ts`; extend live API and i18n tests. | Cash allocations and change, double-click, commit response lost, same-key replay in A, no write when A is closed, changed or unverifiable, blocked next collection and handoff text. |
+| 3. `feat(payments): render live VietQR in both displays (BL-060)` | Depends on 1–2. Add the pinned package in `package.json` and `package-lock.json`, and shared feature component `payments/components/live-qr.tsx`. Extend `qr-payment-panel.tsx`, `live-payment-page.tsx`, `customer-display.ts`, its schema, publisher/subscriber hooks, `customer-display-page.tsx` and `payments.module.css`. Update payment and customer display tests. | Decode both rendered payloads, pending reload, watched ID and expiry, terminal and late cases, disconnection, snapshot cleanup, session change and fixture simulator. |
+| 4. `feat(payments): resolve live collection cases (BL-060)` | Depends on 1–2. Add `payments/components/live-reconciliation-queue.tsx` and `live-reconciliation-dialog.tsx`. Extend live API/schemas/queries, vi/en and payment styles. Reuse the existing audit-log surface for authorized audit lookup. Add `tests/payment-live-reconciliation.test.ts`. | Permissions and paging, one order with multiple valid sources, current-shift confirmation, concurrent refusal, readback after ambiguous write, visible cross-order handoff and external-return reference. |
+| 5. `feat(payments): connect live POS and room checkout entries (BL-060)` | Depends on 1–4. Update `payments/payment-view.ts`, `payments/index.ts`, `src/app/portal/sales/payment/page.tsx` as needed, `orders/pos-view.ts`, `orders/components/pos/pos-page.tsx`, `order-panel.tsx`, `order-detail-dialog.tsx`, `room-bookings/rental-view.ts`, `room-bookings/components/staff/room-rental-dialog.tsx`, checkout result UI and `shifts/shift-view.ts` only where the source guard requires it. Extend existing payment, rental, shift and navigation tests. | All flag rows, ID collisions, legacy links, draft guards and PR #32 fixture returns. Checkout, payment result, return to same rental and fresh readiness check. No new live BH04 pay action. |
+| 6. `test(payments): verify live checkout and customer display (BL-060)` | Depends on 1–5. Add `tests/e2e/bl-060.e2e.mjs` and use existing stub/session patterns. Add only focused helpers required for decoding and stable assertions. | Run the numbered browser checks below. Record actual output, blocked checks and backend smoke evidence when authorized. |
+| 7. `docs(payments): record integration verification (BL-060)` | Depends on 6. This document plus targeted cross-links/status updates in `docs/pos-and-preparation.md` and `docs/study-room-check-in-out.md` as applicable. | Check scope, deviations, exact PR file count and suite totals. |
+
+The revised estimate remains **52–77 unique changed paths**. Existing API coverage avoids a new cash-case write, shift-management integration and separate audit UI. The shift read, replay guard, one-order form and handoff checks fit the original allocation. Allow at least 23 review paths at the upper estimate.
+
+| Unique group across all commits | Estimated paths |
+| --- | ---: |
+| Payment data, shift read, query and recovery logic | 9–13 |
+| BH05 and customer display | 9–13 |
+| POS/BH10, routes and navigation | 8–12 |
+| Reconciliation and handoff UI | 7–10 |
+| Shared wiring and translations | 5–8 |
+| Unit, contract and browser tests | 11–16 |
+| Docs, manifest and lockfile | 3–5 |
+
+Count against the actual PR merge base using `git diff --name-status --no-renames <base>...HEAD` after commits, including added, modified and deleted paths. Before committing also account for staged, unstaged and new paths. Count a rename as removal plus addition for a conservative budget. Never exceed 100. If the forecast grows past 77, remove incidental refactors and consolidate into existing components/tests first. Escalate substantive expansion before spending the review reserve. Keep receipt, refunds and shift management in their own backlog items. All enabled live payment surfaces, including the guest display, must use real QR for BL-060 completion.
+
+#### Data and state
+
+All backend paths below are relative to `/api/v1`. Use existing session and trusted-origin transport, typed error handling, Zod parsing, and abortable reads. Keep live and fixture query namespaces separate. Use the existing staff `sessionGeneration` and permission checks. Cancel and remove private live payment caches, local recovery records and published display state on logout or session change. Async callbacks must check session generation and order context before publishing results. Never fall back to fixture on a live transport or authorization failure.
+
+| Contract | Query or mutation handling |
+| --- | --- |
+| `GET /orders/:orderId/payment-sources` and optional `transactionId` | `['live-payments', generation, 'sources', orderId, transactionId ?? null]`. Reread both order and watched intent after an ambiguous write or settlement. Preserve the watched ID while the default pending read changes. |
+| `GET /shifts/current` | `['live-payments', generation, 'current-shift']`. Direct fresh read at cash submit and before explicit cash recovery, independent of O and R. Use `sales.manage`, treat 409 `SHIFT_NOT_OPEN` as closed, and block on failed verification. Avoid cached or shared fixture shift state for this decision. |
+| `POST /orders/:orderId/payments/cash` and `POST /orders/:orderId/payments/qr-intents` | Synchronous single-flight guard. Keep exact body and key in session-scoped recovery state with original cash shift ID. Reread before offering intentional recovery. No automatic retries or optimistic settlement. Explicit cash replay requires fresh A. On mismatch or failure, show verification and handoff instructions and suppress new collection from the attempt. QR replay uses the identical body/key and the targeted intent read once identified. |
+| `GET /payments/reconciliation` | `['live-payments', generation, 'reconciliation', page, pageSize]`. Respect BE list/read permissions and returned pagination. Reset or recover page as applicable. Use a verified live-order context for one-order allocation and current dues. Keep cross-order cases in the queue. |
+| `POST /payments/:transactionId/reconcile` and `POST /payments/:transactionId/record-return` | Restrict writes to `refunds.approve` and revalidate with BE. Guard submit, reread after unclear outcomes and keep output distinct from a new collection. Show B as the shift recorded at confirmation. Use the existing `/audit-logs` surface for transaction trace when the actor has `audit.read`. |
+| Existing live order and rental reads, `POST /room-rentals/:id/ready` | Reuse existing order and rental entry contexts and ready mutation. Restore BH10 pay/pay-now only from the verified checkout or rental read plus positive BE due. Keep a validated rental ID in the live return context, even with R on and O off. Fresh rental and blockers govern the separate ready action. |
+
+After cash success or observed webhook terminal transition, invalidate live payment sources for the order, the reconciliation prefix and current shift. Refresh existing `orderKeys` detail/open/contexts, `preparationKeys` and `roomRentalKeys` plus schedule/booking queries where the source matches. Refresh any active live shift/preview and authorized audit reads after resolution if applicable. After reconcile use submitted order context and returned `fullyPaidOrderIds` for refresh. After record-return refresh the queue and any known affected sources. Fixture backlog and simulated payment state remain independent. Explicitly sourced links and allowlisted return contexts follow the flags table. A source mismatch or unverified rental/order relationship falls back to neutral filtered sales. Keep BH10 readiness blocked until the fresh live rental removes `ORDER_UNPAID`, then still enforce other ready blockers.
+
+#### QR dependency and lifecycle
+
+Pin **`qrcode.react@4.2.0`**. npm lists it as stable/latest with TypeScript declarations and zero package dependencies. Its release adds React 19 peer support, matching FE React 19.3.1. It has a bundled encoder and supports the existing bundler resolution. The published vulnerability listing showed no direct advisory for 4.2.0 at Plan time. Recheck the registry, advisory and lockfile audit when installing after approval. Use `QRCodeSVG` with the exact BE string, a four-module quiet zone, light opaque background and dark foreground. Do not add an image overlay, remote QR service or payload rewriting. [npm package](https://www.npmjs.com/package/qrcode.react), [release](https://github.com/zpao/qrcode.react/releases/tag/v4.2.0), [advisory listing](https://security.snyk.io/package/npm/qrcode.react%404.2.0).
+
+While pending, poll the targeted query every 3 seconds, including while BH05 is backgrounded for the display. Refetch on focus/reconnect; failed reads show degraded status and continue with bounded backoff up to 15 seconds. Cache the watched transaction ID per live order and session across reload and revalidate with BE before drawing. Without an ID adopt BE's current pending intent. Local `expiresAt` removes the visible QR immediately. Keep checking until BE confirms expiry or another terminal result. Only then enable a new QR if applicable and fresh dues permit. A targeted null triggers an order and case reread and an unavailable state until resolved. After expiry keep order/exception refresh on focus and explicit refresh so a late receipt can appear. A stale or offline order cannot submit a conflicting new payment.
+
+Use the existing tab-scoped display channel. Publish intent ID, amount, content, expiry, exact payload and freshness only for the current verified pending view. A 12-second freshness lease from the last successful BE read limits stale QR after a disconnected or suspended publisher. Revoke the QR on expiry, terminal state, order/source change, logout, or publisher teardown. The display also enforces the lease and expiry independently and stays idle until a fresh authorized snapshot arrives. Never show old QR during a session switch or after reload before readback.
+
+#### Verification checklist
+
+Contract and stub checks use existing scripts and headless Edge at 1280×800. Save browser evidence during Code. No backend startup, writes or provider action occur during Plan.
+
+1. Steps 1–2. Run unit contract tests for allowed and refused routes, parsing, idempotency and permissions. Stub a dropped cash response in A, reread and retry only in A. Change to B, close A and fail the read in separate cases. Assert no resend and verify the staff warning.
+2. Step 3. Decode both displayed SVGs using an independent scanner or an external test decoder. Compare the full text byte-for-byte with the stub BE payload. Reload pending BH05, reopen the display, expire and disconnect. Verify the old QR disappears and new creation waits for BE state.
+3. Step 4. Stub pending bank cases tagged A and null, allocation to multiple sources of one order, resolution in B, conflict/refetch, external-return acknowledgement and visible cross-order handoff. Verify audit access stays permission-gated.
+4. Step 5. Exercise flag combinations with POS, preparation, Shift Backlog, direct payment and display links. Check fixture simulator, no cross-source lookup on colliding integer IDs, preserved drafts and PR #32 returns. Verify live BH10 checkout, payment, result, return to originating rental, refreshed blockers and separate ready confirmation.
+5. Steps 6–7. Check vi/en, theme modes and no stale private state after logout. Run the configured lint, typecheck, test and build scripts. Check the unique diff before reporting readiness.
+
+Authorized backend or provider smoke, to be scheduled during Code:
+
+1. Use an authorized test environment with a BE shift already open. Collect cash against multiple sources and verify ledger, change, actual shift and no duplicate after a lost response and same-body recovery in A. Repeat with A closed/B open and verify FE stops.
+2. Demonstrate never-committed cash through the agreed operator procedure. Verify a positive drawer difference requires explanation, A's counted amount carries to B, the unpaid OPEN order remains in handover, and existing reconciliation rows remain visible. Observe the contract limit for a never-committed cash receipt.
+3. Scan a real BE QR on both screens and compare decoded payload. Verify test webhook confirmation, same-reference deduplication and reload/expiry. Use controlled test data to create two intents/receipts with distinct references. First settles the order and the later receipt stays in Cần đối soát without applying a second allocation to the paid order.
+4. Verify null bank receipt shift stays null while waiting. Resolve an A-tagged case and a null case in B, check B and audit `employeeId`/`createdAt`. For an externally completed test bank return, verify the recorded return reference. Exercise the queue permissions and handoff.
+5. Checkout a charged test rental, pay from BH10, return to that rental, verify `ORDER_UNPAID` clears, then confirm ready once other blockers clear. Include a fixture regression and the rooms-live/orders-fixture combination.
+
+Risks for acceptance are the non-atomic cash shift precheck, lack of a ledger record for never-committed cash, external coordination for authorized shift-close and SePay smoke, and the terminal procedure required because BE can accept overlapping intents. Report actual smoke evidence and any unchecked scenario before declaring BL-060 complete.
+
 ## Routes and permission
 
 | Route | Who | Screens |
