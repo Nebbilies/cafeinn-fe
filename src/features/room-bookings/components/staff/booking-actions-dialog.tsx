@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useRoomBooking } from '../../hooks/use-room-booking-list';
 import { useCancelRoomBooking, useMarkRoomBookingNoShow } from '../../hooks/use-room-booking-mutations';
@@ -38,7 +38,7 @@ type BookingActionsDialogProps = {
  */
 export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }: BookingActionsDialogProps) {
   const { t } = useTranslation();
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   const query = useRoomBooking(bookingId);
   const cancel = useCancelRoomBooking();
   const noShow = useMarkRoomBookingNoShow();
@@ -102,8 +102,8 @@ export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }
                 onClick: () => press(button.id),
                 buttonProps: {
                   variant: button.id === 'checkIn' ? 'filled' : 'default',
-                  loading: button.id === 'markNoShow' && noShow.isPending,
-                  disabled: button.id !== 'markNoShow' && noShow.isPending,
+                  loading: button.id === 'markNoShow' && (busy || noShow.isPending),
+                  disabled: button.id !== 'markNoShow' && (busy || noShow.isPending),
                   'data-autofocus': button.id === returnTo || undefined,
                 },
               }))}

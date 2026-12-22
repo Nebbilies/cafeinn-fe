@@ -4,7 +4,7 @@ import { Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { liveRoomsEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useCheckoutPreview } from '../../hooks/use-room-rental';
 import { useCheckOutRoomRental } from '../../hooks/use-room-rental-mutations';
@@ -36,15 +36,23 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const checkOut = useCheckOutRoomRental();
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   const gate = useResultGate(rental.id);
   // The preview stops loading once the checkout has started, so a late preview never replaces the result.
   const preview = useCheckoutPreview(rental.id, !checkOut.isPending && !checkOut.isSuccess);
+
+  const writeFeedback = (
+    <FeedbackLine
+      message={checkOut.error ? t(rentalWriteErrorKey(checkOut.error)) : null}
+      action={<ShiftClosedAction error={checkOut.error} />}
+    />
+  );
 
   if (preview.isError) {
     return (
       <Stack gap="md" align="flex-start">
         <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(preview.error))}</Text>
+        {checkOut.error && writeFeedback}
         <Button variant="default" size="sm" onClick={() => preview.refetch()}>{t('roomBookings.grid.retry')}</Button>
       </Stack>
     );
@@ -72,11 +80,8 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
         [t('roomBookings.rental.checkout.total'), <Text key="total" span fw={600} size="sm">{formatMoney(total)}</Text>],
       ]} />
       <Text size="sm" c="dimmed">{t('roomBookings.rental.checkout.previewNote')}</Text>
-      <FeedbackLine
-        message={checkOut.error ? t(rentalWriteErrorKey(checkOut.error)) : null}
-        action={<ShiftClosedAction error={checkOut.error} />}
-      />
-      <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => void singleFlight(() => checkOut.mutateAsync(rental.id).then(gate.guard(onDone), () => undefined))}>
+      {writeFeedback}
+      <Button size="md" fullWidth loading={busy || checkOut.isPending} onClick={() => void singleFlight(() => checkOut.mutateAsync(rental.id).then(gate.guard(onDone), () => undefined))}>
         {t(checkoutLabelKeys(liveRoomsEnabled).confirm)}
       </Button>
     </Stack>

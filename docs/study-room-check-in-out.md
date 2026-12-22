@@ -2,7 +2,7 @@
 
 Status: **UI implemented with a fixture-backed adapter on 2026-12-05; live API integration coded on 2026-12-22, live checks not run.** The owner approved the scope and answered the open questions on 2026-12-05, and approved the [Live API integration (BL-057)](#live-api-integration-bl-057) (D22–D29) and its [implementation plan](#implementation-plan-bl-054-and-bl-057-integration) on 2026-12-22. With `NEXT_PUBLIC_LIVE_ROOMS` off (the default), no HTTP calls are made for rentals: the rental store shares the in-memory fixture state of BL-056 in the browser and resets on reload. Results are under [Verification](#verification) and [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration). Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
-**Live integration (2026-12-22), coded behind `NEXT_PUBLIC_LIVE_ROOMS`.** With the switch on, every rental call goes to the backend (`main` at `97b1afc`, migration `202612200001_room_rental_ready_confirmed`); with it off, the fixture runs as before except for the approved changes D22, D23 and the capacity code. Fixture browser checks pass; the live browser checks were not run because no backend answered (see [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration)). A checked-out room with a charge cannot be confirmed ready until the backend has payments (BL-060, N14).
+**Live integration (2026-12-22).** `NEXT_PUBLIC_LIVE_ROOMS` enables the room directory, availability, bookings and rentals API integration on backend `main` at `97b1afc`, with migration `202612200001_room_rental_ready_confirmed`. With the switch off, those flows use the fixture, including the approved changes D22, D23 and the capacity code. See [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration) for fixture and live check status.
 
 ## Scope
 
@@ -20,12 +20,12 @@ In scope:
 6. **Room ready confirmation.** A separate staff action that never happens automatically after checkout or payment. The backend decides whether it is allowed. When it is not, the button is disabled and shows the reason. After confirmation the room accepts the next check-in.
 7. **BH08 rental blocks** ("Đang dùng", "Chờ sẵn sàng") come from real rental data and open BH10 in the matching state. This resolves BL-056 backend gaps #12 and #13 on the frontend side.
 
-Out of scope. The Figma layout is kept, but these controls rendered disabled with "Sắp ra mắt" (BL-058 and BL-060 enabled them; with `NEXT_PUBLIC_LIVE_ROOMS=true` the check-in, walk-in, extension, transfer, checkout and ready controls are hidden because the backend serves no rentals; see [Cancellation, refunds and cashier shifts](refunds-and-shifts.md), M3; proposed end in [Live API integration (BL-057)](#live-api-integration-bl-057)):
+### Exclusions
 
-- "Gọi món cho phòng" (BL-058) and "Thanh toán" (BL-060). Until BL-060, the BH10 button reads "Trả phòng" and only checks out and records the room charge (D5). *BL-060 delivered payment; see [Payment, receipts and customer display](payment-and-receipts.md).* "Tiền món" and "Đã thu" are read from the order DTO; BL-057 does not compute them.
+- **Live payments and receipts.** BH05 and BH06 remain fixture-backed. BH10 hides payment and receipt entries for live rentals (N5), and a live checked-out rental with an unpaid charge waits for payment before staff can confirm readiness (N14). Before BL-060 added fixture payments, checkout only recorded the room charge (D5). See [Payment, receipts and customer display](payment-and-receipts.md).
+- **POS ordering and preparation** belong to BL-058 and BL-059. BH10 links to POS ordering when rooms and effective orders use the same source. "Tiền món" and "Đã thu" come from the order DTO.
 - **A held booking whose room is occupied or not ready** (Q18). The previous guest may be overstaying (`IN_USE`), or the room may be checked out but not confirmed ready (`CHECKED_OUT`). Such a booking cannot be checked in. It cannot be transferred either, because only rentals can be transferred. BL-057 offers no way to check in to another room or to move the booking. BH10 shows the server's reason (`checkInBlocker`, R4a); the UI never infers it. See gap G16.
-- The real backend. The fixture adapter from BL-055/056 is extended, keeping zod parsing, the injected clock, the 250 ms delay and abort signals.
-- Kitchen work, receipts (BH10Paid is a BL-060 receipt; see D6), refunds, and the operating-policy screen (BL-040).
+- Refunds and the operating-policy screen (BL-040).
 
 ## Sources
 
@@ -291,7 +291,7 @@ Walk-in reuses `INVALID_TIME_RANGE` (BL-056) when `expectedCheckoutAt` is not on
 ### Cache and invalidation
 
 - Query keys: `roomRentalKeys.detail(id)` = `['private', 'room-rentals', 'detail', id]`, `moveOptions(id)` and `checkoutPreview(id)`. The preview and move options use `staleTime: 0` and `gcTime: 0` and are fetched only while their dialog is open. The preview also refetches every 30 seconds (D15) and stops once confirmation starts. The rental detail refetches every 30 seconds while BH10 shows an `IN_USE` rental, so the server's `overstay` badge appears without user action; the UI never computes it. After confirmation the preview is discarded (D11).
-- On success of check-in, walk-in, extension, transfer, checkout or ready: put the returned rental into its detail key (both rentals for a transfer), then invalidate `availability`, `schedule`, `bookings` (list and detail) and `room-rentals`. Mutations settle without waiting for unrelated refetches, as in BL-056.
+- On success of check-in, walk-in, extension, transfer, checkout or ready, cancel in-flight reads for the exact returned detail keys and store the returned rental or both rentals for a transfer. Cache side effects require the issuing staff account and session generation, checked again after cancellation. Dependent refetches start without delaying mutation settlement.
 - Errors that mean the data changed underneath (`SLOT_CONFLICT`, `ROOM_OCCUPIED`, `ROOM_NOT_READY`, `RENTAL_NOT_IN_USE`, `MOVE_TARGET_UNAVAILABLE`, `CHECK_IN_NOT_ALLOWED`) also invalidate the rental detail and the schedule.
 - Retries: checkout (R15) and the ready confirmation (D28) are replay-safe, so each may retry once after a network error. Every other mutation does not retry until idempotency keys exist (BL-056 gap #15, G13).
 
@@ -391,7 +391,7 @@ Sources: the backend's `main` branch at commit `97b1afc` (BL-057 merged): rental
 | # | Rule |
 | --- | --- |
 | N1 | **`NEXT_PUBLIC_LIVE_ROOMS` keeps one meaning: rooms, availability, bookings and now rentals (BL-054 to BL-057).** A second switch would let a live booking be checked in on the fixture, or a fixture rental appear on the live calendar: the booking DTO carries `rental.id` and the calendar carries `rentalId`, so both must come from the same backend. M3 and D41 of [Cancellation, refunds and cashier shifts](refunds-and-shifts.md) end; `withoutRentalControls` and the "check-in is not available yet" note are removed. The fixture stays the default; with the switch off nothing changes. |
-| N2 | Screens of other backlog items that still run on the fixture stay reachable only when their data comes from the same backend as the rental. The rule is per button in [Buttons per switch combination](#buttons-per-switch-combination). |
+| N2 | Links that select a rental require matching data sources. Fixture payment screens can still be reached through the Shift Backlog as described in N16. See [Buttons per switch combination](#buttons-per-switch-combination). |
 
 ### Endpoints
 
@@ -444,13 +444,13 @@ Calls with no body send no `Content-Type` and no body (`requestStaffJson(url, 'P
 
 | # | Rule |
 | --- | --- |
-| N10 | **Synchronous guard.** Check-in, walk-in, extension, transfer, checkout and ready go through `useSingleFlight`, as the booking and maintenance writes already do; `isPending` alone lets a double click send twice. No new requestId: the contract has none (G13). |
+| N10 | **Single flight.** A synchronous guard blocks duplicate check-in, walk-in, extension, transfer, checkout and ready actions. The submit controls combine the mutation's pending state with reactive single-flight state, so reopening a dialog can clear stale errors while an outstanding action still shows as busy. The API contract has no new request ID (G13). |
 | N11 | **Retries.** Checkout keeps one retry after a network error. Ready gets the same single retry (D28): backend and fixture both return the `COMPLETED` rental on a repeat. Check-in, walk-in, extension and transfer never retry. |
-| N12 | **Unknown outcome** (D27). When check-in, walk-in, extension or transfer ends with a network error, a 2xx answer that fails parsing, or a 5xx answer other than `ROOM_POLICY_INVALID` and `BOOKING_POLICY_INVALID`, the dialog stays open with "Không nhận được phản hồi; đã tải lại dữ liệu, hãy kiểm tra trước khi thử lại", and the rental detail, calendar, bookings and move options are refetched. The user sees the real state (the booking is `CHECKED_IN` with a rental, the end moved, or the guests are in the new room) before deciding; nothing is resent by itself. Checkout and the ready confirmation retry once after a network error only (N11, never after an `ApiError`); when the outcome is still unknown after that retry (network error, 2xx answer that fails parsing) or the answer is a 5xx other than the two policy codes, they also refresh the rental, the calendar and the booking list. |
-| N13 | **POS data.** With both switches on, a successful check-in, walk-in, transfer, checkout or ready also invalidates `orderKeys.all` (service contexts, open orders and order details), so the POS room list and an open order's room charge follow the rental. `orderKeys.contexts` has `staleTime: 0`; the 30-second naming cache in `orders.api.ts` is not touched: an order shown in that window may name a just-moved rental by id only, which the next read corrects. |
+| N12 | **Unknown outcome** (D27). A final network error, an unparseable 2xx response or a 5xx response other than `ROOM_POLICY_INVALID` and `BOOKING_POLICY_INVALID` requests a refresh of the calendar, availability and bookings, plus the affected rental detail and transfer options when applicable. The dialog reports that a refresh was requested and asks staff to check the current state before retrying. Checkout and ready retain their single network-error retry (N11). In checkout, the write warning remains visible if the preview refresh fails, and another submission requires a valid preview. |
+| N13 | **POS data.** When rooms and effective orders are live, a successful or unknown-outcome check-in, walk-in, transfer, checkout or ready requests a refresh via `orderKeys.all` (service contexts, open orders and order details). Extension refreshes rental-side data. Cache updates and invalidations apply to the issuing staff session. `orderKeys.contexts` has `staleTime: 0`. The 30-second naming cache in `orders.api.ts` can still display a just-moved rental by id until the next read. |
 | N14 | **Ready after a dead end** (D24). While the backend has no payment (BL-060 unmerged), a rental ended by checkout keeps `ORDER_UNPAID` and its room stays "Chờ sẵn sàng" with no time limit: the backend blocks the room for every rental whose `readyConfirmedAt` is null, whatever the date. The calendar still accepts future bookings, but their check-in fails with `ROOM_NOT_READY` when the time comes. |
 | N15 | **Checkout labels** (D29). `liveRooms` chooses the BH10 checkout label and the checkout dialog's confirm label: "Trả phòng" / "Xác nhận trả phòng" when on, "Trả phòng và thanh toán" / "Xác nhận trả và thanh toán" when off. |
-| N16 | **Fixture links to BH10** (D29). `returnPath` in `payment-view.ts` and `entryHref` in `shift-view.ts` take a `liveRooms` argument that defaults to `liveRoomsEnabled`. When it is on, BH05 returns to the POS with `?rental=` instead of BH10, and the shift backlog's `RENTAL` entry has no link (`null`, already rendered as plain text). The ids in those screens are fixture ids that would open the wrong live rental. |
+| N16 | **Fixture payment and backlog links** (D29). Back and receipt completion in BH05 share `returnPath`. With effective live orders, a fixture study-room payment returns to `/portal/sales` with applicable board filters and no order or rental selection. With fixture orders it can return to fixture BH10 or to the fixture POS. When rooms alone are live it returns to the fixture POS. A fixture Shift Backlog order or payment can still open BH05 even when live-order POS payment entries are hidden. The backlog's `RENTAL` entry is plain text when rooms are live. |
 
 ### Buttons per switch combination
 
@@ -465,17 +465,17 @@ Calls with no body send no `Content-Type` and no body (`requestStaffJson(url, 'P
 | Shift action under `SHIFT_NOT_OPEN` (check-in, walk-in, transfer, checkout; D22) | "Mở ca" link | "Mở ca" link | Text: shifts are opened on the system | Same |
 | BH10 held booking: "Nhận phòng" | Shown | Shown | Shown (new) | Shown (new) |
 | BH10 held booking: "Hủy đặt phòng", "Đánh dấu không đến" | Shown | Shown | Shown | Shown |
-| BH08: rental block opens BH10 | Yes | Yes | Yes (live rental; today it opens a fixture rental with a live id) | Yes |
+| BH08: rental block opens BH10 | Yes | Yes | Yes (live rental) | Yes |
 | BH08: "Nhận phòng" (walk-in) | Current cell only | Current cell only | Current cell (new; D25) | Same |
 | BH08: "Đặt phòng hộ" | Future start | Future start | Current or future start (B6; D25) | Same |
 | BH08: note "chỉ nhận khách trực tiếp" | Current-cell selection | Current-cell selection | Never (D25) | Never |
 | BH10 and checkout dialog labels | "Trả phòng và thanh toán" / "Xác nhận trả và thanh toán" | Same | "Trả phòng" / "Xác nhận trả phòng" (D29) | Same |
-| BH05 "Quay lại" for a checked-out room order | BH10 | BH10 | POS `?rental=` (N16) | POS `?rental=` (BH05 is not reachable: payment entries are hidden with live orders) |
+| BH05 Back or receipt completion for a checked-out fixture room order opened from the Shift Backlog | Fixture BH10 | Sales with no selection (N16) | Fixture POS `?rental=` (N16) | Sales with no selection (N16) |
 | Shift backlog `RENTAL` entry link | BH10 | BH10 | No link (N16) | No link |
 | BH08Bookings: "Chi tiết" on `CHECKED_IN` opens BH10 | Yes | Yes | Yes (new; B5 ends) | Yes |
 | POS: "Quay lại lượt thuê" | Shown | Hidden | Hidden (fixture rental in the POS) | **Shown** (new) |
 
-Rule behind the table: ordering and "Quay lại lượt thuê" need `liveRooms === liveOrders`; payment and receipt entries, links from fixture screens into BH10 and the "Mở ca" link need `!liveRooms` (the last until the shift screen, BL-063, is live). `visibleRentalDialogButtons` takes both switches and is the only place that applies them to BH10; the POS link reads both in `pos-page.tsx`. The recommended deployment turns both switches on together; the mixed combinations work but lose entries.
+Room ordering and "Quay lại lượt thuê" require `liveRooms === liveOrders`. Returning to BH10 from a fixture payment requires both to be off. BH10 payment and receipt entries, the fixture backlog rental link and the "Mở ca" link require fixture rooms. The POS Back to rental action uses the shared draft-discard confirmation when unsent items are present.
 
 ### Fixture versus backend
 
@@ -610,7 +610,7 @@ Distinct files against `origin/main`: **41** (27 source and configuration files,
 | `['private', 'room-bookings', …]` | List and detail | Every rental write; data errors; unknown outcomes |
 | `['private', 'study-rooms', id, 'maintenance-impact']` | Maintenance dialog | Every rental write (`invalidateMaintenanceImpacts`, as today) |
 | `shiftKeys.all` | Shift screen and backlog | Every rental write; `SHIFT_NOT_OPEN` |
-| `orderKeys.all` (`['private', 'orders']`) | POS contexts, open orders, order details | Check-in, walk-in, transfer, checkout and ready, only when both switches are on (N13) |
+| `orderKeys.all` (`['private', 'orders']`) | POS contexts, open orders, order details | Successful and unknown-outcome check-in, walk-in, transfer, checkout and ready when rooms and effective orders are live (N13) |
 
 No optimistic update. Only checkout and the ready confirmation retry, once, after a network error (not after an `ApiError`). Mutations do not await refetches, as today.
 
@@ -681,7 +681,7 @@ Live (`NEXT_PUBLIC_LIVE_ROOMS=true`; steps 21 and 22 also with `NEXT_PUBLIC_LIVE
 17. Checked-out room with charge → ready disabled with "Chưa thu tiền" (`ORDER_UNPAID`); no "Thanh toán" or "Xem biên lai".
 18. Ready after checkout on a test room priced at 0 ₫ (no due) succeeds; the block disappears.
 19. A room in maintenance: no booking, no check-in, no walk-in, and disabled in move options.
-20. Shift backlog and BH05 do not link a fixture rental into the live BH10 (N16).
+20. With effective live orders, open a fixture room payment from the Shift Backlog. Back and receipt completion return to sales without selecting a rental or order. With fixture orders and live rooms, the same payment returns to fixture POS. With both on fixtures, a checked-out rental can return to BH10 (N16).
 21. Both order switches on: "Gọi món cho phòng" opens the live POS for the rental; "Quay lại lượt thuê" returns to BH10 on the same rental.
 22. Both order switches on: after transfer the POS lists the new room's rental.
 23. Guest pages: online booking with the code, lookup, cancel (N7).
@@ -809,6 +809,13 @@ Notes on the fixture, not bugs: a guest whose phone number already holds a booki
 **Not checked.** `GET http://localhost:4000/api/v1/health` did not answer (connection refused), so steps 5–25 of [Browser checks](#browser-checks) were not run, and no backend was started or simulated in their place. The live paths are covered by `room-rental-live-api.test.ts` (paths, methods, bodies, answers in the backend's shape, error details) and by the switch-combination tests. Before any live write, the owner must say which database is used (a shared database stays read-only).
 
 Also not checked: the network-error retry of checkout and ready in a browser (the fixture cannot fail a request; the rule is unit-tested); step 24 (an account with `rooms.manage` only) needs a live session. The health check was tried again after the review fixes and still did not answer.
+
+### PR #32 review verification
+
+- `npm run lint`, `npm run typecheck` and `npm test` passed. The test suite ran 667 tests with no failures. The production build passed with the default flags and again with rooms, orders and preparation enabled.
+- `node tests/e2e/bl-057-review.e2e.mjs` runs against the default production build using Edge, a stubbed staff session and the browser fixture. It covers busy indicators across dialog resets for walk-in, assisted booking and BH10 ready. It also checks the POS back action with an empty draft, an unsent draft and an in-flight submission. Set `BL057_BROWSER_CHANNEL=chrome` to use an installed Chrome.
+- Headless Edge with all three live flags and stubbed responses confirmed that a checkout write returning 503 keeps its warning when the next preview returns `RENTAL_NOT_IN_USE`. Retry reads the preview without another write. In the same build, payment Back for a checked-out fixture rental, receipt completion, and Back from an in-use payment opened via the fixture Shift Backlog all return to neutral sales.
+- The local backend health endpoint did not respond. Real-backend smoke testing remains pending.
 
 ### Deviations (BL-054 and BL-057 integration)
 

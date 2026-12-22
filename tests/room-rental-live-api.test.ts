@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isCancelledError, MutationObserver, QueryClient } from '@tanstack/react-query';
 
 // The flag is read when the modules load, so it is set before any of them is imported.
 process.env.NEXT_PUBLIC_LIVE_ROOMS = 'true';
+process.env.NEXT_PUBLIC_LIVE_ORDERS = 'true';
+process.env.NEXT_PUBLIC_LIVE_PREPARATION = 'true';
 const base = 'http://localhost:4000/api/v1';
 
 const { ApiError } = await import('../src/shared/api/api-error.ts');
 const rentals = await import('../src/features/room-bookings/api/staff-room-rentals.api.ts');
-const { errorMoveReason, errorReadyBlockers, isUnknownOutcome } = await import('../src/features/room-bookings/api/room-bookings.queries.ts');
+const { errorMoveReason, errorReadyBlockers, isUnknownOutcome, roomBookingKeys } = await import('../src/features/room-bookings/api/room-bookings.queries.ts');
+const writes = await import('../src/features/room-bookings/api/room-rental-mutations.queries.ts');
+const { roomRentalKeys, roomRentalQueryOptions } = await import('../src/features/room-bookings/api/room-rentals.queries.ts');
+const { sessionQuery } = await import('../src/features/auth/api/auth.api.ts');
+const { orderKeys } = await import('../src/features/orders/index.ts');
+const { shiftKeys } = await import('../src/features/shifts/api/shifts.queries.ts');
 
 type Call = { url: string; init: RequestInit };
 
@@ -42,6 +50,149 @@ const checkedOut = {
 const completed = { ...checkedOut, status: 'COMPLETED', order: { ...order, status: 'PAID', paidAmount: 155_000 }, readyBlockers: [] };
 const moved = { ...checkedOut, endReason: 'MOVED', movedToRentalId: 42, readyBlockers: [], allowedActions: ['CONFIRM_READY'] };
 const continued = { ...inUse, id: 42, room: { id: 6, code: 'P06', name: 'Phòng Mây' }, movedFromRentalId: 41, order };
+
+const staff = (id = 1, sessionGeneration = 'first') => ({
+  id, sessionGeneration, fullName: 'Staff', roles: [], permissions: ['rooms.manage'],
+});
+
+function cache(context: test.TestContext, session: ReturnType<typeof staff> | null = staff()) {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  client.setQueryData(sessionQuery.queryKey, session);
+  context.after(() => client.clear());
+  return client;
+}
+
+const commands = {
+  checkIn: (client: QueryClient) => new MutationObserver(client, writes.checkInOptions(client)).mutate({ bookingId: 15, guestCount: 3 }),
+  walkIn: (client: QueryClient) => new MutationObserver(client, writes.walkInOptions(client)).mutate({
+    roomId: 8, expectedCheckoutAt: inUse.expectedCheckoutAt, contactName: 'Guest', phone: '0912345678', guestCount: 2,
+  }),
+  extend: (client: QueryClient) => new MutationObserver(client, writes.extendOptions(client)).mutate({ id: 41, expectedCheckoutAt: inUse.expectedCheckoutAt }),
+  move: (client: QueryClient) => new MutationObserver(client, writes.moveOptions(client)).mutate({ id: 41, roomId: 6 }),
+  checkout: (client: QueryClient) => new MutationObserver(client, writes.checkoutOptions(client)).mutate(41),
+  ready: (client: QueryClient) => new MutationObserver(client, writes.readyOptions(client)).mutate(41),
+};
+
+test('each rental write drops cache side effects when its issuing session logs in again', async (context) => {
+  for (const [operation, submit] of Object.entries(commands)) {
+    for (const succeeds of [true, false]) {
+      const client = cache(context);
+      const started = Promise.withResolvers<void>();
+      const response = Promise.withResolvers<Response>();
+      const fetch = context.mock.method(globalThis, 'fetch', () => { started.resolve(); return response.promise; });
+      const invalidate = context.mock.method(client, 'invalidateQueries');
+      const cancel = context.mock.method(client, 'cancelQueries');
+      const previewKey = roomRentalKeys.checkoutPreview(41);
+      client.setQueryData(previewKey, 'preview from the current session');
+
+      const pending = submit(client);
+      const settled = succeeds ? pending : assert.rejects(pending, ApiError);
+      await started.promise;
+      client.setQueryData(sessionQuery.queryKey, staff(1, 'second'));
+      response.resolve(succeeds ? Response.json(operation === 'move' ? { from: moved, to: continued } : checkedOut)
+        : Response.json({ error: { code: 'SERVICE_UNAVAILABLE' } }, { status: 503 }));
+      await settled;
+
+      assert.equal(invalidate.mock.callCount(), 0, operation);
+      assert.equal(cancel.mock.callCount(), 0, operation);
+      assert.equal(client.getQueryData(roomRentalKeys.detail(41)), undefined, operation);
+      assert.equal(client.getQueryData(roomRentalKeys.detail(42)), undefined, operation);
+      assert.equal(client.getQueryData(previewKey), 'preview from the current session', operation);
+      fetch.mock.restore();
+    }
+  }
+});
+
+test('checkout with no issuing session leaves the cache alone', async (context) => {
+  const client = cache(context, null);
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<Response>();
+  const previewKey = roomRentalKeys.checkoutPreview(41);
+  client.setQueryData(previewKey, 'preview');
+  context.mock.method(globalThis, 'fetch', () => { started.resolve(); return response.promise; });
+  const pending = commands.checkout(client);
+  await started.promise;
+  client.setQueryData(sessionQuery.queryKey, staff());
+  response.resolve(Response.json(checkedOut));
+  await pending;
+  assert.equal(client.getQueryData(roomRentalKeys.detail(41)), undefined);
+  assert.equal(client.getQueryData(previewKey), 'preview');
+});
+
+test('transfer cancels both exact detail reads before installing the results for the same staff session', async (context) => {
+  const client = cache(context);
+  const stale = Promise.withResolvers<Response>();
+  const signals: AbortSignal[] = [];
+  context.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => {
+    if (url.endsWith('/move')) return Promise.resolve(Response.json({ from: moved, to: continued }));
+    signals.push(init.signal!);
+    return stale.promise;
+  });
+  const reads = [41, 42].map((id) => assert.rejects(client.fetchQuery(roomRentalQueryOptions(id)), isCancelledError));
+  const derivedKey = [...roomRentalKeys.detail(41), 'extra'];
+  const derivedResponse = Promise.withResolvers<string>();
+  const derived = client.fetchQuery({ queryKey: derivedKey, queryFn: () => derivedResponse.promise });
+  const result = await commands.move(client);
+  stale.resolve(Response.json(inUse));
+  derivedResponse.resolve('derived');
+  await Promise.all(reads);
+  assert.equal(await derived, 'derived');
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every((signal) => signal.aborted));
+  assert.deepEqual(client.getQueryData(roomRentalKeys.detail(41)), result.from);
+  assert.deepEqual(client.getQueryData(roomRentalKeys.detail(42)), result.to);
+});
+
+test('checkout checks the session again after awaiting detail cancellation', async (context) => {
+  const client = cache(context);
+  const cancelling = Promise.withResolvers<void>();
+  const cancelled = Promise.withResolvers<void>();
+  const previewKey = roomRentalKeys.checkoutPreview(41);
+  client.setQueryData(previewKey, 'preview');
+  context.mock.method(globalThis, 'fetch', async () => Response.json(checkedOut));
+  context.mock.method(client, 'cancelQueries', () => { cancelling.resolve(); return cancelled.promise; });
+  const invalidate = context.mock.method(client, 'invalidateQueries');
+  const pending = commands.checkout(client);
+  await cancelling.promise;
+  client.setQueryData(sessionQuery.queryKey, staff(2));
+  cancelled.resolve();
+  await pending;
+  assert.equal(client.getQueryData(roomRentalKeys.detail(41)), undefined);
+  assert.equal(client.getQueryData(previewKey), 'preview');
+  assert.equal(invalidate.mock.callCount(), 0);
+});
+
+test('checkout in the current session removes its preview and invalidates dependencies', async (context) => {
+  const client = cache(context);
+  const previewKey = roomRentalKeys.checkoutPreview(41);
+  client.setQueryData(previewKey, 'preview');
+  client.setQueryData(shiftKeys.closingPreview(1), 'backlog');
+  client.setQueryData(orderKeys.contexts, 'contexts');
+  context.mock.method(globalThis, 'fetch', async () => Response.json(checkedOut));
+  const result = await commands.checkout(client);
+  assert.deepEqual(client.getQueryData(roomRentalKeys.detail(41)), result);
+  assert.equal(client.getQueryData(previewKey), undefined);
+  assert.ok(client.getQueryState(shiftKeys.closingPreview(1))?.isInvalidated);
+  assert.ok(client.getQueryState(orderKeys.contexts)?.isInvalidated);
+});
+
+test('N12 and N13: unknown outcomes request POS refreshes for the writes that affect live orders', async (context) => {
+  const keys = [orderKeys.contexts, orderKeys.openAll, orderKeys.detail(3)];
+  const rentalKeys = [roomBookingKeys.schedule, roomBookingKeys.bookings, roomBookingKeys.availability];
+  const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({}, { status: 503 }));
+  for (const [operation, submit] of Object.entries(commands)) {
+    const client = cache(context);
+    const detail = roomRentalKeys.detail(41);
+    const moveOptions = roomRentalKeys.moveOptions(41);
+    for (const key of [...keys, ...rentalKeys, detail, moveOptions]) client.setQueryData(key, 'old');
+    await assert.rejects(submit(client), ApiError);
+    for (const key of keys) assert.equal(client.getQueryState(key)?.isInvalidated, operation !== 'extend', operation);
+    for (const key of rentalKeys) assert.ok(client.getQueryState(key)?.isInvalidated, operation);
+    assert.equal(client.getQueryState(detail)?.isInvalidated, operation !== 'checkIn' && operation !== 'walkIn');
+    assert.equal(client.getQueryState(moveOptions)?.isInvalidated, operation === 'move');
+  }
+  assert.equal(fetch.mock.callCount(), 6, 'HTTP errors must not retry');
+});
 
 test('every rental call uses the backend path, method and exact body, with the session cookie and the read signal', async (context) => {
   const calls = stub(context, ({ url, init }) => {

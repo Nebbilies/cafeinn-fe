@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, Group, Loader, Modal, Select, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useMoveOptions } from '../../hooks/use-room-rental';
 import { useMoveRoomRental } from '../../hooks/use-room-rental-mutations';
@@ -36,7 +36,7 @@ function MoveForm({ rental, onDone }: { rental: RoomRental; onDone: (result: Mov
   const formatMoney = useFormatMoney();
   const options = useMoveOptions(rental.id, true);
   const move = useMoveRoomRental();
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   const gate = useResultGate(rental.id);
   const [roomId, setRoomId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -78,7 +78,7 @@ function MoveForm({ rental, onDone }: { rental: RoomRental; onDone: (result: Mov
         message={move.error ? t(rentalWriteErrorKey(move.error)) : null}
         action={<ShiftClosedAction error={move.error} />}
       />
-      <Button size="md" fullWidth loading={move.isPending} disabled={roomId === null}
+      <Button size="md" fullWidth loading={busy || move.isPending} disabled={roomId === null}
         onClick={() => roomId && void singleFlight(() => move.mutateAsync({ id: rental.id, roomId: Number(roomId), reason }).then(gate.guard(onDone), () => undefined))}>
         {t('roomBookings.rental.move.confirm')}
       </Button>

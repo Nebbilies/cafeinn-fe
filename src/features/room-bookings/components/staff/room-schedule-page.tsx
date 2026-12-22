@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { parsePositiveId } from '@/shared/utils/url-id';
 import { PortalPageHeader } from '@/features/portal';
 import { apiErrorCode, rentalDataErrorCodes, rentalWriteErrorKey, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
@@ -71,7 +71,7 @@ export function RoomSchedulePage() {
   const grid = useGridSelection(`${date}:${guests}`);
   const [roomPage, setRoomPage] = useRoomPage(`${date}:${guests}`);
   const schedule = useRoomSchedule({ date, guestCount: guests, page: roomPage, pageSize: 50 });
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   const createBooking = useCreateStaffBooking();
   const walkIn = useWalkInRoomRental();
   const closeToast = useCallback(() => setToast(null), []);
@@ -189,7 +189,7 @@ export function RoomSchedulePage() {
           setPageError(roomBookingErrorKey(error));
           walkIn.reset();
         }
-        // An unknown outcome (N12) keeps the dialog open over the reloaded grid; nothing is resent.
+        // An unknown outcome (N12) keeps the dialog open while the grid refresh is requested.
       }),
     ));
   };
@@ -266,7 +266,7 @@ export function RoomSchedulePage() {
         slot={slot}
         guestCount={guests}
         walkIn={dialog === 'walkIn'}
-        submitting={dialog === 'walkIn' ? walkIn.isPending : createBooking.isPending}
+        submitting={busy || (dialog === 'walkIn' ? walkIn.isPending : createBooking.isPending)}
         error={(() => {
           if (dialog === 'walkIn') return walkIn.error ? t(rentalWriteErrorKey(walkIn.error)) : null;
           return createBooking.error ? t(roomBookingErrorKey(createBooking.error)) : null;

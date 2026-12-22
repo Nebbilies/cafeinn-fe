@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
-const apiUrl = z.url().refine((value) => ['http:', 'https:'].includes(new URL(value).protocol));
+const apiUrl = z.string().refine((value) => {
+  try {
+    const { hostname, protocol } = new URL(value);
+    // URL parsing normalizes IPv4 addresses. Match the same loopback hosts as the rewrite upstream.
+    const loopback = hostname === 'localhost' || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+    return protocol === 'https:' || (protocol === 'http:' && loopback);
+  } catch {
+    return false;
+  }
+}, 'NEXT_PUBLIC_API_BASE_URL must be an HTTPS URL or a loopback HTTP URL.');
 export const publicEnvironment = {
   apiBaseUrl: z.union([z.literal('/api/v1'), apiUrl]).parse(
     process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1',

@@ -137,8 +137,7 @@ export function rentalWriteErrorKey(error: unknown): string {
 }
 
 /**
- * N12: what to reload so staff see the real state after an unknown outcome or a data error. Only query
- * keys: nothing is resent.
+ * N12: query keys to invalidate after an unknown outcome or a data error.
  */
 export function rentalRefreshKeys({ rentalId, moveOptions = false }: { rentalId?: number; moveOptions?: boolean }) {
   return [

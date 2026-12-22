@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Modal, NumberInput, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { rentalWriteErrorKey } from '../../api/room-bookings.queries';
 import { useCheckInRoomBooking } from '../../hooks/use-room-rental-mutations';
 import { formatTimeRange } from '../../room-schedule';
@@ -33,7 +33,7 @@ export function CheckInDialog({ booking, onClose, onDone }: CheckInDialogProps) 
 function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (rental: RoomRental) => void }) {
   const { t } = useTranslation();
   const checkIn = useCheckInRoomBooking();
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   const gate = useResultGate(booking.id);
   const [guestCount, setGuestCount] = useState<number | string>(booking.guestCount);
   const valid = typeof guestCount === 'number' && Number.isInteger(guestCount) && guestCount >= 1;
@@ -49,7 +49,7 @@ function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (renta
         value={guestCount} onChange={setGuestCount} error={valid ? undefined : t('roomBookings.rental.checkIn.guestCountInvalid')} data-autofocus
       />
       <FeedbackLine message={checkIn.error ? t(rentalWriteErrorKey(checkIn.error)) : null} action={<ShiftClosedAction error={checkIn.error} />} />
-      <Button size="md" fullWidth loading={checkIn.isPending} disabled={!valid}
+      <Button size="md" fullWidth loading={busy || checkIn.isPending} disabled={!valid}
         onClick={() => valid && void singleFlight(() => checkIn.mutateAsync({ bookingId: booking.id, guestCount }).then(gate.guard(onDone), () => undefined))}>
         {t('roomBookings.rental.checkIn.confirm')}
       </Button>

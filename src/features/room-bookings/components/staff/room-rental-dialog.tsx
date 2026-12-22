@@ -6,7 +6,7 @@ import { Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next';
 import { liveOrdersEnabled, liveRoomsEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useRoomRental } from '../../hooks/use-room-rental';
 import { useConfirmRoomReady } from '../../hooks/use-room-rental-mutations';
@@ -61,7 +61,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   const router = useRouter();
   const query = useRoomRental(rentalId);
   const ready = useConfirmRoomReady();
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   // A ready answer that arrives after BH10 closed or moved to another rental changes nothing on screen.
   const gate = useResultGate(rentalId);
   const [sub, setSub] = useState<SubDialog | null>(null);
@@ -129,7 +129,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
               onClick: () => press(button.id),
               buttonProps: {
                 variant: primaryButton(button.id, checkedOutNow) ? 'filled' : 'default',
-                loading: button.id === 'confirmReady' && ready.isPending,
+                loading: button.id === 'confirmReady' && (busy || ready.isPending),
                 'data-autofocus': button.id === returnTo || (button.id === 'pay' && checkedOutNow) || undefined,
               },
             })),

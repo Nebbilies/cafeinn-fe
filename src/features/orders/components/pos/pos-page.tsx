@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type Dispatch, type MouseEvent } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -60,7 +59,7 @@ export function PosPage({
   const draftConflict = draftContextConflict(draft, context);
   const [editing, setEditing] = useState<DraftLine | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
-  /** BH05 or BH06, held while the user decides about the unsent lines (PR #15 R1). */
+  /** Destination held while the user decides about the unsent lines (PR #15 R1). */
   const [leaving, setLeaving] = useState<string | null>(null);
 
   const shift = useCurrentShift();
@@ -168,7 +167,11 @@ export function PosPage({
             }}>{tableText('sales.board')}</Button>
             {/* The rental and the POS must read the same source, or the id opens another rental (BL-057). */}
             {context?.serviceType === 'STUDY_ROOM' && liveRoomsEnabled === liveOrdersEnabled && (
-              <Button component={Link} href={rentalSchedulePath(order?.rental?.id ?? context.rentalId)} variant="default" size="sm">{t('orders.pos.backToRental')}</Button>
+              <Button variant="default" size="sm" disabled={confirmingDraft} onClick={() => {
+                const href = rentalSchedulePath(order?.rental?.id ?? context.rentalId);
+                if (draft.lines.length) setLeaving(href);
+                else router.push(href);
+              }}>{t('orders.pos.backToRental')}</Button>
             )}
             <Button variant={context ? 'default' : 'filled'} size="sm" disabled={confirmingDraft} onClick={() => setContextDialog(true)}>
               {context ? t('orders.pos.changeContext') : t('orders.pos.chooseContext')}
@@ -249,7 +252,7 @@ export function PosPage({
         onClose={() => setEditing(null)}
         onApply={(key, ice, note) => { dispatch({ type: 'setOptions', key, ice, note }); setEditing(null); }}
       />
-      {/* R1: BH05 and BH06 are other pages, so the unsent lines go only when the user says so. */}
+      {/* R1: leaving the POS clears unsent lines after staff confirm. */}
       <Modal opened={leaving !== null} onClose={() => setLeaving(null)} centered size={480} title={t('orders.pos.leaveDraft.title', { count: draftUnits(draft) })}>
         <Stack gap="md">
           <Text size="sm">{t('orders.pos.leaveDraft.text')}</Text>

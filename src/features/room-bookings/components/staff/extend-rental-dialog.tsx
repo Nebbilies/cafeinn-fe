@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { rentalWriteErrorKey } from '../../api/room-bookings.queries';
 import { useExtendRoomRental } from '../../hooks/use-room-rental-mutations';
 import { formatInstantTime, initialExtensionTarget, stepExpectedCheckout } from '../../rental-view';
@@ -32,7 +32,7 @@ export function ExtendRentalDialog({ rental, onClose, onDone }: ExtendRentalDial
 function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: RoomRental) => void }) {
   const { t } = useTranslation();
   const extend = useExtendRoomRental();
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   const gate = useResultGate(rental.id);
   const [target, setTarget] = useState(() => initialExtensionTarget(rental));
   const [reason, setReason] = useState('');
@@ -61,7 +61,7 @@ function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: R
       </Group>
       <ChangeReasonField value={reason} onChange={setReason} disabled={extend.isPending} />
       <FeedbackLine message={extend.error ? t(rentalWriteErrorKey(extend.error)) : null} />
-      <Button size="md" fullWidth loading={extend.isPending} onClick={() => void singleFlight(() => extend.mutateAsync({ id: rental.id, expectedCheckoutAt: target, reason }).then(gate.guard(onDone), () => undefined))}>
+      <Button size="md" fullWidth loading={busy || extend.isPending} onClick={() => void singleFlight(() => extend.mutateAsync({ id: rental.id, expectedCheckoutAt: target, reason }).then(gate.guard(onDone), () => undefined))}>
         {t('roomBookings.rental.extend.confirm')}
       </Button>
     </Stack>

@@ -5,6 +5,7 @@ process.env.TZ = 'America/Los_Angeles';
 
 const view = await import('../src/features/payments/payment-view.ts');
 const { paymentPollInterval } = await import('../src/features/payments/api/payments.queries.ts');
+const { entryHref } = await import('../src/features/shifts/shift-view.ts');
 
 const params = (query: string) => new URLSearchParams(query);
 const order = (fields: Record<string, unknown>) => ({ id: 3, code: 'DH003', status: 'OPEN', table: null, rental: null, serviceType: 'DINE_IN', ...fields }) as never;
@@ -97,11 +98,32 @@ test('entry and return: ?order is required, from chooses Back, otherwise the ord
   assert.equal(view.returnPath({ from: null }, takeaway), '/portal/sales?order=9');
   assert.equal(view.returnPath({ from: 'preparation' }, takeaway), '/portal/preparation?order=9');
   assert.equal(view.returnPath({ from: null }, undefined), '/portal/sales');
-  // N16: while the backend serves rooms, BH10 would open the live rental with this fixture id: back to the POS.
-  assert.equal(view.returnPath({ from: null }, roomOut, false), '/portal/study-room-bookings?rental=7');
-  assert.equal(view.returnPath({ from: null }, roomOut, true), '/portal/sales?rental=7');
-  assert.equal(view.returnPath({ from: 'rental' }, roomInUse, true), '/portal/sales?rental=7');
-  assert.equal(view.returnPath({ from: null }, table, true), '/portal/sales?table=1');
+  assert.equal(view.returnPath({ from: null }, table, true, true), '/portal/sales?table=1');
+  assert.equal(view.returnPath({ from: null }, takeaway, true, true), '/portal/sales?order=9');
+});
+
+test('N16: Back and receipt completion share a source-compatible destination for fixture room orders', () => {
+  const roomInUse = { order: order({ serviceType: 'STUDY_ROOM', rental: { id: 7 } }), roomCharges: [] };
+  const roomOut = { ...roomInUse, roomCharges: [{ rentalId: 7 }] } as never;
+  const backlogHref = entryHref({ kind: 'PAYMENT', order: { id: 3 }, targetId: 9 } as never);
+  const backlog = view.parsePaymentEntry(new URL(backlogHref!, 'https://cafe.example').searchParams)!;
+  assert.equal(backlog.paymentId, 9);
+  const receipt = view.parsePaymentEntry(params('order=3&from=rental&receipt=1&state=PAID&q=cafe&page=2'))!;
+  assert.equal(receipt.receipt, true);
+
+  for (const liveRooms of [false, true]) {
+    for (const liveOrders of [false, true]) {
+      const inUse = liveOrders ? '/portal/sales' : '/portal/sales?rental=7';
+      const checkedOut = !liveOrders && !liveRooms ? '/portal/study-room-bookings?rental=7' : inUse;
+      assert.equal(view.returnPath(backlog, roomInUse, liveRooms, liveOrders), inUse);
+      assert.equal(view.returnPath(backlog, roomOut, liveRooms, liveOrders), checkedOut);
+      const receiptTarget = liveOrders ? '/portal/sales?state=PAID&q=cafe&page=2'
+        : liveRooms ? '/portal/sales?rental=7&state=PAID&q=cafe&page=2' : '/portal/study-room-bookings?rental=7';
+      for (const summary of [roomInUse, roomOut]) {
+        assert.equal(view.returnPath(receipt, summary, liveRooms, liveOrders), receiptTarget);
+      }
+    }
+  }
 });
 
 test('titles by context, elapsed clock, effective method and the poll interval (D5)', () => {

@@ -1238,7 +1238,7 @@
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
       "shiftClosedLive": "Mở ca tại quầy thu ngân rồi thử lại.",
-      "unknownOutcome": "Không nhận được phản hồi; đã tải lại dữ liệu, hãy kiểm tra trước khi thử lại.",
+      "unknownOutcome": "Chưa rõ kết quả. Hệ thống đã yêu cầu tải lại dữ liệu. Hãy kiểm tra trạng thái hiện tại trước khi thử lại.",
       "reason": {
         "label": "Lý do (không bắt buộc)",
         "placeholder": "Ví dụ: khách muốn học thêm"
