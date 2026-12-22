@@ -1,5 +1,10 @@
 {
   "live": {
+    "expires": "Expires at {{time}}",
+    "awaiting": "Checking transfer status",
+    "expired": "The bank transfer QR has expired.",
+    "qrConfirmed": "Transfer #{{id}} confirmed for {{amount}}.",
+    "refresh": "Refresh status",
     "loading": "Loading payment",
     "due": "Amount due: {{amount}}",
     "verifyReceipt": "Verify whether cash was received before collecting again. Recovery is available only while the original shift can be verified as open. Follow the cash discrepancy and order handoff procedure if the shift has changed.",

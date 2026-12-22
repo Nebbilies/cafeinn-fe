@@ -10,5 +10,13 @@ export function useLivePayment(orderId: number, transactionId: number | null) {
   return useQuery({
     ...livePaymentSourcesOptions(generation ?? '', orderId, transactionId),
     enabled: Boolean(generation && session?.permissions.includes('sales.manage')),
+    refetchInterval: (query) => {
+      const state = query.state.data?.qrIntent?.status;
+      if (state === 'PENDING' || (transactionId !== null && !state)) {
+        return query.state.status === 'error' ? 15_000 : 3_000;
+      }
+      return transactionId === null ? 5_000 : false;
+    },
+    refetchIntervalInBackground: true,
   });
 }

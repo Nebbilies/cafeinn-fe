@@ -1,5 +1,10 @@
 {
   "live": {
+    "expires": "Hết hạn lúc {{time}}",
+    "awaiting": "Đang kiểm tra trạng thái chuyển khoản",
+    "expired": "Mã QR chuyển khoản đã hết hạn.",
+    "qrConfirmed": "Đã xác nhận khoản chuyển #{{id}} số tiền {{amount}}.",
+    "refresh": "Kiểm tra lại trạng thái",
     "loading": "Đang tải thanh toán",
     "due": "Còn phải thu: {{amount}}",
     "verifyReceipt": "Xác minh khoản tiền mặt đã nhận trước khi thu tiếp. Chỉ có thể phục hồi khi xác minh được ca gốc còn mở. Nếu ca đã đổi, xử lý chênh lệch két và bàn giao đơn.",

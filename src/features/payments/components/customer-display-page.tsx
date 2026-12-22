@@ -4,7 +4,9 @@ import { Badge, Paper, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { BrandLogo } from '@/shared/ui/brand-logo';
-import { contentKeys, displayStateKey } from '../customer-display';
+import { contentKeys, displayStateKey, liveQrDeadline } from '../customer-display';
+import { LiveQr, useQrVisibleUntil } from './live-qr';
+import { vietnamDateTime } from '../payment-view';
 import { useCustomerDisplaySnapshot } from '../hooks/use-customer-display-snapshot';
 import type { CustomerDisplaySnapshot } from '../schemas/customer-display.schema';
 import classes from './payments.module.css';
@@ -89,9 +91,22 @@ function OrderView({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
 function Aside({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
   const { t } = useTranslation('payments');
   const formatMoney = useFormatMoney();
+  const liveQr = snapshot.qr && 'qrPayload' in snapshot.qr ? snapshot.qr : null;
+  const liveVisible = useQrVisibleUntil(liveQr ? liveQrDeadline(liveQr) : undefined);
   if (snapshot.state === 'PAID') return <Text size="xl" fw={600}>{t('display.thanks')}</Text>;
   if (snapshot.state === 'NEEDS_RECONCILIATION') return <Text size="lg">{t('display.wait')}</Text>;
-  if (snapshot.qr) {
+  if (liveQr) {
+    return liveVisible ? (
+      <>
+        <Text size="lg" fw={600}>{t('display.scan')}</Text>
+        <LiveQr payload={liveQr.qrPayload} label={t('qr.image')} className={classes.displayQr} />
+        <span className={classes.displayAmount}>{formatMoney(liveQr.amount)}</span>
+        <Text>{t('display.content', { content: liveQr.transferContent })}</Text>
+        <Text>{t('live.expires', { time: vietnamDateTime(liveQr.expiresAt) })}</Text>
+      </>
+    ) : <Text>{t('display.wait')}</Text>;
+  }
+  if (snapshot.qr && 'imageDataUrl' in snapshot.qr) {
     return (
       <>
         <Text size="lg" fw={600}>{t('display.scan')}</Text>

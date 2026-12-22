@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/core';
@@ -12,13 +12,17 @@ import { readLiveCurrentShift } from '../../shifts/api/current-shift-live.api';
 import { PortalPageHeader } from '../../portal';
 import { ApiError } from '@/shared/api/api-error';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { collectLiveCash, readLivePaymentSources } from '../api/payments-live.api';
+import { collectLiveCash, createLiveQr, readLivePaymentSources } from '../api/payments-live.api';
 import { livePaymentKeys } from '../api/payments-live.queries';
 import { paymentErrorKey, sameSession } from '../api/payments.queries';
 import { useLivePayment } from '../hooks/use-live-payment';
+import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
+import { customerDisplayPath, customerDisplayTabSource, customerDisplayWindow, idleSnapshot, liveQrDeadline } from '../customer-display';
 import { recoverCash, type CashAttempt } from '../payment-recovery';
-import { parseCashInput, type PaymentEntry } from '../payment-view';
+import { parseCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
 import { liveCashInputSchema, type LiveCashResult, type LivePaymentSources } from '../schemas/payment-live.schema';
+import { LiveQr, useQrVisibleUntil } from './live-qr';
+import classes from './payments.module.css';
 
 function allocations(sources: LivePaymentSources['sources']) {
   return [
@@ -44,6 +48,19 @@ function storedAttempt(key: string, orderId: number): CashAttempt | null {
   return null;
 }
 
+function readSaved(key: string) {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+function save(key: string, value: string | null) {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch {
+    // Server readback can still recover a pending intent.
+  }
+}
+
 export function LivePaymentPage({ entry }: { entry: PaymentEntry }) {
   const session = useQuery(sessionQuery).data;
   if (!session?.permissions.includes('sales.manage')) return null;
@@ -57,7 +74,11 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const client = useQueryClient();
   const orderId = entry.orderId;
   const key = `cafeinn.live-cash.${storageScope}.${orderId}`;
-  const query = useLivePayment(orderId, null);
+  const watchKey = `cafeinn.live-qr.${storageScope}.${orderId}`;
+  const operationKey = watchKey + '.request';
+  const [watch, setWatch] = useState<number | null>(() => Number(readSaved(watchKey)) || null);
+  const [qrRequest, setQrRequest] = useState<string | null>(() => readSaved(operationKey));
+  const query = useLivePayment(orderId, watch);
   const write = useMutation({ mutationFn: ({ body }: CashAttempt) => collectLiveCash(orderId, body), retry: false });
   const [attempt, setAttempt] = useState(() => storedAttempt(key, orderId));
   const [input, setInput] = useState('');
@@ -67,6 +88,34 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const sending = useRef(false);
   const data = query.data;
   const tender = parseCashInput(input);
+  const intent = data?.qrIntent;
+  const adopt = watch === null && intent?.status === 'PENDING' ? intent.transactionId : null;
+  if (adopt !== null) setWatch(adopt);
+  useEffect(() => {
+    if (watch !== null) save(watchKey, String(watch));
+  }, [watch, watchKey]);
+  const pending = intent?.status === 'PENDING';
+  const unresolved = watch !== null && !intent;
+  const needsReconciliation = Boolean(data?.reconciliationTransactions.length || intent?.status === 'RECONCILIATION_REQUIRED');
+  const liveQr = intent && pending ? {
+    qrPayload: intent.qrPayload, transferContent: intent.transferContent, amount: intent.amount,
+    expiresAt: intent.expiresAt, freshUntil: query.dataUpdatedAt + 12_000,
+  } : null;
+  const qrVisible = useQrVisibleUntil(liveQr ? liveQrDeadline(liveQr) : undefined);
+  useCustomerDisplayPublisher(data && data.status !== 'CANCELLED' ? {
+    ...idleSnapshot, order: { code: data.orderCode, location: '' }, total: data.totalAmount,
+    state: needsReconciliation ? 'NEEDS_RECONCILIATION' : data.status === 'PAID' ? 'PAID' : pending ? 'AWAITING_BANK' : 'UNPAID',
+    method: pending ? 'BANK_TRANSFER' : 'CASH', qr: qrVisible && !needsReconciliation ? liveQr : null,
+  } : idleSnapshot);
+
+  const terminal = intent && !pending ? `${intent.transactionId}:${intent.status}` : null;
+  useEffect(() => {
+    if (!terminal) return;
+    void client.invalidateQueries({ queryKey: livePaymentKeys.session(generation) });
+    void client.invalidateQueries({ queryKey: orderKeys.all });
+    void client.invalidateQueries({ queryKey: preparationKeys.all });
+    void client.invalidateQueries({ queryKey: roomRentalKeys.all });
+  }, [client, generation, terminal]);
 
   function retain(value: CashAttempt | null) {
     setAttempt(value);
@@ -145,8 +194,47 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     }
   }
 
-  const canCollect = data?.status === 'OPEN' && data.dueAmount > 0 && !data.qrIntent &&
-    data.reconciliationTransactions.length === 0 && !attempt && !result && !entry.receipt && !query.isError;
+  async function requestQr() {
+    if (sending.current || attempt || pending || needsReconciliation) return;
+    sending.current = true;
+    setBusy(true);
+    setError(undefined);
+    const requestKey = qrRequest ?? crypto.randomUUID();
+    try {
+      const current = await readLivePaymentSources(orderId);
+      if (!sameSession(client, generation)) return;
+      const existing = current.qrIntent;
+      if (!existing && (current.status !== 'OPEN' || current.reconciliationTransactions.length > 0)) {
+        setError('live.reviewBalance');
+        refresh();
+        return;
+      }
+      setQrRequest(requestKey);
+      save(operationKey, requestKey);
+      const next = existing ?? await createLiveQr(orderId, requestKey);
+      if (!sameSession(client, generation)) return;
+      save(operationKey, null);
+      setQrRequest(null);
+      save(watchKey, String(next.transactionId));
+      setWatch(next.transactionId);
+      refresh();
+    } catch (cause) {
+      if (sameSession(client, generation)) {
+        if (cause instanceof ApiError && cause.status < 500) {
+          save(operationKey, null);
+          setQrRequest(null);
+        }
+        setError(paymentErrorKey(cause));
+        refresh();
+      }
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+
+  const canCollect = data?.status === 'OPEN' && data.dueAmount > 0 && !pending && !unresolved &&
+    !needsReconciliation && !attempt && !result && !entry.receipt && !query.isError;
   return (
     <>
       <PortalPageHeader title={data?.orderCode ?? t('pageTitle')} />
@@ -155,7 +243,18 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
           {query.isPending && <Text>{t('live.loading')}</Text>}
           {query.isError && <Alert color="red">{t(paymentErrorKey(query.error))}</Alert>}
           {data && <Text fw={600}>{t('live.due', { amount: money(data.dueAmount) })}</Text>}
-          {data?.reconciliationTransactions.length ? <Alert color="yellow">{t('live.reconciliation')}</Alert> : null}
+          {needsReconciliation && <Alert color="yellow">{t('live.reconciliation')}</Alert>}
+          {(pending || unresolved) && <Text role="status">{t('live.awaiting')}</Text>}
+          {intent?.status === 'EXPIRED' && <Text role="status">{t('live.expired')}</Text>}
+          {intent?.status === 'SUCCEEDED' && <Alert color="green">{t('live.qrConfirmed', {
+            id: intent.transactionId, amount: money(intent.amount),
+          })}</Alert>}
+          {liveQr && qrVisible && !needsReconciliation && <Stack>
+            <LiveQr payload={liveQr.qrPayload} label={t('qr.image')} className={classes.qrImage} />
+            <Text>{money(liveQr.amount)}</Text>
+            <Text>{t('display.content', { content: liveQr.transferContent })}</Text>
+            <Text>{t('live.expires', { time: vietnamDateTime(liveQr.expiresAt) })}</Text>
+          </Stack>}
           {error && <Alert color="yellow">{t(error)}</Alert>}
           {attempt && <Alert color="yellow">
             <Stack>
@@ -166,14 +265,20 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
           {result && <Alert color="green">{t('live.cashResult', {
             id: result.transactionId, shift: result.transaction.receivedInShiftId, change: money(result.change),
           })}</Alert>}
-          {canCollect && <Group align="end">
+          {canCollect && !qrRequest && <Group align="end">
             <TextInput label={t('cash.received')} inputMode="numeric" value={input} disabled={busy}
               onChange={(event) => setInput(event.currentTarget.value)} />
             <Button loading={busy} disabled={tender === null || tender < data.dueAmount} onClick={() => void submit(false)}>
               {t('cash.confirm')}
             </Button>
           </Group>}
+          {(canCollect || (qrRequest && !attempt && !pending && !needsReconciliation)) &&
+            <Button variant="light" loading={busy} onClick={() => void requestQr()}>{t('qr.create')}</Button>}
           <Group>
+            <Button variant="default" onClick={() => window.open(customerDisplayPath(customerDisplayTabSource()), customerDisplayWindow)}>
+              {t('display.open')}
+            </Button>
+            <Button variant="subtle" onClick={() => void query.refetch()}>{t('live.refresh')}</Button>
             <Button component={Link} href="/portal/sales" variant="default">{t('backToPos')}</Button>
           </Group>
         </Stack>

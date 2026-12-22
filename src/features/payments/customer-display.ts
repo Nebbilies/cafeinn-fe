@@ -11,7 +11,20 @@ let tabSource: string | undefined;
 
 /** This ID survives client navigation within the counter tab. */
 export function customerDisplayTabSource() {
-  return tabSource ??= crypto.randomUUID();
+  if (tabSource) return tabSource;
+  const generated = crypto.randomUUID();
+  try {
+    const previous = sessionStorage.getItem('cafeinn.display-source');
+    tabSource = previous && customerDisplaySource('#' + previous) ? previous : generated;
+    sessionStorage.setItem('cafeinn.display-source', tabSource);
+  } catch {
+    tabSource = generated;
+  }
+  return tabSource;
+}
+
+export function liveQrDeadline(qr: { expiresAt: string; freshUntil: number }) {
+  return Math.min(Date.parse(qr.expiresAt), qr.freshUntil);
 }
 
 export function customerDisplayChannel(source: string) {
