@@ -5,22 +5,38 @@ import {
 import type { PaymentMethod, PaymentSummary, QrInstruction } from './schemas/payment.schema.ts';
 
 /** The window name "Màn khách" opens, so a second click focuses the same window. */
-export const customerDisplayWindow = 'cafeinn-customer-display';
+export const customerDisplayWindow = (source: string) => `cafeinn-customer-display-${source}`;
 const customerDisplayRoute = '/customer-display';
-let tabSource: string | undefined;
+let tabSource: Promise<string> | undefined;
 
-/** This ID survives client navigation within the counter tab. */
+/** Claim the source for the document lifetime, including navigation away from BH05. */
 export function customerDisplayTabSource() {
-  if (tabSource) return tabSource;
-  const generated = crypto.randomUUID();
+  return tabSource ??= claimDisplaySource();
+}
+
+async function claimDisplaySource() {
+  const fresh = crypto.randomUUID();
+  // Without cross-document ownership, prefer an isolated channel over reusing a stored ID.
+  if (!navigator.locks) return fresh;
   try {
     const previous = sessionStorage.getItem('cafeinn.display-source');
-    tabSource = previous && customerDisplaySource('#' + previous) ? previous : generated;
-    sessionStorage.setItem('cafeinn.display-source', tabSource);
+    const reused = previous && customerDisplaySource('#' + previous);
+    const source = reused && await claim(reused) ? reused : await claim(fresh) ? fresh : crypto.randomUUID();
+    sessionStorage.setItem('cafeinn.display-source', source);
+    return source;
   } catch {
-    tabSource = generated;
+    return fresh;
   }
-  return tabSource;
+}
+
+function claim(source: string) {
+  const decision = Promise.withResolvers<boolean>();
+  void navigator.locks.request(customerDisplayChannel(source), { ifAvailable: true }, (lock) => {
+    decision.resolve(lock !== null);
+    // The browser releases the lock when the owning document is destroyed.
+    if (lock) return new Promise<void>(() => {});
+  }).catch(decision.reject);
+  return decision.promise;
 }
 
 export function liveQrDeadline(qr: { expiresAt: string; freshUntil: number }) {

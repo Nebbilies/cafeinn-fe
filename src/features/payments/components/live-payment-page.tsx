@@ -19,7 +19,7 @@ import { livePaymentKeys } from '../api/payments-live.queries';
 import { paymentErrorKey, sameSession } from '../api/payments.queries';
 import { useLivePayment } from '../hooks/use-live-payment';
 import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
-import { customerDisplayPath, customerDisplayTabSource, customerDisplayWindow, idleSnapshot, liveQrDeadline } from '../customer-display';
+import { customerDisplayPath, customerDisplayWindow, idleSnapshot, liveQrDeadline } from '../customer-display';
 import { clearLivePaymentRecovery, recoverCash, type CashAttempt } from '../payment-recovery';
 import { dueAllocations } from '../payment-live-allocation';
 import { canDisplayLiveQr, changePreview, parseCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
@@ -112,7 +112,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     expiresAt: intent.expiresAt, freshUntil: query.dataUpdatedAt + 12_000,
   } : null;
   const qrVisible = useQrVisibleUntil(liveQr ? liveQrDeadline(liveQr) : undefined);
-  useCustomerDisplayPublisher(data && data.status !== 'CANCELLED' ? {
+  const displaySource = useCustomerDisplayPublisher(data && data.status !== 'CANCELLED' ? {
     ...idleSnapshot, order: { code: data.orderCode, location: '' }, total: data.totalAmount,
     state: needsReconciliation ? 'NEEDS_RECONCILIATION' : data.status === 'PAID' ? 'PAID' : pending ? 'AWAITING_BANK' : 'UNPAID',
     method: pending ? 'BANK_TRANSFER' : 'CASH', qr: qrVisible && !needsReconciliation ? liveQr : null,
@@ -317,7 +317,8 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
           {canCollect && !qrRequest &&
             <Button variant="light" loading={busy} onClick={() => void requestQr(false)}>{t('qr.create')}</Button>}
           <Group>
-            <Button variant="default" onClick={() => window.open(customerDisplayPath(customerDisplayTabSource()), customerDisplayWindow)}>
+            <Button variant="default" disabled={!displaySource}
+              onClick={() => displaySource && window.open(customerDisplayPath(displaySource), customerDisplayWindow(displaySource))}>
               {t('display.open')}
             </Button>
             <Button variant="subtle" onClick={() => void query.refetch()}>{t('live.refresh')}</Button>

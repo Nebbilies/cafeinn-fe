@@ -13,7 +13,7 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { paymentDemoEnabled } from '../api/payments.api';
 import { paymentErrorKey } from '../api/payments.queries';
-import { buildSnapshot, customerDisplayPath, customerDisplayTabSource, customerDisplayWindow } from '../customer-display';
+import { buildSnapshot, customerDisplayPath, customerDisplayWindow } from '../customer-display';
 import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
 import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
@@ -89,7 +89,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   const watched = usePayment(followed.id);
   const pendingDetail = watched.data && watched.data.payment.id === activeId && watched.data.payment.status === 'PENDING' ? watched.data : null;
   // D7, CD2: the customer display follows this screen.
-  useCustomerDisplayPublisher(buildSnapshot({ summary, method, qr: pendingDetail?.qr ?? null, t: (key, values) => t(key, values ?? {}) }));
+  const displaySource = useCustomerDisplayPublisher(buildSnapshot({ summary, method, qr: pendingDetail?.qr ?? null, t: (key, values) => t(key, values ?? {}) }));
 
   /** A collection settled (cash, webhook or recheck) or went to reconciliation. */
   // The React Compiler memoizes these handlers.
@@ -246,7 +246,8 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
               variant="default"
               size="sm"
               // A fixed window name: a second click focuses the same window.
-              onClick={() => window.open(customerDisplayPath(customerDisplayTabSource()), customerDisplayWindow)?.focus()}
+              disabled={!displaySource}
+              onClick={() => displaySource && window.open(customerDisplayPath(displaySource), customerDisplayWindow(displaySource))?.focus()}
             >
               {t('display.open')}
             </Button>

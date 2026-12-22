@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createDisplayPublisher, customerDisplayTabSource } from '../customer-display';
 import type { CustomerDisplaySnapshot } from '../schemas/customer-display.schema';
 
@@ -12,14 +12,21 @@ export function useCustomerDisplayPublisher(snapshot: CustomerDisplaySnapshot) {
   const publisher = useRef<ReturnType<typeof createDisplayPublisher> | null>(null);
   const serialized = JSON.stringify(snapshot);
   const latest = useRef(serialized);
+  const [source, setSource] = useState<string>();
 
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
-    const opened = createDisplayPublisher(window, customerDisplayTabSource());
-    publisher.current = opened;
-    opened.publish(JSON.parse(latest.current) as CustomerDisplaySnapshot);
+    let active = true;
+    void customerDisplayTabSource().then((claimed) => {
+      if (!active) return;
+      const opened = createDisplayPublisher(window, claimed);
+      publisher.current = opened;
+      opened.publish(JSON.parse(latest.current) as CustomerDisplaySnapshot);
+      setSource(claimed);
+    });
     return () => {
-      opened.dispose();
+      active = false;
+      publisher.current?.dispose();
       publisher.current = null;
     };
   }, []);
@@ -28,4 +35,5 @@ export function useCustomerDisplayPublisher(snapshot: CustomerDisplaySnapshot) {
     latest.current = serialized;
     publisher.current?.publish(JSON.parse(serialized) as CustomerDisplaySnapshot);
   }, [serialized]);
+  return source;
 }
