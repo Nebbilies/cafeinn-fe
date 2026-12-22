@@ -155,7 +155,10 @@ export function rentalActionToast(action: RentalActionResult, rental: RoomRental
     checkedOut: 'roomBookings.rental.checkout.toast',
     ready: 'roomBookings.rental.readyToast',
   };
-  return { key: keys[action], values: { room: rental.room.code, time: formatInstantTime(rental.expectedCheckoutAt) } };
+  const key = action === 'checkedOut' && rental.readyBlockers.includes('ORDER_UNPAID')
+    ? 'roomBookings.rental.checkout.unpaidToast'
+    : keys[action];
+  return { key, values: { room: rental.room.code, time: formatInstantTime(rental.expectedCheckoutAt) } };
 }
 
 /**

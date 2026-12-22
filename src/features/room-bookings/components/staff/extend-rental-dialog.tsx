@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { rentalWriteErrorKey } from '../../api/room-bookings.queries';
 import { useExtendRoomRental } from '../../hooks/use-room-rental-mutations';
 import { formatInstantTime, initialExtensionTarget, stepExpectedCheckout } from '../../rental-view';
@@ -31,16 +30,16 @@ export function ExtendRentalDialog({ rental, onClose, onDone }: ExtendRentalDial
 
 function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: RoomRental) => void }) {
   const { t } = useTranslation();
-  const extend = useExtendRoomRental();
-  const { run: singleFlight, busy } = useSingleFlightState();
+  const extend = useExtendRoomRental(rental.id);
   const gate = useResultGate(rental.id);
-  const [target, setTarget] = useState(() => initialExtensionTarget(rental));
+  const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const target = selectedTarget ?? initialExtensionTarget(rental);
   // While the request runs the target is fixed: reset() would hide its result (error or success).
   const step = (steps: number) => {
-    if (extend.isPending) return;
+    if (extend.busy) return;
     extend.reset();
-    setTarget((value) => stepExpectedCheckout(value, steps));
+    setSelectedTarget((value) => stepExpectedCheckout(value ?? initialExtensionTarget(rental), steps));
   };
 
   return (
@@ -55,13 +54,13 @@ function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: R
           <Text size="lg" fw={600} aria-live="polite" aria-labelledby="extend-new-end">{formatInstantTime(target)}</Text>
         </Stack>
         <Group gap="xs">
-          <Button variant="default" size="sm" disabled={extend.isPending} onClick={() => step(-1)}>{t('roomBookings.rental.extend.minus')}</Button>
-          <Button variant="default" size="sm" disabled={extend.isPending} onClick={() => step(1)}>{t('roomBookings.rental.extend.plus')}</Button>
+          <Button variant="default" size="sm" disabled={extend.busy} onClick={() => step(-1)}>{t('roomBookings.rental.extend.minus')}</Button>
+          <Button variant="default" size="sm" disabled={extend.busy} onClick={() => step(1)}>{t('roomBookings.rental.extend.plus')}</Button>
         </Group>
       </Group>
-      <ChangeReasonField value={reason} onChange={setReason} disabled={extend.isPending} />
+      <ChangeReasonField value={reason} onChange={setReason} disabled={extend.busy} />
       <FeedbackLine message={extend.error ? t(rentalWriteErrorKey(extend.error)) : null} />
-      <Button size="md" fullWidth loading={busy || extend.isPending} onClick={() => void singleFlight(() => extend.mutateAsync({ id: rental.id, expectedCheckoutAt: target, reason }).then(gate.guard(onDone), () => undefined))}>
+      <Button size="md" fullWidth loading={extend.busy} onClick={() => extend.submit({ id: rental.id, expectedCheckoutAt: target, reason }, gate.guard(onDone))}>
         {t('roomBookings.rental.extend.confirm')}
       </Button>
     </Stack>

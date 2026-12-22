@@ -24,10 +24,46 @@ export type DialogAction = {
  * button's aria-describedby; then the buttons, right-aligned, in the rows of splitDialogButtons
  * with the close button at the end.
  */
-export function DialogActions({ actions, closeButton }: { actions: DialogAction[]; closeButton: ReactNode }) {
+export function DialogActions({ actions, closeButton, primaryAction }: {
+  actions: DialogAction[];
+  closeButton: ReactNode;
+  primaryAction?: string | null;
+}) {
   const { t } = useTranslation();
   const baseId = useId();
   const reasonId = (id: string) => `${baseId}-${id}-reason`;
+  const actionButton = (action: DialogAction) => (
+    <Button
+      key={action.id}
+      variant="default"
+      size="sm"
+      {...action.buttonProps}
+      disabled={action.reasonKey !== null || action.buttonProps?.disabled}
+      aria-describedby={action.reasonKey ? reasonId(action.id) : undefined}
+      onClick={action.onClick}
+    >
+      {action.label}
+    </Button>
+  );
+  if (primaryAction !== undefined) {
+    const primary = actions.find((action) => action.id === primaryAction);
+    const secondary = actions.filter((action) => action.id !== primaryAction);
+    const renderAction = (action: DialogAction) => (
+      <Stack gap={4} key={action.id} className={classes.rentalAction}>
+        {actionButton(action)}
+        {action.reasonKey && <Text id={reasonId(action.id)} size="xs" c="dimmed">{t(action.reasonKey)}</Text>}
+      </Stack>
+    );
+    return (
+      <Stack gap="sm" className={classes.rentalFooter}>
+        {secondary.length > 0 && <Group gap="xs" align="flex-start">{secondary.map(renderAction)}</Group>}
+        <Group justify="flex-end" gap="xs" align="flex-start">
+          {closeButton}
+          {primary && renderAction(primary)}
+        </Group>
+      </Stack>
+    );
+  }
   const blocked = actions.filter((action) => action.reasonKey);
   const rows = splitDialogButtons(actions);
   return (
@@ -43,20 +79,8 @@ export function DialogActions({ actions, closeButton }: { actions: DialogAction[
         </Text>
       )}
       {rows.map((row, index) => (
-        <Group key={row.map((action) => action.label).join(' · ')} justify="flex-end" gap="sm">
-          {row.map((action) => (
-            <Button
-              key={action.id}
-              variant="default"
-              size="sm"
-              {...action.buttonProps}
-              disabled={action.reasonKey !== null || action.buttonProps?.disabled}
-              aria-describedby={action.reasonKey ? reasonId(action.id) : undefined}
-              onClick={action.onClick}
-            >
-              {action.label}
-            </Button>
-          ))}
+        <Group key={row.map((action) => action.id).join('-')} justify="flex-end" gap="sm">
+          {row.map(actionButton)}
           {index === rows.length - 1 && closeButton}
         </Group>
       ))}
@@ -109,9 +133,9 @@ export function useResultGate(openKey: unknown) {
   return gate;
 }
 
-export function DetailRows({ rows }: { rows: [label: string, value: ReactNode][] }) {
+export function DetailRows({ rows, className }: { rows: [label: string, value: ReactNode][]; className?: string }) {
   return (
-    <dl className={classes.detailList}>
+    <dl className={className ? `${classes.detailList} ${className}` : classes.detailList}>
       {rows.map(([label, value]) => <div key={label} className={classes.detailRow}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>
   );

@@ -1262,15 +1262,15 @@
         "submit": "Check in",
         "action": "Check in",
         "onlyWalkIn": "A time range starting now can only be used for walk-in check-in.",
-        "toast": "Walk-in checked in · {{room}}"
+        "toast": "Walk-in checked into room {{room}}"
       },
       "notReady": "Room not ready",
       "backToSchedule": "Back to schedule",
       "status": {
         "IN_USE": "In use",
-        "CHECKED_OUT_UNPAID": "Checked out · Awaiting payment",
-        "CHECKED_OUT_PAID": "Paid · Awaiting readiness",
-        "MOVED": "Moved · Awaiting readiness",
+        "CHECKED_OUT_UNPAID": "Awaiting payment",
+        "CHECKED_OUT_PAID": "Paid",
+        "MOVED": "Moved",
         "COMPLETED": "Completed"
       },
       "fields": {
@@ -1283,7 +1283,15 @@
         "itemsAmount": "Items",
         "paidAmount": "Paid",
         "total": "Total",
-        "snapshot": "Locked rate {{rate}} / hour · Minimum {{minimum}} min · Rounded to {{block}} min",
+        "bookingSection": "Booking and contact",
+        "chargesSection": "Charges",
+        "minimumDuration": "Minimum duration",
+        "roundingBlock": "Rounding interval",
+        "thisRentalCharge": "This rental",
+        "actualDuration": "Actual duration",
+        "billableDuration": "Billable duration",
+        "minutes_one": "{{count}} minute",
+        "minutes_other": "{{count}} minutes",
         "billing": "{{billable}} billable min · actual {{actual}} min",
         "billingPart": "This rental {{amount}} · {{billable}} billable min · actual {{actual}} min",
         "movedTo": "Moved to another rental"
@@ -1302,7 +1310,7 @@
         "title": "Check in",
         "guestCount": "Actual guests",
         "confirm": "Confirm check-in",
-        "toast": "Checked in · {{room}}",
+        "toast": "Checked into room {{room}}",
         "guestCountInvalid": "Enter at least 1 guest, within the room capacity."
       },
       "extend": {
@@ -1320,6 +1328,11 @@
         "pick": "Choose a room",
         "currentCharge": "Current room charge (estimate)",
         "confirm": "Confirm move",
+        "unknownTitle": "Room move outcome unknown",
+        "unknownBody": "A refresh was requested. Check the room schedule before trying again.",
+        "sourceRoom": "Room before move",
+        "selectedRoom": "Selected room",
+        "viewSchedule": "Check room schedule",
         "noTargets": "No room can take the guests right now.",
         "option": "{{code}} · {{name}} · {{capacity}} guests",
         "unavailableOption": "{{code}} · {{name}} · {{reason}}",
@@ -1341,7 +1354,8 @@
         "confirmLive": "Confirm checkout",
         "previewNote": "Estimated amount. The system records the time of confirmation.",
         "resultNote": "The room charge was added to order {{order}}.",
-        "toast": "Checked out · {{room}}"
+        "toast": "Checked out of room {{room}}",
+        "unpaidToast": "Checked out of room {{room}}. Payment is still due."
       },
       "readyToast": "Room {{room}} is ready"
     },

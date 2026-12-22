@@ -1,7 +1,7 @@
 ﻿import { mutationOptions, type QueryClient } from '@tanstack/react-query';
 import { sessionQuery } from '../../auth/api/auth.api.ts';
 import { orderKeys } from '../../orders/index.ts';
-import { shiftKeys } from '../../shifts/api/shifts.queries.ts';
+import { shiftKeys } from '../../shifts/shift-keys.ts';
 import { invalidateMaintenanceImpacts } from '../../study-rooms/index.ts';
 import { liveOrdersEnabled, liveRoomsEnabled } from '../../../shared/config/env.ts';
 import type { MoveResult, RoomRental } from '../schemas/room-rental.schema.ts';

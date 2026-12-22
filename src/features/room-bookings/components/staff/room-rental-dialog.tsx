@@ -2,28 +2,31 @@
 
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
+import { Badge, Button, CheckIcon, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { liveOrdersEnabled, liveRoomsEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useRoomRental } from '../../hooks/use-room-rental';
 import { useConfirmRoomReady } from '../../hooks/use-room-rental-mutations';
 import {
-  checkoutLabelKeys, checkoutResultView, rentalStatusKey, visibleRentalDialogButtons, type RentalActionResult, type RentalButtonId,
+  checkoutLabelKeys, checkoutResultView, formatInstantTime, rentalStatusKey, visibleRentalDialogButtons, type RentalActionResult, type RentalButtonId,
 } from '../../rental-view';
-import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
+import { formatLocalDate, vietnamDate } from '../../room-schedule';
 import type { RoomRental } from '../../schemas/room-rental.schema';
 import { CheckoutDialog } from './checkout-dialog';
 import { paymentPath } from '@/features/payments';
 import { ExtendRentalDialog } from './extend-rental-dialog';
 import { MoveRentalDialog } from './move-rental-dialog';
-import { DetailRows, DialogActions, DialogRoomTitle, useResultGate } from './rental-dialog-parts';
+import { DetailRows, DialogActions, useResultGate } from './rental-dialog-parts';
+import classes from '../room-booking.module.css';
 
 type RoomRentalDialogProps = {
   rentalId: number | null;
   onClose: () => void;
+  onStartAction: () => void;
+  onViewSchedule?: () => void;
   /**
    * Called after a successful action with the rental to show next (for a transfer, the new
    * rental), so the page can show a toast and keep BH10 open on it.
@@ -36,13 +39,6 @@ type SubDialog = 'extend' | 'move' | 'checkOut';
 /** The POS with this rental as its context (BL-058). */
 const posRentalPath = (rentalId: number) => `/portal/sales?rental=${rentalId}`;
 
-/** The filled button: checkout, "Thanh toán ngay" right after a checkout, or the ready confirmation. */
-function primaryButton(id: RentalButtonId, checkedOutNow: boolean): boolean {
-  if (id === 'checkOut') return true;
-  if (id === 'pay') return checkedOutNow;
-  return id === 'confirmReady';
-}
-
 const buttonLabels: Record<RentalButtonId, string> = {
   orderItems: 'roomBookings.rental.buttons.orderItems',
   extend: 'roomBookings.rental.buttons.extend',
@@ -52,16 +48,24 @@ const buttonLabels: Record<RentalButtonId, string> = {
   confirmReady: 'roomBookings.rental.buttons.confirmReady',
 };
 
+const buttonIcons: Record<RentalButtonId, ReactNode> = {
+  orderItems: <CafeIcon name="menu-book" />,
+  extend: <CafeIcon name="clock" />,
+  move: <CafeIcon name="chevrons-right" />,
+  checkOut: <CafeIcon name="room" />,
+  pay: <CafeIcon name="receipt" />,
+  confirmReady: <CheckIcon size={16} aria-hidden="true" />,
+};
+
 /**
  * BH10 "Chi tiết lượt thuê" for a rental: in use (BH10InUse) or checked out (BH10Paid layout,
  * D6). Buttons come from the server's allowedActions through the view model (rental-view.ts).
  */
-export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialogProps) {
+export function RoomRentalDialog({ rentalId, onClose, onStartAction, onDone, onViewSchedule }: RoomRentalDialogProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const query = useRoomRental(rentalId);
-  const ready = useConfirmRoomReady();
-  const { run: singleFlight, busy } = useSingleFlightState();
+  const ready = useConfirmRoomReady(rentalId);
   // A ready answer that arrives after BH10 closed or moved to another rental changes nothing on screen.
   const gate = useResultGate(rentalId);
   const [sub, setSub] = useState<SubDialog | null>(null);
@@ -86,7 +90,8 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   };
   const press = (id: RentalButtonId) => {
     if (!rental) return;
-    if (id === 'confirmReady') void singleFlight(() => ready.mutateAsync(rental.id).then(gate.guard(finish('ready')), () => undefined));
+    onStartAction();
+    if (id === 'confirmReady') ready.submit(rental.id, gate.guard(finish('ready')));
     else if (id === 'orderItems') router.push(posRentalPath(rental.id)); // BL-058 D8
     else if (id === 'pay' && rental.order) router.push(paymentPath(rental.order.id, 'rental')); // BL-060 D24
     else if (id === 'extend' || id === 'move' || id === 'checkOut') { setSub(id); setReturnTo(id); }
@@ -107,12 +112,14 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
         <Group justify="center" py="xl"><Loader size="sm" aria-label={t('roomBookings.loading')} /></Group>
       );
     }
+    const buttons = visibleRentalDialogButtons(rental, liveRoomsEnabled, liveOrdersEnabled);
+    const primary = buttons.find(({ id }) => id === 'checkOut' || id === 'pay' || id === 'confirmReady')?.id ?? null;
     return (
       <Stack gap="md">
-        <DialogRoomTitle room={rental.room} />
         <RentalDetails rental={rental} />
         {ready.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(rentalWriteErrorKey(ready.error))}</Text>}
         <DialogActions
+          primaryAction={primary}
           actions={[
             // D15: a paid rental's receipt opens BH06 on BH05 (a VIEW reprint); hidden while the backend serves rooms (N5).
             ...(!liveRoomsEnabled && rental.order?.paymentState === 'PAID' ? [{
@@ -120,22 +127,23 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
               label: t('roomBookings.rental.viewReceipt'),
               reasonKey: null,
               onClick: () => router.push(paymentPath(rental.order!.id, 'rental', true)),
-              buttonProps: { variant: 'default' },
+              buttonProps: { variant: 'default', leftSection: <CafeIcon name="receipt" /> },
             }] : []),
-            ...visibleRentalDialogButtons(rental, liveRoomsEnabled, liveOrdersEnabled).map((button) => ({
+            ...buttons.map((button) => ({
               id: button.id,
               label: t(button.id === 'pay' && checkedOutNow ? 'roomBookings.rental.payNow' : buttonLabels[button.id]),
               reasonKey: button.reasonKey,
               onClick: () => press(button.id),
               buttonProps: {
-                variant: primaryButton(button.id, checkedOutNow) ? 'filled' : 'default',
-                loading: button.id === 'confirmReady' && (busy || ready.isPending),
+                variant: button.id === primary ? 'filled' : 'default',
+                leftSection: buttonIcons[button.id],
+                loading: button.id === 'confirmReady' && ready.busy,
                 'data-autofocus': button.id === returnTo || (button.id === 'pay' && checkedOutNow) || undefined,
               },
             })),
           ]}
           closeButton={(
-            <Button variant="default" size="sm" onClick={close} data-autofocus>
+            <Button variant="outline" size="sm" onClick={close} data-autofocus={!buttons.some(({ id }) => id === returnTo || (id === 'pay' && checkedOutNow)) || undefined}>
               {rental.status === 'IN_USE' ? t('roomBookings.close') : t('roomBookings.rental.backToSchedule')}
             </Button>
           )}
@@ -150,7 +158,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
         {body()}
       </Modal>
       <ExtendRentalDialog rental={sub === 'extend' ? rental : null} onClose={() => setSub(null)} onDone={finish('extended')} />
-      <MoveRentalDialog rental={sub === 'move' ? rental : null} onClose={() => setSub(null)} onDone={({ to }) => finish('moved')(to)} />
+      <MoveRentalDialog rental={sub === 'move' ? rental : null} onClose={() => setSub(null)} onViewSchedule={() => { close(); onViewSchedule?.(); }} onDone={({ to }) => finish('moved')(to)} />
       <CheckoutDialog rental={sub === 'checkOut' ? rental : null} onClose={() => setSub(null)} onDone={finish('checkedOut')} />
     </>
   );
@@ -161,60 +169,72 @@ function RentalDetails({ rental }: { rental: RoomRental }) {
   const formatMoney = useFormatMoney();
   const result = checkoutResultView(rental);
   const date = formatLocalDate(vietnamDate(new Date(rental.checkedInAt)));
-  const status: ReactNode = (
-    <Group key="status" gap="xs">
-      <span>{t(rentalStatusKey(rental))}</span>
-      {rental.overstay && <Badge color="var(--cafe-status-warning)" variant="light" size="sm">{t('roomBookings.rental.overstay')}</Badge>}
-      {/* D6 "Phòng chưa sẵn sàng", next to the status instead of under the buttons. */}
-      {rental.status === 'CHECKED_OUT' && <Badge color="var(--cafe-text-dimmed)" variant="light" size="sm">{t('roomBookings.rental.notReady')}</Badge>}
-    </Group>
-  );
-  const common: [string, ReactNode][] = [
-    [t('roomBookings.fields.date'), date],
-    [t('roomBookings.fields.time'), formatTimeRange(rental.checkedInAt, rental.checkedOutAt ?? rental.expectedCheckoutAt)],
+  const statusKey = rentalStatusKey(rental);
+  const statusColor = rental.status === 'COMPLETED' ? 'success'
+    : statusKey.endsWith('CHECKED_OUT_UNPAID') ? 'warning' : 'info';
+  const contact: [string, ReactNode][] = [
     [t('roomBookings.fields.booking'), rental.booking?.code ?? t('roomBookings.rental.walkIn.title')],
-    [t('roomBookings.fields.contact'), `${rental.contactName} · ${rental.phone}`],
+    [t('roomBookings.fields.contact'), rental.contactName],
+    [t('roomBookings.form.phone'), rental.phone],
     [t('roomBookings.rental.fields.guestCount'), String(rental.guestCount)],
   ];
-
-  if (!result) {
-    return (
-      <Stack gap="xs">
-        <DetailRows rows={[
-          ...common,
-          [t('roomBookings.fields.status'), status],
-          [t('roomBookings.fields.rate'), t('roomBookings.fields.perHour', { amount: formatMoney(rental.snapshot.hourlyRate) })],
-          [t('roomBookings.fields.roomCharge'), formatMoney(rental.estimatedAmount)],
-          [t('roomBookings.rental.fields.itemsAmount'), formatMoney(rental.order?.itemsAmount ?? 0)],
-        ]} />
-        <Text size="xs" c="dimmed">
-          {t('roomBookings.rental.fields.snapshot', {
-            rate: formatMoney(rental.snapshot.hourlyRate), minimum: rental.snapshot.minimumDurationMinutes, block: rental.snapshot.roundingBlockMinutes,
-          })}
-        </Text>
-      </Stack>
+  if (result) contact.push([t('roomBookings.rental.fields.order'), result.orderCode ?? '—']);
+  const charges: [string, ReactNode][] = [
+    [t(result ? 'roomBookings.rental.fields.roomCharge' : 'roomBookings.fields.roomCharge'),
+      result ? formatMoney(result.orderRoomCharge ?? result.amount) : <strong key="estimate">{formatMoney(rental.estimatedAmount)}</strong>],
+    [t('roomBookings.rental.fields.itemsAmount'), formatMoney(rental.order?.itemsAmount ?? 0)],
+  ];
+  if (result) {
+    charges.push(
+      [t('roomBookings.rental.fields.paidAmount'), formatMoney(rental.order?.paidAmount ?? 0)],
     );
+    if (rental.order) charges.push([t('roomBookings.rental.fields.total'), <strong key="total">{formatMoney(rental.order.total)}</strong>]);
   }
 
-  // D6 (BH10Paid layout) and D11: amounts are the stored checkout result.
   return (
-    <DetailRows rows={[
-      ...common,
-      [t('roomBookings.fields.status'), status],
-      [t('roomBookings.rental.fields.order'), result.orderCode ?? '—'],
-      [t('roomBookings.rental.fields.roomCharge'), (
-        <Stack key="charge" gap={0}>
-          <span>{formatMoney(result.orderRoomCharge ?? result.amount)}</span>
-          <Text span size="xs" c="dimmed">
-            {result.partOfOrder
-              ? t('roomBookings.rental.fields.billingPart', { amount: formatMoney(result.amount), billable: result.billableMinutes, actual: result.actualMinutes })
-              : t('roomBookings.rental.fields.billing', { billable: result.billableMinutes, actual: result.actualMinutes })}
-          </Text>
-        </Stack>
-      )],
-      [t('roomBookings.rental.fields.itemsAmount'), formatMoney(rental.order?.itemsAmount ?? 0)],
-      [t('roomBookings.rental.fields.paidAmount'), formatMoney(rental.order?.paidAmount ?? 0)],
-      ...(rental.order ? [[t('roomBookings.rental.fields.total'), formatMoney(rental.order.total)] as [string, ReactNode]] : []),
-    ]} />
+    <Stack gap="md">
+      <Stack gap="xs">
+        <Group justify="space-between" align="flex-start" gap="xs">
+          <Stack gap={2}>
+            <Text component="h2" size="lg" fw={600} className={classes.rentalName}>{rental.room.name}</Text>
+            <Group gap={6} c="dimmed"><CafeIcon name="room" /><Text size="sm">{rental.room.code}</Text></Group>
+          </Stack>
+          <Group gap={6} className={classes.rentalStatuses}>
+            <Badge color={statusColor} variant="light" size="md">{t(statusKey)}</Badge>
+            {rental.overstay && <Badge color="warning" variant="light" size="md" leftSection={<CafeIcon name="clock" size={12} />}>{t('roomBookings.rental.overstay')}</Badge>}
+          </Group>
+        </Group>
+        {rental.status === 'CHECKED_OUT' && <Text size="sm" c="dimmed">{t('roomBookings.rental.notReady')}</Text>}
+        <Group gap={6} c="dimmed"><CafeIcon name="calendar" /><Text size="sm">{date}</Text></Group>
+        <DetailRows className={classes.rentalTimes} rows={[
+          [t('roomBookings.rental.fields.checkedInAt'), formatInstantTime(rental.checkedInAt)],
+          [t(rental.checkedOutAt ? 'roomBookings.rental.fields.checkedOutAt' : 'roomBookings.rental.fields.expectedCheckout'),
+            formatInstantTime(rental.checkedOutAt ?? rental.expectedCheckoutAt)],
+        ]} />
+      </Stack>
+      <div className={classes.rentalSections}>
+        <section>
+          <Text component="h3" size="sm" fw={600} mb={4}>{t('roomBookings.rental.fields.bookingSection')}</Text>
+          <DetailRows className={classes.rentalFacts} rows={contact} />
+        </section>
+        <section>
+          <Text component="h3" size="sm" fw={600} mb={4}>{t('roomBookings.rental.fields.chargesSection')}</Text>
+          <DetailRows className={classes.rentalCharges} rows={charges} />
+          {result ? (
+            <DetailRows className={classes.rentalCharges} rows={[
+              ...(result.partOfOrder ? [[t('roomBookings.rental.fields.thisRentalCharge'), formatMoney(result.amount)] as [string, ReactNode]] : []),
+              [t('roomBookings.rental.fields.actualDuration'), t('roomBookings.rental.fields.minutes', { count: result.actualMinutes })],
+              [t('roomBookings.rental.fields.billableDuration'), t('roomBookings.rental.fields.minutes', { count: result.billableMinutes })],
+            ]} />
+          ) : (
+            <DetailRows className={classes.rentalCharges} rows={[
+              [t('roomBookings.fields.rate'), t('roomBookings.fields.perHour', { amount: formatMoney(rental.snapshot.hourlyRate) })],
+              [t('roomBookings.rental.fields.minimumDuration'), t('roomBookings.rental.fields.minutes', { count: rental.snapshot.minimumDurationMinutes })],
+              [t('roomBookings.rental.fields.roundingBlock'), t('roomBookings.rental.fields.minutes', { count: rental.snapshot.roundingBlockMinutes })],
+            ]} />
+          )}
+        </section>
+      </div>
+    </Stack>
   );
 }

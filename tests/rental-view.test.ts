@@ -110,7 +110,8 @@ test('after a transfer the room charge row shows the order, and this rental as a
 test('toasts after rental actions name the room, or the new end for an extension', () => {
   assert.deepEqual(rentalActionToast('extended', inUse), { key: 'roomBookings.rental.extend.toast', values: { room: 'P02', time: '11:30' } });
   assert.equal(rentalActionToast('moved', inUse).key, 'roomBookings.rental.move.toast');
-  assert.equal(rentalActionToast('checkedOut', checkedOut).key, 'roomBookings.rental.checkout.toast');
+  assert.equal(rentalActionToast('checkedOut', checkedOut).key, 'roomBookings.rental.checkout.unpaidToast');
+  assert.equal(rentalActionToast('checkedOut', paid).key, 'roomBookings.rental.checkout.toast');
   assert.equal(rentalActionToast('ready', completed).key, 'roomBookings.rental.readyToast');
 });
 

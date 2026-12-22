@@ -4,7 +4,6 @@ import { Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { liveRoomsEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useCheckoutPreview } from '../../hooks/use-room-rental';
 import { useCheckOutRoomRental } from '../../hooks/use-room-rental-mutations';
@@ -35,11 +34,10 @@ export function CheckoutDialog({ rental, onClose, onDone }: CheckoutDialogProps)
 function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: RoomRental) => void }) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
-  const checkOut = useCheckOutRoomRental();
-  const { run: singleFlight, busy } = useSingleFlightState();
+  const checkOut = useCheckOutRoomRental(rental.id);
   const gate = useResultGate(rental.id);
   // The preview stops loading once the checkout has started, so a late preview never replaces the result.
-  const preview = useCheckoutPreview(rental.id, !checkOut.isPending && !checkOut.isSuccess);
+  const preview = useCheckoutPreview(rental.id, !checkOut.busy && !checkOut.isSuccess);
 
   const writeFeedback = (
     <FeedbackLine
@@ -57,7 +55,10 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
       </Stack>
     );
   }
-  if (!preview.data) return <Group justify="center" py="xl"><Loader size="sm" aria-label={t('roomBookings.loading')} /></Group>;
+  if (!preview.data) {
+    if (checkOut.busy) return <Button size="md" fullWidth loading>{t(checkoutLabelKeys(liveRoomsEnabled).confirm)}</Button>;
+    return <Group justify="center" py="xl"><Loader size="sm" aria-label={t('roomBookings.loading')} /></Group>;
+  }
 
   const { at, actualMinutes, billableMinutes, itemsAmount, total } = preview.data;
   const charge = checkoutPreviewChargeView(rental, preview.data);
@@ -81,7 +82,7 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
       ]} />
       <Text size="sm" c="dimmed">{t('roomBookings.rental.checkout.previewNote')}</Text>
       {writeFeedback}
-      <Button size="md" fullWidth loading={busy || checkOut.isPending} onClick={() => void singleFlight(() => checkOut.mutateAsync(rental.id).then(gate.guard(onDone), () => undefined))}>
+      <Button size="md" fullWidth loading={checkOut.busy} onClick={() => checkOut.submit(rental.id, gate.guard(onDone))}>
         {t(checkoutLabelKeys(liveRoomsEnabled).confirm)}
       </Button>
     </Stack>

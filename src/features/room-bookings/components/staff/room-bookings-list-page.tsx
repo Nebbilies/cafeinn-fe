@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Button, Menu, Paper, Select, Table, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
@@ -32,6 +33,7 @@ const allValue = 'all';
 /** BH08Bookings "Danh sách lượt đặt": server-side search, filters, sort and pagination. */
 export function RoomBookingsListPage() {
   const { t } = useTranslation();
+  const router = useRouter();
   const now = useNow(60_000);
   const [criteria, setCriteria] = useState<RoomBookingListCriteria>(emptyRoomBookingCriteria);
   // B14: the request carries the trimmed text (≤ 100 characters) once typing pauses; the input shows what was typed.
@@ -189,16 +191,18 @@ export function RoomBookingsListPage() {
         onCheckedIn={(rental) => {
           setActionsFor(null);
           setRentalFor(rental.id);
-          setToast({ id: Date.now(), text: t('roomBookings.rental.checkIn.toast', { room: rental.room.code }) });
+          setToast({ id: Date.now(), tone: 'success', text: t('roomBookings.rental.checkIn.toast', { room: rental.room.code }) });
         }}
       />
       <RoomRentalDialog
         rentalId={rentalFor}
         onClose={() => setRentalFor(null)}
+        onStartAction={closeToast}
+        onViewSchedule={() => router.push(roomSchedulePath)}
         onDone={(action, rental) => {
           const toast = rentalActionToast(action, rental);
           setRentalFor(rental.id);
-          setToast({ id: Date.now(), text: t(toast.key, toast.values) });
+          setToast({ id: Date.now(), tone: 'success', text: t(toast.key, toast.values) });
         }}
       />
       <FeedbackToast message={toast} onClose={closeToast} />

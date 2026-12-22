@@ -1251,15 +1251,15 @@
         "submit": "Nhận phòng",
         "action": "Nhận phòng",
         "onlyWalkIn": "Khung giờ bắt đầu từ bây giờ chỉ dùng để nhận phòng trực tiếp.",
-        "toast": "Đã nhận phòng trực tiếp · {{room}}"
+        "toast": "Đã nhận khách trực tiếp vào phòng {{room}}"
       },
       "notReady": "Phòng chưa sẵn sàng",
       "backToSchedule": "Về lịch",
       "status": {
         "IN_USE": "Đang sử dụng",
-        "CHECKED_OUT_UNPAID": "Đã trả · Chờ thanh toán",
-        "CHECKED_OUT_PAID": "Đã thu · Chờ sẵn sàng",
-        "MOVED": "Đã chuyển phòng · Chờ sẵn sàng",
+        "CHECKED_OUT_UNPAID": "Chờ thanh toán",
+        "CHECKED_OUT_PAID": "Đã thu tiền",
+        "MOVED": "Đã chuyển phòng",
         "COMPLETED": "Hoàn tất"
       },
       "fields": {
@@ -1272,7 +1272,14 @@
         "itemsAmount": "Tiền món",
         "paidAmount": "Đã thu",
         "total": "Tổng cộng",
-        "snapshot": "Đơn giá chốt {{rate}} / giờ · Tối thiểu {{minimum}} phút · Làm tròn {{block}} phút",
+        "bookingSection": "Lượt đặt và liên hệ",
+        "chargesSection": "Chi phí",
+        "minimumDuration": "Tối thiểu",
+        "roundingBlock": "Làm tròn theo",
+        "thisRentalCharge": "Tiền của lượt này",
+        "actualDuration": "Thời lượng thực tế",
+        "billableDuration": "Thời lượng tính tiền",
+        "minutes": "{{count}} phút",
         "billing": "{{billable}} phút tính tiền · thực tế {{actual}} phút",
         "billingPart": "Lượt này {{amount}} · {{billable}} phút tính tiền · thực tế {{actual}} phút",
         "movedTo": "Đã chuyển sang lượt khác"
@@ -1291,7 +1298,7 @@
         "title": "Nhận phòng",
         "guestCount": "Số người thực tế",
         "confirm": "Xác nhận nhận phòng",
-        "toast": "Đã nhận phòng · {{room}}",
+        "toast": "Đã nhận phòng {{room}}",
         "guestCountInvalid": "Nhập số người từ 1 trở lên; không vượt sức chứa của phòng."
       },
       "extend": {
@@ -1309,6 +1316,11 @@
         "pick": "Chọn phòng",
         "currentCharge": "Tiền phòng hiện tại (tạm tính)",
         "confirm": "Xác nhận chuyển phòng",
+        "unknownTitle": "Chưa rõ kết quả chuyển phòng",
+        "unknownBody": "Đã yêu cầu tải lại dữ liệu. Hãy kiểm tra lịch phòng trước khi thử lại.",
+        "sourceRoom": "Phòng trước khi chuyển",
+        "selectedRoom": "Phòng đã chọn",
+        "viewSchedule": "Kiểm tra lịch phòng",
         "noTargets": "Không có phòng nào nhận được khách lúc này.",
         "option": "{{code}} · {{name}} · {{capacity}} người",
         "unavailableOption": "{{code}} · {{name}} · {{reason}}",
@@ -1330,7 +1342,8 @@
         "confirmLive": "Xác nhận trả phòng",
         "previewNote": "Số tiền tạm tính. Hệ thống chốt theo thời điểm xác nhận.",
         "resultNote": "Đã ghi tiền phòng vào đơn {{order}}.",
-        "toast": "Đã trả phòng · {{room}}"
+        "toast": "Đã trả phòng {{room}}",
+        "unpaidToast": "Đã trả phòng {{room}}. Chưa thu tiền."
       },
       "readyToast": "Phòng {{room}} đã sẵn sàng"
     },

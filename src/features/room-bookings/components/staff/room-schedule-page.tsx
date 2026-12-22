@@ -178,7 +178,7 @@ export function RoomSchedulePage() {
         grid.clear();
         walkIn.reset();
         setRentalFor(rental.id);
-        setToast({ id: Date.now(), text: t('roomBookings.rental.walkIn.toast', { room: rental.room.code }) });
+        setToast({ id: Date.now(), tone: 'success', text: t('roomBookings.rental.walkIn.toast', { room: rental.room.code }) });
       }),
       walkInGate.guard((error: unknown) => {
         const code = apiErrorCode(error);
@@ -285,16 +285,17 @@ export function RoomSchedulePage() {
         onCheckedIn={(rental) => {
           setActionsFor(null);
           setRentalFor(rental.id);
-          setToast({ id: Date.now(), text: t('roomBookings.rental.checkIn.toast', { room: rental.room.code }) });
+          setToast({ id: Date.now(), tone: 'success', text: t('roomBookings.rental.checkIn.toast', { room: rental.room.code }) });
         }}
       />
       <RoomRentalDialog
         rentalId={rentalFor}
         onClose={() => setRentalFor(null)}
+        onStartAction={closeToast}
         onDone={(action, rental) => {
           const toast = rentalActionToast(action, rental);
           setRentalFor(rental.id);
-          setToast({ id: Date.now(), text: t(toast.key, toast.values) });
+          setToast({ id: Date.now(), tone: 'success', text: t(toast.key, toast.values) });
         }}
       />
       <FeedbackToast message={toast} onClose={closeToast} />
