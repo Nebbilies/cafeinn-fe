@@ -1,5 +1,8 @@
 {
   "live": {
+    "targetOrder": "ID đơn live",
+    "loadTargetOrder": "Xem các nguồn thu của đơn",
+    "targetPermission": "Cần quyền bán hàng để xác minh đơn trước khi phân bổ.",
     "recoverQr": "Phục hồi yêu cầu QR",
     "receiptUnavailable": "Chưa có biên lai cho giao dịch live.",
     "verifyResolution": "Chưa rõ kết quả. Kiểm tra danh sách đối soát đã làm mới và trạng thái đơn trước khi thao tác tiếp.",

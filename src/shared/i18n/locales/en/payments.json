@@ -1,5 +1,8 @@
 {
   "live": {
+    "targetOrder": "Live order ID",
+    "loadTargetOrder": "Review order sources",
+    "targetPermission": "Sales permission is required to verify an order for allocation.",
     "recoverQr": "Recover QR request",
     "receiptUnavailable": "Live receipts are not available yet.",
     "verifyResolution": "The result is unclear. Check the refreshed queue and order status before taking another action.",

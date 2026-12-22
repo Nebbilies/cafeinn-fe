@@ -13,12 +13,12 @@ import { LiveReconciliationDialog } from './live-reconciliation-dialog';
 
 const pageSize = 20;
 
-export function LiveReconciliationQueue({ generation, writable, order, refresh }: {
-  generation: string; writable: boolean; order: LivePaymentSources; refresh: () => void;
+export function LiveReconciliationQueue({ generation, writable, order, refresh, standalone = false, mayReadOrders = true }: {
+  generation: string; writable: boolean; order?: LivePaymentSources; refresh: () => void; standalone?: boolean; mayReadOrders?: boolean;
 }) {
   const { t } = useTranslation('payments');
   const money = useFormatMoney();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(standalone);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<LiveReconciliationCase>();
   const [outcome, setOutcome] = useState<{ id: number; shift?: number }>();
@@ -30,7 +30,7 @@ export function LiveReconciliationQueue({ generation, writable, order, refresh }
   const last = Math.max(1, query.data?.pagination.totalPages ?? page);
   if (page > last) setPage(last);
   return <Stack>
-    <Button variant="subtle" onClick={() => setOpen(!open)}>{t('reconcile.open')}</Button>
+    {!standalone && <Button variant="subtle" onClick={() => setOpen(!open)}>{t('reconcile.open')}</Button>}
     {outcome && <Alert color="green">{t(outcome.shift === undefined ? 'live.returned' : 'live.reconciled', outcome)}</Alert>}
     {open && <>
       {query.isPending && <Text>{t('live.loading')}</Text>}
@@ -43,7 +43,7 @@ export function LiveReconciliationQueue({ generation, writable, order, refresh }
       {last > 1 && <Pagination value={page} total={last} onChange={setPage} />}
     </>}
     {selected && writable && <LiveReconciliationDialog key={selected.transactionId} item={selected} order={order}
-      generation={generation} onClose={() => setSelected(undefined)} onResult={(value) => {
+      generation={generation} mayReadOrders={mayReadOrders} onClose={() => setSelected(undefined)} onResult={(value) => {
         refresh();
         if (value) { setOutcome(value); setSelected(undefined); }
       }} />}
