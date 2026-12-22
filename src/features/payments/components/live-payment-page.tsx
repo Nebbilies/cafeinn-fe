@@ -22,7 +22,7 @@ import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publi
 import { customerDisplayPath, customerDisplayTabSource, customerDisplayWindow, idleSnapshot, liveQrDeadline } from '../customer-display';
 import { clearLivePaymentRecovery, recoverCash, type CashAttempt } from '../payment-recovery';
 import { dueAllocations } from '../payment-live-allocation';
-import { parseCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
+import { canDisplayLiveQr, parseCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
 import { liveCashInputSchema, type LiveCashResult } from '../schemas/payment-live.schema';
 import { LiveQr, useQrVisibleUntil } from './live-qr';
 import { LiveReconciliationQueue } from './live-reconciliation-queue';
@@ -106,7 +106,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const pending = intent?.status === 'PENDING';
   const unresolved = watch !== null && !intent;
   const needsReconciliation = Boolean(data?.reconciliationTransactions.length || intent?.status === 'RECONCILIATION_REQUIRED');
-  const liveQr = intent && pending ? {
+  const liveQr = intent && !query.isError && canDisplayLiveQr(data, intent.status) ? {
     qrPayload: intent.qrPayload, transferContent: intent.transferContent, amount: intent.amount,
     expiresAt: intent.expiresAt, freshUntil: query.dataUpdatedAt + 12_000,
   } : null;

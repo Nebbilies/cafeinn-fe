@@ -21,6 +21,10 @@ export type PaymentEntry = {
 
 export const paymentRoute = '/portal/sales/payment';
 
+export function canDisplayLiveQr(order: { status: string; dueAmount: number } | undefined, intentStatus: string | undefined) {
+  return order?.status === 'OPEN' && order.dueAmount > 0 && intentStatus === 'PENDING';
+}
+
 /** `/portal/sales/payment?order=<id>[&from=…][&receipt=1]` (D13). */
 export function paymentPath(orderId: number, from?: PaymentOrigin, receipt = false, boardFilters?: TableBoardFilters): string {
   const params = new URLSearchParams({ order: String(orderId) });
