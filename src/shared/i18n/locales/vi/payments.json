@@ -1,5 +1,6 @@
 {
   "live": {
+    "recoverQr": "Phục hồi yêu cầu QR",
     "receiptUnavailable": "Chưa có biên lai cho giao dịch live.",
     "verifyResolution": "Chưa rõ kết quả. Kiểm tra danh sách đối soát đã làm mới và trạng thái đơn trước khi thao tác tiếp.",
     "backToRental": "Quay lại lượt thuê",

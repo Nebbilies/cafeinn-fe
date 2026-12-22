@@ -210,24 +210,30 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     }
   }
 
-  async function requestQr() {
-    if (sending.current || attempt || pending || needsReconciliation) return;
+  async function requestQr(recover: boolean) {
+    if (sending.current || attempt || pending || needsReconciliation || recover !== Boolean(qrRequest)) return;
+    const requestKey = recover ? qrRequest : crypto.randomUUID();
+    if (!requestKey) return;
     sending.current = true;
     setBusy(true);
     setError(undefined);
-    const requestKey = qrRequest ?? crypto.randomUUID();
     try {
       const current = await readLivePaymentSources(orderId);
       if (!sameSession(client, generation)) return;
       const existing = current.qrIntent;
-      if (!existing && (current.status !== 'OPEN' || current.reconciliationTransactions.length > 0)) {
+      if (existing) {
+        setWatch(existing.transactionId);
+        refresh();
+        return;
+      }
+      if (!recover && (current.status !== 'OPEN' || current.dueAmount <= 0 || current.reconciliationTransactions.length > 0)) {
         setError('live.reviewBalance');
         refresh();
         return;
       }
       setQrRequest(requestKey);
       save(operationKey, requestKey);
-      const next = existing ?? await createLiveQr(orderId, requestKey);
+      const next = await createLiveQr(orderId, requestKey);
       if (!sameSession(client, generation)) return;
       save(operationKey, null);
       setQrRequest(null);
@@ -236,7 +242,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
       refresh();
     } catch (cause) {
       if (sameSession(client, generation)) {
-        if (cause instanceof ApiError && cause.status < 500) {
+        if (!recover && cause instanceof ApiError && cause.status < 500) {
           save(operationKey, null);
           setQrRequest(null);
         }
@@ -305,8 +311,11 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
             </Group>
             {preview !== null && <Text role="status">{t('cash.change')}: {money(preview)}</Text>}
           </Stack>}
-          {(canCollect || (qrRequest && !attempt && !pending && !needsReconciliation)) &&
-            <Button variant="light" loading={busy} onClick={() => void requestQr()}>{t('qr.create')}</Button>}
+          {qrRequest && !attempt && !entry.receipt && <Button variant="outline" loading={busy}
+            disabled={!data || pending || unresolved || needsReconciliation || query.isError}
+            onClick={() => void requestQr(true)}>{t('live.recoverQr')}</Button>}
+          {canCollect && !qrRequest &&
+            <Button variant="light" loading={busy} onClick={() => void requestQr(false)}>{t('qr.create')}</Button>}
           <Group>
             <Button variant="default" onClick={() => window.open(customerDisplayPath(customerDisplayTabSource()), customerDisplayWindow)}>
               {t('display.open')}

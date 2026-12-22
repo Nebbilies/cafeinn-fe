@@ -1,5 +1,6 @@
 {
   "live": {
+    "recoverQr": "Recover QR request",
     "receiptUnavailable": "Live receipts are not available yet.",
     "verifyResolution": "The result is unclear. Check the refreshed queue and order status before taking another action.",
     "backToRental": "Back to rental",
