@@ -78,7 +78,7 @@ Out of scope:
 
 ## Live API integration (BL-060)
 
-Status: **Owner decisions Q1–Q7 recorded. Implementation plan awaiting approval.** Frontend main inspected at `fcf7198` (after PR #32). Backend main inspected at `146d5ae` (BL-060 merge). This section specifies live behavior. The fixture specification above remains the reference for fixture mode.
+Status: **Implemented on the BL-060 frontend branch. Stub checks passed. Backend and SePay smoke pending.** Frontend main inspected at `fcf7198` (after PR #32). Backend main inspected at `146d5ae` (BL-060 merge). The fixture specification remains the reference for fixture mode.
 
 ### Evidence and scope
 
@@ -304,6 +304,32 @@ Authorized backend or provider smoke, to be scheduled during Code:
 5. Checkout a charged test rental, pay from BH10, return to that rental, verify `ORDER_UNPAID` clears, then confirm ready once other blockers clear. Include a fixture regression and the rooms-live/orders-fixture combination.
 
 Risks for acceptance are the non-atomic cash shift precheck, lack of a ledger record for never-committed cash, external coordination for authorized shift-close and SePay smoke, and the terminal procedure required because BE can accept overlapping intents. Report actual smoke evidence and any unchecked scenario before declaring BL-060 complete.
+
+### Verification (BL-060)
+
+Frontend work uses base `fcf7198`. Backend source and tests were read at `146d5ae`. The backend working tree remained clean. Plan baseline was 667 passing tests. Implementation checks passed `npm run lint`, `npm run typecheck`, `npm test` (676 passing, zero failed), and production builds with default flags and with rooms, orders and preparation live. The lockfile adds only the approved `qrcode.react@4.2.0` package. The installation audit listed seven moderate and one critical finding in existing development-tool dependencies, with none listed for `qrcode.react`.
+
+| Verification surface | Result |
+| --- | --- |
+| Default build, Edge, `tests/e2e/bl-057-review.e2e.mjs` | Passed the existing five fixture regression checks for walk-in, assisted booking, room readiness and POS draft navigation. |
+| Live build, Edge, `tests/e2e/bl-060.e2e.mjs` | For stub responses, decoded the QR pixels independently with jsQR/pngjs in both windows, including after reload. Compared all decoded bytes with the stub BE payload. Checked expiry, confirmation and late reconciliation display. |
+| Cash, stub | Checked same-key/body replay in original A, no replay after a changed, closed or unverifiable shift, and display of the BE result in B with a verification warning when B wins the race. No additional cash request followed the mismatch. |
+| Reconciliation, stub | Checked existing A and null shift cases both showing B after approval and checked one-order allocation behavior. |
+| BH10, stub | Checked live checkout, pay-now, result, return to the original rental and the explicit ready write. Verified a fixture link still exposes Bank simulation while the live entry does not. |
+| Backend/SePay | Not run. Requires an authorized isolated backend and provider test environment with a pre-opened shift. No test transfer, backend write or test shift action was performed. |
+
+Backend smoke still needs ledger assertions for two distinct receipts for one order, replay across shift changes and the original shift race, real SePay callback behavior, reconciliation audit actor/time, drawer discrepancy and OPEN-order carryover. Complete the remaining mixed-mode real backend and permission checks before production sign-off. The bank simulator is fixture-only. English was used for automated browser checks; Vietnamese key parity was tested by the unit suite.
+
+### Implementation deviations (BL-060)
+
+| Item | Verified implementation and limit |
+| --- | --- |
+| Query namespace | Live queries use `['private', 'payments', 'live', generation, ...]` so the existing sign-out purge covers them automatically. The original fixture keys remain in use. |
+| Live current shift | The existing POS projection is shared from the shifts feature and can be called even when only rooms are live. Its ID is checked immediately before recovery. The cash POST still lacks an expected receiving-shift field, so FE cannot close the read/write race. A mismatched successful result shows the returned transaction and shift plus the verification warning. |
+| Unrecorded physical cash | The warning directs staff to verify receipt and use closing discrepancy and order handoff. The cash endpoint cannot synthesize a durable case for a rolled-back or absent write. |
+| Reconciliation and audit | Use the authorized existing Audit Log and filter by `PAYMENT_CONFIRMED`, entity type `PaymentTransaction` and the transaction ID for actor/time. The payment page shows the shift returned from reconciliation. Cross-order cases remain in the queue. |
+| Browser QR evidence | The decoder is installed outside the repository and is used only by the browser runner. The two screenshots are local workspace artifacts. The runtime manifest contains only the approved renderer as a new dependency. |
+| PR size | 44 changed paths versus the 52–77 estimate. Reusing the existing fixture screens, query purge, order and rental data flows and rules kept the diff smaller. The count includes docs, tests, manifest, lockfile and configuration. |
 
 ## Routes and permission
 
