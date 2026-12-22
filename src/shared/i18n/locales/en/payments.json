@@ -1,5 +1,7 @@
 {
   "live": {
+    "receiptUnavailable": "Live receipts are not available yet.",
+    "verifyResolution": "The result is unclear. Check the refreshed queue and order status before taking another action.",
     "backToRental": "Back to rental",
     "caseTitle": "Collection #{{id}}",
     "applyTo": "Apply the receipt to {{order}}",
@@ -172,6 +174,12 @@
     "sent": "Sent: {{event}}."
   },
   "apiErrors": {
+    "PAYMENT_RECONCILIATION_REQUIRED": "This order has a collection awaiting reconciliation.",
+    "PAYMENT_EXCEEDS_DUE": "The collection exceeds the remaining balance. Review the payment sources.",
+    "PAYMENT_REQUEST_CONFLICT": "This request conflicts with a previously recorded collection.",
+    "PAYMENT_QR_UNAVAILABLE": "Bank QR is unavailable. Contact a manager.",
+    "PAYMENT_TRANSACTION_NOT_FOUND": "This collection could not be found.",
+    "PAYMENT_NOT_RECONCILABLE": "This collection can no longer be reconciled.",
     "generic": "Something went wrong. Check the connection and try again.",
     "SHIFT_NOT_OPEN": "No counter shift is open. Open a shift before collecting.",
     "ORDER_NOT_FOUND": "Order not found.",

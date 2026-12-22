@@ -5,6 +5,7 @@ import { Alert, Button, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { ApiError } from '@/shared/api/api-error';
 import { applyLiveReceipt, readLivePaymentSources, recordLiveReturn } from '../api/payments-live.api';
 import { paymentErrorKey, sameSession } from '../api/payments.queries';
 import { dueAllocations, singleOrderAllocation } from '../payment-live-allocation';
@@ -23,6 +24,7 @@ export function LiveReconciliationDialog({ item, order, generation, onClose, onR
   const [note, setNote] = useState('');
   const [reference, setReference] = useState('');
   const [error, setError] = useState<string>();
+  const [unclear, setUnclear] = useState(false);
   const sending = useRef(false);
   const allocations = order.status === 'OPEN' ? singleOrderAllocation(dueAllocations(order.sources), item.amount) : null;
   const canReturn = item.method === 'BANK_TRANSFER' && item.bankReference !== null;
@@ -44,7 +46,7 @@ export function LiveReconciliationDialog({ item, order, generation, onClose, onR
   });
 
   async function submit(action: 'apply' | 'return') {
-    if (sending.current) return;
+    if (sending.current || unclear) return;
     sending.current = true;
     setError(undefined);
     try {
@@ -55,7 +57,9 @@ export function LiveReconciliationDialog({ item, order, generation, onClose, onR
       });
     } catch (cause) {
       if (sameSession(client, generation)) {
-        setError(paymentErrorKey(cause));
+        const unknownOutcome = !(cause instanceof ApiError) || cause.status >= 500;
+        setUnclear(unknownOutcome);
+        setError(unknownOutcome ? 'live.verifyResolution' : paymentErrorKey(cause));
         onResult();
       }
     } finally {
@@ -75,11 +79,11 @@ export function LiveReconciliationDialog({ item, order, generation, onClose, onR
           {' #'}{allocation.orderId ?? allocation.eventSurchargeId ?? allocation.roomRentalId} · {money(allocation.amount)}
         </Text>)}
         <TextInput label={t('live.note')} maxLength={255} value={note} onChange={(event) => setNote(event.currentTarget.value)} />
-        <Button loading={mutate.isPending} disabled={!note.trim()} onClick={() => void submit('apply')}>{t('live.apply')}</Button>
+        <Button loading={mutate.isPending} disabled={unclear || !note.trim()} onClick={() => void submit('apply')}>{t('live.apply')}</Button>
       </> : <Alert color="yellow">{t('live.handoff')}</Alert>}
       {canReturn && <>
         <TextInput label={t('live.returnReference')} maxLength={50} value={reference} onChange={(event) => setReference(event.currentTarget.value)} />
-        <Button variant="outline" loading={mutate.isPending} disabled={!reference.trim()} onClick={() => void submit('return')}>
+        <Button variant="outline" loading={mutate.isPending} disabled={unclear || !reference.trim()} onClick={() => void submit('return')}>
           {t('live.recordReturn')}
         </Button>
       </>}

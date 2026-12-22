@@ -20,7 +20,7 @@ import { paymentErrorKey, sameSession } from '../api/payments.queries';
 import { useLivePayment } from '../hooks/use-live-payment';
 import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
 import { customerDisplayPath, customerDisplayTabSource, customerDisplayWindow, idleSnapshot, liveQrDeadline } from '../customer-display';
-import { recoverCash, type CashAttempt } from '../payment-recovery';
+import { clearLivePaymentRecovery, recoverCash, type CashAttempt } from '../payment-recovery';
 import { dueAllocations } from '../payment-live-allocation';
 import { parseCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
 import { liveCashInputSchema, type LiveCashResult } from '../schemas/payment-live.schema';
@@ -82,6 +82,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const key = `cafeinn.live-cash.${storageScope}.${orderId}`;
   const watchKey = `cafeinn.live-qr.${storageScope}.${orderId}`;
   const operationKey = watchKey + '.request';
+  useEffect(() => {
+    try { clearLivePaymentRecovery(sessionStorage, storageScope); } catch { /* Storage can be unavailable. */ }
+  }, [storageScope]);
   const [watch, setWatch] = useState<number | null>(() => entry.transactionId ?? (Number(readSaved(watchKey)) || null));
   const [qrRequest, setQrRequest] = useState<string | null>(() => readSaved(operationKey));
   const query = useLivePayment(orderId, watch);
@@ -260,6 +263,13 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
           {query.isPending && <Text>{t('live.loading')}</Text>}
           {query.isError && <Alert color="red">{t(paymentErrorKey(query.error))}</Alert>}
           {data && <Text fw={600}>{t('live.due', { amount: money(data.dueAmount) })}</Text>}
+          {data && dueAllocations(data.sources).map((source) => (
+            <Group key={`o${source.orderId}:e${source.eventSurchargeId}:r${source.roomRentalId}`} justify="space-between">
+              <Text>{t(source.orderId ? 'live.items' : source.eventSurchargeId ? 'live.surcharge' : 'live.room')}</Text>
+              <Text>{money(source.amount)}</Text>
+            </Group>
+          ))}
+          {entry.receipt && <Alert>{t('live.receiptUnavailable')}</Alert>}
           {needsReconciliation && <Alert color="yellow">{t('live.reconciliation')}</Alert>}
           {data && (canReconcile || permissions.includes('reports.read')) && <LiveReconciliationQueue
             generation={generation} writable={canReconcile && !attempt && !busy} order={data} refresh={refresh} />}

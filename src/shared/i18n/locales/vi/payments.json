@@ -1,5 +1,7 @@
 {
   "live": {
+    "receiptUnavailable": "Chưa có biên lai cho giao dịch live.",
+    "verifyResolution": "Chưa rõ kết quả. Kiểm tra danh sách đối soát đã làm mới và trạng thái đơn trước khi thao tác tiếp.",
     "backToRental": "Quay lại lượt thuê",
     "caseTitle": "Khoản thu #{{id}}",
     "applyTo": "Phân bổ khoản thu vào {{order}}",
@@ -172,6 +174,12 @@
     "sent": "Đã gửi: {{event}}."
   },
   "apiErrors": {
+    "PAYMENT_RECONCILIATION_REQUIRED": "Đơn có khoản thu cần đối soát.",
+    "PAYMENT_EXCEEDS_DUE": "Khoản thu vượt số còn phải thu. Kiểm tra lại các nguồn thu.",
+    "PAYMENT_REQUEST_CONFLICT": "Yêu cầu này xung đột với khoản thu đã ghi nhận.",
+    "PAYMENT_QR_UNAVAILABLE": "Chưa thể tạo QR ngân hàng. Báo cho quản lý.",
+    "PAYMENT_TRANSACTION_NOT_FOUND": "Không tìm thấy khoản thu.",
+    "PAYMENT_NOT_RECONCILABLE": "Khoản thu này không còn đủ điều kiện đối soát.",
     "generic": "Không thực hiện được. Kiểm tra kết nối rồi thử lại.",
     "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Mở ca trước khi thu tiền.",
     "ORDER_NOT_FOUND": "Không tìm thấy đơn.",
