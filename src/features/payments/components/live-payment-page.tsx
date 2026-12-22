@@ -22,7 +22,7 @@ import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publi
 import { customerDisplayPath, customerDisplayTabSource, customerDisplayWindow, idleSnapshot, liveQrDeadline } from '../customer-display';
 import { clearLivePaymentRecovery, recoverCash, type CashAttempt } from '../payment-recovery';
 import { dueAllocations } from '../payment-live-allocation';
-import { canDisplayLiveQr, parseCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
+import { canDisplayLiveQr, changePreview, parseCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
 import { liveCashInputSchema, type LiveCashResult } from '../schemas/payment-live.schema';
 import { LiveQr, useQrVisibleUntil } from './live-qr';
 import { LiveReconciliationQueue } from './live-reconciliation-queue';
@@ -97,6 +97,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const sending = useRef(false);
   const data = query.data;
   const tender = parseCashInput(input);
+  const preview = data ? changePreview(data.dueAmount, tender) : null;
   const intent = data?.qrIntent;
   const adopt = watch === null && intent?.status === 'PENDING' ? intent.transactionId : null;
   if (adopt !== null) setWatch(adopt);
@@ -294,13 +295,16 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
           {result && <Alert color="green">{t('live.cashResult', {
             id: result.transactionId, shift: result.transaction.receivedInShiftId, change: money(result.change),
           })}</Alert>}
-          {canCollect && !qrRequest && <Group align="end">
+          {canCollect && !qrRequest && <Stack>
+            <Group align="end">
             <TextInput label={t('cash.received')} inputMode="numeric" value={input} disabled={busy}
               onChange={(event) => setInput(event.currentTarget.value)} />
             <Button loading={busy} disabled={tender === null || tender < data.dueAmount} onClick={() => void submit(false)}>
               {t('cash.confirm')}
             </Button>
-          </Group>}
+            </Group>
+            {preview !== null && <Text role="status">{t('cash.change')}: {money(preview)}</Text>}
+          </Stack>}
           {(canCollect || (qrRequest && !attempt && !pending && !needsReconciliation)) &&
             <Button variant="light" loading={busy} onClick={() => void requestQr()}>{t('qr.create')}</Button>}
           <Group>
