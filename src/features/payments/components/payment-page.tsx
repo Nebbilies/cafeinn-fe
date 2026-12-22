@@ -36,11 +36,11 @@ import { ReconcileDialog } from './reconcile-dialog';
 import classes from './payments.module.css';
 
 /** BH05 "Thanh toán" for the order in `?order=<id>` (D13). */
-export function PaymentPage() {
+export function PaymentPage({ liveOnly = false }: { liveOnly?: boolean }) {
   const { t } = useTranslation('payments');
   const params = useSearchParams();
   const entry = parsePaymentEntry(params);
-  if (!entry) {
+  if (!entry || (liveOnly && entry.source !== 'live')) {
     return (
       <>
         <PortalPageHeader title={t('pageTitle')} />

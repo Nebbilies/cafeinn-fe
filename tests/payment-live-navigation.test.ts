@@ -4,6 +4,7 @@ import { livePaymentPath, livePaymentSourceAllowed, parsePaymentEntry } from '..
 
 test('rooms-only live entry preserves a verified rental context', () => {
   const url = new URL(livePaymentPath(7, 'rental', 91), 'http://localhost');
+  assert.equal(url.pathname, '/portal/sales/live-payment');
   const entry = parsePaymentEntry(url.searchParams);
   assert.equal(entry?.source, 'live');
   assert.equal(entry?.rentalId, 91);

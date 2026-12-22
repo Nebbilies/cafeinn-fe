@@ -20,6 +20,7 @@ export type PaymentEntry = {
 };
 
 export const paymentRoute = '/portal/sales/payment';
+export const livePaymentRoute = '/portal/sales/live-payment';
 
 export function canDisplayLiveQr(order: { status: string; dueAmount: number } | undefined, intentStatus: string | undefined) {
   return order?.status === 'OPEN' && order.dueAmount > 0 && intentStatus === 'PENDING';
@@ -37,7 +38,7 @@ export function paymentPath(orderId: number, from?: PaymentOrigin, receipt = fal
 export function livePaymentPath(orderId: number, from: 'pos' | 'rental', rentalId?: number, boardFilters?: TableBoardFilters) {
   const params = new URLSearchParams({ order: String(orderId), from, source: 'live' });
   if (rentalId !== undefined) params.set('rental', String(rentalId));
-  return withTableBoardFilters(`${paymentRoute}?${params.toString()}`, boardFilters);
+  return withTableBoardFilters(`${livePaymentRoute}?${params.toString()}`, boardFilters);
 }
 
 export function livePaymentSourceAllowed(entry: PaymentEntry, liveRooms: boolean, liveOrders: boolean) {
