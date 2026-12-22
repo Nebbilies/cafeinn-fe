@@ -37,7 +37,7 @@ Figma file: https://www.figma.com/design/uFGpsRjt8VmGoUInMn4XNA (page "Cafe · P
 
 ## Live API integration (BL-054)
 
-Status: **approved by the owner on 2026-12-22.** The HTTP branch of `study-rooms.api.ts` already follows L1–L9 of [Cancellation, refunds and cashier shifts](refunds-and-shifts.md#bl-054--study-rooms). This section records only what was checked again against the backend's `main` branch at commit `97b1afc`, and what closes BL-054 together with [BL-057](study-room-check-in-out.md#live-api-integration-bl-057). It does not change the screen. *Implemented on 2026-12-22; checks in [Verification (BL-054 and BL-057 integration)](study-room-check-in-out.md#verification-bl-054-and-bl-057-integration).*
+Status: **approved by the owner on 2026-12-22.** The HTTP branch of `study-rooms.api.ts` already follows L1–L9 of [Cancellation, refunds and cashier shifts](refunds-and-shifts.md#bl-054--study-rooms). This section records only what was checked again against the backend's `main` branch at commit `97b1afc`, and what closes BL-054 together with [BL-057](study-room-check-in-out.md#live-api-integration-bl-057). It does not change the screen. *Implemented on 2026-12-22; fixture checks pass, live checks not run; see [Verification (BL-054 and BL-057 integration)](study-room-check-in-out.md#verification-bl-054-and-bl-057-integration).*
 
 | Item | Backend `97b1afc` | Frontend | Action |
 | --- | --- | --- | --- |

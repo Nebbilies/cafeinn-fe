@@ -88,8 +88,8 @@ export function RoomSchedulePage() {
   const range = grid.selection.selection && data ? selectionRange(grid.selection.selection, date, slots) : null;
   const stale = Boolean(range && data && !isSelectionStillFree(grid.selection, selectedRoom && cellStatesOf(selectedRoom.slots, now, { allowCurrentCell: true })));
   const inWindow = data ? isDateInWindow(date, data.bookingWindow) : false;
-  // Live staff bookings can start in the current cell (B6). Fixtures reserve it for walk-in.
-  // D25: the current cell starts a walk-in in both modes; only the fixture keeps it for walk-ins.
+  // The current cell starts a walk-in in both modes; live staff bookings may start there too (B6, D25),
+  // while the fixture keeps it for walk-ins.
   const { walkIn: walkInAllowed, onlyWalkIn: walkInOnly } = walkInSelectionButtons(liveRoomsEnabled, grid.selection.selection?.walkInOnly === true);
   const window = range && !stale && inWindow && !walkInOnly
     ? { startTime: range.startTime, endTime: range.endTime } : null;

@@ -1,8 +1,8 @@
 # Study room check-in, extension, transfer and checkout (BL-057)
 
-Status: **UI implemented with a fixture-backed adapter, 2026-12-05.** The owner approved the scope and answered the open questions on 2026-12-05. No HTTP calls are made for rentals: the rental store shares the in-memory fixture state of BL-056 in the browser and resets on reload. Results are under [Verification](#verification). Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)). *Since 2026-12-22 the live API integration is specified and approved: [Live API integration (BL-057)](#live-api-integration-bl-057) (D22–D29), with its [implementation plan](#implementation-plan-bl-054-and-bl-057-integration).*
+Status: **UI implemented with a fixture-backed adapter on 2026-12-05; live API integration coded on 2026-12-22, live checks not run.** The owner approved the scope and answered the open questions on 2026-12-05, and approved the [Live API integration (BL-057)](#live-api-integration-bl-057) (D22–D29) and its [implementation plan](#implementation-plan-bl-054-and-bl-057-integration) on 2026-12-22. With `NEXT_PUBLIC_LIVE_ROOMS` off (the default), no HTTP calls are made for rentals: the rental store shares the in-memory fixture state of BL-056 in the browser and resets on reload. Results are under [Verification](#verification) and [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration). Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)).
 
-**Status (2026-12-22): live integration implemented behind `NEXT_PUBLIC_LIVE_ROOMS`.** With the switch on, every rental call goes to the backend (`main` at `97b1afc`, migration `202612200001_room_rental_ready_confirmed`); with it off, the fixture runs as before except for the approved changes D22, D23 and the capacity code. Fixture browser checks pass; the live browser checks were not run because no backend answered (see [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration)). A checked-out room with a charge cannot be confirmed ready until the backend has payments (BL-060, N14).
+**Live integration (2026-12-22), coded behind `NEXT_PUBLIC_LIVE_ROOMS`.** With the switch on, every rental call goes to the backend (`main` at `97b1afc`, migration `202612200001_room_rental_ready_confirmed`); with it off, the fixture runs as before except for the approved changes D22, D23 and the capacity code. Fixture browser checks pass; the live browser checks were not run because no backend answered (see [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration)). A checked-out room with a charge cannot be confirmed ready until the backend has payments (BL-060, N14).
 
 ## Scope
 
@@ -382,7 +382,7 @@ New gaps, continuing BL-056 gaps #1–#16. Their state on the backend of 2026-12
 
 ## Live API integration (BL-057)
 
-Status: **approved by the owner on 2026-12-22** (D22–D29); not built. It moves check-in, walk-in, extension, transfer, checkout and the ready confirmation to HTTP, and closes BL-054 (see [Study room management](study-room-management.md#live-api-integration-bl-054)). It does not change any rule R1–R20 or decision D1–D21: where the backend differs only in a path, a field or an error code, the frontend follows the backend; where it differs in behavior, the owner decided it (D22–D29).
+Status: **approved by the owner on 2026-12-22** (D22–D29); **coded on 2026-12-22, live checks not run** (see [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration)). It moves check-in, walk-in, extension, transfer, checkout and the ready confirmation to HTTP, and closes BL-054 (see [Study room management](study-room-management.md#live-api-integration-bl-054)). It does not change any rule R1–R20 or decision D1–D21: where the backend differs only in a path, a field or an error code, the frontend follows the backend; where it differs in behavior, the owner decided it (D22–D29).
 
 Sources: the backend's `main` branch at commit `97b1afc` (BL-057 merged): rental routes, request schemas, services, presenter, billing and constants; the room, rental and booking OpenAPI descriptions; the booking staff and customer presenters; the room calendar, maintenance and delete services; the order module's room-charge order. The unmerged backend payment branch (BL-060) was read for direction only; nothing below depends on it. Backlog rows BL-054 and BL-057 and the texts of UC-028, UC-029, UC-034, UC-035 and UC-036 with US-028, US-029, US-034, US-035 and US-036 (sheet of 2026-12-22).
 
@@ -554,7 +554,7 @@ See the [file budget](#file-budget) of the implementation plan.
 
 ## Implementation plan (BL-054 and BL-057 integration)
 
-Status: **approved by the owner on 2026-12-22**, with five corrections (FORBIDDEN code, step 24, unknown outcome of checkout and ready, the live shift text, the `orderKeys` import). One branch (`feat/bl-054-057-live-rentals`) and one pull request. Baseline before any change: `npm test` on the branch at `origin/main` `7a11b0d` runs **636 tests, 636 pass, 0 fail**.
+Status: **approved by the owner on 2026-12-22**, with five corrections (FORBIDDEN code, step 24, unknown outcome of checkout and ready, the live shift text, the `orderKeys` import). **Carried out on 2026-12-22; the live steps are not checked** (see [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration)). One branch (`feat/bl-054-057-live-rentals`) and one pull request. Baseline before any change: `npm test` on the branch at `origin/main` `7a11b0d` runs **636 tests, 636 pass, 0 fail**.
 
 ### Feature layout
 

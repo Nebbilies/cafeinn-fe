@@ -246,15 +246,15 @@ export function createRoomRentalStore(state: FixtureState) {
     return order;
   }
 
-  /**
-   * BL-063 S13: a new order belongs to the shift that creates it. A charge that joins the rental's
-   * open order needs no shift, so a guest can always leave with an existing order.
-   */
   /** D22: check-in and walk-in need an open shift, as on the backend (UC-034 precondition). */
   function assertShiftOpen() {
     if (!state.shift.isOpen()) throw new RoomBookingError(409, 'SHIFT_NOT_OPEN');
   }
 
+  /**
+   * BL-063 S13: a new order belongs to the shift that creates it. A charge that joins the rental's
+   * open order needs no shift, so a guest can always leave with an existing order.
+   */
   function assertShiftForNewOrder(rental: FixtureRental) {
     if (!reusable(orders.find((item) => item.id === rental.orderId)) && !state.shift.isOpen()) throw new RoomBookingError(409, 'SHIFT_NOT_OPEN');
   }
