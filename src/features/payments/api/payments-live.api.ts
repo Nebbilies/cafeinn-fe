@@ -1,0 +1,11 @@
+import { requestStaffJson } from '../../../shared/api/http-client.ts';
+import { queryString } from '../../../shared/api/query-string.ts';
+import { publicEnvironment } from '../../../shared/config/env.ts';
+import { livePaymentSourcesSchema } from '../schemas/payment-live.schema.ts';
+
+export async function readLivePaymentSources(orderId: number, transactionId?: number, signal?: AbortSignal) {
+  const path = `/orders/${orderId}/payment-sources${queryString({ transactionId })}`;
+  return livePaymentSourcesSchema.parse(
+    await requestStaffJson(publicEnvironment.apiBaseUrl + path, 'GET', undefined, signal),
+  );
+}
