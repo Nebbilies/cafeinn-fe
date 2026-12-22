@@ -6,7 +6,8 @@ import { Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next';
 import { liveOrdersEnabled, liveRoomsEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { roomBookingErrorKey } from '../../api/room-bookings.queries';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useRoomRental } from '../../hooks/use-room-rental';
 import { useConfirmRoomReady } from '../../hooks/use-room-rental-mutations';
 import {
@@ -60,6 +61,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   const router = useRouter();
   const query = useRoomRental(rentalId);
   const ready = useConfirmRoomReady();
+  const singleFlight = useSingleFlight();
   const [sub, setSub] = useState<SubDialog | null>(null);
   // The button that opened the last sub-dialog gets focus back when BH10 reopens.
   const [returnTo, setReturnTo] = useState<SubDialog | null>(null);
@@ -82,7 +84,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   };
   const press = (id: RentalButtonId) => {
     if (!rental) return;
-    if (id === 'confirmReady') ready.mutate(rental.id, { onSuccess: finish('ready') });
+    if (id === 'confirmReady') void singleFlight(() => ready.mutateAsync(rental.id).then(finish('ready'), () => undefined));
     else if (id === 'orderItems') router.push(posRentalPath(rental.id)); // BL-058 D8
     else if (id === 'pay' && rental.order) router.push(paymentPath(rental.order.id, 'rental')); // BL-060 D24
     else if (id === 'extend' || id === 'move' || id === 'checkOut') { setSub(id); setReturnTo(id); }
@@ -107,7 +109,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
       <Stack gap="md">
         <DialogRoomTitle room={rental.room} />
         <RentalDetails rental={rental} />
-        {ready.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(ready.error))}</Text>}
+        {ready.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(rentalWriteErrorKey(ready.error))}</Text>}
         <DialogActions
           actions={[
             // D15: a paid rental's receipt opens BH06 on BH05 (a VIEW reprint).

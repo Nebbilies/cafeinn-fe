@@ -1249,6 +1249,7 @@
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
       "shiftClosedLive": "Open a shift at the cashier counter, then try again.",
+      "unknownOutcome": "No answer was received; the data has been reloaded, check it before trying again.",
       "reason": {
         "label": "Reason (optional)",
         "placeholder": "For example: the guests want to stay longer"

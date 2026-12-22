@@ -2,14 +2,14 @@
 
 import { Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { OpenShiftLink } from '@/features/shifts';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { apiErrorCode, roomBookingErrorKey } from '../../api/room-bookings.queries';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useCheckoutPreview } from '../../hooks/use-room-rental';
 import { useCheckOutRoomRental } from '../../hooks/use-room-rental-mutations';
 import { checkoutPreviewChargeView, formatInstantTime } from '../../rental-view';
 import type { RoomRental } from '../../schemas/room-rental.schema';
-import { DetailRows, FeedbackLine } from './rental-dialog-parts';
+import { DetailRows, FeedbackLine, ShiftClosedAction } from './rental-dialog-parts';
 
 type CheckoutDialogProps = {
   rental: RoomRental | null;
@@ -35,6 +35,7 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const checkOut = useCheckOutRoomRental();
+  const singleFlight = useSingleFlight();
   // The preview stops loading once the checkout has started, so a late preview never replaces the result.
   const preview = useCheckoutPreview(rental.id, !checkOut.isPending && !checkOut.isSuccess);
 
@@ -70,10 +71,10 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
       ]} />
       <Text size="sm" c="dimmed">{t('roomBookings.rental.checkout.previewNote')}</Text>
       <FeedbackLine
-        message={checkOut.error ? t(roomBookingErrorKey(checkOut.error)) : null}
-        action={apiErrorCode(checkOut.error) === 'SHIFT_NOT_OPEN' && <OpenShiftLink />}
+        message={checkOut.error ? t(rentalWriteErrorKey(checkOut.error)) : null}
+        action={<ShiftClosedAction error={checkOut.error} />}
       />
-      <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => checkOut.mutate(rental.id, { onSuccess: onDone })}>
+      <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => void singleFlight(() => checkOut.mutateAsync(rental.id).then(onDone, () => undefined))}>
         {t('roomBookings.rental.checkout.confirm')}
       </Button>
     </Stack>

@@ -6,6 +6,7 @@ import {
 import type { AvailabilityCriteria, RoomBookingListCriteria } from '../types/room-booking.types.ts';
 import { getRoomAvailability } from './public-room-bookings.api.ts';
 import { getRoomBooking, getRoomSchedule, listRoomBookings } from './staff-room-bookings.api.ts';
+import { roomRentalKeys } from './room-rentals.queries.ts';
 
 type RoomSlotCriteria = {
   audience: 'guest' | 'staff';
@@ -110,6 +111,40 @@ export const slotErrorCodes = new Set(['ROOM_UNAVAILABLE', 'ROOM_NOT_FOUND', 'BO
 /** Translation key for an API error; unknown errors fall back to a generic message. */
 export function roomBookingErrorKey(error: unknown): string {
   return apiErrorKey(error instanceof ApiError ? error.code : null);
+}
+
+/** `fetch` rejects with a `TypeError` when no answer arrived (offline, connection reset). */
+export const isNetworkError = (error: unknown) => error instanceof TypeError;
+
+const policyErrorCodes = new Set(['ROOM_POLICY_INVALID', 'BOOKING_POLICY_INVALID']);
+
+/**
+ * D27: the write may or may not have happened. A network error, an answer that fails parsing (a 2xx in an
+ * unexpected shape) or a 5xx other than the two policy codes; a cancelled request is not one.
+ */
+export function isUnknownOutcome(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status >= 500 && !policyErrorCodes.has(error.code);
+  if (error instanceof DOMException && error.name === 'AbortError') return false;
+  return error instanceof Error;
+}
+
+/** N11: checkout and the ready confirmation are replay-safe and retry once, after a network error only. */
+export const retryOnceAfterNetworkError = (failureCount: number, error: Error) => failureCount < 1 && isNetworkError(error);
+
+/** The message of a failed rental write: the unknown-outcome text (N12) or the code's text. */
+export function rentalWriteErrorKey(error: unknown): string {
+  return isUnknownOutcome(error) ? 'roomBookings.rental.unknownOutcome' : roomBookingErrorKey(error);
+}
+
+/**
+ * N12: what to reload so staff see the real state after an unknown outcome or a data error. Only query
+ * keys: nothing is resent.
+ */
+export function rentalRefreshKeys({ rentalId, moveOptions = false }: { rentalId?: number; moveOptions?: boolean }) {
+  return [
+    ...(rentalId === undefined ? [] : [roomRentalKeys.detail(rentalId), ...(moveOptions ? [roomRentalKeys.moveOptions(rentalId)] : [])]),
+    roomBookingKeys.schedule, roomBookingKeys.availability, roomBookingKeys.bookings,
+  ];
 }
 
 /** Translation key for a stable error code (also used for codes passed back in the URL). */

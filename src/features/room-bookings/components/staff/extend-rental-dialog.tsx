@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { roomBookingErrorKey } from '../../api/room-bookings.queries';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { rentalWriteErrorKey } from '../../api/room-bookings.queries';
 import { useExtendRoomRental } from '../../hooks/use-room-rental-mutations';
 import { formatInstantTime, initialExtensionTarget, stepExpectedCheckout } from '../../rental-view';
 import type { RoomRental } from '../../schemas/room-rental.schema';
@@ -31,6 +32,7 @@ export function ExtendRentalDialog({ rental, onClose, onDone }: ExtendRentalDial
 function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: RoomRental) => void }) {
   const { t } = useTranslation();
   const extend = useExtendRoomRental();
+  const singleFlight = useSingleFlight();
   const [target, setTarget] = useState(() => initialExtensionTarget(rental));
   const [reason, setReason] = useState('');
   // While the request runs the target is fixed: reset() would hide its result (error or success).
@@ -57,8 +59,8 @@ function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: R
         </Group>
       </Group>
       <ChangeReasonField value={reason} onChange={setReason} disabled={extend.isPending} />
-      <FeedbackLine message={extend.error ? t(roomBookingErrorKey(extend.error)) : null} />
-      <Button size="md" fullWidth loading={extend.isPending} onClick={() => extend.mutate({ id: rental.id, expectedCheckoutAt: target, reason }, { onSuccess: onDone })}>
+      <FeedbackLine message={extend.error ? t(rentalWriteErrorKey(extend.error)) : null} />
+      <Button size="md" fullWidth loading={extend.isPending} onClick={() => void singleFlight(() => extend.mutateAsync({ id: rental.id, expectedCheckoutAt: target, reason }).then(onDone, () => undefined))}>
         {t('roomBookings.rental.extend.confirm')}
       </Button>
     </Stack>

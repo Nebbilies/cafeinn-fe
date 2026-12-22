@@ -3,17 +3,19 @@
 import { invalidateMaintenanceImpacts } from '../../study-rooms/index';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { shiftKeys } from '@/features/shifts';
-import { ApiError } from '@/shared/api/api-error';
-import { apiErrorCode, rentalDataErrorCodes, roomBookingKeys } from '../api/room-bookings.queries';
+import {
+  apiErrorCode, isUnknownOutcome, rentalDataErrorCodes, rentalRefreshKeys, retryOnceAfterNetworkError, roomBookingKeys,
+} from '../api/room-bookings.queries';
 import { roomRentalKeys } from '../api/room-rentals.queries';
 import {
   checkInRoomBooking, checkOutRoomRental, confirmRoomReady, extendRoomRental, moveRoomRental, walkInRoomRental,
 } from '../api/staff-room-rentals.api';
 import type { RoomRental } from '../schemas/room-rental.schema';
 
-// Rental mutations change the rental, the schedule, availability and the booking list. Only
-// checkout may retry (once, after a network error): the contract makes it idempotent (R15).
-// Refetches are started but not awaited, so the mutation settles as soon as the server answered.
+// Rental mutations change the rental, the schedule, availability and the booking list. Only checkout
+// and the ready confirmation retry (once, after a network error): both are replay-safe (R15, D28).
+// No write is resent after an unknown outcome (D27): the data is reloaded instead (N12). Refetches
+// are started but not awaited, so the mutation settles as soon as the server answered.
 
 function refreshAfterRental(client: QueryClient, ...rentals: RoomRental[]) {
   for (const rental of rentals) client.setQueryData(roomRentalKeys.detail(rental.id), rental);
@@ -26,14 +28,15 @@ function refreshAfterRental(client: QueryClient, ...rentals: RoomRental[]) {
   void client.invalidateQueries({ queryKey: roomRentalKeys.all, predicate: (query) => !rentals.some((rental) => query.queryKey[3] === rental.id && query.queryKey[2] === 'detail') });
 }
 
-/** The data changed underneath (R20): refresh the rental and the schedule, or the shift, before the next try. */
-function refreshAfterDataError(client: QueryClient, error: unknown, rentalId?: number) {
+/**
+ * The data changed underneath (R20) or the outcome is unknown (N12): refresh the rental, the schedule and
+ * the bookings (and the move options of a transfer), or the shift, before the next try.
+ */
+function refreshAfterDataError(client: QueryClient, error: unknown, rentalId?: number, moveOptions = false) {
   const code = apiErrorCode(error);
   if (code === 'SHIFT_NOT_OPEN') void client.invalidateQueries({ queryKey: shiftKeys.all });
-  if (!code || !rentalDataErrorCodes.has(code)) return;
-  if (rentalId !== undefined) void client.invalidateQueries({ queryKey: roomRentalKeys.detail(rentalId) });
-  void client.invalidateQueries({ queryKey: roomBookingKeys.schedule });
-  void client.invalidateQueries({ queryKey: roomBookingKeys.bookings });
+  if (!isUnknownOutcome(error) && !(code && rentalDataErrorCodes.has(code))) return;
+  for (const queryKey of rentalRefreshKeys({ rentalId, moveOptions })) void client.invalidateQueries({ queryKey });
 }
 
 export function useCheckInRoomBooking() {
@@ -69,8 +72,8 @@ export function useMoveRoomRental() {
     mutationFn: ({ id, roomId, reason }: { id: number; roomId: number; reason?: string }) => moveRoomRental(id, { roomId, reason }),
     onSuccess: ({ from, to }) => refreshAfterRental(client, from, to),
     onError: (error, { id }) => {
-      refreshAfterDataError(client, error, id);
-      void client.invalidateQueries({ queryKey: roomRentalKeys.moveOptions(id) });
+      refreshAfterDataError(client, error, id, true);
+      void client.invalidateQueries({ queryKey: roomRentalKeys.moveOptions(id) }); // a refused target may have changed
     },
   });
 }
@@ -79,7 +82,7 @@ export function useCheckOutRoomRental() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: checkOutRoomRental,
-    retry: (failureCount, error) => failureCount < 1 && !(error instanceof ApiError),
+    retry: retryOnceAfterNetworkError,
     onSuccess: (rental) => {
       client.removeQueries({ queryKey: roomRentalKeys.checkoutPreview(rental.id) }); // D11: the result replaces the preview
       refreshAfterRental(client, rental);
@@ -92,6 +95,7 @@ export function useConfirmRoomReady() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: confirmRoomReady,
+    retry: retryOnceAfterNetworkError, // D28
     onSuccess: (rental) => refreshAfterRental(client, rental),
     onError: (error, id) => {
       refreshAfterDataError(client, error, id);

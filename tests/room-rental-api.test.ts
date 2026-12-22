@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { z } from 'zod';
 import { resetFixtureBackend } from '../src/features/room-bookings/api/fixture-backend.ts';
 import { fromLiveMoveResult, fromLiveRental } from '../src/features/room-bookings/api/room-rentals.adapter.ts';
 import { RoomBookingError } from '../src/features/room-bookings/api/room-booking-store.ts';
 import {
-  apiErrorKey, errorReadyBlockers, errorMoveReason, rentalDataErrorCodes, roomBookingErrorKey,
+  apiErrorKey, errorReadyBlockers, errorMoveReason, isUnknownOutcome, rentalDataErrorCodes, rentalRefreshKeys, rentalWriteErrorKey,
+  retryOnceAfterNetworkError, roomBookingErrorKey, roomBookingKeys,
 } from '../src/features/room-bookings/api/room-bookings.queries.ts';
 import {
   checkoutPreviewQueryOptions, moveOptionsQueryOptions, rentalDetailRefreshMs, roomRentalKeys, roomRentalQueryOptions,
@@ -149,4 +151,43 @@ test('D23: the reason is trimmed and left out when empty', () => {
   assert.deepEqual(withOptionalReason({ roomId: 4, reason: '   ' }), { roomId: 4 });
   assert.deepEqual(withOptionalReason({ expectedCheckoutAt: 'x', reason: '' }), { expectedCheckoutAt: 'x' });
   assert.deepEqual(withOptionalReason({ roomId: 4 }), { roomId: 4 });
+});
+
+const parseFailure = z.object({ id: z.number() }).safeParse({}).error!;
+const networkFailure = new TypeError('Failed to fetch');
+
+test('D27: a network error, a 2xx answer that fails parsing or a 5xx other than the policy codes is an unknown outcome', () => {
+  for (const error of [networkFailure, parseFailure, new SyntaxError('Unexpected token'), new ApiError(500), new ApiError(503, 'SERVICE_UNAVAILABLE')]) {
+    assert.equal(isUnknownOutcome(error), true, String(error));
+    assert.equal(rentalWriteErrorKey(error), 'roomBookings.rental.unknownOutcome');
+  }
+  for (const error of [new ApiError(500, 'ROOM_POLICY_INVALID'), new ApiError(500, 'BOOKING_POLICY_INVALID'), new ApiError(409, 'SLOT_CONFLICT'), new ApiError(403, 'FORBIDDEN'), new ApiError(400, 'INVALID_INPUT'), new DOMException('stop', 'AbortError')]) {
+    assert.equal(isUnknownOutcome(error), false, String(error));
+  }
+  assert.equal(rentalWriteErrorKey(new ApiError(500, 'ROOM_POLICY_INVALID')), 'roomBookings.apiErrors.ROOM_POLICY_INVALID');
+  assert.equal(rentalWriteErrorKey(new ApiError(409, 'SLOT_CONFLICT')), 'roomBookings.apiErrors.SLOT_CONFLICT');
+});
+
+test('N11: checkout and ready retry once, only after a network error', () => {
+  assert.equal(retryOnceAfterNetworkError(0, networkFailure), true);
+  assert.equal(retryOnceAfterNetworkError(1, networkFailure), false);
+  for (const error of [parseFailure, new ApiError(500), new ApiError(409, 'RENTAL_NOT_IN_USE'), new ApiError(503)]) {
+    assert.equal(retryOnceAfterNetworkError(0, error), false, String(error));
+  }
+});
+
+test('N12: the refresh after an unknown outcome names the data to reload and sends nothing', () => {
+  assert.deepEqual(rentalRefreshKeys({ rentalId: 7, moveOptions: true }), [
+    roomRentalKeys.detail(7), roomRentalKeys.moveOptions(7), roomBookingKeys.schedule, roomBookingKeys.availability, roomBookingKeys.bookings,
+  ]);
+  assert.deepEqual(rentalRefreshKeys({ rentalId: 7 }), [roomRentalKeys.detail(7), roomBookingKeys.schedule, roomBookingKeys.availability, roomBookingKeys.bookings]);
+  // A check-in or walk-in has no rental yet.
+  assert.deepEqual(rentalRefreshKeys({}), [roomBookingKeys.schedule, roomBookingKeys.availability, roomBookingKeys.bookings]);
+  // Only query keys of reads: nothing that could resend the write.
+  assert.ok(rentalRefreshKeys({ rentalId: 1, moveOptions: true }).every((key) => key[0] === 'private' || key[0] === 'public'));
+});
+
+test('the unknown-outcome text exists in both languages', () => {
+  const locale = (name: string) => JSON.parse(readFileSync(new URL(`../src/shared/i18n/locales/${name}/common.json`, import.meta.url), 'utf8'));
+  for (const tree of [locale('vi'), locale('en')]) assert.equal(typeof tree.roomBookings.rental.unknownOutcome, 'string');
 });

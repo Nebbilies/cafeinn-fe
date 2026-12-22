@@ -11,7 +11,7 @@ import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { useSingleFlight } from '@/shared/hooks/use-single-flight';
 import { parsePositiveId } from '@/shared/utils/url-id';
 import { PortalPageHeader } from '@/features/portal';
-import { apiErrorCode, rentalDataErrorCodes, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
+import { apiErrorCode, rentalDataErrorCodes, rentalWriteErrorKey, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
 import { isSelectionStillFree, useGridSelection } from '../../hooks/use-grid-selection';
 import { useFormatDuration } from '../../hooks/use-format-duration';
 import { useNow } from '../../hooks/use-now';
@@ -165,28 +165,28 @@ export function RoomSchedulePage() {
 
   const submitWalkIn = (contact: BookingContact) => {
     if (!range || !selectedRoom) return;
-    walkIn.mutate(
+    void singleFlight(() => walkIn.mutateAsync(
       { roomId: selectedRoom.id, expectedCheckoutAt: range.end, contactName: contact.contactName, phone: contact.phone, guestCount: contact.guestCount },
-      {
-        onSuccess: (rental) => {
+    ).then(
+      (rental) => {
+        setDialog(null);
+        grid.clear();
+        walkIn.reset();
+        setRentalFor(rental.id);
+        setToast({ id: Date.now(), text: t('roomBookings.rental.walkIn.toast', { room: rental.room.code }) });
+      },
+      (error: unknown) => {
+        const code = apiErrorCode(error);
+        if (code === 'INVALID_TIME_RANGE' || code === 'ROOM_UNAVAILABLE' || (code && rentalDataErrorCodes.has(code))) {
+          // The room or the current cell is no longer free: back to the refreshed grid.
           setDialog(null);
           grid.clear();
+          setPageError(roomBookingErrorKey(error));
           walkIn.reset();
-          setRentalFor(rental.id);
-          setToast({ id: Date.now(), text: t('roomBookings.rental.walkIn.toast', { room: rental.room.code }) });
-        },
-        onError: (error) => {
-          const code = apiErrorCode(error);
-          if (code === 'INVALID_TIME_RANGE' || code === 'ROOM_UNAVAILABLE' || (code && rentalDataErrorCodes.has(code))) {
-            // The room or the current cell is no longer free: back to the refreshed grid.
-            setDialog(null);
-            grid.clear();
-            setPageError(roomBookingErrorKey(error));
-            walkIn.reset();
-          }
-        },
+        }
+        // An unknown outcome (N12) keeps the dialog open over the reloaded grid; nothing is resent.
       },
-    );
+    ));
   };
 
   return (
@@ -263,8 +263,8 @@ export function RoomSchedulePage() {
         walkIn={dialog === 'walkIn'}
         submitting={dialog === 'walkIn' ? walkIn.isPending : createBooking.isPending}
         error={(() => {
-          const error = dialog === 'walkIn' ? walkIn.error : createBooking.error;
-          return error ? t(roomBookingErrorKey(error)) : null;
+          if (dialog === 'walkIn') return walkIn.error ? t(rentalWriteErrorKey(walkIn.error)) : null;
+          return createBooking.error ? t(roomBookingErrorKey(createBooking.error)) : null;
         })()}
         errorAction={dialog === 'walkIn' && <ShiftClosedAction error={walkIn.error} />}
         onClose={() => setDialog(null)}
