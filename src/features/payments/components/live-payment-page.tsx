@@ -19,18 +19,12 @@ import { useLivePayment } from '../hooks/use-live-payment';
 import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
 import { customerDisplayPath, customerDisplayTabSource, customerDisplayWindow, idleSnapshot, liveQrDeadline } from '../customer-display';
 import { recoverCash, type CashAttempt } from '../payment-recovery';
+import { dueAllocations } from '../payment-live-allocation';
 import { parseCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
-import { liveCashInputSchema, type LiveCashResult, type LivePaymentSources } from '../schemas/payment-live.schema';
+import { liveCashInputSchema, type LiveCashResult } from '../schemas/payment-live.schema';
 import { LiveQr, useQrVisibleUntil } from './live-qr';
+import { LiveReconciliationQueue } from './live-reconciliation-queue';
 import classes from './payments.module.css';
-
-function allocations(sources: LivePaymentSources['sources']) {
-  return [
-    { orderId: sources.items.orderId, amount: sources.items.dueAmount },
-    ...sources.eventSurcharges.map((item) => ({ eventSurchargeId: item.eventSurchargeId, amount: item.dueAmount })),
-    ...sources.roomRentals.map((item) => ({ roomRentalId: item.roomRentalId, amount: item.dueAmount })),
-  ].filter(({ amount }) => amount > 0);
-}
 
 function storedAttempt(key: string, orderId: number): CashAttempt | null {
   if (typeof window === 'undefined') return null;
@@ -164,7 +158,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
       if (!data || tender === null || tender < data.dueAmount || attempt) return;
       const current = await readLivePaymentSources(orderId);
       if (current.status !== 'OPEN' || current.qrIntent || current.reconciliationTransactions.length > 0 ||
-        current.dueAmount !== data.dueAmount || JSON.stringify(allocations(current.sources)) !== JSON.stringify(allocations(data.sources))) {
+        current.dueAmount !== data.dueAmount || JSON.stringify(dueAllocations(current.sources)) !== JSON.stringify(dueAllocations(data.sources))) {
         setError('live.reviewBalance');
         refresh();
         return;
@@ -173,7 +167,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
       if (!sameSession(client, generation)) return;
       if (!shift) { setError('apiErrors.SHIFT_NOT_OPEN'); return; }
       const body = liveCashInputSchema.parse({
-        requestKey: crypto.randomUUID(), amount: current.dueAmount, cashTendered: tender, allocations: allocations(current.sources),
+        requestKey: crypto.randomUUID(), amount: current.dueAmount, cashTendered: tender, allocations: dueAllocations(current.sources),
       });
       const next = { orderId, shiftId: shift.id, body };
       retain(next);
@@ -235,6 +229,8 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
 
   const canCollect = data?.status === 'OPEN' && data.dueAmount > 0 && !pending && !unresolved &&
     !needsReconciliation && !attempt && !result && !entry.receipt && !query.isError;
+  const permissions = client.getQueryData(sessionQuery.queryKey)?.permissions ?? [];
+  const canReconcile = permissions.includes('refunds.approve');
   return (
     <>
       <PortalPageHeader title={data?.orderCode ?? t('pageTitle')} />
@@ -244,6 +240,8 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
           {query.isError && <Alert color="red">{t(paymentErrorKey(query.error))}</Alert>}
           {data && <Text fw={600}>{t('live.due', { amount: money(data.dueAmount) })}</Text>}
           {needsReconciliation && <Alert color="yellow">{t('live.reconciliation')}</Alert>}
+          {data && (canReconcile || permissions.includes('reports.read')) && <LiveReconciliationQueue
+            generation={generation} writable={canReconcile && !attempt && !busy} order={data} refresh={refresh} />}
           {(pending || unresolved) && <Text role="status">{t('live.awaiting')}</Text>}
           {intent?.status === 'EXPIRED' && <Text role="status">{t('live.expired')}</Text>}
           {intent?.status === 'SUCCEEDED' && <Alert color="green">{t('live.qrConfirmed', {

@@ -1,0 +1,88 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { Alert, Button, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { applyLiveReceipt, readLivePaymentSources, recordLiveReturn } from '../api/payments-live.api';
+import { paymentErrorKey, sameSession } from '../api/payments.queries';
+import { dueAllocations, singleOrderAllocation } from '../payment-live-allocation';
+import type { LivePaymentSources, LiveReconciliationCase } from '../schemas/payment-live.schema';
+
+export function LiveReconciliationDialog({ item, order, generation, onClose, onResult }: {
+  item: LiveReconciliationCase;
+  order: LivePaymentSources;
+  generation: string;
+  onClose: () => void;
+  onResult: (label?: { id: number; shift?: number }) => void;
+}) {
+  const { t } = useTranslation('payments');
+  const money = useFormatMoney();
+  const client = useQueryClient();
+  const [note, setNote] = useState('');
+  const [reference, setReference] = useState('');
+  const [error, setError] = useState<string>();
+  const sending = useRef(false);
+  const allocations = order.status === 'OPEN' ? singleOrderAllocation(dueAllocations(order.sources), item.amount) : null;
+  const canReturn = item.method === 'BANK_TRANSFER' && item.bankReference !== null;
+  const mutate = useMutation({
+    retry: false,
+    mutationFn: async (action: 'apply' | 'return') => {
+      if (!sameSession(client, generation)) return undefined;
+      if (action === 'return') return recordLiveReturn(item.transactionId, reference.trim());
+      if (!allocations) return undefined;
+      const fresh = await readLivePaymentSources(order.orderId);
+      const next = fresh.status === 'OPEN' ? singleOrderAllocation(dueAllocations(fresh.sources), item.amount) : null;
+      if (JSON.stringify(next) !== JSON.stringify(allocations)) {
+        setError('live.reviewBalance');
+        return undefined;
+      }
+      if (!sameSession(client, generation)) return undefined;
+      return applyLiveReceipt(item.transactionId, note.trim(), allocations);
+    },
+  });
+
+  async function submit(action: 'apply' | 'return') {
+    if (sending.current) return;
+    sending.current = true;
+    setError(undefined);
+    try {
+      const result = await mutate.mutateAsync(action);
+      if (result && sameSession(client, generation)) onResult({
+        id: result.transactionId,
+        shift: result.status === 'SUCCEEDED' ? result.receivedInShiftId : undefined,
+      });
+    } catch (cause) {
+      if (sameSession(client, generation)) {
+        setError(paymentErrorKey(cause));
+        onResult();
+      }
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  return <Modal opened onClose={onClose} title={t('live.caseTitle', { id: item.transactionId })}
+    closeOnClickOutside={!mutate.isPending} closeOnEscape={!mutate.isPending} withCloseButton={!mutate.isPending}>
+    <Stack>
+      <Text>{money(item.amount)} · {item.bankReference ?? '—'}</Text>
+      {error && <Alert color="yellow">{t(error)}</Alert>}
+      {allocations ? <>
+        <Text fw={600}>{t('live.applyTo', { order: order.orderCode })}</Text>
+        {allocations.map((allocation) => <Text size="sm" key={`o${allocation.orderId}:e${allocation.eventSurchargeId}:r${allocation.roomRentalId}`}>
+          {t(allocation.orderId ? 'live.items' : allocation.eventSurchargeId ? 'live.surcharge' : 'live.room')}
+          {' #'}{allocation.orderId ?? allocation.eventSurchargeId ?? allocation.roomRentalId} · {money(allocation.amount)}
+        </Text>)}
+        <TextInput label={t('live.note')} maxLength={255} value={note} onChange={(event) => setNote(event.currentTarget.value)} />
+        <Button loading={mutate.isPending} disabled={!note.trim()} onClick={() => void submit('apply')}>{t('live.apply')}</Button>
+      </> : <Alert color="yellow">{t('live.handoff')}</Alert>}
+      {canReturn && <>
+        <TextInput label={t('live.returnReference')} maxLength={50} value={reference} onChange={(event) => setReference(event.currentTarget.value)} />
+        <Button variant="outline" loading={mutate.isPending} disabled={!reference.trim()} onClick={() => void submit('return')}>
+          {t('live.recordReturn')}
+        </Button>
+      </>}
+    </Stack>
+  </Modal>;
+}

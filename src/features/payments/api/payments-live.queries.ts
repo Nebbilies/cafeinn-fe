@@ -6,6 +6,8 @@ export const livePaymentKeys = {
   session: (generation: string) => ['private', 'payments', 'live', generation] as const,
   sources: (generation: string, orderId: number, transactionId: number | null) =>
     ['private', 'payments', 'live', generation, 'sources', orderId, transactionId] as const,
+  reconciliation: (generation: string, page: number, pageSize: number) =>
+    ['private', 'payments', 'live', generation, 'reconciliation', page, pageSize] as const,
 };
 
 export function livePaymentSourcesOptions(generation: string, orderId: number, transactionId: number | null) {

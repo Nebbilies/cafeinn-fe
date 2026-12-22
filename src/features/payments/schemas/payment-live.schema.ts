@@ -86,3 +86,24 @@ export const liveCashResultSchema = z.strictObject({
 });
 
 export type LiveCashResult = z.infer<typeof liveCashResultSchema>;
+
+const reconciliationItem = z.strictObject({
+  transactionId: id, method: z.enum(['CASH', 'BANK_TRANSFER']), amount: money.positive(),
+  bankReference: z.string().nullable(), transferContent: z.string().nullable(),
+  receivedInShiftId: id.nullable(), reconciliationNote: z.string().nullable(),
+  createdAt: instant, updatedAt: instant,
+});
+export type LiveReconciliationCase = z.infer<typeof reconciliationItem>;
+
+export const liveReconciliationListSchema = z.strictObject({
+  items: z.array(reconciliationItem),
+  pagination: z.strictObject({ page: id, pageSize: id, totalItems: money, totalPages: money }),
+});
+
+export const liveResolutionSchema = reconciliationItem.extend({
+  status: z.literal('SUCCEEDED'), receivedInShiftId: id, reconciliationNote: z.string(),
+  allocations: liveCashResultSchema.shape.transaction.shape.allocations, fullyPaidOrderIds: z.array(id),
+});
+export const liveReturnSchema = z.strictObject({
+  transactionId: id, status: z.literal('RETURNED'), returnReference: z.string(),
+});
