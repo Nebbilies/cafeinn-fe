@@ -57,7 +57,7 @@ export function useWalkInRoomRental() {
 export function useExtendRoomRental() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, expectedCheckoutAt }: { id: number; expectedCheckoutAt: string }) => extendRoomRental(id, { expectedCheckoutAt }),
+    mutationFn: ({ id, expectedCheckoutAt, reason }: { id: number; expectedCheckoutAt: string; reason?: string }) => extendRoomRental(id, { expectedCheckoutAt, reason }),
     onSuccess: (rental) => refreshAfterRental(client, rental),
     onError: (error, { id }) => refreshAfterDataError(client, error, id),
   });
@@ -66,7 +66,7 @@ export function useExtendRoomRental() {
 export function useMoveRoomRental() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, roomId }: { id: number; roomId: number }) => moveRoomRental(id, { roomId }),
+    mutationFn: ({ id, roomId, reason }: { id: number; roomId: number; reason?: string }) => moveRoomRental(id, { roomId, reason }),
     onSuccess: ({ from, to }) => refreshAfterRental(client, from, to),
     onError: (error, { id }) => {
       refreshAfterDataError(client, error, id);

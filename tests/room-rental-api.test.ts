@@ -14,6 +14,7 @@ import { getRoomSchedule } from '../src/features/room-bookings/api/staff-room-bo
 import {
   checkInRoomBooking, checkOutRoomRental, confirmRoomReady, extendRoomRental, getCheckoutPreview, getMoveOptions,
   getRoomRental, moveRoomRental, walkInRoomRental,
+  withOptionalReason,
 } from '../src/features/room-bookings/api/staff-room-rentals.api.ts';
 import { parseTime, toInstant } from '../src/features/room-bookings/room-schedule.ts';
 import { ApiError } from '../src/shared/api/api-error.ts';
@@ -141,4 +142,11 @@ test('new backend codes map to their own texts in both languages', () => {
     assert.equal(roomBookingErrorKey(new ApiError(409, code)), `roomBookings.apiErrors.${code}`);
     for (const tree of [vi, en]) assert.equal(typeof tree.roomBookings.apiErrors[code], 'string', code);
   }
+});
+
+test('D23: the reason is trimmed and left out when empty', () => {
+  assert.deepEqual(withOptionalReason({ roomId: 4, reason: '  Phòng ồn  ' }), { roomId: 4, reason: 'Phòng ồn' });
+  assert.deepEqual(withOptionalReason({ roomId: 4, reason: '   ' }), { roomId: 4 });
+  assert.deepEqual(withOptionalReason({ expectedCheckoutAt: 'x', reason: '' }), { expectedCheckoutAt: 'x' });
+  assert.deepEqual(withOptionalReason({ roomId: 4 }), { roomId: 4 });
 });

@@ -3,11 +3,17 @@ import {
   type CheckoutPreview, type MoveOptions, type MoveResult, type RoomRental,
 } from '../schemas/room-rental.schema.ts';
 import { simulateRequest } from './fixture-backend.ts';
-import type { WalkInInput } from './room-rental-store.ts';
+import type { RentalChangeReason, WalkInInput } from './room-rental-store.ts';
 
-// Rental endpoints (proposed contract in docs/study-room-check-in-out.md, permission
-// `sales.manage`). Backed by the fixture store until the backend exists; replace each body with
-// a `staffRequest` call.
+// Rental endpoints (contract in docs/study-room-check-in-out.md, permission `sales.manage`).
+// Backed by the fixture store until the backend exists; replace each body with a `staffRequest` call.
+
+/** D23: the reason is trimmed and left out when empty, in both modes. */
+export function withOptionalReason<Body extends object>(body: Body & RentalChangeReason): Body & RentalChangeReason {
+  const { reason, ...rest } = body;
+  const trimmed = reason?.trim();
+  return (trimmed ? { ...rest, reason: trimmed } : rest) as Body & RentalChangeReason;
+}
 
 /** GET /room-rentals/:id */
 export async function getRoomRental(id: number, signal?: AbortSignal): Promise<RoomRental> {
@@ -25,8 +31,9 @@ export async function walkInRoomRental(body: WalkInInput): Promise<RoomRental> {
 }
 
 /** POST /room-rentals/:id/extend */
-export async function extendRoomRental(id: number, body: { expectedCheckoutAt: string }): Promise<RoomRental> {
-  return roomRentalSchema.parse(await simulateRequest((backend) => backend.extendRental(id, body)));
+export async function extendRoomRental(id: number, body: RentalChangeReason & { expectedCheckoutAt: string }): Promise<RoomRental> {
+  const sent = withOptionalReason(body);
+  return roomRentalSchema.parse(await simulateRequest((backend) => backend.extendRental(id, sent)));
 }
 
 /** GET /room-rentals/:id/move-options */
@@ -35,8 +42,9 @@ export async function getMoveOptions(id: number, signal?: AbortSignal): Promise<
 }
 
 /** POST /room-rentals/:id/move */
-export async function moveRoomRental(id: number, body: { roomId: number }): Promise<MoveResult> {
-  return moveResultSchema.parse(await simulateRequest((backend) => backend.moveRental(id, body)));
+export async function moveRoomRental(id: number, body: RentalChangeReason & { roomId: number }): Promise<MoveResult> {
+  const sent = withOptionalReason(body);
+  return moveResultSchema.parse(await simulateRequest((backend) => backend.moveRental(id, sent)));
 }
 
 /** GET /room-rentals/:id/checkout-preview (informative only) */

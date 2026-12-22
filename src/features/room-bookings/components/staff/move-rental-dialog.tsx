@@ -3,14 +3,13 @@
 import { useState } from 'react';
 import { Button, Group, Loader, Modal, Select, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { OpenShiftLink } from '@/features/shifts';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { apiErrorCode, roomBookingErrorKey } from '../../api/room-bookings.queries';
+import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useMoveOptions } from '../../hooks/use-room-rental';
 import { useMoveRoomRental } from '../../hooks/use-room-rental-mutations';
 import { moveReasonKey } from '../../rental-view';
 import type { MoveResult, RoomRental } from '../../schemas/room-rental.schema';
-import { DetailRows, FeedbackLine } from './rental-dialog-parts';
+import { ChangeReasonField, DetailRows, FeedbackLine, ShiftClosedAction } from './rental-dialog-parts';
 
 type MoveRentalDialogProps = {
   rental: RoomRental | null;
@@ -37,6 +36,7 @@ function MoveForm({ rental, onDone }: { rental: RoomRental; onDone: (result: Mov
   const options = useMoveOptions(rental.id, true);
   const move = useMoveRoomRental();
   const [roomId, setRoomId] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
 
   if (options.isError) {
     return (
@@ -70,12 +70,13 @@ function MoveForm({ rental, onDone }: { rental: RoomRental; onDone: (result: Mov
         disabled={!anyAvailable || move.isPending} data-autofocus
       />
       {!anyAvailable && <Text size="sm" c="dimmed">{t('roomBookings.rental.move.noTargets')}</Text>}
+      <ChangeReasonField value={reason} onChange={setReason} disabled={move.isPending} />
       <FeedbackLine
         message={move.error ? t(roomBookingErrorKey(move.error)) : null}
-        action={apiErrorCode(move.error) === 'SHIFT_NOT_OPEN' && <OpenShiftLink />}
+        action={<ShiftClosedAction error={move.error} />}
       />
       <Button size="md" fullWidth loading={move.isPending} disabled={roomId === null}
-        onClick={() => roomId && move.mutate({ id: rental.id, roomId: Number(roomId) }, { onSuccess: onDone })}>
+        onClick={() => roomId && move.mutate({ id: rental.id, roomId: Number(roomId), reason }, { onSuccess: onDone })}>
         {t('roomBookings.rental.move.confirm')}
       </Button>
     </Stack>

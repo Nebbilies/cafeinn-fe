@@ -8,7 +8,7 @@ import { useCheckInRoomBooking } from '../../hooks/use-room-rental-mutations';
 import { formatTimeRange } from '../../room-schedule';
 import type { RoomBooking } from '../../schemas/room-booking.schema';
 import type { RoomRental } from '../../schemas/room-rental.schema';
-import { DetailRows, FeedbackLine } from './rental-dialog-parts';
+import { DetailRows, FeedbackLine, ShiftClosedAction } from './rental-dialog-parts';
 
 type CheckInDialogProps = {
   booking: RoomBooking | null;
@@ -45,7 +45,7 @@ function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (renta
         size="md" label={t('roomBookings.rental.checkIn.guestCount')} withAsterisk min={1} allowDecimal={false} allowNegative={false}
         value={guestCount} onChange={setGuestCount} error={valid ? undefined : t('roomBookings.rental.checkIn.guestCountInvalid')} data-autofocus
       />
-      <FeedbackLine message={checkIn.error ? t(roomBookingErrorKey(checkIn.error)) : null} />
+      <FeedbackLine message={checkIn.error ? t(roomBookingErrorKey(checkIn.error)) : null} action={<ShiftClosedAction error={checkIn.error} />} />
       <Button size="md" fullWidth loading={checkIn.isPending} disabled={!valid}
         onClick={() => valid && checkIn.mutate({ bookingId: booking.id, guestCount }, { onSuccess: onDone })}>
         {t('roomBookings.rental.checkIn.confirm')}

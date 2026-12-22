@@ -14,6 +14,8 @@ import {
 } from './room-fixture-state.ts';
 
 export type WalkInInput = { roomId: number; expectedCheckoutAt: string; contactName: string; phone: string; guestCount: number };
+/** D23: the optional reason of an extension or transfer, 1–255 characters after trimming; sent only when filled. */
+export type RentalChangeReason = { reason?: string };
 
 /**
  * In-memory stand-in for the rental endpoints (docs/study-room-check-in-out.md). It shares its
@@ -134,7 +136,7 @@ export function createRoomRentalStore(state: FixtureState) {
 
   function assertGuestCount(roomId: number, guestCount: number) {
     if (!Number.isInteger(guestCount) || guestCount < 1) throw new RoomBookingError(400, 'INVALID_INPUT');
-    if (guestCount > roomById(roomId)!.capacity) throw new RoomBookingError(400, 'CAPACITY_EXCEEDED');
+    if (guestCount > roomById(roomId)!.capacity) throw new RoomBookingError(409, 'ROOM_CAPACITY_EXCEEDED');
   }
 
   /** R6: today, inside opening hours, on the 30-minute grid and after the current time. */
@@ -248,6 +250,11 @@ export function createRoomRentalStore(state: FixtureState) {
    * BL-063 S13: a new order belongs to the shift that creates it. A charge that joins the rental's
    * open order needs no shift, so a guest can always leave with an existing order.
    */
+  /** D22: check-in and walk-in need an open shift, as on the backend (UC-034 precondition). */
+  function assertShiftOpen() {
+    if (!state.shift.isOpen()) throw new RoomBookingError(409, 'SHIFT_NOT_OPEN');
+  }
+
   function assertShiftForNewOrder(rental: FixtureRental) {
     if (!reusable(orders.find((item) => item.id === rental.orderId)) && !state.shift.isOpen()) throw new RoomBookingError(409, 'SHIFT_NOT_OPEN');
   }
@@ -271,6 +278,7 @@ export function createRoomRentalStore(state: FixtureState) {
 
     /** R2: check in a held booking inside its window. */
     checkIn(bookingId: number, { guestCount }: { guestCount: number }): RoomRental {
+      assertShiftOpen();
       expireHolds();
       const booking = state.bookings.find((item) => item.id === bookingId);
       if (!booking) throw new RoomBookingError(404, 'BOOKING_NOT_FOUND');
@@ -287,6 +295,7 @@ export function createRoomRentalStore(state: FixtureState) {
 
     /** R6/R7: a guest without a booking takes a free room from now. */
     walkIn(input: WalkInInput): RoomRental {
+      assertShiftOpen();
       expireHolds();
       const parsed = bookingContactSchema({ channel: 'STAFF_ASSISTED', maxGuests: 255 }).safeParse({ ...input, email: '' });
       if (!parsed.success) throw new RoomBookingError(400, 'INVALID_INPUT');
@@ -302,8 +311,8 @@ export function createRoomRentalStore(state: FixtureState) {
       }));
     },
 
-    /** R9/R10: a new absolute expected checkout; no money changes before checkout. */
-    extendRental(id: number, { expectedCheckoutAt }: { expectedCheckoutAt: string }): RoomRental {
+    /** R9/R10: a new absolute expected checkout; no money changes before checkout. The reason (D23) is not stored. */
+    extendRental(id: number, { expectedCheckoutAt }: RentalChangeReason & { expectedCheckoutAt: string }): RoomRental {
       const rental = findInUse(id);
       const target = Date.parse(expectedCheckoutAt);
       if (!isExtensionTarget(rental, target)) throw new RoomBookingError(400, 'INVALID_EXTENSION');
@@ -324,7 +333,7 @@ export function createRoomRentalStore(state: FixtureState) {
      * R11/R12: end the old rental (no minimum) and continue in the new room on the same order.
      * Every check runs before the first write, so a rejected transfer changes nothing.
      */
-    moveRental(id: number, { roomId }: { roomId: number }): MoveResult {
+    moveRental(id: number, { roomId }: RentalChangeReason & { roomId: number }): MoveResult {
       const rental = findInUse(id);
       if (roomId === rental.roomId) throw new RoomBookingError(400, 'INVALID_INPUT');
       const now = time();

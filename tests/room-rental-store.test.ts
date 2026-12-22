@@ -84,7 +84,7 @@ test('check-in accepts more guests than booked up to the room capacity', () => {
   const { rentals } = setup('14:00', { bookings: [heldBooking()] });
   rejects(() => rentals.checkIn(1, { guestCount: 0 }), 'INVALID_INPUT');
   rejects(() => rentals.checkIn(1, { guestCount: 1.5 }), 'INVALID_INPUT');
-  rejects(() => rentals.checkIn(1, { guestCount: 7 }), 'CAPACITY_EXCEEDED'); // P01 holds 6
+  rejects(() => rentals.checkIn(1, { guestCount: 7 }), 'ROOM_CAPACITY_EXCEEDED'); // P01 holds 6; the backend's code (B8)
   assert.equal(rentals.checkIn(1, { guestCount: 6 }).guestCount, 6);
 });
 
@@ -161,7 +161,7 @@ test('walk-in rejects bad end times, busy rooms and too many guests', () => {
   rejects(() => rentals.walkIn({ ...walkIn, roomId: 2, expectedCheckoutAt: at('11:00') }), 'ROOM_OCCUPIED');
   rejects(() => rentals.walkIn({ ...walkIn, roomId: 3, expectedCheckoutAt: at('11:00') }), 'ROOM_UNAVAILABLE');
   rejects(() => rentals.walkIn({ ...walkIn, roomId: 99, expectedCheckoutAt: at('11:00') }), 'ROOM_UNAVAILABLE');
-  rejects(() => rentals.walkIn({ ...walkIn, guestCount: 5, expectedCheckoutAt: at('11:00') }), 'CAPACITY_EXCEEDED');
+  rejects(() => rentals.walkIn({ ...walkIn, guestCount: 5, expectedCheckoutAt: at('11:00') }), 'ROOM_CAPACITY_EXCEEDED');
   assert.equal(rentals.walkIn({ ...walkIn, expectedCheckoutAt: at('11:00') }).expectedCheckoutAt, at('11:00')); // touches the held booking
   const closed = setup('23:10');
   rejects(() => closed.rentals.walkIn({ ...walkIn, expectedCheckoutAt: at('23:30') }), 'INVALID_TIME_RANGE');
@@ -564,4 +564,22 @@ test('seeded transfers carry the remaining minimum (E12- and E13-shaped, P02 at 
   const out = late.rentals.checkOut(move.to.id);
   assert.deepEqual([move.from.billing?.billableMinutes, move.to.snapshot.minimumDurationMinutes, out.billing?.billableMinutes], [75, 0, 15]);
   assert.equal(out.order?.roomCharge, 90_000); // 75,000 + 15,000
+});
+
+test('D23: extension and transfer accept an optional reason, which the fixture does not store', () => {
+  const { rentals, set } = setup('14:00', { bookings: [heldBooking()] });
+  const rental = rentals.checkIn(1, { guestCount: 2 });
+  set('14:20');
+  const extended = rentals.extendRental(rental.id, { expectedCheckoutAt: at('16:30'), reason: 'Khách học thêm' });
+  assert.equal(extended.expectedCheckoutAt, at('16:30'));
+  assert.ok(!JSON.stringify(extended).includes('Khách học thêm'));
+  const { to } = rentals.moveRental(rental.id, { roomId: 6, reason: 'Phòng ồn' });
+  assert.equal(to.room.id, 6);
+});
+
+test('D28: confirming a completed rental again returns it unchanged', () => {
+  const { rentals } = setup('10:00', { rentals: [rentalSeed({ checkedOutAt: at('09:00'), endReason: 'CHECKED_OUT', billing: { actualMinutes: 60, billableMinutes: 60, amount: 80_000 }, orderId: 1 })], orders: [{ id: 1, rentalIds: [1], status: 'PAID', itemsAmount: 0, pendingItems: 0, paidAmount: 80_000 }] });
+  const first = rentals.confirmReady(1);
+  assert.equal(first.status, 'COMPLETED');
+  assert.deepEqual(rentals.confirmReady(1), first);
 });

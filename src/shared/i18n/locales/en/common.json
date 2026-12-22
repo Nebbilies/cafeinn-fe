@@ -1134,7 +1134,7 @@
       "MOVE_TARGET_UNAVAILABLE": "The new room can no longer take the guests. Choose another room.",
       "ROOM_NOT_READY_TO_CONFIRM": "The room cannot be confirmed ready yet.",
       "CHECKOUT_FAILED": "The checkout could not be recorded. Try again.",
-      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to create the order for the room charge.",
+      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to check guests in or to create the order for the room charge.",
       "ROOM_NOT_FOUND": "This room was not found.",
       "BOOKING_SLOT_TAKEN": "Someone just booked this time. Choose another time.",
       "CUSTOMER_BOOKING_CONFLICT": "This guest already has a booking at this time.",
@@ -1248,6 +1248,11 @@
     },
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
+      "shiftClosedLive": "Open a shift at the cashier counter, then try again.",
+      "reason": {
+        "label": "Reason (optional)",
+        "placeholder": "For example: the guests want to stay longer"
+      },
       "viewReceipt": "View receipt",
       "payNow": "Pay now",
       "overstay": "Past expected checkout",

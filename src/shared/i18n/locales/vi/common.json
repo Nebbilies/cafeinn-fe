@@ -1123,7 +1123,7 @@
       "MOVE_TARGET_UNAVAILABLE": "Phòng mới không còn nhận được khách. Chọn phòng khác.",
       "ROOM_NOT_READY_TO_CONFIRM": "Chưa thể xác nhận phòng sẵn sàng.",
       "CHECKOUT_FAILED": "Không ghi được việc trả phòng. Thử lại.",
-      "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Cần mở ca để tạo đơn cho tiền phòng.",
+      "SHIFT_NOT_OPEN": "Chưa mở ca quầy. Cần mở ca để nhận phòng hoặc tạo đơn cho tiền phòng.",
       "ROOM_NOT_FOUND": "Không tìm thấy phòng này.",
       "BOOKING_SLOT_TAKEN": "Khung giờ vừa có người đặt. Chọn khung giờ khác.",
       "CUSTOMER_BOOKING_CONFLICT": "Khách đã có lượt đặt trùng khung giờ này.",
@@ -1237,6 +1237,11 @@
     },
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
+      "shiftClosedLive": "Mở ca tại quầy thu ngân rồi thử lại.",
+      "reason": {
+        "label": "Lý do (không bắt buộc)",
+        "placeholder": "Ví dụ: khách muốn học thêm"
+      },
       "viewReceipt": "Xem biên lai",
       "payNow": "Thanh toán ngay",
       "overstay": "Quá giờ dự kiến",

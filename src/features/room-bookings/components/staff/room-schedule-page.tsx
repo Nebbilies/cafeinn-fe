@@ -37,6 +37,7 @@ import { liveRoomsEnabled } from '@/shared/config/env';
 import { rentalActionToast, walkInEstimateMinutes } from '../../rental-view';
 import { BookingActionsDialog } from './booking-actions-dialog';
 import { RoomRentalDialog } from './room-rental-dialog';
+import { ShiftClosedAction } from './rental-dialog-parts';
 import { ContactsPanel } from './contacts-panel';
 import classes from './staff.module.css';
 
@@ -265,6 +266,7 @@ export function RoomSchedulePage() {
           const error = dialog === 'walkIn' ? walkIn.error : createBooking.error;
           return error ? t(roomBookingErrorKey(error)) : null;
         })()}
+        errorAction={dialog === 'walkIn' && <ShiftClosedAction error={walkIn.error} />}
         onClose={() => setDialog(null)}
         onSubmit={dialog === 'walkIn' ? submitWalkIn : submitBooking}
       />

@@ -1,8 +1,11 @@
 'use client';
 
 import { Fragment, useId, type ReactNode } from 'react';
-import { Button, Group, Stack, Text, type ButtonProps } from '@mantine/core';
+import { Button, Group, Stack, Text, Textarea, type ButtonProps } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { OpenShiftLink } from '@/features/shifts';
+import { liveRoomsEnabled } from '@/shared/config/env';
+import { apiErrorCode } from '../../api/room-bookings.queries';
 import { splitDialogButtons } from '../../rental-view';
 import classes from '../room-booking.module.css';
 
@@ -69,6 +72,27 @@ export function DialogRoomTitle({ room }: { room: { code: string; name: string }
 /** D9 message line of the sub-dialogs: empty by default, API errors only, with the link that resolves one. */
 export function FeedbackLine({ message, action }: { message: string | null; action?: ReactNode }) {
   return <Text size="sm" c="var(--cafe-status-error)" role="alert" mih="1.25rem">{message}{action && <> {action}</>}</Text>;
+}
+
+/**
+ * What resolves `SHIFT_NOT_OPEN` (D22): the fixture's "Mở ca" link, or, while the backend serves rooms, a
+ * note to open the shift at the counter (the shift screen still runs on the fixture). Nothing for other errors.
+ */
+export function ShiftClosedAction({ error }: { error: unknown }) {
+  const { t } = useTranslation();
+  if (apiErrorCode(error) !== 'SHIFT_NOT_OPEN') return null;
+  return liveRoomsEnabled ? <Text span size="sm" c="dimmed">{t('roomBookings.rental.shiftClosedLive')}</Text> : <OpenShiftLink />;
+}
+
+/** D23: optional reason of an extension or transfer, at most 255 characters; an empty one is not sent. */
+export function ChangeReasonField({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <Textarea
+      size="md" label={t('roomBookings.rental.reason.label')} placeholder={t('roomBookings.rental.reason.placeholder')}
+      autosize minRows={2} maxRows={4} maxLength={255} value={value} disabled={disabled} onChange={(event) => onChange(event.currentTarget.value)}
+    />
+  );
 }
 
 export function DetailRows({ rows }: { rows: [label: string, value: ReactNode][] }) {
