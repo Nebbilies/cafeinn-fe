@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
-// Rental DTOs follow the proposed contract in docs/study-room-check-in-out.md. API functions
-// parse responses with them so a contract drift fails at the boundary instead of inside components.
+// Rental DTOs follow the contract in docs/study-room-check-in-out.md, served by the backend and the fixture
+// alike. API functions parse responses with them so a contract drift fails at the boundary instead of inside
+// components. Live answers pass through `room-rentals.adapter.ts` first (N4). `PAY` and
+// `ORDER_CANCELLATION_PENDING` come only from the fixture; the backend sends a subset of these enums.
 
 const isoInstant = z.iso.datetime({ offset: true });
 const money = z.number().int().nonnegative();

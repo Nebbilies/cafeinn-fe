@@ -1128,7 +1128,11 @@
       "BOOKING_SLOT_TAKEN": "Khung giờ vừa có người đặt. Chọn khung giờ khác.",
       "CUSTOMER_BOOKING_CONFLICT": "Khách đã có lượt đặt trùng khung giờ này.",
       "ROOM_CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
-      "BOOKING_CONFLICT": "Hệ thống đang bận, thử lại."
+      "BOOKING_CONFLICT": "Hệ thống đang bận, thử lại.",
+      "RENTAL_TRANSFER_CHANGED": "Lượt thuê vừa thay đổi. Xem lại rồi thử lại.",
+      "ROOM_POLICY_INVALID": "Cấu hình giá phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên.",
+      "BOOKING_POLICY_INVALID": "Cấu hình đặt phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên.",
+      "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này."
     },
     "staff": {
       "scheduleTitle": "Lịch phòng học",

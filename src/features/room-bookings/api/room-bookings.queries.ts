@@ -87,7 +87,7 @@ export function roomBookingDetailQueryOptions(id: number) {
 const knownErrorCodes = new Set([
   // Backend codes of bookings (B8, B9)
   'ROOM_UNAVAILABLE', 'ROOM_NOT_FOUND', 'BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED', 'BOOKING_CONFLICT',
-  // The rental flow (BL-057) keeps its own fixture codes until it is integrated
+  // Rental codes that the backend shares with the fixture (BL-057); CAPACITY_EXCEEDED stays a transfer reason
   'SLOT_CONFLICT', 'CAPACITY_EXCEEDED', 'INVALID_TIME_RANGE',
   // Guest verification and management (K1–K8)
   'VERIFICATION_INVALID', 'VERIFICATION_EXPIRED', 'BOOKING_ACCESS_REQUIRED', 'RATE_LIMITED', 'ORIGIN_REJECTED',
@@ -95,12 +95,14 @@ const knownErrorCodes = new Set([
   // BL-057 rentals
   'CHECK_IN_NOT_ALLOWED', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_FOUND', 'RENTAL_NOT_IN_USE', 'INVALID_EXTENSION',
   'MOVE_TARGET_UNAVAILABLE', 'ROOM_NOT_READY_TO_CONFIRM', 'CHECKOUT_FAILED',
-  // BL-063: checkout or transfer needs a new order
+  // BL-063: checkout or transfer needs a new order; since D22 also check-in and walk-in
   'SHIFT_NOT_OPEN',
+  // Live rentals (N9, M5): a transfer chain that moved underneath, a misconfigured policy, a missing permission
+  'RENTAL_TRANSFER_CHANGED', 'ROOM_POLICY_INVALID', 'BOOKING_POLICY_INVALID', 'FORBIDDEN',
 ]);
 
 /** Rental errors that mean the data changed underneath: refresh the rental and the schedule. */
-export const rentalDataErrorCodes = new Set(['SLOT_CONFLICT', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_IN_USE', 'MOVE_TARGET_UNAVAILABLE', 'CHECK_IN_NOT_ALLOWED']);
+export const rentalDataErrorCodes = new Set(['SLOT_CONFLICT', 'ROOM_OCCUPIED', 'ROOM_NOT_READY', 'RENTAL_NOT_IN_USE', 'MOVE_TARGET_UNAVAILABLE', 'CHECK_IN_NOT_ALLOWED', 'RENTAL_TRANSFER_CHANGED']);
 
 /** Errors that mean the chosen slot is no longer bookable: the guest must pick again. */
 export const slotErrorCodes = new Set(['ROOM_UNAVAILABLE', 'ROOM_NOT_FOUND', 'BOOKING_SLOT_TAKEN', 'CUSTOMER_BOOKING_CONFLICT', 'ROOM_CAPACITY_EXCEEDED']);
@@ -119,16 +121,20 @@ export function apiErrorCode(error: unknown): string | null {
   return error instanceof ApiError ? error.code : null;
 }
 
+/** A field of the error's details: the backend's `error` object, or the fixture's details (N9). */
+function errorDetail(error: unknown, field: string): unknown {
+  if (!(error instanceof ApiError) || typeof error.details !== 'object' || error.details === null) return undefined;
+  return (error.details as Record<string, unknown>)[field];
+}
+
 /** Why a transfer target was refused (`MOVE_TARGET_UNAVAILABLE`), when the error reports it. */
 export function errorMoveReason(error: unknown): MoveTargetReason | null {
-  if (!(error instanceof ApiError) || !('reason' in error)) return null;
-  const parsed = moveTargetReasonSchema.safeParse(error.reason);
+  const parsed = moveTargetReasonSchema.safeParse(errorDetail(error, 'reason'));
   return parsed.success ? parsed.data : null;
 }
 
 /** Blockers reported with `ROOM_NOT_READY_TO_CONFIRM`; empty when the error carries none. */
 export function errorReadyBlockers(error: unknown): ReadyBlocker[] {
-  if (!(error instanceof ApiError) || !('readyBlockers' in error)) return [];
-  const parsed = readyBlockerSchema.array().safeParse(error.readyBlockers);
+  const parsed = readyBlockerSchema.array().safeParse(errorDetail(error, 'readyBlockers'));
   return parsed.success ? parsed.data : [];
 }

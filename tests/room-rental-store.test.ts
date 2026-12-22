@@ -216,7 +216,7 @@ test('check-in close to closing time keeps Vietnam dates on a UTC−8 device', (
 
 function rejectsWith(action: () => unknown, code: string, details: Record<string, unknown>) {
   assert.throws(action, (error: unknown) => error instanceof RoomBookingError && error.code === code
-    && Object.entries(details).every(([key, value]) => assert.deepEqual((error as unknown as Record<string, unknown>)[key], value) === undefined));
+    && Object.entries(details).every(([key, value]) => assert.deepEqual((error.details as Record<string, unknown>)[key], value) === undefined));
 }
 
 /** P01 booking 14:00–16:00 checked in at 14:00 with five guests; extra seed rows are added. */

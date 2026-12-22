@@ -1139,7 +1139,11 @@
       "BOOKING_SLOT_TAKEN": "Someone just booked this time. Choose another time.",
       "CUSTOMER_BOOKING_CONFLICT": "This guest already has a booking at this time.",
       "ROOM_CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
-      "BOOKING_CONFLICT": "The system is busy, try again."
+      "BOOKING_CONFLICT": "The system is busy, try again.",
+      "RENTAL_TRANSFER_CHANGED": "The rental has just changed. Review it and try again.",
+      "ROOM_POLICY_INVALID": "The room pricing settings of the system are invalid. Tell the system administrator.",
+      "BOOKING_POLICY_INVALID": "The booking settings of the system are invalid. Tell the system administrator.",
+      "FORBIDDEN": "You do not have permission to do this."
     },
     "staff": {
       "scheduleTitle": "Study room schedule",
