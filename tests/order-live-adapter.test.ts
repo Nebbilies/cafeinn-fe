@@ -38,7 +38,7 @@ test('an order with items, a surcharge and a room charge maps to the POS order',
   assert.equal(mapped.items[0].minQuantity, 1);
   assert.equal(mapped.items[0].refundHeldQuantity, 0);
   assert.equal(mapped.items[0].refundedQuantity, 0);
-  assert.deepEqual(mapped.allowedActions, ['ADD_ITEMS']);
+  assert.deepEqual(mapped.allowedActions, ['ADD_ITEMS', 'PAY']);
   assert.deepEqual(mapped.cancelBlockers, []);
 });
 
@@ -77,7 +77,7 @@ test('payment state and allowed actions follow the order status', () => {
   assert.equal(mapLiveOrder(order()).paymentState, 'UNPAID');
   assert.equal(mapLiveOrder(order({ status: 'PAID', paidAmount: 160000, dueAmount: 0 })).paymentState, 'PAID');
   assert.equal(mapLiveOrder(order({ status: 'CANCELLED' })).paymentState, 'CANCELLED');
-  assert.deepEqual(liveAllowedActions('OPEN'), ['ADD_ITEMS']);
+  assert.deepEqual(liveAllowedActions('OPEN'), ['ADD_ITEMS', 'PAY']);
   assert.deepEqual(liveAllowedActions('PAID'), []);
   assert.deepEqual(liveAllowedActions('CANCELLED'), []);
 });

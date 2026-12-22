@@ -4,7 +4,7 @@ import { useState, type Dispatch, type MouseEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { paymentPath } from '@/features/payments';
+import { livePaymentPath, paymentPath } from '@/features/payments';
 import { PortalPageHeader } from '@/features/portal';
 import { shiftsRoute } from '@/features/shifts';
 import { liveOrdersEnabled, liveRoomsEnabled } from '@/shared/config/env';
@@ -103,7 +103,8 @@ export function PosPage({
   /** The cart's "Thanh toán" / "Mở màn thanh toán" and "Xem biên lai": the draft would be lost, so ask first (R1). */
   const leave = (item: Order, target: PosExitTarget) => {
     const step = posExit({ target, order: item, draftLines: draft.lines.length, confirming: confirmingDraft });
-    const href = paymentPath(item.id, 'pos', target === 'receipt', boardFilters);
+    const href = liveOrdersEnabled ? livePaymentPath(item.id, 'pos', undefined, boardFilters)
+      : paymentPath(item.id, 'pos', target === 'receipt', boardFilters);
     if (step === 'go') router.push(href);
     else if (step === 'ask') setLeaving(href);
   };

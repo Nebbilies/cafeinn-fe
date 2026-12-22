@@ -19,7 +19,7 @@ import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
 import { usePaymentSummary } from '../hooks/use-payment-summary';
 import {
-  effectiveMethod, followSummary, handoverPaymentState, noWatch, observePayment, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath,
+  effectiveMethod, followSummary, handoverPaymentState, livePaymentSourceAllowed, noWatch, observePayment, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath,
   type PaymentEntry,
 } from '../payment-view';
 import type { Payment, PaymentDetail, PaymentMethod, PaymentSummary } from '../schemas/payment.schema';
@@ -53,10 +53,13 @@ export function PaymentPage() {
   }
   // Navigation between handover links for the same order must also reset the initial selection.
   const screenKey = `${entry.orderId}:${entry.paymentId === undefined ? 'order' : entry.paymentId}`;
-  if (params.get('source') === 'live') {
-    return (entry.from === 'rental' ? liveRoomsEnabled : liveOrdersEnabled)
+  if (entry.source === 'live') {
+    return livePaymentSourceAllowed(entry, liveRoomsEnabled, liveOrdersEnabled)
       ? <LivePaymentPage key={screenKey} entry={entry} />
       : <Button component={Link} href="/portal/sales">{t('backToPos')}</Button>;
+  }
+  if (!entry.source && (liveOrdersEnabled || liveRoomsEnabled)) {
+    return <Button component={Link} href="/portal/sales">{t('backToPos')}</Button>;
   }
   return <PaymentScreen key={screenKey} entry={entry} />;
 }

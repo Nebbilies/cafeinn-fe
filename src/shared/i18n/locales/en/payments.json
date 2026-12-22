@@ -1,5 +1,6 @@
 {
   "live": {
+    "backToRental": "Back to rental",
     "caseTitle": "Collection #{{id}}",
     "applyTo": "Apply the receipt to {{order}}",
     "items": "Order items",

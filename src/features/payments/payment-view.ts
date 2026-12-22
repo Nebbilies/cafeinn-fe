@@ -14,7 +14,10 @@ import type {
 /** Where BH05 was opened from; it only chooses the "Quay lại" target and adds no server state. */
 export const paymentOrigins = ['pos', 'rental', 'preparation', 'table-orders'] as const;
 export type PaymentOrigin = (typeof paymentOrigins)[number];
-export type PaymentEntry = { orderId: number; receipt: boolean; from: PaymentOrigin | null; boardFilters?: TableBoardFilters; paymentId?: number | null };
+export type PaymentEntry = {
+  orderId: number; receipt: boolean; from: PaymentOrigin | null; boardFilters?: TableBoardFilters;
+  paymentId?: number | null; source?: 'fixture' | 'live'; rentalId?: number; transactionId?: number;
+};
 
 export const paymentRoute = '/portal/sales/payment';
 
@@ -23,7 +26,18 @@ export function paymentPath(orderId: number, from?: PaymentOrigin, receipt = fal
   const params = new URLSearchParams({ order: String(orderId) });
   if (from) params.set('from', from);
   if (receipt) params.set('receipt', '1');
+  if (liveRoomsEnabled || liveOrdersEnabled) params.set('source', 'fixture');
   return withTableBoardFilters(`${paymentRoute}?${params.toString()}`, boardFilters);
+}
+
+export function livePaymentPath(orderId: number, from: 'pos' | 'rental', rentalId?: number, boardFilters?: TableBoardFilters) {
+  const params = new URLSearchParams({ order: String(orderId), from, source: 'live' });
+  if (rentalId !== undefined) params.set('rental', String(rentalId));
+  return withTableBoardFilters(`${paymentRoute}?${params.toString()}`, boardFilters);
+}
+
+export function livePaymentSourceAllowed(entry: PaymentEntry, liveRooms: boolean, liveOrders: boolean) {
+  return entry.source === 'live' && (entry.from === 'rental' ? liveRooms && entry.rentalId !== undefined : liveOrders);
 }
 
 /** The order is required; a handover link may select a collection with paymentId. */
@@ -33,9 +47,16 @@ export function parsePaymentEntry(params: { get(name: string): string | null }):
   const from = params.get('from');
   const boardFilters = tableBoardFilters(params);
   const paymentId = params.get('paymentId');
+  const source = params.get('source');
+  if (source !== null && source !== 'fixture' && source !== 'live') return null;
+  const rentalId = parsePositiveId(params.get('rental'));
+  const transactionId = parsePositiveId(params.get('transactionId'));
   return {
     orderId, receipt: params.get('receipt') === '1', from: paymentOrigins.includes(from as PaymentOrigin) ? from as PaymentOrigin : null,
     ...(paymentId === null ? {} : { paymentId: parsePositiveId(paymentId) }),
+    ...(source === null ? {} : { source }),
+    ...(rentalId === null ? {} : { rentalId }),
+    ...(transactionId === null ? {} : { transactionId }),
     ...(from === 'table-orders' || withTableBoardFilters(paymentRoute, boardFilters) !== paymentRoute ? { boardFilters } : {}),
   };
 }

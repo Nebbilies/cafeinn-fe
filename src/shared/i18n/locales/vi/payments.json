@@ -1,5 +1,6 @@
 {
   "live": {
+    "backToRental": "Quay lại lượt thuê",
     "caseTitle": "Khoản thu #{{id}}",
     "applyTo": "Phân bổ khoản thu vào {{order}}",
     "items": "Tiền món",

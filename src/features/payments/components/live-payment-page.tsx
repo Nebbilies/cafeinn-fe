@@ -7,7 +7,9 @@ import { Alert, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/co
 import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '../../auth/api/auth.api';
 import { orderKeys, preparationKeys } from '../../orders';
-import { roomRentalKeys } from '../../room-bookings';
+import { roomBookingKeys, roomRentalKeys } from '../../room-bookings';
+import { useRoomRental } from '../../room-bookings/hooks/use-room-rental';
+import { tableBoardPath } from '../../orders/table-sales-navigation';
 import { readLiveCurrentShift } from '../../shifts/api/current-shift-live.api';
 import { PortalPageHeader } from '../../portal';
 import { ApiError } from '@/shared/api/api-error';
@@ -56,8 +58,18 @@ function save(key: string, value: string | null) {
 }
 
 export function LivePaymentPage({ entry }: { entry: PaymentEntry }) {
+  const { t } = useTranslation('payments');
   const session = useQuery(sessionQuery).data;
+  const rental = useRoomRental(entry.from === 'rental' ? entry.rentalId ?? null : null);
   if (!session?.permissions.includes('sales.manage')) return null;
+  if (entry.from === 'rental' && rental.isPending) return <Text>{t('live.loading')}</Text>;
+  if (entry.from === 'rental' && (rental.isError || rental.data?.order?.id !== entry.orderId ||
+    rental.data?.status !== 'CHECKED_OUT')) {
+    return <Stack>
+      <Alert color="yellow">{t('invalidLink')}</Alert>
+      <Button component={Link} href={tableBoardPath(entry.boardFilters)}>{t('backToPos')}</Button>
+    </Stack>;
+  }
   return <LiveCashScreen key={session.sessionGeneration} entry={entry} generation={session.sessionGeneration}
     storageScope={session.sessionId ?? session.loginMarker ?? session.sessionGeneration} />;
 }
@@ -70,7 +82,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const key = `cafeinn.live-cash.${storageScope}.${orderId}`;
   const watchKey = `cafeinn.live-qr.${storageScope}.${orderId}`;
   const operationKey = watchKey + '.request';
-  const [watch, setWatch] = useState<number | null>(() => Number(readSaved(watchKey)) || null);
+  const [watch, setWatch] = useState<number | null>(() => entry.transactionId ?? (Number(readSaved(watchKey)) || null));
   const [qrRequest, setQrRequest] = useState<string | null>(() => readSaved(operationKey));
   const query = useLivePayment(orderId, watch);
   const write = useMutation({ mutationFn: ({ body }: CashAttempt) => collectLiveCash(orderId, body), retry: false });
@@ -109,6 +121,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     void client.invalidateQueries({ queryKey: orderKeys.all });
     void client.invalidateQueries({ queryKey: preparationKeys.all });
     void client.invalidateQueries({ queryKey: roomRentalKeys.all });
+    void client.invalidateQueries({ queryKey: roomBookingKeys.schedule });
+    void client.invalidateQueries({ queryKey: roomBookingKeys.bookings });
+    void client.invalidateQueries({ queryKey: roomBookingKeys.availability });
   }, [client, generation, terminal]);
 
   function retain(value: CashAttempt | null) {
@@ -126,6 +141,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     void client.invalidateQueries({ queryKey: orderKeys.all });
     void client.invalidateQueries({ queryKey: preparationKeys.all });
     void client.invalidateQueries({ queryKey: roomRentalKeys.all });
+    void client.invalidateQueries({ queryKey: roomBookingKeys.schedule });
+    void client.invalidateQueries({ queryKey: roomBookingKeys.bookings });
+    void client.invalidateQueries({ queryKey: roomBookingKeys.availability });
   }
 
   function show(value: LiveCashResult, shiftId: number) {
@@ -231,6 +249,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     !needsReconciliation && !attempt && !result && !entry.receipt && !query.isError;
   const permissions = client.getQueryData(sessionQuery.queryKey)?.permissions ?? [];
   const canReconcile = permissions.includes('refunds.approve');
+  const back = entry.from === 'rental' && entry.rentalId
+    ? `/portal/study-room-bookings?rental=${entry.rentalId}`
+    : tableBoardPath(entry.boardFilters);
   return (
     <>
       <PortalPageHeader title={data?.orderCode ?? t('pageTitle')} />
@@ -277,7 +298,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
               {t('display.open')}
             </Button>
             <Button variant="subtle" onClick={() => void query.refetch()}>{t('live.refresh')}</Button>
-            <Button component={Link} href="/portal/sales" variant="default">{t('backToPos')}</Button>
+            <Button component={Link} href={back} variant="default">{t(entry.from === 'rental' ? 'live.backToRental' : 'backToPos')}</Button>
           </Group>
         </Stack>
       </Paper>

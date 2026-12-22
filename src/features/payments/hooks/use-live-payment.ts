@@ -9,7 +9,7 @@ export function useLivePayment(orderId: number, transactionId: number | null) {
   const generation = session?.sessionGeneration;
   return useQuery({
     ...livePaymentSourcesOptions(generation ?? '', orderId, transactionId),
-    enabled: Boolean(generation && session?.permissions.includes('sales.manage')),
+    enabled: Boolean(orderId > 0 && generation && session?.permissions.includes('sales.manage')),
     refetchInterval: (query) => {
       const state = query.state.data?.qrIntent?.status;
       if (state === 'PENDING' || (transactionId !== null && !state)) {
