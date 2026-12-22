@@ -53,3 +53,36 @@ export const livePaymentSourcesSchema = livePaymentOrderSchema.extend({
 });
 
 export type LivePaymentSources = z.infer<typeof livePaymentSourcesSchema>;
+
+const allocation = z.strictObject({
+  orderId: id.optional(),
+  eventSurchargeId: id.optional(),
+  roomRentalId: id.optional(),
+  amount: money.positive(),
+}).refine((item) => [item.orderId, item.eventSurchargeId, item.roomRentalId].filter((value) => value !== undefined).length === 1);
+
+export const liveCashInputSchema = z.strictObject({
+  requestKey: z.string().min(1).max(128).refine((key) => key.trim() === key),
+  amount: money.positive(),
+  cashTendered: money.positive(),
+  allocations: z.array(allocation).min(1).max(100),
+}).refine((input) => input.allocations.reduce((sum, item) => sum + item.amount, 0) === input.amount);
+
+export type LiveCashInput = z.infer<typeof liveCashInputSchema>;
+
+export const liveCashResultSchema = z.strictObject({
+  transactionId: id,
+  transaction: z.strictObject({
+    id, kind: z.literal('COLLECTION'), method: z.literal('CASH'), status: z.literal('SUCCEEDED'),
+    amount: money.positive(), cashTendered: money.positive(), change: money, receivedInShiftId: id,
+    targetOrderId: id, requestKey: z.string(), createdAt: instant,
+    allocations: z.array(z.strictObject({
+      id, amount: money, orderId: id.nullable(), eventSurchargeId: id.nullable(), roomRentalId: id.nullable(),
+    })),
+  }),
+  change: money,
+  order: livePaymentOrderSchema,
+  replayed: z.boolean(),
+});
+
+export type LiveCashResult = z.infer<typeof liveCashResultSchema>;

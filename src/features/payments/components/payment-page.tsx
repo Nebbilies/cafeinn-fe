@@ -28,6 +28,8 @@ import { CashPaymentForm } from './cash-payment-form';
 import { PaidState } from './paid-state';
 import { PaymentResultDialog } from './payment-result-dialog';
 import { PaymentSources } from './payment-sources';
+import { LivePaymentPage } from './live-payment-page';
+import { liveOrdersEnabled, liveRoomsEnabled } from '@/shared/config/env';
 import { QrPaymentPanel } from './qr-payment-panel';
 import { ReceiptDialog, type ReceiptTarget } from './receipt-dialog';
 import { ReconcileDialog } from './reconcile-dialog';
@@ -36,7 +38,8 @@ import classes from './payments.module.css';
 /** BH05 "Thanh toán" for the order in `?order=<id>` (D13). */
 export function PaymentPage() {
   const { t } = useTranslation('payments');
-  const entry = parsePaymentEntry(useSearchParams());
+  const params = useSearchParams();
+  const entry = parsePaymentEntry(params);
   if (!entry) {
     return (
       <>
@@ -50,6 +53,11 @@ export function PaymentPage() {
   }
   // Navigation between handover links for the same order must also reset the initial selection.
   const screenKey = `${entry.orderId}:${entry.paymentId === undefined ? 'order' : entry.paymentId}`;
+  if (params.get('source') === 'live') {
+    return (entry.from === 'rental' ? liveRoomsEnabled : liveOrdersEnabled)
+      ? <LivePaymentPage key={screenKey} entry={entry} />
+      : <Button component={Link} href="/portal/sales">{t('backToPos')}</Button>;
+  }
   return <PaymentScreen key={screenKey} entry={entry} />;
 }
 

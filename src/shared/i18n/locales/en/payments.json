@@ -1,4 +1,14 @@
 {
+  "live": {
+    "loading": "Loading payment",
+    "due": "Amount due: {{amount}}",
+    "verifyReceipt": "Verify whether cash was received before collecting again. Recovery is available only while the original shift can be verified as open. Follow the cash discrepancy and order handoff procedure if the shift has changed.",
+    "recover": "Verify shift and recover collection",
+    "shiftMismatch": "The recorded shift differs from the original shift. Verify the collection before taking any more money.",
+    "reviewBalance": "The payment balance changed. Review the order before collecting.",
+    "cashResult": "Collection #{{id}} recorded in shift #{{shift}}. Change: {{change}}.",
+    "reconciliation": "This order has a collection awaiting reconciliation."
+  },
   "pageTitle": "Payment",
   "loading": "Loading…",
   "retry": "Retry",

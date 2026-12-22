@@ -1,4 +1,14 @@
 {
+  "live": {
+    "loading": "Đang tải thanh toán",
+    "due": "Còn phải thu: {{amount}}",
+    "verifyReceipt": "Xác minh khoản tiền mặt đã nhận trước khi thu tiếp. Chỉ có thể phục hồi khi xác minh được ca gốc còn mở. Nếu ca đã đổi, xử lý chênh lệch két và bàn giao đơn.",
+    "recover": "Xác minh ca và phục hồi khoản thu",
+    "shiftMismatch": "Ca ghi nhận khác ca gốc. Xác minh khoản thu trước khi nhận thêm tiền.",
+    "reviewBalance": "Số còn thu đã thay đổi. Kiểm tra lại đơn trước khi thu.",
+    "cashResult": "Khoản thu #{{id}} ghi nhận ở ca #{{shift}}. Tiền thối: {{change}}.",
+    "reconciliation": "Đơn có khoản thu cần đối soát."
+  },
   "pageTitle": "Thanh toán",
   "loading": "Đang tải…",
   "retry": "Thử lại",
