@@ -1,3 +1,4 @@
+import { liveOrdersEnabled, liveRoomsEnabled } from '../../shared/config/env.ts';
 import { parsePositiveId } from '../../shared/utils/url-id.ts';
 import { isEmailAddress } from './email-address.ts';
 import { tableBoardFilters, tableBoardPath, tableOrderPath, withTableBoardFilters, type TableBoardFilters } from '../orders/table-sales-navigation.ts';
@@ -42,20 +43,29 @@ export function parsePaymentEntry(params: { get(name: string): string | null }):
 const posPath = '/portal/sales';
 const rentalPath = (rentalId: number) => `/portal/study-room-bookings?rental=${rentalId}`;
 
-/** "Quay lại": the page BH05 came from, or the order's own context (Behavior 2). */
-export function returnPath(entry: Pick<PaymentEntry, 'from' | 'boardFilters'>, summary: Pick<PaymentSummary, 'order' | 'roomCharges'> | undefined): string {
+/**
+ * The page BH05 came from or a source-compatible sales context (Behavior 2, N16).
+ */
+export function returnPath(
+  entry: Pick<PaymentEntry, 'from' | 'boardFilters'>,
+  summary: Pick<PaymentSummary, 'order' | 'roomCharges'> | undefined,
+  liveRooms = liveRoomsEnabled,
+  liveOrders = liveOrdersEnabled,
+): string {
   if (!summary) return tableBoardPath(entry.boardFilters);
   const { order } = summary;
+  if (order.serviceType === 'STUDY_ROOM' && liveOrders) return tableBoardPath(entry.boardFilters);
   if (entry.from === 'preparation') return `/portal/preparation?order=${order.id}`;
   if (entry.from === 'table-orders' && order.serviceType === 'DINE_IN' && order.table) {
     return tableOrderPath(order.table.id, order.id, entry.boardFilters);
   }
   if (order.serviceType === 'STUDY_ROOM' && order.rental) {
     // A checked-out rental is paid from BH10; an order of a room in use belongs to the POS.
-    const checkedOut = summary.roomCharges.some((charge) => charge.rentalId === order.rental!.id);
-    return entry.from === 'rental' || (entry.from === null && checkedOut)
-      ? rentalPath(order.rental.id)
-      : withTableBoardFilters(`${posPath}?rental=${order.rental.id}`, entry.boardFilters);
+    const rentalId = order.rental.id;
+    const checkedOut = summary.roomCharges.some((charge) => charge.rentalId === rentalId);
+    return !liveRooms && (entry.from === 'rental' || (entry.from === null && checkedOut))
+      ? rentalPath(rentalId)
+      : withTableBoardFilters(`${posPath}?rental=${rentalId}`, entry.boardFilters);
   }
   if (order.serviceType === 'DINE_IN' && order.table) return withTableBoardFilters(`${posPath}?table=${order.table.id}`, entry.boardFilters);
   return withTableBoardFilters(`${posPath}?order=${order.id}`, entry.boardFilters);

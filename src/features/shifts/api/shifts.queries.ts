@@ -3,18 +3,11 @@ import { ApiError } from '../../../shared/api/api-error.ts';
 import { orderKeys } from '../../orders/index.ts';
 import { paymentKeys, sessionScopedMutation } from '../../payments/index.ts';
 import type { CloseShiftInput, OpenShiftInput } from '../schemas/shift.schema.ts';
+import { shiftKeys } from '../shift-keys.ts';
 import { ShiftError } from './shift-error.ts';
 import { closeShift, getClosingPreview, getLatestClosedShift, getOpeningPreview, openShift } from './shifts.api.ts';
 
-const all = ['private', 'cashier-shifts'] as const;
-
-export const shiftKeys = {
-  /** Also the prefix of the current shift, whose query belongs to the orders feature. */
-  all,
-  openingPreview: [...all, 'opening-preview'] as const,
-  closingPreview: (shiftId: number) => [...all, 'closing-preview', shiftId] as const,
-  latestClosed: [...all, 'latest-closed'] as const,
-};
+export { shiftKeys } from '../shift-keys.ts';
 
 /** The handover as it is when BH01 opens; confirming accepts that backlog. */
 export function openingPreviewQueryOptions() {

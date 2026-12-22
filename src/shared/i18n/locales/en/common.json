@@ -279,7 +279,8 @@
       "ROOM_CAPACITY_EXCEEDED": "A target room does not seat the guests.",
       "BOOKING_SLOT_TAKEN": "A target room already has a booking in that time.",
       "ROOM_UNAVAILABLE": "A target room no longer takes bookings.",
-      "BOOKING_POLICY_INVALID": "The booking settings of the system are invalid. Tell the system administrator."
+      "BOOKING_POLICY_INVALID": "The booking settings of the system are invalid. Tell the system administrator.",
+      "ROOM_POLICY_INVALID": "The room pricing settings of the system are invalid. Tell the system administrator."
     },
     "duration": {
       "minutes_one": "{{count}} minute",
@@ -1134,12 +1135,16 @@
       "MOVE_TARGET_UNAVAILABLE": "The new room can no longer take the guests. Choose another room.",
       "ROOM_NOT_READY_TO_CONFIRM": "The room cannot be confirmed ready yet.",
       "CHECKOUT_FAILED": "The checkout could not be recorded. Try again.",
-      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to create the order for the room charge.",
+      "SHIFT_NOT_OPEN": "No cashier shift is open. Open one to check guests in or to create the order for the room charge.",
       "ROOM_NOT_FOUND": "This room was not found.",
       "BOOKING_SLOT_TAKEN": "Someone just booked this time. Choose another time.",
       "CUSTOMER_BOOKING_CONFLICT": "This guest already has a booking at this time.",
       "ROOM_CAPACITY_EXCEEDED": "The guest count exceeds the room capacity.",
-      "BOOKING_CONFLICT": "The system is busy, try again."
+      "BOOKING_CONFLICT": "The system is busy, try again.",
+      "RENTAL_TRANSFER_CHANGED": "The rental has just changed. Review it and try again.",
+      "ROOM_POLICY_INVALID": "The room pricing settings of the system are invalid. Tell the system administrator.",
+      "BOOKING_POLICY_INVALID": "The booking settings of the system are invalid. Tell the system administrator.",
+      "FORBIDDEN": "You do not have permission to do this."
     },
     "staff": {
       "scheduleTitle": "Study room schedule",
@@ -1152,7 +1157,6 @@
       "actionsTitle": "Rental details",
       "markNoShow": "Mark as no-show",
       "noActions": "No actions are available for this booking.",
-      "checkInUnavailable": "Check-in is not available yet on the live system. You can still cancel the booking or mark it as a no-show.",
       "outsideWindow": "Bookings are only accepted from today through the next 6 days.",
       "heldBlock": "{{code}} · {{name}} · {{time}}. Open details"
     },
@@ -1244,6 +1248,12 @@
     },
     "rental": {
       "disabledReason": "{{action}}: {{reason}}",
+      "shiftClosedLive": "Open a shift at the cashier counter, then try again.",
+      "unknownOutcome": "The outcome is unknown. A refresh was requested. Check the current state before trying again.",
+      "reason": {
+        "label": "Reason (optional)",
+        "placeholder": "For example: the guests want to stay longer"
+      },
       "viewReceipt": "View receipt",
       "payNow": "Pay now",
       "overstay": "Past expected checkout",
@@ -1252,15 +1262,15 @@
         "submit": "Check in",
         "action": "Check in",
         "onlyWalkIn": "A time range starting now can only be used for walk-in check-in.",
-        "toast": "Walk-in checked in · {{room}}"
+        "toast": "Walk-in checked into room {{room}}"
       },
       "notReady": "Room not ready",
       "backToSchedule": "Back to schedule",
       "status": {
         "IN_USE": "In use",
-        "CHECKED_OUT_UNPAID": "Checked out · Awaiting payment",
-        "CHECKED_OUT_PAID": "Paid · Awaiting readiness",
-        "MOVED": "Moved · Awaiting readiness",
+        "CHECKED_OUT_UNPAID": "Awaiting payment",
+        "CHECKED_OUT_PAID": "Paid",
+        "MOVED": "Moved",
         "COMPLETED": "Completed"
       },
       "fields": {
@@ -1273,7 +1283,15 @@
         "itemsAmount": "Items",
         "paidAmount": "Paid",
         "total": "Total",
-        "snapshot": "Locked rate {{rate}} / hour · Minimum {{minimum}} min · Rounded to {{block}} min",
+        "bookingSection": "Booking and contact",
+        "chargesSection": "Charges",
+        "minimumDuration": "Minimum duration",
+        "roundingBlock": "Rounding interval",
+        "thisRentalCharge": "This rental",
+        "actualDuration": "Actual duration",
+        "billableDuration": "Billable duration",
+        "minutes_one": "{{count}} minute",
+        "minutes_other": "{{count}} minutes",
         "billing": "{{billable}} billable min · actual {{actual}} min",
         "billingPart": "This rental {{amount}} · {{billable}} billable min · actual {{actual}} min",
         "movedTo": "Moved to another rental"
@@ -1284,6 +1302,7 @@
         "extend": "Extend",
         "move": "Move room",
         "checkOut": "Check out and pay",
+        "checkOutLive": "Check out",
         "pay": "Pay",
         "confirmReady": "Confirm room ready"
       },
@@ -1291,7 +1310,7 @@
         "title": "Check in",
         "guestCount": "Actual guests",
         "confirm": "Confirm check-in",
-        "toast": "Checked in · {{room}}",
+        "toast": "Checked into room {{room}}",
         "guestCountInvalid": "Enter at least 1 guest, within the room capacity."
       },
       "extend": {
@@ -1309,6 +1328,11 @@
         "pick": "Choose a room",
         "currentCharge": "Current room charge (estimate)",
         "confirm": "Confirm move",
+        "unknownTitle": "Room move outcome unknown",
+        "unknownBody": "A refresh was requested. Check the room schedule before trying again.",
+        "sourceRoom": "Room before move",
+        "selectedRoom": "Selected room",
+        "viewSchedule": "Check room schedule",
         "noTargets": "No room can take the guests right now.",
         "option": "{{code}} · {{name}} · {{capacity}} guests",
         "unavailableOption": "{{code}} · {{name}} · {{reason}}",
@@ -1327,9 +1351,11 @@
         "roomCharge": "Room charge · Rounded to {{block}} min",
         "total": "Total",
         "confirm": "Confirm checkout and pay",
+        "confirmLive": "Confirm checkout",
         "previewNote": "Estimated amount. The system records the time of confirmation.",
         "resultNote": "The room charge was added to order {{order}}.",
-        "toast": "Checked out · {{room}}"
+        "toast": "Checked out of room {{room}}",
+        "unpaidToast": "Checked out of room {{room}}. Payment is still due."
       },
       "readyToast": "Room {{room}} is ready"
     },

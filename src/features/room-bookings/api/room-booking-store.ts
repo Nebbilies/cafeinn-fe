@@ -30,16 +30,14 @@ type RoomBookingErrorDetails = { reason?: MoveTargetReason; readyBlockers?: Read
 
 /**
  * API error carrying the stable code. `reason` accompanies `MOVE_TARGET_UNAVAILABLE` and
- * `readyBlockers` `ROOM_NOT_READY_TO_CONFIRM`.
+ * `readyBlockers` `ROOM_NOT_READY_TO_CONFIRM`; both sit in `details`, where the HTTP client puts the
+ * backend's error object, so one reader serves both modes (N9).
  */
 export class RoomBookingError extends ApiError {
-  readonly reason?: MoveTargetReason;
-  readonly readyBlockers?: ReadyBlocker[];
+  declare readonly details: RoomBookingErrorDetails;
 
   constructor(status: number, code: string, details: RoomBookingErrorDetails = {}) {
-    super(status, code);
-    this.reason = details.reason;
-    this.readyBlockers = details.readyBlockers;
+    super(status, code, details);
   }
 }
 

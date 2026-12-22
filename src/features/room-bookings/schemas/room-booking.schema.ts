@@ -66,8 +66,8 @@ export const roomAvailabilitySchema = z.object({
 });
 
 /**
- * A stay that occupies a room on the staff calendar. The backend sends `HELD` and `IN_USE`;
- * `AWAITING_READY` (checked out, room not confirmed ready) exists only in the fixture (BL-057).
+ * A stay that occupies a room on the staff calendar: `HELD`, `IN_USE`, or `AWAITING_READY` (checked out, room
+ * not confirmed ready). Rentals carry `rentalId`; a walk-in has no booking id or code, which are omitted (N8).
  */
 export const busyIntervalSchema = z.object({
   kind: z.enum(['BOOKING', 'RENTAL']),
@@ -89,7 +89,7 @@ export const roomScheduleSchema = z.object({
 
 /**
  * Staff booking (`GET /bookings`, `GET /bookings/:id`): flat room fields and the derived code, no price (B2).
- * `checkInBlocker` and `rental` exist only in the fixture (BL-057); the backend does not send them yet.
+ * `checkInBlocker` and `rental` come with every staff booking (N6); they stay optional for older answers.
  */
 export const roomBookingSchema = z.object({
   id: z.number().int(),
@@ -103,7 +103,7 @@ export const roomBookingSchema = z.object({
   channel: bookingChannelSchema,
   guestCount: z.number().int().positive(),
   status: roomBookingStatusSchema,
-  /** `CANCEL` and `MARK_NO_SHOW` from the backend; the fixture adds `CHECK_IN` (BL-057). The client never derives eligibility (B3). */
+  /** `CHECK_IN`, `CANCEL` and `MARK_NO_SHOW` as the server allows them. The client never derives eligibility (B3). */
   allowedActions: z.array(bookingActionSchema),
   expectedCheckinAt: isoInstant,
   expectedCheckoutAt: isoInstant,
@@ -118,6 +118,7 @@ export const createdRoomBookingSchema = roomBookingSchema.extend({ estimate: roo
 /**
  * What a guest sees of a booking (K6): the derived code, room, stay and the instant self-cancellation closes.
  * No id, contact or staff actions, and the schema is strict so a response that grows them fails parsing.
+ * The backend adds the staff check-in fields as `null` (N7); the fixture omits them. Any other value fails (R19).
  */
 export const guestBookingSchema = z.strictObject({
   bookingCode: z.string().regex(/^DP\d{3,}$/),
@@ -130,6 +131,8 @@ export const guestBookingSchema = z.strictObject({
   expectedCheckoutAt: isoInstant,
   cancellationDeadlineAt: isoInstant,
   createdAt: isoInstant,
+  checkInBlocker: z.null().optional(),
+  rental: z.null().optional(),
 });
 
 /** Receipt of one online booking: the guest shape plus the id, channel and the advisory estimate. */

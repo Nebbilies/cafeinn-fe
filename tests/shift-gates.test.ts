@@ -151,3 +151,19 @@ test('S13/F1 refund requests and approvals work without an open shift; only the 
     assert.ok(closed.backlog.some((entry) => entry.kind === 'REFUND'));
   });
 });
+
+test('S13 (D22) check-in and walk-in need an open shift; a refusal writes nothing', () => {
+  const booking = {
+    id: 1, roomId: 1, contactName: 'Nguyễn Minh Anh', phone: '090 123 4567', email: null, channel: 'STAFF_ASSISTED' as const,
+    guestCount: 2, start: at('10:00'), end: at('12:00'), status: 'HELD' as const,
+  };
+  const walkIn = { roomId: 8, contactName: 'Khách lẻ Hùng', phone: '0912345678', guestCount: 2, expectedCheckoutAt: at('11:00') };
+  const env = setupPayments('10:00', { shiftOpen: false, seed: { bookings: [booking] } });
+  const before = [dump(env), JSON.stringify(env.room.bookings)];
+  rejects(() => env.rentals.checkIn(1, { guestCount: 2 }), 'SHIFT_NOT_OPEN');
+  rejects(() => env.rentals.walkIn(walkIn), 'SHIFT_NOT_OPEN');
+  assert.deepEqual([dump(env), JSON.stringify(env.room.bookings)], before);
+  env.pos.shift.open({ topUp: 0 });
+  assert.equal(env.rentals.checkIn(1, { guestCount: 2 }).status, 'IN_USE');
+  assert.equal(env.rentals.walkIn(walkIn).status, 'IN_USE');
+});

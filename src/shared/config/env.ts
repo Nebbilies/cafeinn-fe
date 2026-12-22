@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
-const apiUrl = z.url().refine((value) => ['http:', 'https:'].includes(new URL(value).protocol));
+const apiUrl = z.string().refine((value) => {
+  try {
+    const { hostname, protocol } = new URL(value);
+    // URL parsing normalizes IPv4 addresses. Match the same loopback hosts as the rewrite upstream.
+    const loopback = hostname === 'localhost' || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+    return protocol === 'https:' || (protocol === 'http:' && loopback);
+  } catch {
+    return false;
+  }
+}, 'NEXT_PUBLIC_API_BASE_URL must be an HTTPS URL or a loopback HTTP URL.');
 export const publicEnvironment = {
   apiBaseUrl: z.union([z.literal('/api/v1'), apiUrl]).parse(
     process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1',
@@ -8,9 +17,9 @@ export const publicEnvironment = {
 };
 
 /**
- * Serves study rooms, availability and bookings (BL-054 to BL-056) from the backend instead of the fixture.
- * Off by default. Check-in, rentals and checkout (BL-057) have no endpoints yet, so their controls are
- * hidden while it is on. Read it in the API layer and in those BL-057 controls only.
+ * Serves study rooms, availability, bookings and rentals (BL-054 to BL-057) from the backend instead of the
+ * fixture. Off by default. While it is on, payment and receipt entries and the fixture links into BH10 are
+ * hidden (no live payment yet). Read it in the API layer and in the approved visibility and label rules only.
  */
 export const liveRoomsEnabled = process.env.NEXT_PUBLIC_LIVE_ROOMS === 'true';
 

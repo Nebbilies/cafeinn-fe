@@ -3,12 +3,11 @@
 import { useState } from 'react';
 import { Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useRoomBooking } from '../../hooks/use-room-booking-list';
 import { useCancelRoomBooking, useMarkRoomBookingNoShow } from '../../hooks/use-room-booking-mutations';
-import { liveRoomsEnabled } from '@/shared/config/env';
-import { bookingDialogButtons, withoutRentalControls, type BookingButtonId } from '../../rental-view';
+import { bookingDialogButtons, type BookingButtonId } from '../../rental-view';
 import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
 import type { RoomBooking } from '../../schemas/room-booking.schema';
 import type { RoomRental } from '../../schemas/room-rental.schema';
@@ -39,7 +38,7 @@ type BookingActionsDialogProps = {
  */
 export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }: BookingActionsDialogProps) {
   const { t } = useTranslation();
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   const query = useRoomBooking(bookingId);
   const cancel = useCancelRoomBooking();
   const noShow = useMarkRoomBookingNoShow();
@@ -63,7 +62,7 @@ export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }
     noShow.reset();
     onDone(action, updated);
   };
-  const buttons = booking ? withoutRentalControls(bookingDialogButtons(booking), liveRoomsEnabled) : [];
+  const buttons = booking ? bookingDialogButtons(booking) : [];
   const press = (id: BookingButtonId) => {
     if (!booking) return;
     if (id === 'checkIn') { setCheckingIn(true); setReturnTo('checkIn'); }
@@ -94,7 +93,6 @@ export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }
             <DialogRoomTitle room={{ code: booking.roomCode, name: booking.roomName }} />
             <DetailRows rows={rows} />
             {noShow.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(roomBookingErrorKey(noShow.error))}</Text>}
-            {liveRoomsEnabled && booking.status === 'HELD' && <Text size="sm" c="dimmed">{t('roomBookings.staff.checkInUnavailable')}</Text>}
             {buttons.length === 0 && <Text size="sm" c="dimmed">{t('roomBookings.staff.noActions')}</Text>}
             <DialogActions
               actions={buttons.map((button) => ({
@@ -104,8 +102,8 @@ export function BookingActionsDialog({ bookingId, onClose, onDone, onCheckedIn }
                 onClick: () => press(button.id),
                 buttonProps: {
                   variant: button.id === 'checkIn' ? 'filled' : 'default',
-                  loading: button.id === 'markNoShow' && noShow.isPending,
-                  disabled: button.id !== 'markNoShow' && noShow.isPending,
+                  loading: button.id === 'markNoShow' && (busy || noShow.isPending),
+                  disabled: button.id !== 'markNoShow' && (busy || noShow.isPending),
                   'data-autofocus': button.id === returnTo || undefined,
                 },
               }))}

@@ -1,9 +1,12 @@
 'use client';
 
-import { Fragment, useId, type ReactNode } from 'react';
-import { Button, Group, Stack, Text, type ButtonProps } from '@mantine/core';
+import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
+import { Button, Group, Stack, Text, Textarea, type ButtonProps } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { splitDialogButtons } from '../../rental-view';
+import { OpenShiftLink } from '@/features/shifts';
+import { liveRoomsEnabled } from '@/shared/config/env';
+import { apiErrorCode } from '../../api/room-bookings.queries';
+import { createResultGate, splitDialogButtons } from '../../rental-view';
 import classes from '../room-booking.module.css';
 
 export type DialogAction = {
@@ -21,10 +24,46 @@ export type DialogAction = {
  * button's aria-describedby; then the buttons, right-aligned, in the rows of splitDialogButtons
  * with the close button at the end.
  */
-export function DialogActions({ actions, closeButton }: { actions: DialogAction[]; closeButton: ReactNode }) {
+export function DialogActions({ actions, closeButton, primaryAction }: {
+  actions: DialogAction[];
+  closeButton: ReactNode;
+  primaryAction?: string | null;
+}) {
   const { t } = useTranslation();
   const baseId = useId();
   const reasonId = (id: string) => `${baseId}-${id}-reason`;
+  const actionButton = (action: DialogAction) => (
+    <Button
+      key={action.id}
+      variant="default"
+      size="sm"
+      {...action.buttonProps}
+      disabled={action.reasonKey !== null || action.buttonProps?.disabled}
+      aria-describedby={action.reasonKey ? reasonId(action.id) : undefined}
+      onClick={action.onClick}
+    >
+      {action.label}
+    </Button>
+  );
+  if (primaryAction !== undefined) {
+    const primary = actions.find((action) => action.id === primaryAction);
+    const secondary = actions.filter((action) => action.id !== primaryAction);
+    const renderAction = (action: DialogAction) => (
+      <Stack gap={4} key={action.id} className={classes.rentalAction}>
+        {actionButton(action)}
+        {action.reasonKey && <Text id={reasonId(action.id)} size="xs" c="dimmed">{t(action.reasonKey)}</Text>}
+      </Stack>
+    );
+    return (
+      <Stack gap="sm" className={classes.rentalFooter}>
+        {secondary.length > 0 && <Group gap="xs" align="flex-start">{secondary.map(renderAction)}</Group>}
+        <Group justify="flex-end" gap="xs" align="flex-start">
+          {closeButton}
+          {primary && renderAction(primary)}
+        </Group>
+      </Stack>
+    );
+  }
   const blocked = actions.filter((action) => action.reasonKey);
   const rows = splitDialogButtons(actions);
   return (
@@ -40,20 +79,8 @@ export function DialogActions({ actions, closeButton }: { actions: DialogAction[
         </Text>
       )}
       {rows.map((row, index) => (
-        <Group key={row.map((action) => action.label).join(' · ')} justify="flex-end" gap="sm">
-          {row.map((action) => (
-            <Button
-              key={action.id}
-              variant="default"
-              size="sm"
-              {...action.buttonProps}
-              disabled={action.reasonKey !== null || action.buttonProps?.disabled}
-              aria-describedby={action.reasonKey ? reasonId(action.id) : undefined}
-              onClick={action.onClick}
-            >
-              {action.label}
-            </Button>
-          ))}
+        <Group key={row.map((action) => action.id).join('-')} justify="flex-end" gap="sm">
+          {row.map(actionButton)}
           {index === rows.length - 1 && closeButton}
         </Group>
       ))}
@@ -71,9 +98,44 @@ export function FeedbackLine({ message, action }: { message: string | null; acti
   return <Text size="sm" c="var(--cafe-status-error)" role="alert" mih="1.25rem">{message}{action && <> {action}</>}</Text>;
 }
 
-export function DetailRows({ rows }: { rows: [label: string, value: ReactNode][] }) {
+/**
+ * What resolves `SHIFT_NOT_OPEN` (D22): the fixture's "Mở ca" link, or, while the backend serves rooms, a
+ * note to open the shift at the counter (the shift screen still runs on the fixture). Nothing for other errors.
+ */
+export function ShiftClosedAction({ error }: { error: unknown }) {
+  const { t } = useTranslation();
+  if (apiErrorCode(error) !== 'SHIFT_NOT_OPEN') return null;
+  return liveRoomsEnabled ? <Text span size="sm" c="dimmed">{t('roomBookings.rental.shiftClosedLive')}</Text> : <OpenShiftLink />;
+}
+
+/** D23: optional reason of an extension or transfer, at most 255 characters; an empty one is not sent. */
+export function ChangeReasonField({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled: boolean }) {
+  const { t } = useTranslation();
   return (
-    <dl className={classes.detailList}>
+    <Textarea
+      size="md" label={t('roomBookings.rental.reason.label')} placeholder={t('roomBookings.rental.reason.placeholder')}
+      autosize minRows={2} maxRows={4} maxLength={255} value={value} disabled={disabled} onChange={(event) => onChange(event.currentTarget.value)}
+    />
+  );
+}
+
+/**
+ * A result gate for what is open now: a new session whenever `openKey` changes (another rental, another
+ * walk-in) and none while it is null or after unmount. Wrap the success handler with `guard` when sending.
+ */
+export function useResultGate(openKey: unknown) {
+  const [gate] = useState(createResultGate);
+  useEffect(() => {
+    if (openKey === null || openKey === undefined) return;
+    gate.open();
+    return () => gate.close();
+  }, [gate, openKey]);
+  return gate;
+}
+
+export function DetailRows({ rows, className }: { rows: [label: string, value: ReactNode][]; className?: string }) {
+  return (
+    <dl className={className ? `${classes.detailList} ${className}` : classes.detailList}>
       {rows.map(([label, value]) => <div key={label} className={classes.detailRow}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>
   );

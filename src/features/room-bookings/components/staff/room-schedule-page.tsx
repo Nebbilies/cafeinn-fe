@@ -8,10 +8,10 @@ import { useTranslation } from 'react-i18next';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { useSingleFlight } from '@/shared/hooks/use-single-flight';
+import { useSingleFlightState } from '@/shared/hooks/use-single-flight';
 import { parsePositiveId } from '@/shared/utils/url-id';
 import { PortalPageHeader } from '@/features/portal';
-import { apiErrorCode, rentalDataErrorCodes, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
+import { apiErrorCode, rentalDataErrorCodes, rentalWriteErrorKey, roomBookingErrorKey, slotErrorCodes } from '../../api/room-bookings.queries';
 import { isSelectionStillFree, useGridSelection } from '../../hooks/use-grid-selection';
 import { useFormatDuration } from '../../hooks/use-format-duration';
 import { useNow } from '../../hooks/use-now';
@@ -34,9 +34,11 @@ import { RoomPageControls } from '../room-page-controls';
 import { SelectionSummary } from '../selection-summary';
 import { AssistedBookingDialog } from './assisted-booking-dialog';
 import { liveRoomsEnabled } from '@/shared/config/env';
-import { rentalActionToast, walkInEstimateMinutes } from '../../rental-view';
+import { rentalActionToast, walkInEstimateMinutes, walkInSelectionButtons } from '../../rental-view';
 import { BookingActionsDialog } from './booking-actions-dialog';
 import { RoomRentalDialog } from './room-rental-dialog';
+import { ShiftClosedAction, useResultGate } from './rental-dialog-parts';
+import type { RoomRental } from '../../schemas/room-rental.schema';
 import { ContactsPanel } from './contacts-panel';
 import classes from './staff.module.css';
 
@@ -57,6 +59,8 @@ export function RoomSchedulePage() {
   const [dialog, setDialog] = useState<'booking' | 'walkIn' | null>(null);
   // Fixed when the walk-in dialog opens: the form is keyed by the slot start, and the clock ticks.
   const [walkInStart, setWalkInStart] = useState<string | null>(null);
+  // Each opening of the walk-in dialog is its own session (it sets a new start).
+  const walkInGate = useResultGate(dialog === 'walkIn' ? walkInStart : null);
   const [actionsFor, setActionsFor] = useState<number | null>(null);
   const params = useSearchParams();
   const router = useRouter();
@@ -67,7 +71,7 @@ export function RoomSchedulePage() {
   const grid = useGridSelection(`${date}:${guests}`);
   const [roomPage, setRoomPage] = useRoomPage(`${date}:${guests}`);
   const schedule = useRoomSchedule({ date, guestCount: guests, page: roomPage, pageSize: 50 });
-  const singleFlight = useSingleFlight();
+  const { run: singleFlight, busy } = useSingleFlightState();
   const createBooking = useCreateStaffBooking();
   const walkIn = useWalkInRoomRental();
   const closeToast = useCallback(() => setToast(null), []);
@@ -84,14 +88,15 @@ export function RoomSchedulePage() {
   const range = grid.selection.selection && data ? selectionRange(grid.selection.selection, date, slots) : null;
   const stale = Boolean(range && data && !isSelectionStillFree(grid.selection, selectedRoom && cellStatesOf(selectedRoom.slots, now, { allowCurrentCell: true })));
   const inWindow = data ? isDateInWindow(date, data.bookingWindow) : false;
-  // Live staff bookings can start in the current cell (B6). Fixtures reserve it for walk-in.
-  const walkInOnly = !liveRoomsEnabled && grid.selection.selection?.walkInOnly === true;
+  // The current cell starts a walk-in in both modes; live staff bookings may start there too (B6, D25),
+  // while the fixture keeps it for walk-ins.
+  const { walkIn: walkInAllowed, onlyWalkIn: walkInOnly } = walkInSelectionButtons(liveRoomsEnabled, grid.selection.selection?.walkInOnly === true);
   const window = range && !stale && inWindow && !walkInOnly
     ? { startTime: range.startTime, endTime: range.endTime } : null;
   const quote = useRoomSlot({ audience: 'staff', date, guestCount: guests, roomId: selectedRoom?.id ?? 0, window });
   const estimate = window && !quote.isError ? quote.data?.room.estimate : undefined;
   const canBook = Boolean(estimate && !stale);
-  const canWalkIn = Boolean(range && selectedRoom && !stale && walkInOnly);
+  const canWalkIn = Boolean(range && selectedRoom && !stale && walkInAllowed);
 
   const errorKey = grid.selection.error
     ? `roomBookings.selection.errors.${grid.selection.error}`
@@ -164,28 +169,29 @@ export function RoomSchedulePage() {
 
   const submitWalkIn = (contact: BookingContact) => {
     if (!range || !selectedRoom) return;
-    walkIn.mutate(
+    void singleFlight(() => walkIn.mutateAsync(
       { roomId: selectedRoom.id, expectedCheckoutAt: range.end, contactName: contact.contactName, phone: contact.phone, guestCount: contact.guestCount },
-      {
-        onSuccess: (rental) => {
+    ).then(
+      // A late answer for a walk-in dialog that is closed (or reopened) leaves the screen alone.
+      walkInGate.guard((rental: RoomRental) => {
+        setDialog(null);
+        grid.clear();
+        walkIn.reset();
+        setRentalFor(rental.id);
+        setToast({ id: Date.now(), tone: 'success', text: t('roomBookings.rental.walkIn.toast', { room: rental.room.code }) });
+      }),
+      walkInGate.guard((error: unknown) => {
+        const code = apiErrorCode(error);
+        if (code === 'INVALID_TIME_RANGE' || code === 'ROOM_UNAVAILABLE' || (code && rentalDataErrorCodes.has(code))) {
+          // The room or the current cell is no longer free: back to the refreshed grid.
           setDialog(null);
           grid.clear();
+          setPageError(roomBookingErrorKey(error));
           walkIn.reset();
-          setRentalFor(rental.id);
-          setToast({ id: Date.now(), text: t('roomBookings.rental.walkIn.toast', { room: rental.room.code }) });
-        },
-        onError: (error) => {
-          const code = apiErrorCode(error);
-          if (code === 'INVALID_TIME_RANGE' || code === 'ROOM_UNAVAILABLE' || (code && rentalDataErrorCodes.has(code))) {
-            // The room or the current cell is no longer free: back to the refreshed grid.
-            setDialog(null);
-            grid.clear();
-            setPageError(roomBookingErrorKey(error));
-            walkIn.reset();
-          }
-        },
-      },
-    );
+        }
+        // An unknown outcome (N12) keeps the dialog open while the grid refresh is requested.
+      }),
+    ));
   };
 
   return (
@@ -195,9 +201,9 @@ export function RoomSchedulePage() {
         actions={(
           <>
             <Button component={Link} href={roomBookingListPath} variant="default" size="sm">{t('roomBookings.staff.listLink')}</Button>
-            {!liveRoomsEnabled && <Button variant="default" size="sm" disabled={!canWalkIn} onClick={() => { walkIn.reset(); setWalkInStart(new Date().toISOString()); setDialog('walkIn'); }}>
+            <Button variant="default" size="sm" disabled={!canWalkIn} onClick={() => { walkIn.reset(); setWalkInStart(new Date().toISOString()); setDialog('walkIn'); }}>
               {t('roomBookings.rental.walkIn.action')}
-            </Button>}
+            </Button>
             <Button size="sm" leftSection={<CafeIcon name="plus" />} disabled={!canBook} onClick={() => { createBooking.reset(); setDialog('booking'); }}>
               {t('roomBookings.staff.assist')}
             </Button>
@@ -260,11 +266,12 @@ export function RoomSchedulePage() {
         slot={slot}
         guestCount={guests}
         walkIn={dialog === 'walkIn'}
-        submitting={dialog === 'walkIn' ? walkIn.isPending : createBooking.isPending}
+        submitting={busy || (dialog === 'walkIn' ? walkIn.isPending : createBooking.isPending)}
         error={(() => {
-          const error = dialog === 'walkIn' ? walkIn.error : createBooking.error;
-          return error ? t(roomBookingErrorKey(error)) : null;
+          if (dialog === 'walkIn') return walkIn.error ? t(rentalWriteErrorKey(walkIn.error)) : null;
+          return createBooking.error ? t(roomBookingErrorKey(createBooking.error)) : null;
         })()}
+        errorAction={dialog === 'walkIn' && <ShiftClosedAction error={walkIn.error} />}
         onClose={() => setDialog(null)}
         onSubmit={dialog === 'walkIn' ? submitWalkIn : submitBooking}
       />
@@ -278,16 +285,17 @@ export function RoomSchedulePage() {
         onCheckedIn={(rental) => {
           setActionsFor(null);
           setRentalFor(rental.id);
-          setToast({ id: Date.now(), text: t('roomBookings.rental.checkIn.toast', { room: rental.room.code }) });
+          setToast({ id: Date.now(), tone: 'success', text: t('roomBookings.rental.checkIn.toast', { room: rental.room.code }) });
         }}
       />
       <RoomRentalDialog
         rentalId={rentalFor}
         onClose={() => setRentalFor(null)}
+        onStartAction={closeToast}
         onDone={(action, rental) => {
           const toast = rentalActionToast(action, rental);
           setRentalFor(rental.id);
-          setToast({ id: Date.now(), text: t(toast.key, toast.values) });
+          setToast({ id: Date.now(), tone: 'success', text: t(toast.key, toast.values) });
         }}
       />
       <FeedbackToast message={toast} onClose={closeToast} />

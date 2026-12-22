@@ -3,12 +3,12 @@
 import { useState } from 'react';
 import { Button, Modal, NumberInput, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { roomBookingErrorKey } from '../../api/room-bookings.queries';
+import { rentalWriteErrorKey } from '../../api/room-bookings.queries';
 import { useCheckInRoomBooking } from '../../hooks/use-room-rental-mutations';
 import { formatTimeRange } from '../../room-schedule';
 import type { RoomBooking } from '../../schemas/room-booking.schema';
 import type { RoomRental } from '../../schemas/room-rental.schema';
-import { DetailRows, FeedbackLine } from './rental-dialog-parts';
+import { DetailRows, FeedbackLine, ShiftClosedAction, useResultGate } from './rental-dialog-parts';
 
 type CheckInDialogProps = {
   booking: RoomBooking | null;
@@ -31,7 +31,8 @@ export function CheckInDialog({ booking, onClose, onDone }: CheckInDialogProps) 
 
 function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (rental: RoomRental) => void }) {
   const { t } = useTranslation();
-  const checkIn = useCheckInRoomBooking();
+  const checkIn = useCheckInRoomBooking(booking.id);
+  const gate = useResultGate(booking.id);
   const [guestCount, setGuestCount] = useState<number | string>(booking.guestCount);
   const valid = typeof guestCount === 'number' && Number.isInteger(guestCount) && guestCount >= 1;
 
@@ -43,11 +44,11 @@ function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (renta
       ]} />
       <NumberInput
         size="md" label={t('roomBookings.rental.checkIn.guestCount')} withAsterisk min={1} allowDecimal={false} allowNegative={false}
-        value={guestCount} onChange={setGuestCount} error={valid ? undefined : t('roomBookings.rental.checkIn.guestCountInvalid')} data-autofocus
+        value={guestCount} onChange={setGuestCount} disabled={checkIn.busy} error={valid ? undefined : t('roomBookings.rental.checkIn.guestCountInvalid')} data-autofocus
       />
-      <FeedbackLine message={checkIn.error ? t(roomBookingErrorKey(checkIn.error)) : null} />
-      <Button size="md" fullWidth loading={checkIn.isPending} disabled={!valid}
-        onClick={() => valid && checkIn.mutate({ bookingId: booking.id, guestCount }, { onSuccess: onDone })}>
+      <FeedbackLine message={checkIn.error ? t(rentalWriteErrorKey(checkIn.error)) : null} action={<ShiftClosedAction error={checkIn.error} />} />
+      <Button size="md" fullWidth loading={checkIn.busy} disabled={!valid}
+        onClick={() => valid && checkIn.submit({ bookingId: booking.id, guestCount }, gate.guard(onDone))}>
         {t('roomBookings.rental.checkIn.confirm')}
       </Button>
     </Stack>

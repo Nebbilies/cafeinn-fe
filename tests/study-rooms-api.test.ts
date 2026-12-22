@@ -109,3 +109,12 @@ test('maintenance error codes map to study-room texts', () => {
     assert.equal(studyRoomErrorKey(new ApiError(409, code)), `studyRooms.apiErrors.${code}`, code);
   }
 });
+
+test('a misconfigured room policy has its own text in both languages (M5)', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.equal(studyRoomErrorKey(new ApiError(500, 'ROOM_POLICY_INVALID')), 'studyRooms.apiErrors.ROOM_POLICY_INVALID');
+  for (const name of ['vi', 'en']) {
+    const tree = JSON.parse(readFileSync(new URL(`../src/shared/i18n/locales/${name}/common.json`, import.meta.url), 'utf8'));
+    assert.equal(typeof tree.studyRooms.apiErrors.ROOM_POLICY_INVALID, 'string', name);
+  }
+});

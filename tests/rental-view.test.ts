@@ -4,7 +4,7 @@ import test from 'node:test';
 const {
   bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, initialExtensionTarget,
   checkoutPreviewChargeView, formatInstantTime, moveReasonKey, splitDialogButtons, walkInEstimateMinutes, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
-  visibleRentalDialogButtons,
+  checkoutLabelKeys, createResultGate, visibleRentalDialogButtons, walkInSelectionButtons,
 } = await import('../src/features/room-bookings/rental-view.ts');
 
 type Rental = Parameters<typeof rentalDialogButtons>[0];
@@ -110,7 +110,8 @@ test('after a transfer the room charge row shows the order, and this rental as a
 test('toasts after rental actions name the room, or the new end for an extension', () => {
   assert.deepEqual(rentalActionToast('extended', inUse), { key: 'roomBookings.rental.extend.toast', values: { room: 'P02', time: '11:30' } });
   assert.equal(rentalActionToast('moved', inUse).key, 'roomBookings.rental.move.toast');
-  assert.equal(rentalActionToast('checkedOut', checkedOut).key, 'roomBookings.rental.checkout.toast');
+  assert.equal(rentalActionToast('checkedOut', checkedOut).key, 'roomBookings.rental.checkout.unpaidToast');
+  assert.equal(rentalActionToast('checkedOut', paid).key, 'roomBookings.rental.checkout.toast');
   assert.equal(rentalActionToast('ready', completed).key, 'roomBookings.rental.readyToast');
 });
 
@@ -146,13 +147,6 @@ test('the checkout preview shows this rental as a part when the order already ho
   assert.deepEqual(checkoutPreviewChargeView(paidEarlier, { ...preview, roomCharge: 15_000 }), { roomCharge: 15_000, rentalCharge: 15_000, partOfOrder: false });
 });
 
-test('while the backend serves rooms, the BL-057 buttons are hidden and cancel and no-show stay', async () => {
-  const { withoutRentalControls } = await import('../src/features/room-bookings/rental-view.ts');
-  const buttons = [{ id: 'checkIn' }, { id: 'cancel' }, { id: 'markNoShow' }, { id: 'extend' }, { id: 'move' }, { id: 'checkOut' }, { id: 'confirmReady' }, { id: 'orderItems' }, { id: 'pay' }];
-  assert.deepEqual(withoutRentalControls(buttons, true).map((button) => button.id), ['cancel', 'markNoShow']);
-  assert.deepEqual(withoutRentalControls(buttons, false), buttons);
-});
-
 test('fixture BH10 cannot pass a rental ID to live POS when rooms are not live', () => {
   assert.deepEqual(
     visibleRentalDialogButtons(inUse, false, true).map((button) => button.id),
@@ -164,6 +158,57 @@ test('fixture BH10 cannot pass a rental ID to live POS when rooms are not live',
   );
   assert.deepEqual(
     visibleRentalDialogButtons(inUse, true, true).map((button) => button.id),
-    [],
+    ['orderItems', 'extend', 'move', 'checkOut'],
   );
+});
+
+test('BH10 buttons for each switch combination: ordering needs both sources alike, payment needs fixture rooms', () => {
+  const ids = (rental: Rental, liveRooms: boolean, liveOrders: boolean) => visibleRentalDialogButtons(rental, liveRooms, liveOrders).map((button) => button.id);
+  // [rooms, orders] → in use, checked out with PAY
+  const table: [boolean, boolean, string[], string[]][] = [
+    [false, false, ['orderItems', 'extend', 'move', 'checkOut'], ['pay', 'confirmReady']],
+    [false, true, ['extend', 'move', 'checkOut'], ['pay', 'confirmReady']],
+    [true, false, ['extend', 'move', 'checkOut'], ['confirmReady']],
+    [true, true, ['orderItems', 'extend', 'move', 'checkOut'], ['confirmReady']],
+  ];
+  for (const [liveRooms, liveOrders, inUseIds, checkedOutIds] of table) {
+    assert.deepEqual(ids(inUse, liveRooms, liveOrders), inUseIds, `in use ${liveRooms} ${liveOrders}`);
+    assert.deepEqual(ids(checkedOut, liveRooms, liveOrders), checkedOutIds, `checked out ${liveRooms} ${liveOrders}`);
+  }
+  // Ready stays disabled by the server's blocker (N14), whatever the switches.
+  assert.equal(visibleRentalDialogButtons(checkedOut, true, true).find((button) => button.id === 'confirmReady')?.reasonKey, 'roomBookings.readyBlockers.ORDER_UNPAID');
+  // Held bookings keep check-in, cancel and no-show in every mode.
+  assert.deepEqual(bookingDialogButtons(held).map((button) => button.id), ['checkIn', 'cancel', 'markNoShow']);
+});
+
+test('D29: checkout labels follow the rooms switch', () => {
+  assert.deepEqual(checkoutLabelKeys(false), { button: 'roomBookings.rental.buttons.checkOut', confirm: 'roomBookings.rental.checkout.confirm' });
+  assert.deepEqual(checkoutLabelKeys(true), { button: 'roomBookings.rental.buttons.checkOutLive', confirm: 'roomBookings.rental.checkout.confirmLive' });
+});
+
+test('D25: the current cell allows walk-in in both modes; only the fixture reserves it for walk-ins', () => {
+  assert.deepEqual(walkInSelectionButtons(false, true), { walkIn: true, onlyWalkIn: true });
+  assert.deepEqual(walkInSelectionButtons(true, true), { walkIn: true, onlyWalkIn: false });
+  assert.deepEqual(walkInSelectionButtons(false, false), { walkIn: false, onlyWalkIn: false });
+  assert.deepEqual(walkInSelectionButtons(true, false), { walkIn: false, onlyWalkIn: false });
+});
+
+test('a late write result reaches its handler only while what sent it is still open', () => {
+  const gate = createResultGate();
+  const seen: string[] = [];
+  const handler = (value: string) => { seen.push(value); };
+  // Nothing open: nothing is accepted.
+  gate.guard(handler)('nothing open');
+  gate.open();
+  const first = gate.guard(handler);
+  first('on time');
+  // Closed, then another dialog or rental opened before the answer: the old result is dropped.
+  const late = gate.guard(handler);
+  gate.close();
+  late('after close');
+  gate.open();
+  late('after reopen');
+  // The new session's own results still arrive.
+  gate.guard(handler)('new session');
+  assert.deepEqual(seen, ['on time', 'new session']);
 });

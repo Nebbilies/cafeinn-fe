@@ -287,7 +287,7 @@ Entries hidden while live, because the screens behind them still run on the fixt
 | Hidden | Reason |
 | --- | --- |
 | "Mở ca" link and the close-shift prompt (POS panel and table board), replaced by a note that shifts are opened on the system | The shift screen (BL-063) is fixture-backed. Until BL-063 connects it, open a shift with `POST /api/v1/shifts/open`. |
-| "Quay lại lượt thuê" in the POS | BH10 (rental schedule) runs on the fixture. |
+| "Quay lại lượt thuê" in the POS | Hidden unless the rental and the POS read the same source: shown again when `NEXT_PUBLIC_LIVE_ROOMS` is also on (BL-057, 2026-12-22), because BH10 then reads the same backend rental. |
 | "Xem biên lai" and "Yêu cầu hoàn" in the order panel and order detail | Receipts and refunds (BL-060, BL-062) are fixture-backed. |
 | "Yêu cầu hoàn" list on the table board | The refund list is fixture data keyed to fixture orders. |
 | The per-table order page (`/portal/sales/tables/<id>/orders`) | It reads `getTableOrders` from the fixture. Visiting it redirects to the table board and keeps the board filters. |

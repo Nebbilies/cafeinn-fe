@@ -71,23 +71,29 @@ export function bookingDialogButtons(booking: RoomBooking): DialogButton<Booking
   ];
 }
 
-const cancelAndNoShow: ReadonlySet<string> = new Set(['cancel', 'markNoShow']);
-
 /**
- * While the backend serves rooms (NEXT_PUBLIC_LIVE_ROOMS), check-in, rentals, extension, transfer, checkout and
- * readiness have no endpoints: only cancel and no-show stay. Pass the flag in; this file never reads it.
+ * The BH10 buttons for the rooms and orders switches (docs/study-room-check-in-out.md, "Buttons per switch
+ * combination"). "Gọi món cho phòng" needs the rental and the POS on the same source, so an id never crosses
+ * between the fixture and the backend; "Thanh toán" needs fixture rooms (N5: no live payment yet). Pass the
+ * switches in; this file never reads them.
  */
-export function withoutRentalControls<Button extends { id: string }>(buttons: Button[], live: boolean): Button[] {
-  return live ? buttons.filter((button) => cancelAndNoShow.has(button.id)) : buttons;
+export function visibleRentalDialogButtons(rental: RoomRental, liveRooms: boolean, liveOrders: boolean): DialogButton<RentalButtonId>[] {
+  return rentalDialogButtons(rental).filter((button) => (button.id === 'orderItems' ? liveRooms === liveOrders : button.id !== 'pay' || !liveRooms));
+}
+
+/** D29: while the backend serves rooms, checkout does not lead to a payment, and its labels say so. */
+export function checkoutLabelKeys(liveRooms: boolean) {
+  return liveRooms
+    ? { button: 'roomBookings.rental.buttons.checkOutLive', confirm: 'roomBookings.rental.checkout.confirmLive' }
+    : { button: 'roomBookings.rental.buttons.checkOut', confirm: 'roomBookings.rental.checkout.confirm' };
 }
 
 /**
- * A fixture rental cannot be passed to live POS ordering. Keep the BH10 action
- * only when its rental source and the live order source share the same backend.
+ * D25: a selection on the current cell can start a walk-in in both modes. Only the fixture keeps it for walk-ins
+ * (no assisted booking, the note shown); the backend also books a slot that starts now (B6).
  */
-export function visibleRentalDialogButtons(rental: RoomRental, liveRooms: boolean, liveOrders: boolean): DialogButton<RentalButtonId>[] {
-  const buttons = withoutRentalControls(rentalDialogButtons(rental), liveRooms);
-  return liveOrders && !liveRooms ? buttons.filter((button) => button.id !== 'orderItems') : buttons;
+export function walkInSelectionButtons(liveRooms: boolean, currentCell: boolean) {
+  return { walkIn: currentCell, onlyWalkIn: currentCell && !liveRooms };
 }
 
 const primaryButtons: ReadonlySet<string> = new Set(['checkIn', 'checkOut', 'confirmReady']);
@@ -149,7 +155,10 @@ export function rentalActionToast(action: RentalActionResult, rental: RoomRental
     checkedOut: 'roomBookings.rental.checkout.toast',
     ready: 'roomBookings.rental.readyToast',
   };
-  return { key: keys[action], values: { room: rental.room.code, time: formatInstantTime(rental.expectedCheckoutAt) } };
+  const key = action === 'checkedOut' && rental.readyBlockers.includes('ORDER_UNPAID')
+    ? 'roomBookings.rental.checkout.unpaidToast'
+    : keys[action];
+  return { key, values: { room: rental.room.code, time: formatInstantTime(rental.expectedCheckoutAt) } };
 }
 
 /**
@@ -177,5 +186,23 @@ export function checkoutResultView(rental: RoomRental) {
     orderRoomCharge: rental.order?.roomCharge ?? null,
     orderTotal: rental.order?.total ?? null,
     partOfOrder: rental.order !== null && rental.order.roomCharge !== rental.billing.amount,
+  };
+}
+
+/**
+ * Ties a write's result to the dialog, rental or selection that sent it. `open` starts a session and
+ * `close` ends it; a handler wrapped by `guard` when the request is sent runs only if that same session
+ * is still open when the answer arrives. The cache is refreshed by the mutation itself either way; a late
+ * answer only skips the screen change (switching BH10, closing a dialog, clearing a selection).
+ */
+export function createResultGate() {
+  let session: object | null = null;
+  return {
+    open() { session = {}; },
+    close() { session = null; },
+    guard<T>(handler: (value: T) => void) {
+      const sent = session;
+      return (value: T) => { if (sent !== null && sent === session) handler(value); };
+    },
   };
 }

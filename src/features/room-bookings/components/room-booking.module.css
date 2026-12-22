@@ -29,6 +29,31 @@
 .detailRow dt { color: var(--cafe-text-dimmed); font-size: var(--mantine-font-size-sm); }
 .detailRow dd { margin: 0; font-size: var(--mantine-font-size-sm); overflow-wrap: anywhere; }
 
+.rentalName { overflow-wrap: anywhere; }
+.rentalStatuses { min-width: 0; }
+.rentalStatuses :global(.mantine-Badge-root) { max-width: 100%; height: auto; min-height: 1.25rem; }
+.rentalStatuses :global(.mantine-Badge-label) { white-space: normal; line-height: 1.35; }
+.rentalTimes { display: flex; flex-wrap: wrap; gap: var(--mantine-spacing-xs) var(--mantine-spacing-xl); }
+.rentalTimes .detailRow { display: block; padding-block: 0; }
+.rentalTimes dd { font-size: var(--mantine-font-size-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rentalSections { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--mantine-spacing-lg); }
+.rentalSections section, .rentalFooter { border-block-start: 1px solid var(--cafe-border-default); padding-block-start: var(--mantine-spacing-sm); }
+.rentalFacts .detailRow, .rentalCharges .detailRow {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--mantine-spacing-xs);
+  padding-block: .1875rem;
+}
+.rentalCharges dd { text-align: end; font-variant-numeric: tabular-nums; }
+.rentalFacts .detailRow { grid-template-columns: minmax(5.25rem, .75fr) minmax(0, 1.25fr); }
+.rentalAction { min-width: 0; max-width: 100%; }
+.rentalFooter :global(.mantine-Button-root) { min-height: 2.75rem; height: auto; padding-block: .375rem; }
+.rentalAction :global(.mantine-Button-label) { white-space: normal; }
+
+@media (max-width: 32em) {
+  .rentalSections { grid-template-columns: minmax(0, 1fr); gap: var(--mantine-spacing-sm); }
+}
+
 .stateBox { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; padding: 1.5rem 1rem; }
 
 /* Guest pages (KH05–KH09): single column on phones, centered on wider screens. */

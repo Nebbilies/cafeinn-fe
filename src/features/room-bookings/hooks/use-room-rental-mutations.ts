@@ -1,101 +1,50 @@
-'use client';
+﻿'use client';
 
-import { invalidateMaintenanceImpacts } from '../../study-rooms/index';
-import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { shiftKeys } from '@/features/shifts';
-import { ApiError } from '@/shared/api/api-error';
-import { apiErrorCode, rentalDataErrorCodes, roomBookingKeys } from '../api/room-bookings.queries';
-import { roomRentalKeys } from '../api/room-rentals.queries';
+import { useIsMutating, useMutation, useQueryClient, type QueryClient, type UseMutationOptions } from '@tanstack/react-query';
+import { useSingleFlight } from '@/shared/hooks/use-single-flight';
 import {
-  checkInRoomBooking, checkOutRoomRental, confirmRoomReady, extendRoomRental, moveRoomRental, walkInRoomRental,
-} from '../api/staff-room-rentals.api';
-import type { RoomRental } from '../schemas/room-rental.schema';
+  checkInOptions, checkoutOptions, extendOptions, moveOptions, readyOptions, walkInOptions,
+} from '../api/room-rental-mutations.queries';
 
-// Rental mutations change the rental, the schedule, availability and the booking list. Only
-// checkout may retry (once, after a network error): the contract makes it idempotent (R15).
-// Refetches are started but not awaited, so the mutation settles as soon as the server answered.
-
-function refreshAfterRental(client: QueryClient, ...rentals: RoomRental[]) {
-  for (const rental of rentals) client.setQueryData(roomRentalKeys.detail(rental.id), rental);
-  void client.invalidateQueries({ queryKey: roomBookingKeys.availability });
-  void client.invalidateQueries({ queryKey: roomBookingKeys.schedule });
-  void client.invalidateQueries({ queryKey: roomBookingKeys.bookings });
-  void invalidateMaintenanceImpacts(client); // held bookings and rentals decide the maintenance preview
-  void client.invalidateQueries({ queryKey: shiftKeys.all }); // the backlog (BL-063 S7)
-  // Other rentals (an order shared through a transfer) may show changed totals.
-  void client.invalidateQueries({ queryKey: roomRentalKeys.all, predicate: (query) => !rentals.some((rental) => query.queryKey[3] === rental.id && query.queryKey[2] === 'detail') });
-}
-
-/** The data changed underneath (R20): refresh the rental and the schedule, or the shift, before the next try. */
-function refreshAfterDataError(client: QueryClient, error: unknown, rentalId?: number) {
-  const code = apiErrorCode(error);
-  if (code === 'SHIFT_NOT_OPEN') void client.invalidateQueries({ queryKey: shiftKeys.all });
-  if (!code || !rentalDataErrorCodes.has(code)) return;
-  if (rentalId !== undefined) void client.invalidateQueries({ queryKey: roomRentalKeys.detail(rentalId) });
-  void client.invalidateQueries({ queryKey: roomBookingKeys.schedule });
-  void client.invalidateQueries({ queryKey: roomBookingKeys.bookings });
-}
-
-export function useCheckInRoomBooking() {
+function useRentalWrite<TData, TVariables, TContext>(
+  operation: string,
+  id: number | null,
+  options: (client: QueryClient) => UseMutationOptions<TData, Error, TVariables, TContext>,
+) {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ bookingId, guestCount }: { bookingId: number; guestCount: number }) => checkInRoomBooking(bookingId, { guestCount }),
-    onSuccess: (rental) => refreshAfterRental(client, rental),
-    onError: (error) => refreshAfterDataError(client, error),
-  });
+  const mutationKey = ['private', 'room-rentals', 'write', operation, id] as const;
+  const filters = { mutationKey, exact: true };
+  const mutation = useMutation({ ...options(client), mutationKey });
+  // Form observers can unmount while the write is still pending in the cache.
+  const pendingWrites = useIsMutating(filters);
+  const singleFlight = useSingleFlight();
+  const submit = (variables: TVariables, onDone: (data: TData) => void) => {
+    if (client.isMutating(filters)) return;
+    void singleFlight(() => mutation.mutateAsync(variables).then(onDone, () => undefined));
+  };
+  return { ...mutation, busy: mutation.isPending || pendingWrites > 0, submit };
+}
+
+export function useCheckInRoomBooking(bookingId: number) {
+  return useRentalWrite('checkIn', bookingId, checkInOptions);
 }
 
 export function useWalkInRoomRental() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: walkInRoomRental,
-    onSuccess: (rental) => refreshAfterRental(client, rental),
-    onError: (error) => refreshAfterDataError(client, error),
-  });
+  return useMutation(walkInOptions(useQueryClient()));
 }
 
-export function useExtendRoomRental() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, expectedCheckoutAt }: { id: number; expectedCheckoutAt: string }) => extendRoomRental(id, { expectedCheckoutAt }),
-    onSuccess: (rental) => refreshAfterRental(client, rental),
-    onError: (error, { id }) => refreshAfterDataError(client, error, id),
-  });
+export function useExtendRoomRental(rentalId: number) {
+  return useRentalWrite('extend', rentalId, extendOptions);
 }
 
-export function useMoveRoomRental() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, roomId }: { id: number; roomId: number }) => moveRoomRental(id, { roomId }),
-    onSuccess: ({ from, to }) => refreshAfterRental(client, from, to),
-    onError: (error, { id }) => {
-      refreshAfterDataError(client, error, id);
-      void client.invalidateQueries({ queryKey: roomRentalKeys.moveOptions(id) });
-    },
-  });
+export function useMoveRoomRental(rentalId: number) {
+  return useRentalWrite('move', rentalId, moveOptions);
 }
 
-export function useCheckOutRoomRental() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: checkOutRoomRental,
-    retry: (failureCount, error) => failureCount < 1 && !(error instanceof ApiError),
-    onSuccess: (rental) => {
-      client.removeQueries({ queryKey: roomRentalKeys.checkoutPreview(rental.id) }); // D11: the result replaces the preview
-      refreshAfterRental(client, rental);
-    },
-    onError: (error, id) => refreshAfterDataError(client, error, id),
-  });
+export function useCheckOutRoomRental(rentalId: number) {
+  return useRentalWrite('checkout', rentalId, checkoutOptions);
 }
 
-export function useConfirmRoomReady() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: confirmRoomReady,
-    onSuccess: (rental) => refreshAfterRental(client, rental),
-    onError: (error, id) => {
-      refreshAfterDataError(client, error, id);
-      void client.invalidateQueries({ queryKey: roomRentalKeys.detail(id) }); // blockers may have changed
-    },
-  });
+export function useConfirmRoomReady(rentalId: number | null) {
+  return useRentalWrite('ready', rentalId, readyOptions);
 }
