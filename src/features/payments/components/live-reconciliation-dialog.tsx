@@ -25,22 +25,30 @@ export function LiveReconciliationDialog({ item, order, generation, onClose, onR
   const [reference, setReference] = useState('');
   const [error, setError] = useState<string>();
   const [unclear, setUnclear] = useState(false);
+  const [reviewedOrder, setReviewedOrder] = useState(order);
   const sending = useRef(false);
-  const allocations = order.status === 'OPEN' ? singleOrderAllocation(dueAllocations(order.sources), item.amount) : null;
+  const writeStarted = useRef(false);
+  const allocations = reviewedOrder.status === 'OPEN' ? singleOrderAllocation(dueAllocations(reviewedOrder.sources), item.amount) : null;
   const canReturn = item.method === 'BANK_TRANSFER' && item.bankReference !== null;
   const mutate = useMutation({
     retry: false,
     mutationFn: async (action: 'apply' | 'return') => {
       if (!sameSession(client, generation)) return undefined;
-      if (action === 'return') return recordLiveReturn(item.transactionId, reference.trim());
+      if (action === 'return') {
+        writeStarted.current = true;
+        return recordLiveReturn(item.transactionId, reference.trim());
+      }
       if (!allocations) return undefined;
-      const fresh = await readLivePaymentSources(order.orderId);
+      const fresh = await readLivePaymentSources(reviewedOrder.orderId);
+      if (!sameSession(client, generation)) return undefined;
       const next = fresh.status === 'OPEN' ? singleOrderAllocation(dueAllocations(fresh.sources), item.amount) : null;
-      if (JSON.stringify(next) !== JSON.stringify(allocations)) {
+      if (fresh.dueAmount !== reviewedOrder.dueAmount || JSON.stringify(next) !== JSON.stringify(allocations)) {
+        setReviewedOrder(fresh);
         setError('live.reviewBalance');
+        onResult();
         return undefined;
       }
-      if (!sameSession(client, generation)) return undefined;
+      writeStarted.current = true;
       return applyLiveReceipt(item.transactionId, note.trim(), allocations);
     },
   });
@@ -48,6 +56,7 @@ export function LiveReconciliationDialog({ item, order, generation, onClose, onR
   async function submit(action: 'apply' | 'return') {
     if (sending.current || unclear) return;
     sending.current = true;
+    writeStarted.current = false;
     setError(undefined);
     try {
       const result = await mutate.mutateAsync(action);
@@ -57,7 +66,7 @@ export function LiveReconciliationDialog({ item, order, generation, onClose, onR
       });
     } catch (cause) {
       if (sameSession(client, generation)) {
-        const unknownOutcome = !(cause instanceof ApiError) || cause.status >= 500;
+        const unknownOutcome = writeStarted.current && (!(cause instanceof ApiError) || cause.status >= 500);
         setUnclear(unknownOutcome);
         setError(unknownOutcome ? 'live.verifyResolution' : paymentErrorKey(cause));
         onResult();
