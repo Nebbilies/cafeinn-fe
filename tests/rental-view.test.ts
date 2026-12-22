@@ -4,7 +4,7 @@ import test from 'node:test';
 const {
   bookingDialogButtons, bookingStatusKey, checkInBlockerKey, checkoutResultView, initialExtensionTarget,
   checkoutPreviewChargeView, formatInstantTime, moveReasonKey, splitDialogButtons, walkInEstimateMinutes, readyBlockerKey, rentalActionToast, rentalDialogButtons, rentalStatusKey, stepExpectedCheckout,
-  checkoutLabelKeys, visibleRentalDialogButtons, walkInSelectionButtons,
+  checkoutLabelKeys, createResultGate, visibleRentalDialogButtons, walkInSelectionButtons,
 } = await import('../src/features/room-bookings/rental-view.ts');
 
 type Rental = Parameters<typeof rentalDialogButtons>[0];
@@ -190,4 +190,24 @@ test('D25: the current cell allows walk-in in both modes; only the fixture reser
   assert.deepEqual(walkInSelectionButtons(true, true), { walkIn: true, onlyWalkIn: false });
   assert.deepEqual(walkInSelectionButtons(false, false), { walkIn: false, onlyWalkIn: false });
   assert.deepEqual(walkInSelectionButtons(true, false), { walkIn: false, onlyWalkIn: false });
+});
+
+test('a late write result reaches its handler only while what sent it is still open', () => {
+  const gate = createResultGate();
+  const seen: string[] = [];
+  const handler = (value: string) => { seen.push(value); };
+  // Nothing open: nothing is accepted.
+  gate.guard(handler)('nothing open');
+  gate.open();
+  const first = gate.guard(handler);
+  first('on time');
+  // Closed, then another dialog or rental opened before the answer: the old result is dropped.
+  const late = gate.guard(handler);
+  gate.close();
+  late('after close');
+  gate.open();
+  late('after reopen');
+  // The new session's own results still arrive.
+  gate.guard(handler)('new session');
+  assert.deepEqual(seen, ['on time', 'new session']);
 });

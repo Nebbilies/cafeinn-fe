@@ -10,7 +10,7 @@ import { useMoveOptions } from '../../hooks/use-room-rental';
 import { useMoveRoomRental } from '../../hooks/use-room-rental-mutations';
 import { moveReasonKey } from '../../rental-view';
 import type { MoveResult, RoomRental } from '../../schemas/room-rental.schema';
-import { ChangeReasonField, DetailRows, FeedbackLine, ShiftClosedAction } from './rental-dialog-parts';
+import { ChangeReasonField, DetailRows, FeedbackLine, ShiftClosedAction, useResultGate } from './rental-dialog-parts';
 
 type MoveRentalDialogProps = {
   rental: RoomRental | null;
@@ -37,6 +37,7 @@ function MoveForm({ rental, onDone }: { rental: RoomRental; onDone: (result: Mov
   const options = useMoveOptions(rental.id, true);
   const move = useMoveRoomRental();
   const singleFlight = useSingleFlight();
+  const gate = useResultGate(rental.id);
   const [roomId, setRoomId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
 
@@ -78,7 +79,7 @@ function MoveForm({ rental, onDone }: { rental: RoomRental; onDone: (result: Mov
         action={<ShiftClosedAction error={move.error} />}
       />
       <Button size="md" fullWidth loading={move.isPending} disabled={roomId === null}
-        onClick={() => roomId && void singleFlight(() => move.mutateAsync({ id: rental.id, roomId: Number(roomId), reason }).then(onDone, () => undefined))}>
+        onClick={() => roomId && void singleFlight(() => move.mutateAsync({ id: rental.id, roomId: Number(roomId), reason }).then(gate.guard(onDone), () => undefined))}>
         {t('roomBookings.rental.move.confirm')}
       </Button>
     </Stack>

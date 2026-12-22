@@ -185,3 +185,21 @@ export function checkoutResultView(rental: RoomRental) {
     partOfOrder: rental.order !== null && rental.order.roomCharge !== rental.billing.amount,
   };
 }
+
+/**
+ * Ties a write's result to the dialog, rental or selection that sent it. `open` starts a session and
+ * `close` ends it; a handler wrapped by `guard` when the request is sent runs only if that same session
+ * is still open when the answer arrives. The cache is refreshed by the mutation itself either way; a late
+ * answer only skips the screen change (switching BH10, closing a dialog, clearing a selection).
+ */
+export function createResultGate() {
+  let session: object | null = null;
+  return {
+    open() { session = {}; },
+    close() { session = null; },
+    guard<T>(handler: (value: T) => void) {
+      const sent = session;
+      return (value: T) => { if (sent !== null && sent === session) handler(value); };
+    },
+  };
+}

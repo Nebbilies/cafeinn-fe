@@ -8,7 +8,7 @@ import { rentalWriteErrorKey } from '../../api/room-bookings.queries';
 import { useExtendRoomRental } from '../../hooks/use-room-rental-mutations';
 import { formatInstantTime, initialExtensionTarget, stepExpectedCheckout } from '../../rental-view';
 import type { RoomRental } from '../../schemas/room-rental.schema';
-import { ChangeReasonField, DetailRows, FeedbackLine } from './rental-dialog-parts';
+import { ChangeReasonField, DetailRows, FeedbackLine, useResultGate } from './rental-dialog-parts';
 
 type ExtendRentalDialogProps = {
   rental: RoomRental | null;
@@ -33,6 +33,7 @@ function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: R
   const { t } = useTranslation();
   const extend = useExtendRoomRental();
   const singleFlight = useSingleFlight();
+  const gate = useResultGate(rental.id);
   const [target, setTarget] = useState(() => initialExtensionTarget(rental));
   const [reason, setReason] = useState('');
   // While the request runs the target is fixed: reset() would hide its result (error or success).
@@ -60,7 +61,7 @@ function ExtendForm({ rental, onDone }: { rental: RoomRental; onDone: (rental: R
       </Group>
       <ChangeReasonField value={reason} onChange={setReason} disabled={extend.isPending} />
       <FeedbackLine message={extend.error ? t(rentalWriteErrorKey(extend.error)) : null} />
-      <Button size="md" fullWidth loading={extend.isPending} onClick={() => void singleFlight(() => extend.mutateAsync({ id: rental.id, expectedCheckoutAt: target, reason }).then(onDone, () => undefined))}>
+      <Button size="md" fullWidth loading={extend.isPending} onClick={() => void singleFlight(() => extend.mutateAsync({ id: rental.id, expectedCheckoutAt: target, reason }).then(gate.guard(onDone), () => undefined))}>
         {t('roomBookings.rental.extend.confirm')}
       </Button>
     </Stack>

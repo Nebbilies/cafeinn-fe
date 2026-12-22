@@ -19,7 +19,7 @@ import { CheckoutDialog } from './checkout-dialog';
 import { paymentPath } from '@/features/payments';
 import { ExtendRentalDialog } from './extend-rental-dialog';
 import { MoveRentalDialog } from './move-rental-dialog';
-import { DetailRows, DialogActions, DialogRoomTitle } from './rental-dialog-parts';
+import { DetailRows, DialogActions, DialogRoomTitle, useResultGate } from './rental-dialog-parts';
 
 type RoomRentalDialogProps = {
   rentalId: number | null;
@@ -62,6 +62,8 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   const query = useRoomRental(rentalId);
   const ready = useConfirmRoomReady();
   const singleFlight = useSingleFlight();
+  // A ready answer that arrives after BH10 closed or moved to another rental changes nothing on screen.
+  const gate = useResultGate(rentalId);
   const [sub, setSub] = useState<SubDialog | null>(null);
   // The button that opened the last sub-dialog gets focus back when BH10 reopens.
   const [returnTo, setReturnTo] = useState<SubDialog | null>(null);
@@ -84,7 +86,7 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
   };
   const press = (id: RentalButtonId) => {
     if (!rental) return;
-    if (id === 'confirmReady') void singleFlight(() => ready.mutateAsync(rental.id).then(finish('ready'), () => undefined));
+    if (id === 'confirmReady') void singleFlight(() => ready.mutateAsync(rental.id).then(gate.guard(finish('ready')), () => undefined));
     else if (id === 'orderItems') router.push(posRentalPath(rental.id)); // BL-058 D8
     else if (id === 'pay' && rental.order) router.push(paymentPath(rental.order.id, 'rental')); // BL-060 D24
     else if (id === 'extend' || id === 'move' || id === 'checkOut') { setSub(id); setReturnTo(id); }

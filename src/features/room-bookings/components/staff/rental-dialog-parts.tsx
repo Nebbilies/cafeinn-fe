@@ -1,12 +1,12 @@
 'use client';
 
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import { Button, Group, Stack, Text, Textarea, type ButtonProps } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { OpenShiftLink } from '@/features/shifts';
 import { liveRoomsEnabled } from '@/shared/config/env';
 import { apiErrorCode } from '../../api/room-bookings.queries';
-import { splitDialogButtons } from '../../rental-view';
+import { createResultGate, splitDialogButtons } from '../../rental-view';
 import classes from '../room-booking.module.css';
 
 export type DialogAction = {
@@ -93,6 +93,20 @@ export function ChangeReasonField({ value, onChange, disabled }: { value: string
       autosize minRows={2} maxRows={4} maxLength={255} value={value} disabled={disabled} onChange={(event) => onChange(event.currentTarget.value)}
     />
   );
+}
+
+/**
+ * A result gate for what is open now: a new session whenever `openKey` changes (another rental, another
+ * walk-in) and none while it is null or after unmount. Wrap the success handler with `guard` when sending.
+ */
+export function useResultGate(openKey: unknown) {
+  const [gate] = useState(createResultGate);
+  useEffect(() => {
+    if (openKey === null || openKey === undefined) return;
+    gate.open();
+    return () => gate.close();
+  }, [gate, openKey]);
+  return gate;
 }
 
 export function DetailRows({ rows }: { rows: [label: string, value: ReactNode][] }) {

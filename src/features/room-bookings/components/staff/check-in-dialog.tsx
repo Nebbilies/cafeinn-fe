@@ -9,7 +9,7 @@ import { useCheckInRoomBooking } from '../../hooks/use-room-rental-mutations';
 import { formatTimeRange } from '../../room-schedule';
 import type { RoomBooking } from '../../schemas/room-booking.schema';
 import type { RoomRental } from '../../schemas/room-rental.schema';
-import { DetailRows, FeedbackLine, ShiftClosedAction } from './rental-dialog-parts';
+import { DetailRows, FeedbackLine, ShiftClosedAction, useResultGate } from './rental-dialog-parts';
 
 type CheckInDialogProps = {
   booking: RoomBooking | null;
@@ -34,6 +34,7 @@ function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (renta
   const { t } = useTranslation();
   const checkIn = useCheckInRoomBooking();
   const singleFlight = useSingleFlight();
+  const gate = useResultGate(booking.id);
   const [guestCount, setGuestCount] = useState<number | string>(booking.guestCount);
   const valid = typeof guestCount === 'number' && Number.isInteger(guestCount) && guestCount >= 1;
 
@@ -49,7 +50,7 @@ function CheckInForm({ booking, onDone }: { booking: RoomBooking; onDone: (renta
       />
       <FeedbackLine message={checkIn.error ? t(rentalWriteErrorKey(checkIn.error)) : null} action={<ShiftClosedAction error={checkIn.error} />} />
       <Button size="md" fullWidth loading={checkIn.isPending} disabled={!valid}
-        onClick={() => valid && void singleFlight(() => checkIn.mutateAsync({ bookingId: booking.id, guestCount }).then(onDone, () => undefined))}>
+        onClick={() => valid && void singleFlight(() => checkIn.mutateAsync({ bookingId: booking.id, guestCount }).then(gate.guard(onDone), () => undefined))}>
         {t('roomBookings.rental.checkIn.confirm')}
       </Button>
     </Stack>

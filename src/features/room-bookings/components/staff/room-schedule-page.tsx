@@ -37,7 +37,8 @@ import { liveRoomsEnabled } from '@/shared/config/env';
 import { rentalActionToast, walkInEstimateMinutes, walkInSelectionButtons } from '../../rental-view';
 import { BookingActionsDialog } from './booking-actions-dialog';
 import { RoomRentalDialog } from './room-rental-dialog';
-import { ShiftClosedAction } from './rental-dialog-parts';
+import { ShiftClosedAction, useResultGate } from './rental-dialog-parts';
+import type { RoomRental } from '../../schemas/room-rental.schema';
 import { ContactsPanel } from './contacts-panel';
 import classes from './staff.module.css';
 
@@ -58,6 +59,8 @@ export function RoomSchedulePage() {
   const [dialog, setDialog] = useState<'booking' | 'walkIn' | null>(null);
   // Fixed when the walk-in dialog opens: the form is keyed by the slot start, and the clock ticks.
   const [walkInStart, setWalkInStart] = useState<string | null>(null);
+  // Each opening of the walk-in dialog is its own session (it sets a new start).
+  const walkInGate = useResultGate(dialog === 'walkIn' ? walkInStart : null);
   const [actionsFor, setActionsFor] = useState<number | null>(null);
   const params = useSearchParams();
   const router = useRouter();
@@ -169,14 +172,15 @@ export function RoomSchedulePage() {
     void singleFlight(() => walkIn.mutateAsync(
       { roomId: selectedRoom.id, expectedCheckoutAt: range.end, contactName: contact.contactName, phone: contact.phone, guestCount: contact.guestCount },
     ).then(
-      (rental) => {
+      // A late answer for a walk-in dialog that is closed (or reopened) leaves the screen alone.
+      walkInGate.guard((rental: RoomRental) => {
         setDialog(null);
         grid.clear();
         walkIn.reset();
         setRentalFor(rental.id);
         setToast({ id: Date.now(), text: t('roomBookings.rental.walkIn.toast', { room: rental.room.code }) });
-      },
-      (error: unknown) => {
+      }),
+      walkInGate.guard((error: unknown) => {
         const code = apiErrorCode(error);
         if (code === 'INVALID_TIME_RANGE' || code === 'ROOM_UNAVAILABLE' || (code && rentalDataErrorCodes.has(code))) {
           // The room or the current cell is no longer free: back to the refreshed grid.
@@ -186,7 +190,7 @@ export function RoomSchedulePage() {
           walkIn.reset();
         }
         // An unknown outcome (N12) keeps the dialog open over the reloaded grid; nothing is resent.
-      },
+      }),
     ));
   };
 

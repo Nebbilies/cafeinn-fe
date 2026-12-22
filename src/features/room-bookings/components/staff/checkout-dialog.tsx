@@ -10,7 +10,7 @@ import { useCheckoutPreview } from '../../hooks/use-room-rental';
 import { useCheckOutRoomRental } from '../../hooks/use-room-rental-mutations';
 import { checkoutLabelKeys, checkoutPreviewChargeView, formatInstantTime } from '../../rental-view';
 import type { RoomRental } from '../../schemas/room-rental.schema';
-import { DetailRows, FeedbackLine, ShiftClosedAction } from './rental-dialog-parts';
+import { DetailRows, FeedbackLine, ShiftClosedAction, useResultGate } from './rental-dialog-parts';
 
 type CheckoutDialogProps = {
   rental: RoomRental | null;
@@ -37,6 +37,7 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
   const formatMoney = useFormatMoney();
   const checkOut = useCheckOutRoomRental();
   const singleFlight = useSingleFlight();
+  const gate = useResultGate(rental.id);
   // The preview stops loading once the checkout has started, so a late preview never replaces the result.
   const preview = useCheckoutPreview(rental.id, !checkOut.isPending && !checkOut.isSuccess);
 
@@ -75,7 +76,7 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
         message={checkOut.error ? t(rentalWriteErrorKey(checkOut.error)) : null}
         action={<ShiftClosedAction error={checkOut.error} />}
       />
-      <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => void singleFlight(() => checkOut.mutateAsync(rental.id).then(onDone, () => undefined))}>
+      <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => void singleFlight(() => checkOut.mutateAsync(rental.id).then(gate.guard(onDone), () => undefined))}>
         {t(checkoutLabelKeys(liveRoomsEnabled).confirm)}
       </Button>
     </Stack>
