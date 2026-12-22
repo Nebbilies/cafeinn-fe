@@ -2,12 +2,13 @@
 
 import { Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { liveRoomsEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { useSingleFlight } from '@/shared/hooks/use-single-flight';
 import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-bookings.queries';
 import { useCheckoutPreview } from '../../hooks/use-room-rental';
 import { useCheckOutRoomRental } from '../../hooks/use-room-rental-mutations';
-import { checkoutPreviewChargeView, formatInstantTime } from '../../rental-view';
+import { checkoutLabelKeys, checkoutPreviewChargeView, formatInstantTime } from '../../rental-view';
 import type { RoomRental } from '../../schemas/room-rental.schema';
 import { DetailRows, FeedbackLine, ShiftClosedAction } from './rental-dialog-parts';
 
@@ -75,7 +76,7 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
         action={<ShiftClosedAction error={checkOut.error} />}
       />
       <Button size="md" fullWidth loading={checkOut.isPending} onClick={() => void singleFlight(() => checkOut.mutateAsync(rental.id).then(onDone, () => undefined))}>
-        {t('roomBookings.rental.checkout.confirm')}
+        {t(checkoutLabelKeys(liveRoomsEnabled).confirm)}
       </Button>
     </Stack>
   );

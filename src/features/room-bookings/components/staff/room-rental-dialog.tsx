@@ -11,7 +11,7 @@ import { rentalWriteErrorKey, roomBookingErrorKey } from '../../api/room-booking
 import { useRoomRental } from '../../hooks/use-room-rental';
 import { useConfirmRoomReady } from '../../hooks/use-room-rental-mutations';
 import {
-  checkoutResultView, rentalStatusKey, visibleRentalDialogButtons, type RentalActionResult, type RentalButtonId,
+  checkoutLabelKeys, checkoutResultView, rentalStatusKey, visibleRentalDialogButtons, type RentalActionResult, type RentalButtonId,
 } from '../../rental-view';
 import { formatLocalDate, formatTimeRange, vietnamDate } from '../../room-schedule';
 import type { RoomRental } from '../../schemas/room-rental.schema';
@@ -47,7 +47,7 @@ const buttonLabels: Record<RentalButtonId, string> = {
   orderItems: 'roomBookings.rental.buttons.orderItems',
   extend: 'roomBookings.rental.buttons.extend',
   move: 'roomBookings.rental.buttons.move',
-  checkOut: 'roomBookings.rental.buttons.checkOut',
+  checkOut: checkoutLabelKeys(liveRoomsEnabled).button, // D29
   pay: 'roomBookings.rental.buttons.pay',
   confirmReady: 'roomBookings.rental.buttons.confirmReady',
 };
@@ -112,8 +112,8 @@ export function RoomRentalDialog({ rentalId, onClose, onDone }: RoomRentalDialog
         {ready.error && <Text size="sm" c="var(--cafe-status-error)" role="alert">{t(rentalWriteErrorKey(ready.error))}</Text>}
         <DialogActions
           actions={[
-            // D15: a paid rental's receipt opens BH06 on BH05 (a VIEW reprint).
-            ...(rental.order?.paymentState === 'PAID' ? [{
+            // D15: a paid rental's receipt opens BH06 on BH05 (a VIEW reprint); hidden while the backend serves rooms (N5).
+            ...(!liveRoomsEnabled && rental.order?.paymentState === 'PAID' ? [{
               id: 'receipt',
               label: t('roomBookings.rental.viewReceipt'),
               reasonKey: null,

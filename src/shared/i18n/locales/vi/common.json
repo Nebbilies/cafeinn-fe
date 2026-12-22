@@ -1145,7 +1145,6 @@
       "actionsTitle": "Chi tiết lượt thuê",
       "markNoShow": "Đánh dấu không đến",
       "noActions": "Lượt đặt này không còn thao tác nào.",
-      "checkInUnavailable": "Nhận phòng chưa dùng được với hệ thống thật. Bạn vẫn có thể hủy đặt phòng hoặc đánh dấu không đến.",
       "outsideWindow": "Chỉ đặt được từ hôm nay đến 6 ngày tới.",
       "heldBlock": "{{code}} · {{name}} · {{time}}. Mở chi tiết"
     },
@@ -1283,6 +1282,7 @@
         "extend": "Gia hạn",
         "move": "Chuyển phòng",
         "checkOut": "Trả phòng và thanh toán",
+        "checkOutLive": "Trả phòng",
         "pay": "Thanh toán",
         "confirmReady": "Xác nhận phòng sẵn sàng"
       },
@@ -1326,6 +1326,7 @@
         "roomCharge": "Tiền phòng · Làm tròn {{block}} phút",
         "total": "Tổng cộng",
         "confirm": "Xác nhận trả và thanh toán",
+        "confirmLive": "Xác nhận trả phòng",
         "previewNote": "Số tiền tạm tính. Hệ thống chốt theo thời điểm xác nhận.",
         "resultNote": "Đã ghi tiền phòng vào đơn {{order}}.",
         "toast": "Đã trả phòng · {{room}}"

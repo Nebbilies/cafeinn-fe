@@ -122,6 +122,16 @@ test('K1–K8: the guest verification codes, the resend countdown and the policy
   for (const key of ['roomBookings.verify.conditions', 'roomBookings.verify.resendIn', 'roomBookings.fields.cancelBy']) for (const tree of [vi, en]) assert.ok(has(tree, key), key);
 });
 
-test('the "check-in not available yet" note exists in both languages', () => {
-  for (const tree of [vi, en]) assert.ok(has(tree, 'roomBookings.staff.checkInUnavailable'));
+test('live rental texts exist in both languages, and the old "check-in not available" note is gone', () => {
+  const keys = [
+    'roomBookings.rental.buttons.checkOutLive', 'roomBookings.rental.checkout.confirmLive', 'roomBookings.rental.shiftClosedLive',
+    'roomBookings.rental.unknownOutcome', 'roomBookings.rental.reason.label', 'roomBookings.rental.reason.placeholder',
+  ];
+  for (const tree of [vi, en]) {
+    for (const key of keys) assert.ok(has(tree, key), key);
+    assert.ok(!has(tree, 'roomBookings.staff.checkInUnavailable'));
+  }
+  const text = (key: string) => key.split('.').reduce<string | Tree>((node, part) => (node as Tree)[part], vi);
+  assert.equal(text('roomBookings.rental.buttons.checkOutLive'), 'Trả phòng');
+  assert.equal(text('roomBookings.rental.checkout.confirmLive'), 'Xác nhận trả phòng');
 });

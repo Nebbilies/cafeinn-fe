@@ -2,7 +2,9 @@
 
 import { invalidateMaintenanceImpacts } from '../../study-rooms/index';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { orderKeys } from '@/features/orders';
 import { shiftKeys } from '@/features/shifts';
+import { liveOrdersEnabled, liveRoomsEnabled } from '@/shared/config/env';
 import {
   apiErrorCode, isUnknownOutcome, rentalDataErrorCodes, rentalRefreshKeys, retryOnceAfterNetworkError, roomBookingKeys,
 } from '../api/room-bookings.queries';
@@ -29,6 +31,14 @@ function refreshAfterRental(client: QueryClient, ...rentals: RoomRental[]) {
 }
 
 /**
+ * N13: with rooms and orders both on the backend, a rental that starts, moves or ends changes the POS room
+ * list and an open order's room charge. In any other combination the POS and BH10 read different sources.
+ */
+function refreshOrders(client: QueryClient) {
+  if (liveRoomsEnabled && liveOrdersEnabled) void client.invalidateQueries({ queryKey: orderKeys.all });
+}
+
+/**
  * The data changed underneath (R20) or the outcome is unknown (N12): refresh the rental, the schedule and
  * the bookings (and the move options of a transfer), or the shift, before the next try.
  */
@@ -43,7 +53,7 @@ export function useCheckInRoomBooking() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ bookingId, guestCount }: { bookingId: number; guestCount: number }) => checkInRoomBooking(bookingId, { guestCount }),
-    onSuccess: (rental) => refreshAfterRental(client, rental),
+    onSuccess: (rental) => { refreshAfterRental(client, rental); refreshOrders(client); },
     onError: (error) => refreshAfterDataError(client, error),
   });
 }
@@ -52,7 +62,7 @@ export function useWalkInRoomRental() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: walkInRoomRental,
-    onSuccess: (rental) => refreshAfterRental(client, rental),
+    onSuccess: (rental) => { refreshAfterRental(client, rental); refreshOrders(client); },
     onError: (error) => refreshAfterDataError(client, error),
   });
 }
@@ -70,7 +80,7 @@ export function useMoveRoomRental() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, roomId, reason }: { id: number; roomId: number; reason?: string }) => moveRoomRental(id, { roomId, reason }),
-    onSuccess: ({ from, to }) => refreshAfterRental(client, from, to),
+    onSuccess: ({ from, to }) => { refreshAfterRental(client, from, to); refreshOrders(client); },
     onError: (error, { id }) => {
       refreshAfterDataError(client, error, id, true);
       void client.invalidateQueries({ queryKey: roomRentalKeys.moveOptions(id) }); // a refused target may have changed
@@ -86,6 +96,7 @@ export function useCheckOutRoomRental() {
     onSuccess: (rental) => {
       client.removeQueries({ queryKey: roomRentalKeys.checkoutPreview(rental.id) }); // D11: the result replaces the preview
       refreshAfterRental(client, rental);
+      refreshOrders(client);
     },
     onError: (error, id) => refreshAfterDataError(client, error, id),
   });
@@ -96,7 +107,7 @@ export function useConfirmRoomReady() {
   return useMutation({
     mutationFn: confirmRoomReady,
     retry: retryOnceAfterNetworkError, // D28
-    onSuccess: (rental) => refreshAfterRental(client, rental),
+    onSuccess: (rental) => { refreshAfterRental(client, rental); refreshOrders(client); },
     onError: (error, id) => {
       refreshAfterDataError(client, error, id);
       void client.invalidateQueries({ queryKey: roomRentalKeys.detail(id) }); // blockers may have changed

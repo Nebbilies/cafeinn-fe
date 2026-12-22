@@ -1156,7 +1156,6 @@
       "actionsTitle": "Rental details",
       "markNoShow": "Mark as no-show",
       "noActions": "No actions are available for this booking.",
-      "checkInUnavailable": "Check-in is not available yet on the live system. You can still cancel the booking or mark it as a no-show.",
       "outsideWindow": "Bookings are only accepted from today through the next 6 days.",
       "heldBlock": "{{code}} · {{name}} · {{time}}. Open details"
     },
@@ -1294,6 +1293,7 @@
         "extend": "Extend",
         "move": "Move room",
         "checkOut": "Check out and pay",
+        "checkOutLive": "Check out",
         "pay": "Pay",
         "confirmReady": "Confirm room ready"
       },
@@ -1337,6 +1337,7 @@
         "roomCharge": "Room charge · Rounded to {{block}} min",
         "total": "Total",
         "confirm": "Confirm checkout and pay",
+        "confirmLive": "Confirm checkout",
         "previewNote": "Estimated amount. The system records the time of confirmation.",
         "resultNote": "The room charge was added to order {{order}}.",
         "toast": "Checked out · {{room}}"

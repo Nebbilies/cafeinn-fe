@@ -8,9 +8,9 @@ export const publicEnvironment = {
 };
 
 /**
- * Serves study rooms, availability and bookings (BL-054 to BL-056) from the backend instead of the fixture.
- * Off by default. Check-in, rentals and checkout (BL-057) have no endpoints yet, so their controls are
- * hidden while it is on. Read it in the API layer and in those BL-057 controls only.
+ * Serves study rooms, availability, bookings and rentals (BL-054 to BL-057) from the backend instead of the
+ * fixture. Off by default. While it is on, payment and receipt entries and the fixture links into BH10 are
+ * hidden (no live payment yet). Read it in the API layer and in the approved visibility and label rules only.
  */
 export const liveRoomsEnabled = process.env.NEXT_PUBLIC_LIVE_ROOMS === 'true';
 

@@ -34,7 +34,7 @@ import { RoomPageControls } from '../room-page-controls';
 import { SelectionSummary } from '../selection-summary';
 import { AssistedBookingDialog } from './assisted-booking-dialog';
 import { liveRoomsEnabled } from '@/shared/config/env';
-import { rentalActionToast, walkInEstimateMinutes } from '../../rental-view';
+import { rentalActionToast, walkInEstimateMinutes, walkInSelectionButtons } from '../../rental-view';
 import { BookingActionsDialog } from './booking-actions-dialog';
 import { RoomRentalDialog } from './room-rental-dialog';
 import { ShiftClosedAction } from './rental-dialog-parts';
@@ -86,13 +86,14 @@ export function RoomSchedulePage() {
   const stale = Boolean(range && data && !isSelectionStillFree(grid.selection, selectedRoom && cellStatesOf(selectedRoom.slots, now, { allowCurrentCell: true })));
   const inWindow = data ? isDateInWindow(date, data.bookingWindow) : false;
   // Live staff bookings can start in the current cell (B6). Fixtures reserve it for walk-in.
-  const walkInOnly = !liveRoomsEnabled && grid.selection.selection?.walkInOnly === true;
+  // D25: the current cell starts a walk-in in both modes; only the fixture keeps it for walk-ins.
+  const { walkIn: walkInAllowed, onlyWalkIn: walkInOnly } = walkInSelectionButtons(liveRoomsEnabled, grid.selection.selection?.walkInOnly === true);
   const window = range && !stale && inWindow && !walkInOnly
     ? { startTime: range.startTime, endTime: range.endTime } : null;
   const quote = useRoomSlot({ audience: 'staff', date, guestCount: guests, roomId: selectedRoom?.id ?? 0, window });
   const estimate = window && !quote.isError ? quote.data?.room.estimate : undefined;
   const canBook = Boolean(estimate && !stale);
-  const canWalkIn = Boolean(range && selectedRoom && !stale && walkInOnly);
+  const canWalkIn = Boolean(range && selectedRoom && !stale && walkInAllowed);
 
   const errorKey = grid.selection.error
     ? `roomBookings.selection.errors.${grid.selection.error}`
@@ -196,9 +197,9 @@ export function RoomSchedulePage() {
         actions={(
           <>
             <Button component={Link} href={roomBookingListPath} variant="default" size="sm">{t('roomBookings.staff.listLink')}</Button>
-            {!liveRoomsEnabled && <Button variant="default" size="sm" disabled={!canWalkIn} onClick={() => { walkIn.reset(); setWalkInStart(new Date().toISOString()); setDialog('walkIn'); }}>
+            <Button variant="default" size="sm" disabled={!canWalkIn} onClick={() => { walkIn.reset(); setWalkInStart(new Date().toISOString()); setDialog('walkIn'); }}>
               {t('roomBookings.rental.walkIn.action')}
-            </Button>}
+            </Button>
             <Button size="sm" leftSection={<CafeIcon name="plus" />} disabled={!canBook} onClick={() => { createBooking.reset(); setDialog('booking'); }}>
               {t('roomBookings.staff.assist')}
             </Button>
