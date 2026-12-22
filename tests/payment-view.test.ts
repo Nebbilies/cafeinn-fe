@@ -97,6 +97,11 @@ test('entry and return: ?order is required, from chooses Back, otherwise the ord
   assert.equal(view.returnPath({ from: null }, takeaway), '/portal/sales?order=9');
   assert.equal(view.returnPath({ from: 'preparation' }, takeaway), '/portal/preparation?order=9');
   assert.equal(view.returnPath({ from: null }, undefined), '/portal/sales');
+  // N16: while the backend serves rooms, BH10 would open the live rental with this fixture id: back to the POS.
+  assert.equal(view.returnPath({ from: null }, roomOut, false), '/portal/study-room-bookings?rental=7');
+  assert.equal(view.returnPath({ from: null }, roomOut, true), '/portal/sales?rental=7');
+  assert.equal(view.returnPath({ from: 'rental' }, roomInUse, true), '/portal/sales?rental=7');
+  assert.equal(view.returnPath({ from: null }, table, true), '/portal/sales?table=1');
 });
 
 test('titles by context, elapsed clock, effective method and the poll interval (D5)', () => {

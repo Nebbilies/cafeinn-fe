@@ -1,3 +1,4 @@
+import { liveRoomsEnabled } from '../../shared/config/env.ts';
 import { formatCashInput, parsePastedCashInput, pasteCashInput, paymentPath } from '../payments/index.ts';
 import type { BacklogEntry, BacklogKind } from './schemas/shift.schema.ts';
 
@@ -96,11 +97,14 @@ export function entryLocation({ code, location }: Pick<BacklogEntry, 'code' | 'l
   return location?.replaceAll(' · ', ' ') ?? null;
 }
 
-/** The screen that resolves an entry; null while there is none (money without an order and refunds, BL-062). */
-export function entryHref(entry: BacklogEntry): string | null {
+/**
+ * The screen that resolves an entry; null while there is none (money without an order and refunds, BL-062),
+ * and for a fixture rental while the backend serves rooms (`liveRooms`, N16): its id would open another rental.
+ */
+export function entryHref(entry: BacklogEntry, liveRooms = liveRoomsEnabled): string | null {
   switch (entry.kind) {
     case 'ORDER': return entry.state === 'PAID' ? `/portal/preparation?order=${entry.targetId}` : paymentPath(entry.targetId);
-    case 'RENTAL': return `/portal/study-room-bookings?rental=${entry.targetId}`;
+    case 'RENTAL': return liveRooms ? null : `/portal/study-room-bookings?rental=${entry.targetId}`;
     case 'PAYMENT': return entry.order && `${paymentPath(entry.order.id)}&paymentId=${entry.targetId}`;
     case 'REFUND': return null;
   }

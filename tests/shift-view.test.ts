@@ -89,6 +89,10 @@ test('every entry links to the screen that resolves it', () => {
   assert.equal(view.entryHref(entry({})), '/portal/sales/payment?order=1');
   assert.equal(view.entryHref(entry({ state: 'PAID', pendingUnits: 2 })), '/portal/preparation?order=1');
   assert.equal(view.entryHref(entry({ kind: 'RENTAL', state: 'IN_USE', targetId: 7 })), '/portal/study-room-bookings?rental=7');
+  // N16: the fixture backlog's rental id would open the wrong live rental, so it is plain text then.
+  assert.equal(view.entryHref(entry({ kind: 'RENTAL', state: 'IN_USE', targetId: 7 }), false), '/portal/study-room-bookings?rental=7');
+  assert.equal(view.entryHref(entry({ kind: 'RENTAL', state: 'IN_USE', targetId: 7 }), true), null);
+  assert.equal(view.entryHref(entry({}), true), '/portal/sales/payment?order=1');
   assert.equal(view.entryHref(entry({ kind: 'PAYMENT', state: 'PENDING', targetId: 9, order: { id: 4, code: 'DH004' } })), '/portal/sales/payment?order=4&paymentId=9');
   assert.equal(view.entryHref(entry({ kind: 'PAYMENT', state: 'LATE_PAYMENT', targetId: 10, order: { id: 4, code: 'DH004' } })), '/portal/sales/payment?order=4&paymentId=10');
   // Money without an order has no screen until the refund list exists (BL-062).
