@@ -44,7 +44,8 @@ try {
       await pause(150);
     }
   }
-  browser = await chromium.launch({ channel: process.env.BL060_BROWSER_CHANNEL ?? 'msedge', headless: true });
+  const testDuplicate = process.env.BL060_DUPLICATE_TAB === 'true';
+  browser = await chromium.launch({ channel: process.env.BL060_BROWSER_CHANNEL ?? 'msedge', headless: !testDuplicate });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'Asia/Ho_Chi_Minh' });
   const errors = [];
   context.on('page', (page) => page.on('pageerror', (error) => errors.push(error.message)));
@@ -52,6 +53,12 @@ try {
 
   const expiresAt = new Date(Date.now() + 300_000).toISOString();
   let qrState = null;
+  let zeroDue = false;
+  let changeAllocation = false;
+  let failPreflight = false;
+  let failApply = false;
+  let loseFirstQrResponse = true;
+  const qrWrites = [];
   let paid = false;
   let shift = shiftA;
   let cashMode = 'drop';
@@ -84,15 +91,17 @@ try {
   });
   const order = () => {
     const roomOrder = rentalStatus !== 'IN_USE';
-    const totals = { amount: 10_000, collectedAmount: paid ? 10_000 : 0, refundedAmount: 0, dueAmount: paid ? 0 : 10_000 };
+    const totals = { amount: 10_000, collectedAmount: paid ? 10_000 : 0, refundedAmount: 0, dueAmount: paid || zeroDue ? 0 : 10_000 };
     return {
       orderId, orderCode: 'QA943', status: paid ? 'PAID' : 'OPEN', serviceType: roomOrder ? 'STUDY_ROOM' : 'TAKEAWAY',
       currency: 'VND', totalAmount: totals.amount, collectedAmount: totals.collectedAmount,
       refundedAmount: 0, dueAmount: totals.dueAmount,
       sources: {
         items: { source: 'ORDER_ITEMS', orderId, ...totals,
-          ...(roomOrder ? { amount: 0, collectedAmount: 0, dueAmount: 0 } : {}) },
-        eventSurcharges: [],
+          ...(roomOrder || changeAllocation ? { amount: 0, collectedAmount: 0, dueAmount: 0 } : {}) },
+        eventSurcharges: changeAllocation ? [{
+          ...totals, source: 'EVENT_SURCHARGE', eventSurchargeId: 8, checkInId: 9, unitPrice: 10_000,
+        }] : [],
         roomRentals: roomOrder ? [{ ...totals, source: 'ROOM_RENTAL', roomId: 2, roomRentalId: rentalId,
           checkedInAt: instant, checkedOutAt: '2026-12-23T04:00:00.000Z' }] : [],
       },
@@ -112,12 +121,27 @@ try {
       return send({ shift: { id: shift, openedAt: instant, openingBalance: 0 } });
     }
     if (path === `/orders/${orderId}/payment-sources`) {
+      if (failPreflight) {
+        failPreflight = false;
+        return send({ error: { code: 'INTERNAL_ERROR' } }, 500);
+      }
       const id = url.searchParams.get('transactionId');
       return send({ ...order(), qrIntent: qrState && (id === String(qrId) || (!id && qrState === 'PENDING')) ? intent() : null,
         reconciliationTransactions: reconciliation.map(({ transactionId, method, amount }) => ({ transactionId, method, amount })) });
     }
+    if (path === '/orders/944/payment-sources') {
+      const snapshot = order();
+      return send({ ...snapshot, orderId: 944, orderCode: 'QA944',
+        sources: { ...snapshot.sources, items: { ...snapshot.sources.items, orderId: 944 } },
+        qrIntent: null, reconciliationTransactions: [] });
+    }
     if (path === `/orders/${orderId}/payments/qr-intents`) {
+      const body = route.request().postDataJSON();
+      const replay = qrWrites.some((previous) => previous.requestKey === body.requestKey);
+      qrWrites.push(body);
+      if (replay) return send({ ...intent(), status: 'PENDING' }, 200);
       qrState = 'PENDING';
+      if (loseFirstQrResponse) { loseFirstQrResponse = false; return route.abort(); }
       return send(intent(), 201);
     }
     if (path === `/orders/${orderId}/payments/cash`) {
@@ -145,6 +169,7 @@ try {
       const item = reconciliation.find((candidate) => candidate.transactionId === Number(resolved[1]));
       const body = route.request().postDataJSON();
       resolveBodies.push(body);
+      if (failApply) { failApply = false; return route.abort(); }
       reconciliation = reconciliation.filter((candidate) => candidate !== item);
       return send({ ...item, status: 'SUCCEEDED', receivedInShiftId: shiftB, reconciliationNote: body.reconciliationNote,
         allocations: [{ id: 1, amount: item.amount, orderId, eventSurchargeId: null, roomRentalId: null }], fullyPaidOrderIds: [] });
@@ -163,7 +188,7 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
   const button = (name) => page.getByRole('button', { name, exact: true });
-  const live = origin + `/portal/sales/payment?order=${orderId}&from=pos&source=live`;
+  const live = origin + `/portal/sales/live-payment?order=${orderId}&from=pos&source=live`;
   const code = (target) => target.locator('svg[role="img"]').filter({ has: target.locator('title') });
   const tender = () => page.getByRole('textbox', { name: /cash received|cash tendered|received from/i });
   async function collect() {
@@ -172,6 +197,9 @@ try {
   }
 
   await page.goto(live);
+  await tender().fill('20000');
+  await page.getByText(/change:.*10,000/i).waitFor();
+  assert.equal(cashBodies.length, 0);
   await page.getByRole('button', { name: /create.*qr/i }).click();
   await code(page).waitFor();
   assertPayload(await code(page).screenshot(evidence ? { path: join(evidence, 'bh05-qr.png') } : {}));
@@ -179,16 +207,52 @@ try {
   await code(display).waitFor();
   assertPayload(await code(display).screenshot(evidence ? { path: join(evidence, 'customer-display-qr.png') } : {}));
   assert.equal(await page.getByRole('region', { name: /bank simulation/i }).count(), 0);
+  if (testDuplicate) {
+    const pendingDuplicate = context.waitForEvent('page', { timeout: 120_000 });
+    await page.bringToFront();
+    console.log('Use Edge Duplicate tab on the active BH05 tab now.');
+    const duplicate = await pendingDuplicate;
+    await code(duplicate).waitFor();
+    const source = await page.evaluate(() => sessionStorage.getItem('cafeinn.display-source'));
+    await duplicate.waitForFunction((original) => sessionStorage.getItem('cafeinn.display-source') !== original, source);
+    await duplicate.goto(live.replace('order=943', 'order=944'));
+    await duplicate.getByText('QA944', { exact: true }).waitFor();
+    await page.reload();
+    await code(page).waitFor();
+    await code(display).waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('cafeinn.display-source')), source);
+    assert.equal(await display.getByText(/QA944/).count(), 0);
+    assertPayload(await code(display).screenshot());
+    await duplicate.close();
+    console.log('PASS native Duplicate tab is isolated, and original reload retains the display binding');
+  }
   await page.reload();
   await code(page).waitFor();
   await code(display).waitFor();
   assertPayload(await code(display).screenshot());
+  for (const status of ['PAID', 'OPEN']) {
+    paid = status === 'PAID';
+    zeroDue = true;
+    await button('Refresh status').click();
+    await code(page).waitFor({ state: 'hidden' });
+    await code(display).waitFor({ state: 'hidden' });
+    paid = false;
+    zeroDue = false;
+    await button('Refresh status').click();
+    await code(page).waitFor();
+    await code(display).waitFor();
+  }
   qrState = 'EXPIRED';
   await button('Refresh status').click();
   await page.getByText('The bank transfer QR has expired.').waitFor();
   await code(display).waitFor({ state: 'hidden' });
+  assert.equal(await button('Create QR code').count(), 0);
+  await button('Recover QR request').click();
+  await button('Create QR code').waitFor();
+  assert.deepEqual(qrWrites[0], qrWrites[1]);
   await page.getByRole('button', { name: /create.*qr/i }).click();
   await code(page).waitFor();
+  assert.notEqual(qrWrites[2].requestKey, qrWrites[0].requestKey);
   qrState = 'SUCCEEDED';
   paid = true;
   await button('Refresh status').click();
@@ -236,29 +300,63 @@ try {
   assert.equal(cashBodies.length, 4);
   console.log('PASS intentionally replayed cash in the original shift with identical request body');
 
-  paid = false;
   shift = shiftB;
   reconciliation = [shiftA, null].map((receivedInShiftId, index) => ({
     transactionId: 501 + index, method: 'BANK_TRANSFER', amount: 5000, bankReference: 'BANK-' + index,
     transferContent: 'CAFEINN416', receivedInShiftId, reconciliationNote: null, createdAt: instant, updatedAt: instant,
   }));
-  await page.reload();
+  await page.getByRole('link', { name: 'Payment reconciliation', exact: true }).click();
+  await page.getByText(/Collection #501/).waitFor();
+  await button('Review collection').first().click();
+  await page.getByRole('textbox', { name: 'Live order ID' }).fill(String(orderId));
+  await button('Review order sources').click();
+  await page.getByText(/This order cannot absorb/).waitFor();
+  assert.equal(resolveBodies.length, 0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  console.log('PASS live queue reachable from navigation even with a paid order');
+
+  paid = false;
+  await page.goto(live.replace('/live-payment?', '/payment?'));
   await button('View reconciliation').click();
   for (const id of [501, 502]) {
     await page.getByText(new RegExp('Collection #' + id + ' ·')).waitFor();
     await button('Review collection').first().click();
     await page.getByRole('textbox', { name: 'Reconciliation note' }).fill('Verified bank receipt');
+    if (id === 501) {
+      changeAllocation = true;
+      await button('Apply receipt').click();
+      await page.getByText(/balance changed/i).waitFor();
+      await page.getByRole('dialog').getByText(/Event surcharge/).waitFor();
+      assert.equal(resolveBodies.length, 0);
+      failPreflight = true;
+      await button('Apply receipt').click();
+      await page.getByText(/Something went wrong/i).waitFor();
+      assert.equal(await button('Apply receipt').isEnabled(), true);
+      assert.equal(resolveBodies.length, 0);
+      failApply = true;
+      await button('Apply receipt').click();
+      await page.getByText(/result is unclear/i).waitFor();
+      assert.equal(await button('Apply receipt').isDisabled(), true);
+      assert.equal(resolveBodies.length, 1);
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      await button('Review collection').first().click();
+      await page.getByRole('dialog').getByText(/Event surcharge/).waitFor();
+      await page.getByRole('textbox', { name: 'Reconciliation note' }).fill('Verified unresolved in queue');
+    }
     await button('Apply receipt').click();
     await page.getByText(new RegExp('Collection #' + id + ' confirmed in reconciliation shift #5')).waitFor();
   }
-  assert.equal(resolveBodies.length, 2);
+  assert.equal(resolveBodies.length, 3);
   console.log('PASS existing-shift and null-shift reconciliation results show B');
 
+  changeAllocation = false;
   await page.goto(origin + `/portal/study-room-bookings?rental=${rentalId}`);
   await button('Check out').click();
   await button('Confirm checkout').click();
   await button('Pay now').click();
-  await page.waitForURL(/source=live/);
+  await page.waitForURL(/\/sales\/live-payment\?.*source=live/);
   cashMode = 'paid';
   await collect();
   await page.getByText(/recorded in shift #5/).waitFor();
@@ -269,6 +367,8 @@ try {
   assert.equal(readyWrites, 1);
   await page.goto(origin + '/portal/sales/payment?order=3&source=fixture');
   await page.getByRole('region', { name: /bank simulation/i }).waitFor();
+  await page.goto(origin + '/portal/sales/live-payment?order=3&source=fixture');
+  await page.getByText('This payment link is not valid.', { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS BH10 checkout, live cash, return to the same rental and ready write; simulator is fixture-only');
 } finally {

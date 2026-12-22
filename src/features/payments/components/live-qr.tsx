@@ -1,16 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 
 export function useQrVisibleUntil(deadline: number | undefined) {
-  const [expired, setExpired] = useState<number>();
-  useEffect(() => {
-    if (deadline === undefined) return;
-    const timeout = window.setTimeout(() => setExpired(deadline), Math.max(0, deadline - Date.now()));
-    return () => window.clearTimeout(timeout);
+  const subscribe = useCallback((notify: () => void) => {
+    if (deadline === undefined) return () => {};
+    const timeout = window.setTimeout(notify, Math.max(0, deadline - Date.now()));
+    window.addEventListener('pageshow', notify);
+    document.addEventListener('visibilitychange', notify);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener('pageshow', notify);
+      document.removeEventListener('visibilitychange', notify);
+    };
   }, [deadline]);
-  return deadline !== undefined && expired !== deadline;
+  return useSyncExternalStore(subscribe, () => deadline !== undefined && Date.now() < deadline, () => false);
 }
 
 export function LiveQr({ payload, label, className }: { payload: string; label: string; className: string }) {

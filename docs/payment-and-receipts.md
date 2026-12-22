@@ -320,6 +320,22 @@ Frontend work uses base `fcf7198`. Backend source and tests were read at `146d5a
 
 Backend smoke still needs ledger assertions for two distinct receipts for one order, replay across shift changes and the original shift race, real SePay callback behavior, reconciliation audit actor/time, drawer discrepancy and OPEN-order carryover. Complete the remaining mixed-mode real backend and permission checks before production sign-off. The bank simulator is fixture-only. English was used for automated browser checks; Vietnamese key parity was tested by the unit suite.
 
+#### PR #33 review follow-up
+
+Review base `fcf7198`, review head `f1af483`, backend reference `146d5ae`. The reviewed PR had 44 changed paths. The follow-up has 53 cumulative paths including tests and documentation. After the changes, lint, typecheck, `npm test` (678 passed), default build, all-live build and the whitespace check passed.
+
+| Review | Local regression and result |
+| --- | --- |
+| r5021803349 | A paid order leaves the live queue reachable through normal portal navigation. The queue lists cases without loading an order. Unit checks cover independent `reports.read` and `refunds.approve` access. Allocation verifies an explicitly selected live order and requires `sales.manage` for that BE read. Return recording retains its separate permission and contract. |
+| r5021803360 | Edge stub committed the original QR and lost its response. The pending intent remained visible, but default readback did not clear the saved key. Once BE reported expiry, explicit recovery replayed the same body and the first subsequent creation sent a fresh key. The recovery button waits while any known pending intent prevents a safe replay. |
+| r5021803367 | Edge decoded the actual QR before settlement, then confirmed that both screens removed it for `PAID + PENDING` and `OPEN + zero due + PENDING`. The watched intent remained queryable. Expired or stale snapshots fail the visible QR check. |
+| r5021803374 | Tender 20,000 for a 10,000 due showed the 10,000 preview before any POST. The success message uses BE change. |
+| r5021803382 and r5021803394 | Edge stub switched the order allocation from items to surcharge, showed the refreshed split, and observed zero writes before review. A preflight GET failure left Apply retryable with zero POSTs. A dropped POST response showed the blocking uncertainty warning. |
+| r5021803403 | Used Edge's native Duplicate tab command. The duplicate moved from QA943 to QA944, claimed a separate channel, and stayed open while the original tab reloaded. The original customer display continued to decode the QR for QA943. Web Locks provide document ownership in the tested browser. Where lock ownership is unavailable the channel stays isolated with a new ID and the display may need to be reopened after reload. |
+| Rollback | New links use `/portal/sales/live-payment`. Default-build smoke rejected both live URL forms even when fixture order 3 existed. The all-live smoke accepted the legacy live URL as live, refused a fixture-source link on the new route, and verified BH10 checkout, new live payment link, return and ready confirmation. |
+
+This follow-up used stub HTTP and local builds. No backend or SePay test action was performed.
+
 ### Implementation deviations (BL-060)
 
 | Item | Verified implementation and limit |
@@ -330,6 +346,12 @@ Backend smoke still needs ledger assertions for two distinct receipts for one or
 | Reconciliation and audit | Use the authorized existing Audit Log and filter by `PAYMENT_CONFIRMED`, entity type `PaymentTransaction` and the transaction ID for actor/time. The payment page shows the shift returned from reconciliation. Cross-order cases remain in the queue. |
 | Browser QR evidence | The decoder is installed outside the repository and is used only by the browser runner. The two screenshots are local workspace artifacts. The runtime manifest contains only the approved renderer as a new dependency. |
 | PR size | 44 changed paths versus the 52–77 estimate. Reusing the existing fixture screens, query purge, order and rental data flows and rules kept the diff smaller. The count includes docs, tests, manifest, lockfile and configuration. |
+
+**Rollback for issued links.** The merge-base build cannot serve the new nested live route as fixture payment. It can still misread an existing `/portal/sales/payment?source=live&order=…` URL because its fixture parser ignores source. After deploying live, roll back only to a build that rejects explicit `source=live` on the old route when live handling is unavailable. Disabling the live flags on the reviewed build rejects both live routes.
+
+**Q3 across staff sessions (review point 8).** Sign-out and session change keep the replay cleanup. A new cashier can see a still-open order and the previous shift's closing discrepancy, but a physical receipt that never committed has no per-order verification flag or payment row. Existing reconciliation cases remain in the BE handoff. Follow the approved verbal and drawer handoff procedure before taking payment again. Any persistent order-specific flag needs a separately approved shared write/read and resolution contract.
+
+**External bank return (review point 9).** `record-return` records a full return already completed at the bank. An operator can return funds externally while another operator allocates the still-unresolved receipt. A later BE refusal cannot undo the bank action. The case owner and escalation procedure for a completed bank return that cannot be recorded remain operating decisions. Proposed procedure is one accountable operator per case across the bank and ledger. Preserve the external reference and escalate the conflict for verification before any further payment or refund. A cross-terminal reservation would require a backend contract.
 
 ## Routes and permission
 
