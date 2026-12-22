@@ -118,6 +118,7 @@ export const createdRoomBookingSchema = roomBookingSchema.extend({ estimate: roo
 /**
  * What a guest sees of a booking (K6): the derived code, room, stay and the instant self-cancellation closes.
  * No id, contact or staff actions, and the schema is strict so a response that grows them fails parsing.
+ * The backend adds the staff check-in fields as `null` (N7); the fixture omits them. Any other value fails (R19).
  */
 export const guestBookingSchema = z.strictObject({
   bookingCode: z.string().regex(/^DP\d{3,}$/),
@@ -130,6 +131,8 @@ export const guestBookingSchema = z.strictObject({
   expectedCheckoutAt: isoInstant,
   cancellationDeadlineAt: isoInstant,
   createdAt: isoInstant,
+  checkInBlocker: z.null().optional(),
+  rental: z.null().optional(),
 });
 
 /** Receipt of one online booking: the guest shape plus the id, channel and the advisory estimate. */
