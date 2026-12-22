@@ -279,7 +279,8 @@
       "ROOM_CAPACITY_EXCEEDED": "Một phòng nhận không đủ sức chứa cho khách.",
       "BOOKING_SLOT_TAKEN": "Một phòng nhận đã có lịch trong khung giờ đó.",
       "ROOM_UNAVAILABLE": "Một phòng nhận không còn nhận đặt.",
-      "BOOKING_POLICY_INVALID": "Cấu hình đặt phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên hệ thống."
+      "BOOKING_POLICY_INVALID": "Cấu hình đặt phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên hệ thống.",
+      "ROOM_POLICY_INVALID": "Cấu hình giá phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên hệ thống."
     },
     "duration": {
       "minutes": "{{count}} phút",
@@ -1130,8 +1131,8 @@
       "ROOM_CAPACITY_EXCEEDED": "Số người vượt sức chứa của phòng.",
       "BOOKING_CONFLICT": "Hệ thống đang bận, thử lại.",
       "RENTAL_TRANSFER_CHANGED": "Lượt thuê vừa thay đổi. Xem lại rồi thử lại.",
-      "ROOM_POLICY_INVALID": "Cấu hình giá phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên.",
-      "BOOKING_POLICY_INVALID": "Cấu hình đặt phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên.",
+      "ROOM_POLICY_INVALID": "Cấu hình giá phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên hệ thống.",
+      "BOOKING_POLICY_INVALID": "Cấu hình đặt phòng của hệ thống chưa hợp lệ. Báo cho quản trị viên hệ thống.",
       "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này."
     },
     "staff": {

@@ -279,7 +279,8 @@
       "ROOM_CAPACITY_EXCEEDED": "A target room does not seat the guests.",
       "BOOKING_SLOT_TAKEN": "A target room already has a booking in that time.",
       "ROOM_UNAVAILABLE": "A target room no longer takes bookings.",
-      "BOOKING_POLICY_INVALID": "The booking settings of the system are invalid. Tell the system administrator."
+      "BOOKING_POLICY_INVALID": "The booking settings of the system are invalid. Tell the system administrator.",
+      "ROOM_POLICY_INVALID": "The room pricing settings of the system are invalid. Tell the system administrator."
     },
     "duration": {
       "minutes_one": "{{count}} minute",
