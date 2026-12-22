@@ -397,7 +397,7 @@ Status: **approved by the owner on 2026-12-19** (decisions D39–D48). This part
 | BL-054 · Rooms, rates and maintenance (UC-028, UC-029) | Room directory, create, edit, soft delete, maintenance impact, enter and exit maintenance | Integrate (L1–L9) |
 | BL-055 · Room availability (UC-030) | Guest and staff availability calendars | Integrate (V1–V10) |
 | BL-056 · Online booking, assisted booking, cancellation, no-show (UC-031–033, UC-036) | Staff list, detail, create, cancel, no-show; guest verification, create, management token, lookup, cancel | Integrate (B1–B14, K1–K9) |
-| BL-057 · Check-in, extension, transfer, checkout | **Not served** | Stays on the fixture; hidden in live mode (M3) |
+| BL-057 · Check-in, extension, transfer, checkout | **Served** (backend merged 2026-12-21) | Live behind `NEXT_PUBLIC_LIVE_ROOMS` since 2026-12-22 ([Live API integration (BL-057)](study-room-check-in-out.md#live-api-integration-bl-057)) |
 | BL-058, BL-060, BL-061, BL-062 | **Not served** | Stay on the fixture |
 | BL-063 · Cashier shifts | **Open backend pull request, not merged** | Not integrated (M6); see [Shift contract preview](#shift-contract-preview-bl-063) |
 | BL-059 · Preparation queue | Served; already behind `NEXT_PUBLIC_LIVE_PREPARATION` | No change |
@@ -412,7 +412,7 @@ Sources: backlog rows BL-054 to BL-057 and BL-063; the backend's OpenAPI descrip
 | --- | --- |
 | M1 | Staff calls use `staffRequest` (cookie session); guest calls use `requestJson`. The base address is `NEXT_PUBLIC_API_BASE_URL`. Every response is parsed with zod at the API boundary; hooks and components keep their signatures where the shape allows it. |
 | M2 | Errors arrive as `{ error: { code, message } }` and become `ApiError(status, code)`. Users see the frontend translation for the code, never `message`. |
-| M3 | **One switch, `NEXT_PUBLIC_LIVE_ROOMS`** (default `false`), moves BL-054, BL-055 and BL-056 to HTTP together, because they share rooms and bookings. With the switch on, the BL-057 actions (check-in, walk-in, extension, transfer, checkout, ready) are hidden and the booking detail says that check-in is not available yet. With it off, everything stays on the fixture as today. *Proposed end (2026-12-22): the same switch also serves BL-057, and the rental actions return in live mode; see [Live API integration (BL-057)](study-room-check-in-out.md#live-api-integration-bl-057), N1.* |
+| M3 | **One switch, `NEXT_PUBLIC_LIVE_ROOMS`** (default `false`), moves BL-054, BL-055 and BL-056 to HTTP together, because they share rooms and bookings. With the switch on, the BL-057 actions (check-in, walk-in, extension, transfer, checkout, ready) are hidden and the booking detail says that check-in is not available yet. With it off, everything stays on the fixture as today. *Ended (2026-12-22): the same switch also serves BL-057, and the rental actions are back in live mode; see [Live API integration (BL-057)](study-room-check-in-out.md#live-api-integration-bl-057), N1.* |
 | M4 | Paginated responses use the shared `paginationSchema` (`page`, `pageSize` ≤ 50, `totalItems`, `totalPages`). The booking list's `total`/`pageCount` are renamed in the fixture too, so one schema serves both modes. |
 | M5 | `401 SESSION_REQUIRED` follows the existing portal behavior. `403 FORBIDDEN` shows the existing permission message. `429 RATE_LIMITED` shows "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút" and does not retry by itself. `500 BOOKING_POLICY_INVALID` and `ROOM_POLICY_INVALID` show a configuration error. |
 | M6 | BL-063 stays on the fixture shift store until the backend shift pull request is merged; it is integrated in one follow-up change, as the backend team asked (D42). |
@@ -483,7 +483,7 @@ Writes need `rooms.manage`; reading needs a staff session. The page keeps its na
 - **B2.** One `RoomBooking` model for both modes: `bookingCode`, flat room fields, `createdAt`. The fixture produces the same shape.
 - **B3.** Buttons follow `allowedActions`; the client never derives eligibility.
 - **B4.** The create result shows `estimate.amount` with the note that the price is locked at check-in.
-- **B5.** In live mode a `CHECKED_IN` booking shows its status only, without a rental link. *The backend now returns `rental`; proposed end in [Live API integration (BL-057)](study-room-check-in-out.md#live-api-integration-bl-057).*
+- **B5.** In live mode a `CHECKED_IN` booking shows its status only, without a rental link. *Ended (2026-12-22): the backend returns `rental` and "Chi tiết" opens the live BH10; see [Live API integration (BL-057)](study-room-check-in-out.md#live-api-integration-bl-057).*
 - **B6.** The interval is sent as the Vietnam date and the `HH:MM` boundaries of the selection; staff may record an interval that already started.
 - **B7.** Cancel asks for a mandatory reason, with quick reasons "Khách báo hủy" and "Đặt nhầm", in both modes.
 - **B8.** Error codes follow the backend in both modes: `BOOKING_SLOT_TAKEN` (was `SLOT_CONFLICT`), `ROOM_CAPACITY_EXCEEDED` (was `CAPACITY_EXCEEDED`), `CUSTOMER_BOOKING_CONFLICT` (was `GUEST_OVERLAP`), `ROOM_UNAVAILABLE`, `ROOM_NOT_FOUND`, `BOOKING_NOT_FOUND`, `BOOKING_NOT_CANCELLABLE`, `INVALID_INPUT` (was `VALIDATION_ERROR`, `INVALID_TIME_RANGE`).
@@ -542,7 +542,7 @@ Expected cash on the backend = opening + cash collections (including `RECONCILIA
 
 ### Fixture changes
 
-The fixture stays the default and works without a backend. It changes only where the shared schema changes: booking code and room fields (B2), pagination keys (M4), cancel reason (B7), error codes (B8, B10), the availability envelope and cells (V2–V5), room code and minimum duration (L2, L3), and the guest verification steps (K1–K6). It keeps `AWAITING_READY` and the BL-057 actions, which live mode hides.
+The fixture stays the default and works without a backend. It changes only where the shared schema changes: booking code and room fields (B2), pagination keys (M4), cancel reason (B7), error codes (B8, B10), the availability envelope and cells (V2–V5), room code and minimum duration (L2, L3), and the guest verification steps (K1–K6). It keeps `AWAITING_READY` and the BL-057 actions. *Since 2026-12-22 live mode serves them too; only payment and receipt entries stay hidden (BL-057 N5).*
 
 ### Risks and limits (integration)
 
@@ -758,7 +758,7 @@ Decisions D17–D32 are the owner's answers of 2026-12-16.
 | D38 | Plan | The implementation plan is updated after this revision: integration commits added, stacking removed. |
 | D39 | Live switch | One `NEXT_PUBLIC_LIVE_ROOMS` flag, default off, for BL-054–056 together (M3). |
 | D40 | Adapting to the backend | The frontend follows the backend's paths, names, error codes and pagination; the fixture produces the same shapes. |
-| D41 | Check-in in live mode | Hidden until BL-057 has an API, so a live booking never reaches a fixture rental. *The backend API was merged on 2026-12-21; see [Live API integration (BL-057)](study-room-check-in-out.md#live-api-integration-bl-057).* |
+| D41 | Check-in in live mode | Hidden until BL-057 has an API, so a live booking never reaches a fixture rental. *Ended: the backend API was merged on 2026-12-21 and check-in is live since 2026-12-22; see [Live API integration (BL-057)](study-room-check-in-out.md#live-api-integration-bl-057).* |
 | D42 | Shifts | Not integrated in this pull request; one follow-up change once the backend pull request is merged (M6). |
 | D43 | Room code and minimum duration | Both fields are added to the room dialogs although Figma AD04 has neither; the code is pre-filled with the next `P..` code (L2, L3). |
 | D44 | Capacity filter and sort | Hidden in live mode, kept in fixture mode; the backend has neither (G24). |

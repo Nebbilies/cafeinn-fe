@@ -37,7 +37,7 @@ Figma file: https://www.figma.com/design/uFGpsRjt8VmGoUInMn4XNA (page "Cafe · P
 
 ## Live API integration (BL-054)
 
-Status: **approved by the owner on 2026-12-22.** The HTTP branch of `study-rooms.api.ts` already follows L1–L9 of [Cancellation, refunds and cashier shifts](refunds-and-shifts.md#bl-054--study-rooms). This section records only what was checked again against the backend's `main` branch at commit `97b1afc`, and what closes BL-054 together with [BL-057](study-room-check-in-out.md#live-api-integration-bl-057). It does not change the screen.
+Status: **approved by the owner on 2026-12-22.** The HTTP branch of `study-rooms.api.ts` already follows L1–L9 of [Cancellation, refunds and cashier shifts](refunds-and-shifts.md#bl-054--study-rooms). This section records only what was checked again against the backend's `main` branch at commit `97b1afc`, and what closes BL-054 together with [BL-057](study-room-check-in-out.md#live-api-integration-bl-057). It does not change the screen. *Implemented on 2026-12-22; checks in [Verification (BL-054 and BL-057 integration)](study-room-check-in-out.md#verification-bl-054-and-bl-057-integration).*
 
 | Item | Backend `97b1afc` | Frontend | Action |
 | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ Status: **approved by the owner on 2026-12-22.** The HTTP branch of `study-rooms
 | Maintenance impact (L6) | Held bookings and rentals **in use**; a rental's name falls back to the booking contact | Same schema | None; see the note on unready rentals |
 | Enter maintenance (L7) | `ROOM_IN_USE` with a rental in use or a checked-in booking without a rental; `ROOM_ALREADY_IN_MAINTENANCE`; `ROOM_MAINTENANCE_PLAN_CHANGED`; `BOOKING_SLOT_TAKEN`, `ROOM_CAPACITY_EXCEEDED`, `422 ROOM_UNAVAILABLE`; `400 INVALID_INPUT` for a transfer to the same room | Mapped | None |
 | Exit maintenance (L9) | `204`; `ROOM_NOT_IN_MAINTENANCE` | Mapped | None |
-| `500 ROOM_POLICY_INVALID` | Possible on room writes that read the pricing policy | Not in the room error codes | Add it with the M5 configuration message |
+| `500 ROOM_POLICY_INVALID` | Possible on room writes that read the pricing policy | Mapped since 2026-12-22 (`studyRooms.apiErrors.ROOM_POLICY_INVALID`) | **Done** |
 
 **Unready rentals and maintenance.** A room whose rental waits for "Xác nhận sẵn sàng" can enter maintenance; the impact preview does not list that rental, and the fixture behaves the same. The rental can still be confirmed ready afterwards. UC-029 step 2 lists affected stays, so the owner decided not to change the UI (D26) and recorded backend gap G17 in [Study room check-in, extension, transfer and checkout](study-room-check-in-out.md#gap-status-2026-12-22).
 

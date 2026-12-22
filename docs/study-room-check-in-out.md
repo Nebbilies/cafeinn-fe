@@ -2,6 +2,8 @@
 
 Status: **UI implemented with a fixture-backed adapter, 2026-12-05.** The owner approved the scope and answered the open questions on 2026-12-05. No HTTP calls are made for rentals: the rental store shares the in-memory fixture state of BL-056 in the browser and resets on reload. Results are under [Verification](#verification). Values marked *fixture* are temporary frontend values that the backend must confirm (see [Backend gaps](#backend-gaps)). *Since 2026-12-22 the live API integration is specified and approved: [Live API integration (BL-057)](#live-api-integration-bl-057) (D22–D29), with its [implementation plan](#implementation-plan-bl-054-and-bl-057-integration).*
 
+**Status (2026-12-22): live integration implemented behind `NEXT_PUBLIC_LIVE_ROOMS`.** With the switch on, every rental call goes to the backend (`main` at `97b1afc`, migration `202612200001_room_rental_ready_confirmed`); with it off, the fixture runs as before except for the approved changes D22, D23 and the capacity code. Fixture browser checks pass; the live browser checks were not run because no backend answered (see [Verification (BL-054 and BL-057 integration)](#verification-bl-054-and-bl-057-integration)). A checked-out room with a charge cannot be confirmed ready until the backend has payments (BL-060, N14).
+
 ## Scope
 
 | Backlog | Use cases | Acceptance criteria (backlog) |
@@ -731,3 +733,66 @@ The owner prepares (the backend repository is not touched by the agent):
 | 16 | No console errors other than the pre-existing missing `favicon.ico` | Pass |
 
 - Not checked: the checkout retry after a network error (the fixture cannot produce one, and the checked-out BH10 has no checkout button; the stored-result rule R15 is covered by store tests); the "Quá giờ dự kiến" badge color in Dark (checked in Light only); real touch and drag input on the grid (clicks only).
+
+## Verification (BL-054 and BL-057 integration)
+
+Run on 2026-12-22 on `feat/bl-054-057-live-rentals`, after commit (g).
+
+### Commands
+
+| Command | Result |
+| --- | --- |
+| `npm run lint` | Pass (after every commit) |
+| `npm run typecheck` | Pass (after every commit) |
+| `npm test` | **656 tests, 656 pass, 0 fail** (baseline 636; +20) |
+| `npm run build`, `NEXT_PUBLIC_LIVE_ROOMS=false` | Pass; lists `/portal/study-rooms`, `/portal/study-room-bookings`, `/rooms`, `/bookings` |
+| `npm run build`, `NEXT_PUBLIC_LIVE_ROOMS=true` | Pass; same routes |
+| `npm run build`, rooms, orders and preparation switches all `true` | Pass; same routes. The `@/features/orders` import in the rental mutations adds no runtime cycle: neither feature's public entry imports that hook, and the build and tests load it |
+
+New or changed tests: `room-booking-schema.test.ts` (N7), `room-rental-api.test.ts` (adapter, error details, new codes, D23 trimming, unknown outcome, retry rule, refresh keys), `room-rental-live-api.test.ts` (new: the nine live calls, bodies, signal, backend shapes, error details, parse failure), `room-rental-store.test.ts` (capacity code, D23, D28 replay; error details read from `details`), `shift-gates.test.ts` (D22), `rental-view.test.ts` (four switch combinations, D29 labels, D25), `room-booking-i18n.test.ts` (live texts; the removed note), `study-rooms-api.test.ts` (`ROOM_POLICY_INVALID`), `payment-view.test.ts` and `shift-view.test.ts` (N16).
+
+### Browser checks, fixture (switch off)
+
+Dev server, headless Edge through Playwright installed outside the repository, 1280×800 (guest pages 390×844). Clock installed at 10:10 Asia/Ho_Chi_Minh on 2026-12-22; `GET /auth/session` answered by `page.route`; the shift demo flag set in session storage. No application code was changed for the checks.
+
+| # | Scenario | Result |
+| --- | --- | --- |
+| F1 | BH08 demo seed; current cell of P09: "Nhận phòng" enabled, "Đặt phòng hộ" disabled, the walk-in-only note shown (fixture keeps D25's old behavior) | Pass |
+| F2 | DP016 check-in with 5 guests, confirm double-clicked → one rental, BH10 in use, toast "Đã nhận phòng · P07" (N10) | Pass |
+| F3a | Shift closed: check-in → "Chưa mở ca quầy…" with the "Mở ca" link; the guest count (3) is kept (D22) | Pass |
+| F3b | Shift closed: walk-in from the current cell → same message and link next to the form error; name and phone kept (D22) | Pass |
+| F4a | Extension with a reason ("Lý do (không bắt buộc)") accepted (D23) | Pass |
+| F4b | Transfer without a reason: P08 listed as "Không đủ chỗ" for 5 guests; P09 accepted (D23) | Pass |
+| F5 | Fixture labels "Trả phòng và thanh toán" / "Xác nhận trả và thanh toán"; after checkout "Thanh toán ngay" (D29, fixture unchanged) | Pass |
+| F6 | English and Dark: the extension dialog with the reason field fits 480px | Pass |
+| F7 | `/portal/study-rooms` renders the room list | Pass |
+| F8 | Guest `/rooms` and `/bookings` at 390×844 without horizontal overflow | Pass |
+| — | Console errors besides `favicon.ico` | None |
+
+### Browser checks, live
+
+**Not checked.** `GET http://localhost:4000/api/v1/health` did not answer (connection refused), so steps 5–25 of [Browser checks](#browser-checks) were not run, and no backend was started or simulated in their place. The live paths are covered by `room-rental-live-api.test.ts` (paths, methods, bodies, answers in the backend's shape, error details) and by the switch-combination tests. Before any live write, the owner must say which database is used (a shared database stays read-only).
+
+Also not checked: the network-error retry of checkout and ready in a browser (the fixture cannot fail a request; the rule is unit-tested); step 24 (an account with `rooms.manage` only) needs a live session.
+
+### Deviations (BL-054 and BL-057 integration)
+
+| Item | Plan | Done | Reason |
+| --- | --- | --- | --- |
+| Commit (c) message | `feat(room-bookings): require a shift for check-in and record move reasons (BL-057)` | `feat(room-bookings): gate check-in on the shift and add change reasons (BL-057)` | Same content; the reason covers extension as well as transfer. Not rewritten, to avoid a history rewrite |
+| `tests/room-rental-store.test.ts` in (b) | Planned in (c) | Also in (b) | Its `rejectsWith` helper read `error.reason`; it reads `error.details` since `RoomBookingError` passes them (N9). No new file |
+| `tests/room-rental-api.test.ts` in (c) | Planned in (b) and (d) | Also in (c) | Test of `withOptionalReason` (D23). No new file |
+| Adapter location (N4) | N4 says "the rental API module" | `room-rentals.adapter.ts`, as the [Feature layout](#feature-layout) names it | The layout is the later, approved text; the adapter stays pure and testable |
+| Live shift text (table "Error codes (live)") | "the POS text that shifts are opened on the system" | New `roomBookings.rental.shiftClosedLive` | Owner's correction 4: the POS text names a backlog item |
+| POS link rule test | `rental-view.test.ts` | Covered by the `orderItems` rule of the four-combination test (`liveRooms === liveOrders`); `pos-page.tsx` applies the same comparison inline | A component-only rule; a separate helper would need an export from the room-bookings public entry (one more file) |
+| Unknown outcome (N12) | — | Any non-API error other than an abort counts (network `TypeError`, `ZodError`, `SyntaxError` of a non-JSON 2xx); retry only after a `TypeError` | Matches D27 and correction 3; an `ApiError` is never retried |
+| `ROOM_POLICY_INVALID` and `BOOKING_POLICY_INVALID` texts | — | Room-booking texts end "Báo cho quản trị viên hệ thống.", like the existing study-room text | Consistent wording |
+
+No backend difference in paths, fields or codes was found against `97b1afc`; nothing was changed in the backend.
+
+### Remaining gaps
+
+- **BL-060 (backend payments).** A checked-out rental with a charge keeps `ORDER_UNPAID`; its room stays "Chờ sẵn sàng" and a later check-in there fails with `ROOM_NOT_READY` (N14). Payment and receipt entries stay hidden in live mode (N5).
+- **BL-063 shift screen** still runs on the fixture: in live mode `SHIFT_NOT_OPEN` shows a text, not the "Mở ca" link; shifts are opened through the API.
+- **G17** (unready rentals at maintenance, D26), **Q18** and **BL-040** stay open as recorded above.
+- The live browser checks (steps 5–25) are still to be run against a local backend with the owner's database choice.
