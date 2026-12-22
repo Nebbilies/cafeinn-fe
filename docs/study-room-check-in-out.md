@@ -736,7 +736,7 @@ The owner prepares (the backend repository is not touched by the agent):
 
 ## Verification (BL-054 and BL-057 integration)
 
-Run on 2026-12-22 on `feat/bl-054-057-live-rentals`, after commit (g).
+Run on 2026-12-22 on `feat/bl-054-057-live-rentals`, after commit (g); brought up to date after the review fixes (the late-result fix and the full fixture regression below).
 
 ### Commands
 
@@ -744,12 +744,12 @@ Run on 2026-12-22 on `feat/bl-054-057-live-rentals`, after commit (g).
 | --- | --- |
 | `npm run lint` | Pass (after every commit) |
 | `npm run typecheck` | Pass (after every commit) |
-| `npm test` | **656 tests, 656 pass, 0 fail** (baseline 636; +20) |
+| `npm test` | **657 tests, 657 pass, 0 fail** (baseline 636; +21) |
 | `npm run build`, `NEXT_PUBLIC_LIVE_ROOMS=false` | Pass; lists `/portal/study-rooms`, `/portal/study-room-bookings`, `/rooms`, `/bookings` |
 | `npm run build`, `NEXT_PUBLIC_LIVE_ROOMS=true` | Pass; same routes |
-| `npm run build`, rooms, orders and preparation switches all `true` | Pass; same routes. The `@/features/orders` import in the rental mutations adds no runtime cycle: neither feature's public entry imports that hook, and the build and tests load it |
+| `npm run build`, rooms, orders and preparation switches all `true` | Pass (again after the review fixes, as was the build with the rooms switch off); same routes. The `@/features/orders` import in the rental mutations adds no runtime cycle: neither feature's public entry imports that hook, and the build and tests load it |
 
-New or changed tests: `room-booking-schema.test.ts` (N7), `room-rental-api.test.ts` (adapter, error details, new codes, D23 trimming, unknown outcome, retry rule, refresh keys), `room-rental-live-api.test.ts` (new: the nine live calls, bodies, signal, backend shapes, error details, parse failure), `room-rental-store.test.ts` (capacity code, D23, D28 replay; error details read from `details`), `shift-gates.test.ts` (D22), `rental-view.test.ts` (four switch combinations, D29 labels, D25), `room-booking-i18n.test.ts` (live texts; the removed note), `study-rooms-api.test.ts` (`ROOM_POLICY_INVALID`), `payment-view.test.ts` and `shift-view.test.ts` (N16).
+New or changed tests: `room-booking-schema.test.ts` (N7), `room-rental-api.test.ts` (adapter, error details, new codes, D23 trimming, unknown outcome, retry rule, refresh keys), `room-rental-live-api.test.ts` (new: the nine live calls, bodies, signal, backend shapes, error details, parse failure), `room-rental-store.test.ts` (capacity code, D23, D28 replay; error details read from `details`), `shift-gates.test.ts` (D22), `rental-view.test.ts` (four switch combinations, D29 labels, D25), `room-booking-i18n.test.ts` (live texts; the removed note), `rental-view.test.ts` again (the result gate of late write results), `study-rooms-api.test.ts` (`ROOM_POLICY_INVALID`), `payment-view.test.ts` and `shift-view.test.ts` (N16).
 
 ### Browser checks, fixture (switch off)
 
@@ -769,11 +769,46 @@ Dev server, headless Edge through Playwright installed outside the repository, 1
 | F8 | Guest `/rooms` and `/bookings` at 390×844 without horizontal overflow | Pass |
 | — | Console errors besides `favicon.ico` | None |
 
+### Late write results (review fix)
+
+Commit (d) moved the rental forms from `mutate(…, { onSuccess })` to `mutateAsync(…).then(onDone)`, so a result that came back after its dialog closed still ran that dialog's callback. A result gate (`createResultGate` in `rental-view.ts`, `useResultGate` in `rental-dialog-parts.tsx`) now drops the dialog's own callbacks once what sent the write is closed or shows another rental; the mutation's cache refresh still runs, and the click guard is unchanged (commit `fix(room-bookings): ignore late rental results after the dialog closes (BL-057)`; the comment and status tidy-up after review is a separate `chore` commit). Reproduced in the browser with a paused clock (the fixture answers after 250 ms):
+
+| Case | Before the fix | After the fix |
+| --- | --- | --- |
+| Checkout of P02 confirmed, dialogs closed, DP016 opened before the answer | BH10 of P02 reopened on top of DP016 | DP016 stays; P02 shows "Chờ sẵn sàng" |
+| Extension of P02 sent, dialogs closed, DP016 opened | BH10 of P02 reopened on top of DP016 | DP016 stays; the P02 block ends at 13:00 |
+| Ready of P05 sent, BH10 closed, P04 opened | The dialog switched to P05 | P04 stays; the P05 block is gone |
+| Walk-in on P09 sent, form closed, P11 selected | Selection cleared and BH10 of P09 opened | The P11 selection stays, no dialog; the walk-in block appears |
+
+### Fixture regression (review)
+
+Same setup as above (switch off, 1280×800 unless stated). The steps cover scenarios 1–16 of [Browser checks](#browser-checks) that the changed code touches, and step 2 of the plan (`/portal/study-rooms`). Each check starts from a fresh fixture. No application bug was found; the whole set passed twice in a row.
+
+| # | Scenario | Result |
+| --- | --- | --- |
+| R1 | Extension of P02 into a booking held at 12:00 → "Khung giờ vừa có người đặt. Chọn khung giờ khác." (`SLOT_CONFLICT`); back to 12:00 → accepted | Pass |
+| R2 | Ready: P04 (unpaid) disabled with "Xác nhận phòng sẵn sàng: Chưa thu tiền"; P05 confirmed, its block disappears | Pass |
+| R3 | Transfer P02 → P08; the old rental reads "Đã chuyển phòng · Chờ sẵn sàng" and is confirmed ready | Pass |
+| R4 | Transfer, then checkout of P08 ten minutes later: the "Lượt này" part, BH10 "Đã trả · Chờ thanh toán" with ready disabled; the preview's checkout time moves (10:20 → 10:21) | Pass |
+| R5 | Walk-in from the current cell of P09: no email field, estimate 100.000 ₫, block "Đang dùng" | Pass |
+| R6 | Clock at 11:40: P02 shows "Quá giờ dự kiến" | Pass |
+| R7 | Enter right after the checkout dialog opens does not check out; Escape closes only the sub-dialog of checkout, extension and transfer (after typing a reason and pressing Enter in it) and returns focus to the button that opened it; BH10 stays open | Pass |
+| R8 | BH10 fits 1280×800 without scrolling: in use, checked out, moved, held booking | Pass |
+| R9 | English and Dark: the transfer dialog with the reason field is 480px wide, nothing overflows | Pass |
+| R10 | Assisted booking on P08 (14:00–15:00, with email), then "Hủy đặt phòng" with the reason "Khách báo hủy" | Pass |
+| R11 | "Đánh dấu không đến" on DP016 once its 45-minute hold has run out (10:45, before the sweep) | Pass |
+| R12 | Booking list: search "DP015", "Chi tiết" opens BH10 of the checked-in booking | Pass |
+| R13 | Guest at 390×844: online booking of P09 tomorrow 15:00 with OTP, lookup by email, cancellation; no horizontal overflow | Pass |
+| R14 | `/portal/study-rooms`: add T99, duplicate code refused, edit, delete of P01 refused ("Phòng còn lịch đặt chưa diễn ra nên không thể xóa."), delete of T99, maintenance of P01 with its three held bookings cancelled, then back in service | Pass |
+| — | Console errors besides `favicon.ico` | None |
+
+Notes on the fixture, not bugs: a guest whose phone number already holds a booking at that time gets `CUSTOMER_BOOKING_CONFLICT`; a same-day booking at 15:00 is past the online cancellation deadline at 10:10; one verification code per email per minute; a reload resets the fixture.
+
 ### Browser checks, live
 
 **Not checked.** `GET http://localhost:4000/api/v1/health` did not answer (connection refused), so steps 5–25 of [Browser checks](#browser-checks) were not run, and no backend was started or simulated in their place. The live paths are covered by `room-rental-live-api.test.ts` (paths, methods, bodies, answers in the backend's shape, error details) and by the switch-combination tests. Before any live write, the owner must say which database is used (a shared database stays read-only).
 
-Also not checked: the network-error retry of checkout and ready in a browser (the fixture cannot fail a request; the rule is unit-tested); step 24 (an account with `rooms.manage` only) needs a live session.
+Also not checked: the network-error retry of checkout and ready in a browser (the fixture cannot fail a request; the rule is unit-tested); step 24 (an account with `rooms.manage` only) needs a live session. The health check was tried again after the review fixes and still did not answer.
 
 ### Deviations (BL-054 and BL-057 integration)
 
