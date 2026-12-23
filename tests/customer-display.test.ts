@@ -9,7 +9,6 @@ const { parseTime, toInstant } = await import('../src/features/room-bookings/roo
 const api = await import('../src/features/payments/api/payments.api.ts');
 const display = await import('../src/features/payments/customer-display.ts');
 const { customerDisplaySnapshotSchema } = await import('../src/features/payments/schemas/customer-display.schema.ts');
-type CustomerDisplaySnapshot = import('../src/features/payments/schemas/customer-display.schema.ts').CustomerDisplaySnapshot;
 type LivePaymentSources = import('../src/features/payments/schemas/payment-live.schema.ts').LivePaymentSources;
 type LiveOrder = import('../src/features/orders/schemas/order-live.schema.ts').LiveOrder;
 
@@ -110,7 +109,7 @@ test('room rows become extras with the room and its time; takeaway has its own l
   assert.ok(seen.room > 0 && seen.takeaway > 0, JSON.stringify(seen));
 });
 
-test('CD1 and the channel: messages are parsed, data only, and a request gets the latest snapshot', async () => {
+test('CD1: window messages are parsed and contain data only', () => {
   assert.equal(display.parseDisplayMessage({ type: 'request' })?.type, 'request');
   assert.equal(display.parseDisplayMessage({ type: 'snapshot', snapshot: display.idleSnapshot })?.type, 'snapshot');
   assert.equal(display.parseDisplayMessage({ type: 'collect' }), null);
@@ -121,25 +120,6 @@ test('CD1 and the channel: messages are parsed, data only, and a request gets th
   assert.equal(display.parseDisplayMessage(null), null);
   assert.equal(display.parseDisplayMessage({ type: 'snapshot', snapshot: { ...display.idleSnapshot, qr: { imageDataUrl: 'javascript:alert(1)', transferContent: 'x', amount: 1 } } }), null);
 
-  // Two windows of one browser: BH05 answers a display's request with its latest snapshot.
-  const latest = { ...display.idleSnapshot, state: 'UNPAID' as const, order: { code: 'DH001', location: 'Bàn B01' }, total: 175_000, method: 'CASH' as const };
-  const source = crypto.randomUUID();
-  const staff = new BroadcastChannel(display.customerDisplayChannel(source));
-  const screen = new BroadcastChannel(display.customerDisplayChannel(source));
-  // An open channel keeps the test process alive: close both even when an assertion fails.
-  try {
-    staff.onmessage = (event: MessageEvent) => {
-      if (display.parseDisplayMessage(event.data)?.type === 'request') staff.postMessage({ type: 'snapshot', snapshot: latest });
-    };
-    const received = new Promise<unknown>((resolve) => {
-      screen.onmessage = (event: MessageEvent) => resolve(display.parseDisplayMessage(event.data));
-    });
-    screen.postMessage({ type: 'request' });
-    assert.deepEqual(await received, { type: 'snapshot', snapshot: latest });
-  } finally {
-    staff.close();
-    screen.close();
-  }
 });
 
 test('live displays publish matching order lines without staff notes and fall back to source totals', () => {
@@ -173,31 +153,39 @@ test('live displays publish matching order lines without staff notes and fall ba
   assert.equal(stale.total, data.totalAmount);
 });
 
-test('CD2: the publisher answers requests and returns the display to idle when BH05 closes or its tab goes away', async () => {
+test('CD2: the display follows its own BH05 across reload and ignores a second tab', () => {
   const latest = { ...display.idleSnapshot, state: 'UNPAID' as const, order: { code: 'DH001', location: 'Bàn B01' }, total: 175_000, method: 'CASH' as const };
-  const source = crypto.randomUUID();
-  const screen = new BroadcastChannel(display.customerDisplayChannel(source));
+  const origin = 'https://cafeinn.example';
+  const page = Object.assign(new EventTarget(), { location: { origin } });
+  const duplicate = Object.assign(new EventTarget(), { location: { origin } });
   const received: unknown[] = [];
-  screen.onmessage = (event: MessageEvent) => received.push(display.parseDisplayMessage(event.data));
-  const next = () => new Promise((resolve) => setTimeout(resolve, 20));
-  const page = new EventTarget();
-  const publisher = display.createDisplayPublisher(page, source);
-  const otherPage = new EventTarget();
-  const other = display.createDisplayPublisher(otherPage, crypto.randomUUID());
-  let disposed = false;
-  const dispose = () => { disposed = true; publisher.dispose(); };
-  // The publisher's channel and the screen keep the test process alive: close both even when an assertion fails.
-  try {
-    other.publish({ ...latest, order: { code: 'DH002', location: 'Bàn B04' } });
-    otherPage.dispatchEvent(new Event('pagehide'));
-    await next();
-    assert.deepEqual(received, [], 'an unrelated BH05 cannot publish an order or reset this display');
-    await publisherRoundTrip({ page, publisher, dispose, screen, received, latest, next });
-  } finally {
-    other.dispose();
-    if (!disposed) publisher.dispose();
-    screen.close();
-  }
+  const screen = {
+    opener: page, closed: false, focus() {},
+    postMessage(data: unknown, targetOrigin: string) { assert.equal(targetOrigin, origin); received.push(data); },
+  };
+  const request = (target: EventTarget) => target.dispatchEvent(
+    Object.assign(new Event('message'), { origin, source: screen, data: { type: 'request' } }),
+  );
+  const publisher = display.createDisplayPublisher(page as unknown as Window);
+  const other = display.createDisplayPublisher(duplicate as unknown as Window);
+  publisher.publish(latest);
+  request(page);
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
+  page.dispatchEvent(new Event('pagehide'));
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: display.idleSnapshot });
+  page.dispatchEvent(new Event('pageshow'));
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
+  publisher.dispose();
+  const count = received.length;
+  request(duplicate);
+  other.publish({ ...latest, order: { code: 'DH002', location: 'Bàn B04' } });
+  assert.equal(received.length, count);
+  const reloaded = display.createDisplayPublisher(page as unknown as Window);
+  reloaded.publish(latest);
+  request(page);
+  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
+  reloaded.dispose();
+  other.dispose();
 });
 
 test('a customer display URL carries only the selected BH05 source', () => {
@@ -209,37 +197,6 @@ test('a customer display URL carries only the selected BH05 source', () => {
   assert.equal(display.customerDisplaySource(''), null);
   assert.equal(display.customerDisplaySource('#DH001'), null);
 });
-
-async function publisherRoundTrip({ page, publisher, dispose, screen, received, latest, next }: {
-  page: EventTarget; publisher: ReturnType<typeof display.createDisplayPublisher>; dispose: () => void;
-  screen: BroadcastChannel; received: unknown[]; latest: CustomerDisplaySnapshot; next: () => Promise<unknown>;
-}) {
-  publisher.publish(latest);
-  await next();
-  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
-  screen.postMessage({ type: 'request' });
-  await next();
-  assert.equal(received.length, 2);
-  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
-
-  // The tab closes without React cleanup: `pagehide` sends idle.
-  page.dispatchEvent(new Event('pagehide'));
-  await next();
-  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: display.idleSnapshot });
-  // A page restored from the back/forward cache publishes again.
-  page.dispatchEvent(new Event('pageshow'));
-  await next();
-  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: latest });
-
-  dispose();
-  await next();
-  assert.deepEqual(received.at(-1), { type: 'snapshot', snapshot: display.idleSnapshot });
-  const count = received.length;
-  page.dispatchEvent(new Event('pagehide'));
-  screen.postMessage({ type: 'request' });
-  await next();
-  assert.equal(received.length, count, 'a disposed publisher sends nothing');
-}
 
 test('display rows get content keys: unique when content repeats, kept when another row goes away', () => {
   const rows = [{ name: 'Cà phê sữa' }, { name: 'Trà đào' }, { name: 'Cà phê sữa' }];

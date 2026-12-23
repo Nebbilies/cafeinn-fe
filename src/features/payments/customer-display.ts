@@ -6,47 +6,10 @@ import type { PaymentMethod, PaymentSummary, QrInstruction } from './schemas/pay
 import type { LivePaymentSources } from './schemas/payment-live.schema.ts';
 import type { LiveOrder } from '../orders/index.ts';
 
-/** The window name "Màn khách" opens, so a second click focuses the same window. */
-export const customerDisplayWindow = (source: string) => `cafeinn-customer-display-${source}`;
 const customerDisplayRoute = '/customer-display';
-let tabSource: Promise<string> | undefined;
-
-/** Claim the source for the document lifetime, including navigation away from BH05. */
-export function customerDisplayTabSource() {
-  return tabSource ??= claimDisplaySource();
-}
-
-async function claimDisplaySource() {
-  const fresh = crypto.randomUUID();
-  // Without cross-document ownership, prefer an isolated channel over reusing a stored ID.
-  if (!navigator.locks) return fresh;
-  try {
-    const previous = sessionStorage.getItem('cafeinn.display-source');
-    const reused = previous && customerDisplaySource('#' + previous);
-    const source = reused && await claim(reused) ? reused : await claim(fresh) ? fresh : crypto.randomUUID();
-    sessionStorage.setItem('cafeinn.display-source', source);
-    return source;
-  } catch {
-    return fresh;
-  }
-}
-
-function claim(source: string) {
-  const decision = Promise.withResolvers<boolean>();
-  void navigator.locks.request(customerDisplayChannel(source), { ifAvailable: true }, (lock) => {
-    decision.resolve(lock !== null);
-    // The browser releases the lock when the owning document is destroyed.
-    if (lock) return new Promise<void>(() => {});
-  }).catch(decision.reject);
-  return decision.promise;
-}
 
 export function liveQrDeadline(qr: { expiresAt: string; freshUntil: number }) {
   return Math.min(Date.parse(qr.expiresAt), qr.freshUntil);
-}
-
-export function customerDisplayChannel(source: string) {
-  return `cafeinn.customer-display.${source}`;
 }
 
 export function customerDisplayPath(source: string) {
@@ -174,7 +137,7 @@ export function displayStateKey(state: CustomerDisplayState) {
   return `display.state.${state}` as const;
 }
 
-/** A channel message from another window, or null when it is not one this version understands. */
+/** A message from another window, or null when it is not one this version understands. */
 export function parseDisplayMessage(data: unknown): CustomerDisplayMessage | null {
   const parsed = customerDisplayMessageSchema.safeParse(data);
   return parsed.success ? parsed.data : null;
@@ -184,29 +147,46 @@ export function parseDisplayMessage(data: unknown): CustomerDisplayMessage | nul
  * BH05 side of D7, outside React so it can be tested: publishes snapshots, answers a display's
  * `request` with the latest one, and sends idle when BH05 goes away (CD2), also when the tab
  * closes without React cleanup (`pagehide`). A page restored from the back/forward cache
- * (`pageshow`) publishes again. `page` is the window.
+ * (`pageshow`) publishes again. The display pairs to its opener, which remains the same
+ * browsing context after reload and is distinct from a duplicated tab.
  */
-export function createDisplayPublisher(page: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>, source: string) {
-  const channel = new BroadcastChannel(customerDisplayChannel(source));
+export function createDisplayPublisher(page: Window) {
+  const source = crypto.randomUUID();
+  const origin = page.location.origin;
+  let screen: Window | null = null;
   let latest: CustomerDisplaySnapshot = idleSnapshot;
-  const send = (snapshot: CustomerDisplaySnapshot) => channel.postMessage({ type: 'snapshot', snapshot } satisfies CustomerDisplayMessage);
-  channel.onmessage = (event: MessageEvent) => {
-    if (parseDisplayMessage(event.data)?.type === 'request') send(latest);
+  const send = (snapshot: CustomerDisplaySnapshot) => {
+    if (screen && !screen.closed) screen.postMessage({ type: 'snapshot', snapshot } satisfies CustomerDisplayMessage, origin);
+  };
+  const receive = (event: MessageEvent) => {
+    const display = event.source;
+    if (event.origin !== origin || !display || !('opener' in display) || display.opener !== page) return;
+    if (parseDisplayMessage(event.data)?.type !== 'request') return;
+    screen = display;
+    send(latest);
   };
   const hide = () => send(idleSnapshot);
   const show = () => send(latest);
+  page.addEventListener('message', receive);
   page.addEventListener('pagehide', hide);
   page.addEventListener('pageshow', show);
   return {
+    open() {
+      if (!screen || screen.closed) {
+        screen = page.open(customerDisplayPath(source), `cafeinn-customer-display-${source}`);
+      }
+      screen?.focus();
+    },
     publish(snapshot: CustomerDisplaySnapshot) {
       latest = snapshot;
       send(snapshot);
     },
     dispose() {
+      page.removeEventListener('message', receive);
       page.removeEventListener('pagehide', hide);
       page.removeEventListener('pageshow', show);
       send(idleSnapshot);
-      channel.close();
+      screen = null;
     },
   };
 }

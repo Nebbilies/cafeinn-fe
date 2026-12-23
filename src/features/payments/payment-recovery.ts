@@ -4,6 +4,7 @@ export type CashAttempt = { orderId: number; shiftId: number; body: LiveCashInpu
 
 export function clearLivePaymentRecovery(storage: Storage, keepScope?: string) {
   const prefixes = ['cafeinn.live-cash.', 'cafeinn.live-qr.'];
+  if (!keepScope) prefixes.push('cafeinn.live-reconciliation.');
   for (let index = storage.length - 1; index >= 0; index--) {
     const key = storage.key(index);
     const prefix = prefixes.find((value) => key?.startsWith(value));
@@ -11,20 +12,36 @@ export function clearLivePaymentRecovery(storage: Storage, keepScope?: string) {
   }
 }
 
-export async function recoverCash<Result extends { transaction: { receivedInShiftId: number } }>(
+/** An attempt that cannot be verified stays available for explicit recovery. */
+export async function dispatchCash<Result>(
   attempt: CashAttempt,
   actions: {
-    reread: () => Promise<unknown>;
+    canSend: () => boolean;
     readShiftId: () => Promise<number | null>;
     send: (orderId: number, body: LiveCashInput) => Promise<Result>;
   },
 ) {
+  if (!actions.canSend()) return null;
   try {
-    await actions.reread();
     if (await actions.readShiftId() !== attempt.shiftId) return null;
   } catch {
     return null;
   }
-  const result = await actions.send(attempt.orderId, attempt.body);
-  return { result, shiftChanged: result.transaction.receivedInShiftId !== attempt.shiftId };
+  return actions.canSend() ? actions.send(attempt.orderId, attempt.body) : null;
+}
+
+export async function recoverCash<Result extends { transaction: { receivedInShiftId: number } }>(
+  attempt: CashAttempt,
+  actions: {
+    reread: () => Promise<unknown>;
+    send: (attempt: CashAttempt) => Promise<Result | null>;
+  },
+) {
+  try {
+    await actions.reread();
+  } catch {
+    return null;
+  }
+  const result = await actions.send(attempt);
+  return result ? { result, shiftChanged: result.transaction.receivedInShiftId !== attempt.shiftId } : null;
 }

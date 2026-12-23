@@ -57,6 +57,7 @@ try {
   let changeAllocation = false;
   let failPreflight = false;
   let failApply = false;
+  let failQueueRead = false;
   let loseFirstQrResponse = true;
   const qrWrites = [];
   let paid = false;
@@ -161,9 +162,12 @@ try {
         },
       });
     }
-    if (path === '/payments/reconciliation') return send({
-      items: reconciliation, pagination: { page: 1, pageSize: 20, totalItems: reconciliation.length, totalPages: reconciliation.length ? 1 : 0 },
-    });
+    if (path === '/payments/reconciliation') {
+      if (failQueueRead) return send({ error: { code: 'INTERNAL_ERROR' } }, 500);
+      return send({
+        items: reconciliation, pagination: { page: 1, pageSize: 20, totalItems: reconciliation.length, totalPages: reconciliation.length ? 1 : 0 },
+      });
+    }
     const resolved = /^\/payments\/(\d+)\/reconcile$/.exec(path);
     if (resolved) {
       const item = reconciliation.find((candidate) => candidate.transactionId === Number(resolved[1]));
@@ -207,28 +211,29 @@ try {
   await code(display).waitFor();
   assertPayload(await code(display).screenshot(evidence ? { path: join(evidence, 'customer-display-qr.png') } : {}));
   assert.equal(await page.getByRole('region', { name: /bank simulation/i }).count(), 0);
+  let otherTab;
   if (testDuplicate) {
     const pendingDuplicate = context.waitForEvent('page', { timeout: 120_000 });
     await page.bringToFront();
     console.log('Use Edge Duplicate tab on the active BH05 tab now.');
-    const duplicate = await pendingDuplicate;
-    await code(duplicate).waitFor();
-    const source = await page.evaluate(() => sessionStorage.getItem('cafeinn.display-source'));
-    await duplicate.waitForFunction((original) => sessionStorage.getItem('cafeinn.display-source') !== original, source);
-    await duplicate.goto(live.replace('order=943', 'order=944'));
-    await duplicate.getByText('QA944', { exact: true }).waitFor();
-    await page.reload();
-    await code(page).waitFor();
-    await code(display).waitFor();
-    assert.equal(await page.evaluate(() => sessionStorage.getItem('cafeinn.display-source')), source);
-    assert.equal(await display.getByText(/QA944/).count(), 0);
-    assertPayload(await code(display).screenshot());
-    await duplicate.close();
-    console.log('PASS native Duplicate tab is isolated, and original reload retains the display binding');
-  }
+    otherTab = await pendingDuplicate;
+  } else otherTab = await context.newPage();
+  await otherTab.goto(live.replace('order=943', 'order=944'));
+  await otherTab.getByText('QA944', { exact: true }).waitFor();
+  const [otherDisplay] = await Promise.all([
+    otherTab.waitForEvent('popup'),
+    otherTab.getByRole('button', { name: 'Customer display', exact: true }).click(),
+  ]);
+  await otherDisplay.getByText('QA944', { exact: true }).waitFor();
   await page.reload();
   await code(page).waitFor();
   await code(display).waitFor();
+  await display.getByText('QA943', { exact: true }).waitFor();
+  assert.equal(await display.getByText('QA944', { exact: true }).count(), 0);
+  assertPayload(await code(display).screenshot());
+  await otherDisplay.close();
+  await otherTab.close();
+  console.log('PASS separate displays follow their own BH05, including after reload');
   assertPayload(await code(display).screenshot());
   for (const status of ['PAID', 'OPEN']) {
     paid = status === 'PAID';
@@ -344,6 +349,19 @@ try {
       await button('Review collection').first().click();
       await page.getByRole('dialog').getByText(/Event surcharge/).waitFor();
       await page.getByRole('textbox', { name: 'Reconciliation note' }).fill('Verified unresolved in queue');
+      const modal = page.getByRole('dialog');
+      await modal.getByRole('textbox', { name: /reference.*bank|bank.*reference/i }).fill('Test return reference');
+      await modal.getByText(/result is unclear/i).waitFor();
+      assert.equal(await button('Apply receipt').isDisabled(), true);
+      assert.equal(await button('Record completed return').isDisabled(), true);
+      failQueueRead = true;
+      await modal.getByRole('button', { name: 'Refresh status', exact: true }).click();
+      await modal.getByText(/Something went wrong/i).waitFor();
+      assert.equal(await button('Apply receipt').isDisabled(), true);
+      assert.equal(resolveBodies.length, 1);
+      failQueueRead = false;
+      await modal.getByRole('button', { name: 'Refresh status', exact: true }).click();
+      await button('Apply receipt').and(page.locator(':enabled')).waitFor();
     }
     await button('Apply receipt').click();
     await page.getByText(new RegExp('Collection #' + id + ' confirmed in reconciliation shift #5')).waitFor();

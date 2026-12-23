@@ -1,5 +1,6 @@
 {
   "live": {
+    "reconciliationCaseMissing": "The collection is no longer on this page. Check the reconciliation queue before trying again.",
     "balance": "Amount due",
     "resultTitle": "Payment result",
     "expiryLabel": "Expires at",

@@ -1,42 +1,51 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { customerDisplayChannel, customerDisplaySource, idleSnapshot, parseDisplayMessage } from '../customer-display';
+import { customerDisplaySource, idleSnapshot, parseDisplayMessage } from '../customer-display';
 import type { CustomerDisplayMessage, CustomerDisplaySnapshot } from '../schemas/customer-display.schema';
 
 /**
  * Display side of D7: idle in the server render and the first browser render (so hydration
- * matches); the channel opens in the effect and asks BH05 for its latest snapshot.
+ * matches); ask the opening BH05 for its snapshot, including after a reload of BH05.
  */
 export function useCustomerDisplaySnapshot() {
   const [snapshot, setSnapshot] = useState<CustomerDisplaySnapshot>(idleSnapshot);
   useEffect(() => {
-    if (typeof BroadcastChannel === 'undefined') return;
-    let channel: BroadcastChannel | null = null;
-    const connect = () => {
-      channel?.close();
-      channel = null;
-      const source = customerDisplaySource(window.location.hash);
-      if (!source) return;
-      const opened = new BroadcastChannel(customerDisplayChannel(source));
-      channel = opened;
-      opened.onmessage = (event: MessageEvent) => {
-        if (channel !== opened) return;
-        const message = parseDisplayMessage(event.data);
-        if (message?.type === 'snapshot') setSnapshot(message.snapshot);
-      };
-      opened.postMessage({ type: 'request' } satisfies CustomerDisplayMessage);
+    const opener: Window | null = window.opener;
+    if (!opener) return;
+    const origin = window.location.origin;
+    let lastSnapshotAt = 0;
+    const receive = (event: MessageEvent) => {
+      if (event.source !== opener || event.origin !== origin || !customerDisplaySource(window.location.hash)) return;
+      const message = parseDisplayMessage(event.data);
+      if (message?.type === 'snapshot') {
+        lastSnapshotAt = Date.now();
+        setSnapshot(message.snapshot);
+      }
+    };
+    const request = () => {
+      if (opener.closed || !customerDisplaySource(window.location.hash)) {
+        setSnapshot(idleSnapshot);
+        return;
+      }
+      if (lastSnapshotAt && Date.now() - lastSnapshotAt > 6_000) {
+        lastSnapshotAt = 0;
+        setSnapshot(idleSnapshot);
+      }
+      opener.postMessage({ type: 'request' } satisfies CustomerDisplayMessage, origin);
     };
     const changeSource = () => {
       setSnapshot(idleSnapshot);
-      connect();
+      request();
     };
-    connect();
+    window.addEventListener('message', receive);
     window.addEventListener('hashchange', changeSource);
+    request();
+    const poll = window.setInterval(request, 2_000);
     return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('message', receive);
       window.removeEventListener('hashchange', changeSource);
-      channel?.close();
-      channel = null;
     };
   }, []);
   return snapshot;

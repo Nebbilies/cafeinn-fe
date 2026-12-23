@@ -13,10 +13,13 @@ import { dueAllocations, singleOrderAllocation } from '../payment-live-allocatio
 import type { LivePaymentSources, LiveReconciliationCase } from '../schemas/payment-live.schema';
 import classes from './payments.module.css';
 
-export function LiveReconciliationDialog({ item, order, generation, mayReadOrders, onClose, onResult }: {
+export function LiveReconciliationDialog({ item, order, generation, mayReadOrders, unclear, onUnclear, onCheck, onClose, onResult }: {
   item: LiveReconciliationCase;
   order?: LivePaymentSources;
   mayReadOrders: boolean;
+  unclear: boolean;
+  onUnclear: () => void;
+  onCheck: () => Promise<boolean>;
   generation: string;
   onClose: () => void;
   onResult: (label?: { id: number; shift?: number }) => void;
@@ -27,7 +30,7 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
   const [note, setNote] = useState('');
   const [reference, setReference] = useState('');
   const [error, setError] = useState<string>();
-  const [unclear, setUnclear] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [reviewedOrder, setReviewedOrder] = useState(order);
   const [target, setTarget] = useState('');
   const sending = useRef(false);
@@ -87,8 +90,8 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
     } catch (cause) {
       if (sameSession(client, generation)) {
         const unknownOutcome = writeStarted.current && (!(cause instanceof ApiError) || cause.status >= 500);
-        setUnclear(unknownOutcome);
-        setError(unknownOutcome ? 'live.verifyResolution' : paymentErrorKey(cause));
+        if (unknownOutcome) onUnclear();
+        else setError(paymentErrorKey(cause));
         onResult();
       }
     } finally {
@@ -96,8 +99,21 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
     }
   }
 
+  async function checkStatus() {
+    setChecking(true);
+    setError(undefined);
+    try {
+      if (!await onCheck()) setError('live.reconciliationCaseMissing');
+    } catch (cause) {
+      setError(paymentErrorKey(cause));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const working = mutate.isPending || checking;
   return <Modal opened onClose={onClose} title={t('live.caseTitle', { id: item.transactionId })}
-    closeOnClickOutside={!mutate.isPending} closeOnEscape={!mutate.isPending} withCloseButton={!mutate.isPending}>
+    closeOnClickOutside={!working} closeOnEscape={!working} withCloseButton={!working}>
     <Stack gap="md">
       <Group justify="space-between" align="flex-start">
         <strong className={classes.paymentAmount}>{money(item.amount)}</strong>
@@ -106,6 +122,14 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
       {item.bankReference && <dl className={classes.facts}>
         <div className={classes.fact}><dt>{t('live.bankReference')}</dt><dd>{item.bankReference}</dd></div>
       </dl>}
+      {unclear && <Alert color="warning" role="status">
+        <Stack gap="xs" align="flex-start">
+          <Text>{t('live.verifyResolution')}</Text>
+          <Button size="xs" variant="default" loading={checking} onClick={() => void checkStatus()}>
+            {t('live.refresh')}
+          </Button>
+        </Stack>
+      </Alert>}
       {error && <Alert color="warning">{t(error)}</Alert>}
       <section className={classes.methodSection} aria-label={t('live.apply')}>
         <h3>{reviewedOrder ? t('live.applyTo', { order: reviewedOrder.orderCode }) : t('live.apply')}</h3>

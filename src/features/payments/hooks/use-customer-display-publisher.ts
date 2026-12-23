@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { createDisplayPublisher, customerDisplayTabSource } from '../customer-display';
+import { useEffect, useRef } from 'react';
+import { createDisplayPublisher } from '../customer-display';
 import type { CustomerDisplaySnapshot } from '../schemas/customer-display.schema';
 
 /**
@@ -12,21 +12,12 @@ export function useCustomerDisplayPublisher(snapshot: CustomerDisplaySnapshot) {
   const publisher = useRef<ReturnType<typeof createDisplayPublisher> | null>(null);
   const serialized = JSON.stringify(snapshot);
   const latest = useRef(serialized);
-  const [source, setSource] = useState<string>();
-
   useEffect(() => {
-    if (typeof BroadcastChannel === 'undefined') return;
-    let active = true;
-    void customerDisplayTabSource().then((claimed) => {
-      if (!active) return;
-      const opened = createDisplayPublisher(window, claimed);
-      publisher.current = opened;
-      opened.publish(JSON.parse(latest.current) as CustomerDisplaySnapshot);
-      setSource(claimed);
-    });
+    const opened = createDisplayPublisher(window);
+    publisher.current = opened;
+    opened.publish(JSON.parse(latest.current) as CustomerDisplaySnapshot);
     return () => {
-      active = false;
-      publisher.current?.dispose();
+      opened.dispose();
       publisher.current = null;
     };
   }, []);
@@ -35,5 +26,5 @@ export function useCustomerDisplayPublisher(snapshot: CustomerDisplaySnapshot) {
     latest.current = serialized;
     publisher.current?.publish(JSON.parse(serialized) as CustomerDisplaySnapshot);
   }, [serialized]);
-  return source;
+  return () => publisher.current?.open();
 }

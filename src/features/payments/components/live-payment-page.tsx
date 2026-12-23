@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '../../auth/api/auth.api';
@@ -20,8 +20,8 @@ import { livePaymentKeys } from '../api/payments-live.queries';
 import { paymentErrorKey, sameSession } from '../api/payments.queries';
 import { useLivePayment } from '../hooks/use-live-payment';
 import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
-import { buildLiveSnapshot, customerDisplayPath, customerDisplayWindow, idleSnapshot, liveQrDeadline } from '../customer-display';
-import { clearLivePaymentRecovery, recoverCash, type CashAttempt } from '../payment-recovery';
+import { buildLiveSnapshot, idleSnapshot, liveQrDeadline } from '../customer-display';
+import { clearLivePaymentRecovery, dispatchCash, recoverCash, type CashAttempt } from '../payment-recovery';
 import { dueAllocations } from '../payment-live-allocation';
 import { canDisplayLiveQr, changePreview, formatCashInput, parsePastedCashInput, pasteCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
 import { liveCashInputSchema, type LiveCashResult, type LivePaymentSources } from '../schemas/payment-live.schema';
@@ -94,7 +94,16 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     queryFn: ({ signal }) => readLiveOrder(orderId, signal),
     enabled: query.data !== undefined,
   });
-  const write = useMutation({ mutationFn: ({ body }: CashAttempt) => collectLiveCash(orderId, body), retry: false });
+  const write = useMutation({
+    // Collection requires an explicit cashier action, even after reconnect.
+    networkMode: 'always',
+    retry: false,
+    mutationFn: (cashAttempt: CashAttempt) => dispatchCash(cashAttempt, {
+      canSend: () => onlineManager.isOnline() && sameSession(client, generation),
+      readShiftId: async () => (await readLiveCurrentShift())?.id ?? null,
+      send: collectLiveCash,
+    }),
+  });
   const [attempt, setAttempt] = useState(() => storedAttempt(key, orderId));
   const [input, setInput] = useState('');
   const [invalidPaste, setInvalidPaste] = useState(false);
@@ -147,7 +156,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const qrVisible = useQrVisibleUntil(liveQr ? liveQrDeadline(liveQr) : undefined);
   const displayState = needsReconciliation ? 'NEEDS_RECONCILIATION' : data?.status === 'PAID' ? 'PAID'
     : pending || unresolved ? 'AWAITING_BANK' : 'UNPAID';
-  const displaySource = useCustomerDisplayPublisher(data && data.status !== 'CANCELLED' ? buildLiveSnapshot({
+  const openCustomerDisplay = useCustomerDisplayPublisher(data && data.status !== 'CANCELLED' ? buildLiveSnapshot({
     data, detail: orderDetail.isError ? undefined : orderDetail.data, state: displayState,
     qr: qrVisible ? liveQr : null, t: (key) => t(key),
   }) : idleSnapshot);
@@ -209,11 +218,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
       if (retry && attempt) {
         const recovered = await recoverCash(attempt, {
           reread: () => readLivePaymentSources(orderId),
-          readShiftId: async () => (await readLiveCurrentShift())?.id ?? null,
-          send: () => {
-            if (!sameSession(client, generation)) throw new Error('Session changed');
-            return write.mutateAsync(attempt);
-          },
+          send: (cashAttempt) => write.mutateAsync(cashAttempt),
         });
         if (recovered) show(recovered.result, attempt.shiftId);
         else if (sameSession(client, generation)) setError('live.verifyReceipt');
@@ -236,7 +241,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
       const next = { orderId, shiftId: shift.id, body };
       retain(next);
       try {
-        show(await write.mutateAsync(next), shift.id);
+        const collected = await write.mutateAsync(next);
+        if (collected) show(collected, shift.id);
+        else if (sameSession(client, generation)) setError('live.verifyReceipt');
       } catch (cause) {
         if (sameSession(client, generation) && cause instanceof ApiError && cause.status < 500) retain(null);
         throw cause;
@@ -416,8 +423,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
           </Paper>}
         </div>
         <Group className={classes.liveActions}>
-          <Button variant="default" disabled={!displaySource} leftSection={<CafeIcon name="eye" />}
-            onClick={() => displaySource && window.open(customerDisplayPath(displaySource), customerDisplayWindow(displaySource))}>
+          <Button variant="default" leftSection={<CafeIcon name="eye" />} onClick={openCustomerDisplay}>
             {t('display.open')}
           </Button>
           <Button variant="subtle" onClick={refreshStatus}>{t('live.refresh')}</Button>
