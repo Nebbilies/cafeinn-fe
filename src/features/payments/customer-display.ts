@@ -3,6 +3,8 @@ import {
   customerDisplayMessageSchema, type CustomerDisplayMessage, type CustomerDisplaySnapshot, type CustomerDisplayState,
 } from './schemas/customer-display.schema.ts';
 import type { PaymentMethod, PaymentSummary, QrInstruction } from './schemas/payment.schema.ts';
+import type { LivePaymentSources } from './schemas/payment-live.schema.ts';
+import type { LiveOrder } from '../orders/index.ts';
 
 /** The window name "Màn khách" opens, so a second click focuses the same window. */
 export const customerDisplayWindow = (source: string) => `cafeinn-customer-display-${source}`;
@@ -66,13 +68,11 @@ type Translate = (key: string, values?: Record<string, unknown>) => string;
  * copied, field by field, so nothing staff-only can slip through. `t` is the `payments`
  * translator of the BH05 window.
  */
-/** "Bàn B01", "Phòng Mộc · 14:00–16:00" (once the room is billed), or "Mang đi". */
-function displayLocation({ order, roomCharges }: PaymentSummary, t: Translate): string {
+/** The service location is separate from the billed room's time range. */
+function displayLocation({ order }: PaymentSummary, t: Translate): string {
   if (order.table) return t('display.table', { code: order.table.code });
   if (!order.rental) return t('display.takeaway');
-  const charge = roomCharges[0];
-  if (!charge) return order.rental.room.name;
-  return `${order.rental.room.name} · ${vietnamTimeRange(charge.checkedInAt, charge.checkedOutAt)}`;
+  return order.rental.room.name;
 }
 
 /**
@@ -87,6 +87,54 @@ export function contentKeys<T>(rows: readonly T[], contentOf: (row: T) => string
     seen.set(content, count);
     return `${content}#${count}`;
   });
+}
+
+const liveDisplayLocation = {
+  DINE_IN: 'display.dineIn',
+  STUDY_ROOM: 'display.roomService',
+  TAKEAWAY: 'display.takeaway',
+} as const;
+
+export function buildLiveSnapshot({
+  data, detail, state, qr, t,
+}: {
+  data: LivePaymentSources;
+  detail: LiveOrder | undefined;
+  state: Exclude<CustomerDisplayState, 'IDLE'>;
+  qr: CustomerDisplaySnapshot['qr'];
+  t: Translate;
+}): CustomerDisplaySnapshot {
+  const items = detail?.id === data.orderId && detail.itemsAmount === data.sources.items.amount
+    ? detail.items.filter((item) => item.quantity > item.cancelledQuantity)
+    : [];
+  const lines = items.map((item) => ({
+    name: item.menuItemName,
+    notes: null,
+    quantity: item.quantity - item.cancelledQuantity,
+    unitPrice: item.unitPrice,
+    amount: item.lineTotal,
+  }));
+  const extras: CustomerDisplaySnapshot['extras'] = [];
+  if (lines.length === 0 && data.sources.items.amount > 0) {
+    extras.push({ label: t('live.items'), detail: null, amount: data.sources.items.amount });
+  }
+  for (const { amount } of data.sources.eventSurcharges) {
+    extras.push({ label: t('live.surcharge'), detail: null, amount });
+  }
+  for (const room of data.sources.roomRentals) {
+    const time = room.checkedOutAt ? vietnamTimeRange(room.checkedInAt, room.checkedOutAt) : null;
+    extras.push({ label: t('display.roomService'), detail: time, amount: room.amount });
+  }
+  return {
+    version: 1,
+    state,
+    order: { code: data.orderCode, location: t(liveDisplayLocation[data.serviceType]) },
+    lines,
+    extras,
+    total: data.totalAmount,
+    method: state === 'AWAITING_BANK' ? 'BANK_TRANSFER' : state === 'UNPAID' ? 'CASH' : null,
+    qr: state === 'AWAITING_BANK' ? qr : null,
+  };
 }
 
 export function buildSnapshot({ summary, method, qr, t }: {
@@ -111,7 +159,7 @@ export function buildSnapshot({ summary, method, qr, t }: {
       ...summary.surcharges.map((surcharge) => ({ label: surcharge.label, detail: t('display.surchargeDetail', { quantity: surcharge.quantity }), amount: surcharge.amount })),
       ...summary.roomCharges.map((room) => ({
         label: t('display.roomService'),
-        detail: `${room.room.name} · ${vietnamTimeRange(room.checkedInAt, room.checkedOutAt)}`,
+        detail: `${room.room.name}\n${vietnamTimeRange(room.checkedInAt, room.checkedOutAt)}`,
         amount: room.amount,
       })),
     ],

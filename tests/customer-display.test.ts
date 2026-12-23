@@ -10,6 +10,8 @@ const api = await import('../src/features/payments/api/payments.api.ts');
 const display = await import('../src/features/payments/customer-display.ts');
 const { customerDisplaySnapshotSchema } = await import('../src/features/payments/schemas/customer-display.schema.ts');
 type CustomerDisplaySnapshot = import('../src/features/payments/schemas/customer-display.schema.ts').CustomerDisplaySnapshot;
+type LivePaymentSources = import('../src/features/payments/schemas/payment-live.schema.ts').LivePaymentSources;
+type LiveOrder = import('../src/features/orders/schemas/order-live.schema.ts').LiveOrder;
 
 const today = '2026-12-05';
 const at = (time: string) => toInstant(today, parseTime(time));
@@ -97,8 +99,8 @@ test('room rows become extras with the room and its time; takeaway has its own l
       seen.room += 1;
       const room = summary.roomCharges[0];
       assert.equal(snapshot.extras.at(-1)?.label, 'display.roomService');
-      assert.match(snapshot.extras.at(-1)?.detail ?? '', new RegExp(`^${room.room.name} · \\d{2}:\\d{2}–\\d{2}:\\d{2}$`));
-      assert.match(snapshot.order?.location ?? '', new RegExp(`^${room.room.name} · `));
+      assert.match(snapshot.extras.at(-1)?.detail ?? '', new RegExp(`^${room.room.name}\n\\d{2}:\\d{2}–\\d{2}:\\d{2}$`));
+      assert.equal(snapshot.order?.location, room.room.name);
     }
     if (summary.order.serviceType === 'TAKEAWAY') seen.takeaway += 1;
     if (summary.order.serviceType === 'TAKEAWAY') assert.equal(snapshot.order?.location, 'display.takeaway');
@@ -138,6 +140,37 @@ test('CD1 and the channel: messages are parsed, data only, and a request gets th
     staff.close();
     screen.close();
   }
+});
+
+test('live displays publish matching order lines without staff notes and fall back to source totals', () => {
+  const totals = { amount: 30_000, collectedAmount: 0, refundedAmount: 0, dueAmount: 30_000 };
+  const data: LivePaymentSources = {
+    orderId: 21, orderCode: 'DH021', serviceType: 'TAKEAWAY', status: 'OPEN', currency: 'VND',
+    totalAmount: 30_000, collectedAmount: 0, refundedAmount: 0, dueAmount: 30_000,
+    sources: { items: { source: 'ORDER_ITEMS', orderId: 21, ...totals }, roomRentals: [], eventSurcharges: [] },
+    qrIntent: null, reconciliationTransactions: [],
+  };
+  const line = {
+    id: 1, menuItemId: 1, menuItemName: 'Espresso', quantity: 2, preparedQuantity: 0, cancelledQuantity: 1,
+    remainingQuantity: 1, status: 'PENDING', unitPrice: 30_000, lineTotal: 30_000,
+    notes: 'Internal preparation note', createdAt: at('10:00'),
+  } as const;
+  const detail: LiveOrder = {
+    id: 21, code: 'DH021', serviceType: 'TAKEAWAY', status: 'OPEN', diningTableId: null,
+    roomRentalId: null, createdInShiftId: 1, createdAt: at('10:00'), updatedAt: at('10:00'),
+    itemsAmount: 30_000, surchargeAmount: 0, roomCharge: 0, totalAmount: 30_000, paidAmount: 0,
+    refundedAmount: 0, dueAmount: 30_000, surcharges: [], roomCharges: [],
+    items: [line, { ...line, id: 2, cancelledQuantity: 2, remainingQuantity: 0, status: 'CANCELLED', lineTotal: 0 }],
+  };
+  const snapshot = display.buildLiveSnapshot({ data, detail, state: 'UNPAID', qr: null, t });
+  assert.deepEqual(snapshot.lines, [{ name: 'Espresso', notes: null, quantity: 1, unitPrice: 30_000, amount: 30_000 }]);
+  assert.deepEqual(snapshot.extras, []);
+  assertCustomerSafe(snapshot);
+
+  const stale = display.buildLiveSnapshot({ data, detail: { ...detail, itemsAmount: 60_000 }, state: 'UNPAID', qr: null, t });
+  assert.deepEqual(stale.lines, []);
+  assert.deepEqual(stale.extras, [{ label: 'live.items', detail: null, amount: 30_000 }]);
+  assert.equal(stale.total, data.totalAmount);
 });
 
 test('CD2: the publisher answers requests and returns the display to idle when BH05 closes or its tab goes away', async () => {

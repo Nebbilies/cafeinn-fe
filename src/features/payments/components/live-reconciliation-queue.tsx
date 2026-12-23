@@ -1,15 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, Button, Group, Pagination, Stack, Text } from '@mantine/core';
+import { Alert, Button, Pagination, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { readLiveReconciliation } from '../api/payments-live.api';
 import { livePaymentKeys } from '../api/payments-live.queries';
 import { paymentErrorKey } from '../api/payments.queries';
 import type { LivePaymentSources, LiveReconciliationCase } from '../schemas/payment-live.schema';
 import { LiveReconciliationDialog } from './live-reconciliation-dialog';
+import classes from './payments.module.css';
 
 const pageSize = 20;
 
@@ -29,17 +31,29 @@ export function LiveReconciliationQueue({ generation, writable, order, refresh, 
   });
   const last = Math.max(1, query.data?.pagination.totalPages ?? page);
   if (page > last) setPage(last);
-  return <Stack>
-    {!standalone && <Button variant="subtle" onClick={() => setOpen(!open)}>{t('reconcile.open')}</Button>}
-    {outcome && <Alert color="green">{t(outcome.shift === undefined ? 'live.returned' : 'live.reconciled', outcome)}</Alert>}
+  return <Stack gap="sm">
+    {!standalone && <Button variant="subtle" className={classes.listToggle} leftSection={<CafeIcon name="receipt" />}
+      aria-expanded={open} onClick={() => setOpen(!open)}>{t('reconcile.open')}</Button>}
+    {outcome && <Alert color="success" role="status">{t(outcome.shift === undefined ? 'live.returned' : 'live.reconciled', outcome)}</Alert>}
     {open && <>
-      {query.isPending && <Text>{t('live.loading')}</Text>}
-      {query.isError && <Alert color="red">{t(paymentErrorKey(query.error))}</Alert>}
-      {query.data?.items.length === 0 && <Text>{t('live.noCases')}</Text>}
-      {query.data?.items.map((item) => <Group key={item.transactionId} justify="space-between">
-        <Text>{t('live.caseTitle', { id: item.transactionId })} · {money(item.amount)} · {item.bankReference ?? '—'}</Text>
-        {writable && <Button variant="light" onClick={() => setSelected(item)}>{t('live.caseDetails')}</Button>}
-      </Group>)}
+      {query.isPending && <Text role="status">{t('live.loading')}</Text>}
+      {query.isError && <Alert color="error">
+        <Stack gap="xs" align="flex-start">
+          <Text>{t(paymentErrorKey(query.error))}</Text>
+          <Button variant="default" size="xs" onClick={() => void query.refetch()}>{t('retry')}</Button>
+        </Stack>
+      </Alert>}
+      {query.isSuccess && query.data.items.length === 0 && <Text className={classes.emptyCases}>{t('live.noCases')}</Text>}
+      {query.data && query.data.items.length > 0 && <ul className={classes.caseList}>
+        {query.data.items.map((item) => <li key={item.transactionId} className={classes.caseRow}>
+          <dl className={classes.caseFields}>
+            <div><dt>{t('live.caseTitle', { id: item.transactionId })}</dt><dd>{t(`method.${item.method}`)}</dd></div>
+            <div><dt>{t('qr.amount')}</dt><dd className={classes.paymentAmount}>{money(item.amount)}</dd></div>
+            <div><dt>{t('live.bankReference')}</dt><dd>{item.bankReference ?? '—'}</dd></div>
+          </dl>
+          {writable && <Button variant="light" size="sm" onClick={() => setSelected(item)}>{t('live.caseDetails')}</Button>}
+        </li>)}
+      </ul>}
       {last > 1 && <Pagination value={page} total={last} onChange={setPage} />}
     </>}
     {selected && writable && <LiveReconciliationDialog key={selected.transactionId} item={selected} order={order}

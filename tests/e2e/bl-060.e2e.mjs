@@ -198,7 +198,7 @@ try {
 
   await page.goto(live);
   await tender().fill('20000');
-  await page.getByText(/change:.*10,000/i).waitFor();
+  await page.getByRole('status').filter({ hasText: /change.*10,000/i }).waitFor();
   assert.equal(cashBodies.length, 0);
   await page.getByRole('button', { name: /create.*qr/i }).click();
   await code(page).waitFor();
@@ -308,7 +308,7 @@ try {
   await page.getByRole('link', { name: 'Payment reconciliation', exact: true }).click();
   await page.getByText(/Collection #501/).waitFor();
   await button('Review collection').first().click();
-  await page.getByRole('textbox', { name: 'Live order ID' }).fill(String(orderId));
+  await page.getByRole('textbox', { name: 'Order ID' }).fill(String(orderId));
   await button('Review order sources').click();
   await page.getByText(/This order cannot absorb/).waitFor();
   assert.equal(resolveBodies.length, 0);
@@ -320,7 +320,7 @@ try {
   await page.goto(live.replace('/live-payment?', '/payment?'));
   await button('View reconciliation').click();
   for (const id of [501, 502]) {
-    await page.getByText(new RegExp('Collection #' + id + ' ·')).waitFor();
+    await page.getByText('Collection #' + id, { exact: true }).waitFor();
     await button('Review collection').first().click();
     await page.getByRole('textbox', { name: 'Reconciliation note' }).fill('Verified bank receipt');
     if (id === 501) {

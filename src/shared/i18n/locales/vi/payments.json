@@ -1,6 +1,13 @@
 {
   "live": {
-    "targetOrder": "ID đơn live",
+    "balance": "Còn phải thu",
+    "resultTitle": "Kết quả thanh toán",
+    "expiryLabel": "Hết hạn lúc",
+    "bankReference": "Tham chiếu ngân hàng",
+    "bankReturn": "Khoản trả qua ngân hàng",
+    "qrChecking": "Đang kiểm tra lại mã QR",
+    "qrCheckFailed": "Chưa đọc được trạng thái đơn. Chọn Kiểm tra lại trạng thái trước khi thu tiền.",
+    "targetOrder": "ID đơn hàng",
     "loadTargetOrder": "Xem các nguồn thu của đơn",
     "targetPermission": "Cần quyền bán hàng để xác minh đơn trước khi phân bổ.",
     "recoverQr": "Phục hồi yêu cầu QR",
@@ -246,7 +253,8 @@
     "title": "Chi tiết đơn hàng",
     "table": "Bàn {{code}}",
     "takeaway": "Mang đi",
-    "roomService": "Dịch vụ thuê phòng học · Theo thời gian",
+    "roomService": "Tiền thuê phòng học",
+    "dineIn": "Tại quán",
     "surchargeDetail": "{{quantity}} khách",
     "total": "Tổng thanh toán",
     "state": {

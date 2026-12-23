@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Alert, Button, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Badge, Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
@@ -11,6 +11,7 @@ import { applyLiveReceipt, readLivePaymentSources, recordLiveReturn } from '../a
 import { paymentErrorKey, sameSession } from '../api/payments.queries';
 import { dueAllocations, singleOrderAllocation } from '../payment-live-allocation';
 import type { LivePaymentSources, LiveReconciliationCase } from '../schemas/payment-live.schema';
+import classes from './payments.module.css';
 
 export function LiveReconciliationDialog({ item, order, generation, mayReadOrders, onClose, onResult }: {
   item: LiveReconciliationCase;
@@ -97,38 +98,54 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
 
   return <Modal opened onClose={onClose} title={t('live.caseTitle', { id: item.transactionId })}
     closeOnClickOutside={!mutate.isPending} closeOnEscape={!mutate.isPending} withCloseButton={!mutate.isPending}>
-    <Stack>
-      <Text>{money(item.amount)} · {item.bankReference ?? '—'}</Text>
-      {error && <Alert color="yellow">{t(error)}</Alert>}
-      {!order && mayReadOrders && <>
-        <TextInput label={t('live.targetOrder')} inputMode="numeric" value={target}
-          disabled={mutate.isPending || lookup.isPending || unclear}
-          onChange={(event) => { setTarget(event.currentTarget.value); setReviewedOrder(undefined); }} />
-        <Button variant="light" loading={lookup.isPending} disabled={mutate.isPending || unclear || !parsePositiveId(target)}
-          onClick={() => {
-            const id = parsePositiveId(target);
-            if (id === null) return;
-            setError(undefined);
-            setReviewedOrder(undefined);
-            lookup.mutate(id);
-          }}>{t('live.loadTargetOrder')}</Button>
-      </>}
-      {!mayReadOrders && !order && <Text size="sm">{t('live.targetPermission')}</Text>}
-      {allocations && reviewedOrder ? <>
-        <Text fw={600}>{t('live.applyTo', { order: reviewedOrder.orderCode })}</Text>
-        {allocations.map((allocation) => <Text size="sm" key={`o${allocation.orderId}:e${allocation.eventSurchargeId}:r${allocation.roomRentalId}`}>
-          {t(allocation.orderId ? 'live.items' : allocation.eventSurchargeId ? 'live.surcharge' : 'live.room')}
-          {' #'}{allocation.orderId ?? allocation.eventSurchargeId ?? allocation.roomRentalId} · {money(allocation.amount)}
-        </Text>)}
-        <TextInput label={t('live.note')} maxLength={255} value={note} onChange={(event) => setNote(event.currentTarget.value)} />
-        <Button loading={mutate.isPending} disabled={unclear || !note.trim()} onClick={() => void submit('apply')}>{t('live.apply')}</Button>
-      </> : reviewedOrder ? <Alert color="yellow">{t('live.handoff')}</Alert> : null}
-      {canReturn && <>
+    <Stack gap="md">
+      <Group justify="space-between" align="flex-start">
+        <strong className={classes.paymentAmount}>{money(item.amount)}</strong>
+        <Badge color="warning" className={classes.statusBadge}>{t('reconcile.badge')}</Badge>
+      </Group>
+      {item.bankReference && <dl className={classes.facts}>
+        <div className={classes.fact}><dt>{t('live.bankReference')}</dt><dd>{item.bankReference}</dd></div>
+      </dl>}
+      {error && <Alert color="warning">{t(error)}</Alert>}
+      <section className={classes.methodSection} aria-label={t('live.apply')}>
+        <h3>{reviewedOrder ? t('live.applyTo', { order: reviewedOrder.orderCode }) : t('live.apply')}</h3>
+        {!order && mayReadOrders && <>
+          <TextInput label={t('live.targetOrder')} inputMode="numeric" value={target}
+            disabled={mutate.isPending || lookup.isPending || unclear}
+            onChange={(event) => { setTarget(event.currentTarget.value); setReviewedOrder(undefined); }} />
+          <Button variant="light" loading={lookup.isPending} disabled={mutate.isPending || unclear || !parsePositiveId(target)}
+            onClick={() => {
+              const id = parsePositiveId(target);
+              if (id === null) return;
+              setError(undefined);
+              setReviewedOrder(undefined);
+              lookup.mutate(id);
+            }}>{t('live.loadTargetOrder')}</Button>
+        </>}
+        {!mayReadOrders && !order && <Text size="sm">{t('live.targetPermission')}</Text>}
+        {allocations && reviewedOrder ? <>
+          <dl className={classes.totals}>
+            {allocations.map((allocation) => (
+              <div className={classes.totalRow} key={`o${allocation.orderId}:e${allocation.eventSurchargeId}:r${allocation.roomRentalId}`}>
+                <dt>
+                  {t(allocation.orderId ? 'live.items' : allocation.eventSurchargeId ? 'live.surcharge' : 'live.room')}
+                  <span className={classes.meta}>#{allocation.orderId ?? allocation.eventSurchargeId ?? allocation.roomRentalId}</span>
+                </dt>
+                <dd>{money(allocation.amount)}</dd>
+              </div>
+            ))}
+          </dl>
+          <TextInput label={t('live.note')} maxLength={255} value={note} onChange={(event) => setNote(event.currentTarget.value)} />
+          <Button loading={mutate.isPending} disabled={unclear || !note.trim()} onClick={() => void submit('apply')}>{t('live.apply')}</Button>
+        </> : reviewedOrder ? <Alert color="warning">{t('live.handoff')}</Alert> : null}
+      </section>
+      {canReturn && <section className={classes.methodSection} aria-label={t('live.bankReturn')}>
+        <h3>{t('live.bankReturn')}</h3>
         <TextInput label={t('live.returnReference')} maxLength={50} value={reference} onChange={(event) => setReference(event.currentTarget.value)} />
         <Button variant="outline" loading={mutate.isPending} disabled={unclear || !reference.trim()} onClick={() => void submit('return')}>
           {t('live.recordReturn')}
         </Button>
-      </>}
+      </section>}
     </Stack>
   </Modal>;
 }

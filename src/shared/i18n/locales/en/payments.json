@@ -1,6 +1,13 @@
 {
   "live": {
-    "targetOrder": "Live order ID",
+    "balance": "Amount due",
+    "resultTitle": "Payment result",
+    "expiryLabel": "Expires at",
+    "bankReference": "Bank reference",
+    "bankReturn": "Bank return",
+    "qrChecking": "Checking the QR code",
+    "qrCheckFailed": "The order status could not be loaded. Check the status again before collecting payment.",
+    "targetOrder": "Order ID",
     "loadTargetOrder": "Review order sources",
     "targetPermission": "Sales permission is required to verify an order for allocation.",
     "recoverQr": "Recover QR request",
@@ -246,7 +253,8 @@
     "title": "Order details",
     "table": "Table {{code}}",
     "takeaway": "Takeaway",
-    "roomService": "Study room rental · By time",
+    "roomService": "Study room rental",
+    "dineIn": "Dine in",
     "surchargeDetail": "{{quantity}} guests",
     "total": "Total",
     "state": {

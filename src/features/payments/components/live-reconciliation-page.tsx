@@ -9,6 +9,7 @@ import { PortalPageHeader } from '../../portal';
 import { canAccessSection } from '../../portal/portal-navigation';
 import { livePaymentKeys } from '../api/payments-live.queries';
 import { LiveReconciliationQueue } from './live-reconciliation-queue';
+import classes from './payments.module.css';
 
 export function LiveReconciliationPage() {
   const { t } = useTranslation('payments');
@@ -24,8 +25,10 @@ export function LiveReconciliationPage() {
   }
   return <>
     <PortalPageHeader title={t('reconcile.dialogTitle')} />
-    <LiveReconciliationQueue key={generation} generation={generation} standalone
-      writable={session.permissions.includes('refunds.approve')}
-      mayReadOrders={session.permissions.includes('sales.manage')} refresh={refresh} />
+    <div className={classes.liveWorkspace}>
+      <LiveReconciliationQueue key={generation} generation={generation} standalone
+        writable={session.permissions.includes('refunds.approve')}
+        mayReadOrders={session.permissions.includes('sales.manage')} refresh={refresh} />
+    </div>
   </>;
 }

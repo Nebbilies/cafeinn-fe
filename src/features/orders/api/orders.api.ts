@@ -162,9 +162,13 @@ export async function releaseTable(tableId: number, visitId: number): Promise<Ta
 }
 
 /** GET /orders/:id */
+export async function readLiveOrder(id: number, signal?: AbortSignal): Promise<LiveOrder> {
+  return liveOrderSchema.parse(await requestStaffJson(`${base}/orders/${id}`, 'GET', undefined, signal));
+}
+
 export async function getOrder(id: number, signal?: AbortSignal): Promise<Order> {
   if (liveOrdersEnabled) {
-    return orderSchema.parse(await toOrder(liveOrderSchema.parse(await requestStaffJson(`${base}/orders/${id}`, 'GET', undefined, signal)), signal));
+    return orderSchema.parse(await toOrder(await readLiveOrder(id, signal), signal));
   }
   return orderSchema.parse(await simulateRequest((backend) => backend.getOrder(id), signal));
 }
