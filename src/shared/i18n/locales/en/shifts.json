@@ -125,5 +125,42 @@
     "openedBy": "Opened by {{name}}",
     "openedAt": "Opened at {{time}}",
     "closedAt": "Closed at {{time}}"
+  },
+  "live": {
+    "forbidden": "You do not have access to manage shifts.",
+    "orderWork": "Collected {{collected}} ? Due {{remaining}} ? Preparation {{units}}",
+    "rentalWork": "Collected {{collected}} ? Due {{remaining}}",
+    "unknown": "Unknown",
+    "openFound": "The backend reports an open shift.",
+    "review": "Shift data changed. Review it before confirming again.",
+    "opened": "Shift opened.",
+    "writeFailed": "The shift operation was rejected. Review the updated data.",
+    "openUnknown": "Opening outcome is unverified.",
+    "closeUnknown": "Closing outcome is unverified.",
+    "verify": "Check shift status",
+    "recoverClose": "Verify close for shift #{{id}}",
+    "expected": "Expected cash",
+    "counted": "Counted cash",
+    "difference": "Difference",
+    "previousCash": "Previous counted cash",
+    "topUp": "Opening cash adjustment",
+    "opening": "Opening balance",
+    "cashCollected": "Cash collections",
+    "cashRefunded": "Cash refunds",
+    "bankCollected": "Bank collections",
+    "cashIn": "Cash in",
+    "cashOut": "Cash out",
+    "pending": "Pending handover",
+    "accepted": "Accepted handover",
+    "explanation": "Explanation",
+    "confirmUpdated": "Confirm updated close",
+    "closeAction": "Close shift",
+    "groups": {
+      "orders": "Orders ({{count}})",
+      "rentals": "Rentals ({{count}})",
+      "refunds": "Refund requests ({{count}})",
+      "reconciliation": "Reconciliation ({{count}})",
+      "pendingQr": "Pending QR ({{count}})"
+    }
   }
 }
