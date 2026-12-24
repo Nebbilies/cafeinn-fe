@@ -7,6 +7,7 @@ import { readStaffLoginMarker, sessionQuery } from '@/features/auth/api/auth.api
 import { clearUnownedPendingArrivals } from '@/features/event-check-in';
 import { orderKeys } from '@/features/orders';
 import { refundKeys } from '@/features/refunds';
+import { shiftKeys } from '@/features/shifts';
 import { canAccessSection, getPortalSection, permittedSections } from '../portal-navigation';
 import Link from 'next/link';
 import { ActionIcon, AppShell, Avatar, Burger, Drawer, Group, Text } from '@mantine/core';
@@ -40,6 +41,11 @@ export function PortalShell({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: ['private', 'employees'] });
     if (session.data !== undefined) {
       const staff = session.data;
+      client.removeQueries({
+        queryKey: [...shiftKeys.all, 'live'],
+        predicate: ({ queryKey }) => !staff?.permissions.includes('sales.manage')
+          || queryKey[shiftKeys.all.length + 1] !== staff?.sessionGeneration,
+      });
       const reception = staff?.sessionId && staff.loginMarker && staff.permissions.includes('events.manage')
         && staff.loginMarker === readStaffLoginMarker()
         ? { accountId: staff.id, sessionId: staff.sessionId, loginMarker: staff.loginMarker }

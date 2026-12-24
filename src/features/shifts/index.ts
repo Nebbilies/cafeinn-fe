@@ -2,4 +2,4 @@
 // change or a prepared item makes stale (drawer and backlog), and "Mở ca" for closed-shift messages.
 export { shiftKeys } from './shift-keys';
 export { OpenShiftLink } from './components/open-shift-link';
-export { shiftsRoute } from './shift-view';
+export { shiftsRoute, openShiftPath } from './shift-view';

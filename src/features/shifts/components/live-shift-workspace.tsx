@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Group, Loader, Paper, Stack, Text, Textarea, Title } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, Loader, Paper, Stack, Text, Textarea, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { isCurrentSession } from '../../auth/api/session-scope';
 import { ApiError } from '../../../shared/api/api-error';
@@ -40,6 +40,7 @@ export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
   const [openedId, setOpenedId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [requiresReview, setRequiresReview] = useState(false);
+  const [reviewed, setReviewed] = useState<{ id: number; revision: string; expectedCash: number } | null>(null);
   const [openUnknown, setOpenUnknown] = useState(false);
   const authorized = () => isCurrentSession(client, actor.id, generation, 'sales.manage');
 
@@ -95,6 +96,7 @@ export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
       setResult(closed);
       setCloseAttempt(null);
       setRequiresReview(false);
+      setReviewed(null);
       setOpenedId(null);
       await refresh();
     } catch (error) {
@@ -131,6 +133,8 @@ export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
   const data = current.data;
   const preview = handover.data;
   const id = data?.shift.id;
+  const reviewChanged = !!data && reviewed !== null && reviewed.id === id && reviewed.revision !== data.revision;
+  const reviewCurrent = !!data && reviewed !== null && reviewed.id === id && reviewed.revision === data.revision;
   const count = draft.id === id ? draft.count : typedAmount('');
   const explanation = draft.id === id ? draft.explanation : '';
   const countedCash = amountOf(count);
@@ -190,10 +194,16 @@ export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
       <Textarea label={t('live.explanation')} value={explanation} maxLength={255}
         disabled={busy || !!closeAttempt}
         onChange={event => setDraft({ id: data.shift.id, count, explanation: event.currentTarget.value })} />
-      <Group><Button disabled={busy || !!closeAttempt || countedCash === null || countedCash > 4_294_967_295 ||
+      {reviewChanged && reviewed && <Alert role="status">{t('close.totalsChanged', {
+        from: money(reviewed.expectedCash), to: money(data.expectedCash),
+      })}</Alert>}
+      <Checkbox label={t('close.confirmBacklog')} checked={reviewCurrent} disabled={busy || !!closeAttempt}
+        onChange={event => setReviewed(event.currentTarget.checked
+          ? { id: data.shift.id, revision: data.revision, expectedCash: data.expectedCash } : null)} />
+      <Group><Button disabled={busy || !reviewCurrent || !!closeAttempt || countedCash === null || countedCash > 4_294_967_295 ||
         (countedCash !== data.expectedCash && !explanation.trim())}
         onClick={() => {
-          if (countedCash !== null) void run(() => close({ id: data.shift.id,
+          if (reviewCurrent && countedCash !== null) void run(() => close({ id: data.shift.id,
             input: { revision: data.revision, countedCash, explanation: explanation.trim() || undefined } }));
         }}>{t(requiresReview ? 'live.confirmUpdated' : 'live.closeAction')}</Button></Group>
     </Stack></Paper>}

@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readDrawerAttempt } from '../src/features/shifts/drawer-recovery.ts';
 import { recordDrawerMovement } from '../src/features/shifts/api/drawer-live.api.ts';
@@ -15,10 +15,10 @@ test('stored drawer recovery retains the original shift and is available only to
 test('drawer replay after shift change sends the exact request and preserves BE refusal', async t => {
   const body = readDrawerAttempt(JSON.stringify({ employeeId: 8, input }), 8)!;
   let response: Response;
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
+  t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, options?: RequestInit) => {
     assert.match(String(url), /\/shifts\/current\/cash-movements$/);
-    assert.equal(options.method, 'POST');
-    assert.deepEqual(JSON.parse(options.body), input);
+    assert.equal(options?.method, 'POST');
+    assert.deepEqual(JSON.parse(String(options?.body)), input);
     return response;
   });
   response = Response.json({ id: 20, employeeId: 8, createdAt: '2026-12-24T01:00:00Z', ...input });

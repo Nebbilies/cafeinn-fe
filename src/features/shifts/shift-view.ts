@@ -7,6 +7,10 @@ import type { BacklogEntry, BacklogKind } from './schemas/shift.schema.ts';
 
 export const shiftsRoute = '/portal/shifts';
 
+export function openShiftPath(source: 'live' | 'fixture') {
+  return shiftsRoute + '?source=' + source;
+}
+
 /** An amount being typed. A refused paste keeps the old text and is flagged, because stripping "1.5" would give 15. */
 export type AmountField = { text: string; invalidPaste: boolean };
 

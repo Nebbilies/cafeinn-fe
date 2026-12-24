@@ -4,7 +4,7 @@ import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import { Button, Group, Stack, Text, Textarea, type ButtonProps } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { OpenShiftLink } from '@/features/shifts';
-import { liveRoomsEnabled } from '@/shared/config/env';
+import { liveRoomsEnabled, liveShiftsEnabled } from '@/shared/config/env';
 import { apiErrorCode } from '../../api/room-bookings.queries';
 import { createResultGate, splitDialogButtons } from '../../rental-view';
 import classes from '../room-booking.module.css';
@@ -98,14 +98,11 @@ export function FeedbackLine({ message, action }: { message: string | null; acti
   return <Text size="sm" c="var(--cafe-status-error)" role="alert" mih="1.25rem">{message}{action && <> {action}</>}</Text>;
 }
 
-/**
- * What resolves `SHIFT_NOT_OPEN` (D22): the fixture's "Mở ca" link, or, while the backend serves rooms, a
- * note to open the shift at the counter (the shift screen still runs on the fixture). Nothing for other errors.
- */
+/** Offer the appropriate shift destination after checkout rejects a closed shift. */
 export function ShiftClosedAction({ error }: { error: unknown }) {
   const { t } = useTranslation();
   if (apiErrorCode(error) !== 'SHIFT_NOT_OPEN') return null;
-  return liveRoomsEnabled ? <Text span size="sm" c="dimmed">{t('roomBookings.rental.shiftClosedLive')}</Text> : <OpenShiftLink />;
+  return liveRoomsEnabled && !liveShiftsEnabled ? <Text span size="sm" c="dimmed">{t('roomBookings.rental.shiftClosedLive')}</Text> : <OpenShiftLink source={liveRoomsEnabled ? 'live' : 'fixture'} />;
 }
 
 /** D23: optional reason of an extension or transfer, at most 255 characters; an empty one is not sent. */

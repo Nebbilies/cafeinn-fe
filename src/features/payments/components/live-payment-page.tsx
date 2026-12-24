@@ -10,6 +10,7 @@ import { orderKeys, preparationKeys, readLiveOrder } from '../../orders';
 import { roomBookingKeys, roomRentalKeys } from '../../room-bookings';
 import { useRoomRental } from '../../room-bookings/hooks/use-room-rental';
 import { tableBoardPath } from '../../orders/table-sales-navigation';
+import { OpenShiftLink, shiftKeys } from '../../shifts';
 import { readLiveCurrentShift } from '../../shifts/api/current-shift-live.api';
 import { PortalPageHeader } from '../../portal';
 import { ApiError } from '@/shared/api/api-error';
@@ -164,6 +165,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const terminal = intent && !pending ? `${intent.transactionId}:${intent.status}` : null;
   useEffect(() => {
     if (!terminal) return;
+    void client.invalidateQueries({ queryKey: shiftKeys.live(generation) });
     void client.invalidateQueries({ queryKey: livePaymentKeys.session(generation) });
     void client.invalidateQueries({ queryKey: orderKeys.all });
     void client.invalidateQueries({ queryKey: preparationKeys.all });
@@ -184,6 +186,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   }
 
   function refresh() {
+    void client.invalidateQueries({ queryKey: shiftKeys.live(generation) });
     void client.invalidateQueries({ queryKey: livePaymentKeys.session(generation) });
     void client.invalidateQueries({ queryKey: orderKeys.all });
     void client.invalidateQueries({ queryKey: preparationKeys.all });
@@ -379,7 +382,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
               </dl>
             </div>}
             {pending && !qrVisible && !needsReconciliation && <Text role="status">{t('live.awaiting')}</Text>}
-            {error && !showQrConfigError && <Alert color="warning" icon={<CafeIcon name="info" />}>{t(error)}</Alert>}
+            {error && !showQrConfigError && <Alert color="warning" icon={<CafeIcon name="info" />}>{t(error)} {error === 'apiErrors.SHIFT_NOT_OPEN' && <OpenShiftLink source="live" />}</Alert>}
             {attempt && <Alert color="warning">
               <Stack gap="sm" align="flex-start">
                 <Text>{t('live.verifyReceipt')}</Text>

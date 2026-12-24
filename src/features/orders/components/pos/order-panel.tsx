@@ -3,7 +3,7 @@
 import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Alert, Badge, Button, Group, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { liveOrdersEnabled } from '@/shared/config/env';
+import { liveOrdersEnabled, liveShiftsEnabled } from '@/shared/config/env';
 import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { cancelOrderState, draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
@@ -88,9 +88,9 @@ export function OrderPanel(props: OrderPanelProps) {
 
       {props.shiftClosed && (
         <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
-          {liveOrdersEnabled
+          {liveOrdersEnabled && !liveShiftsEnabled
             ? <Text size="sm">{t('orders.pos.shift.closedLive')}</Text>
-            : <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink onClick={props.onOpenShift} /></Text>}
+            : <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink source={liveOrdersEnabled ? 'live' : 'fixture'} onClick={props.onOpenShift} /></Text>}
         </Alert>
       )}
 

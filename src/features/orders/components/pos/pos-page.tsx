@@ -6,7 +6,7 @@ import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { livePaymentPath, paymentPath } from '@/features/payments';
 import { PortalPageHeader } from '@/features/portal';
-import { shiftsRoute } from '@/features/shifts';
+import { openShiftPath } from '@/features/shifts';
 import { liveOrdersEnabled, liveRoomsEnabled } from '@/shared/config/env';
 import { useCurrentShift } from '../../hooks/use-current-shift';
 import { useOpenOrder } from '../../hooks/use-open-order';
@@ -78,7 +78,7 @@ export function PosPage({
   const orderState = !context || (context.serviceType === 'TAKEAWAY' && context.orderId === null) ? 'ready'
     : orderQuery.isError && !orderQuery.data ? 'error' : orderQuery.data === undefined ? 'loading' : 'ready';
   const confirm = confirmState({
-    shiftOpen: shift.data ? shift.data.shift !== null : undefined,
+    shiftOpen: shift.isSuccess ? shift.data.shift !== null : undefined,
     context,
     contextEnded: rentalEnded,
     draftConflict,
@@ -112,7 +112,7 @@ export function PosPage({
   const openShift = (event: MouseEvent) => {
     if (!isPlainLeftClick(event) || (draft.lines.length === 0 && !confirmingDraft)) return;
     event.preventDefault();
-    if (!confirmingDraft) setLeaving(shiftsRoute);
+    if (!confirmingDraft) setLeaving(openShiftPath(liveOrdersEnabled ? 'live' : 'fixture'));
   };
   const discardAndLeave = () => {
     if (leaving === null) return;
@@ -190,7 +190,7 @@ export function PosPage({
             onRetryOrder={() => orderQuery.refetch()}
             draft={draft}
             rejectedItemId={rejectedItemId}
-            shiftClosed={shift.data?.shift === null}
+            shiftClosed={shift.isSuccess && shift.data.shift === null}
             onOpenShift={openShift}
             confirm={confirm}
             confirmLabel={t(context.serviceType === 'TAKEAWAY' ? 'orders.pos.confirm.takeaway' : 'orders.pos.confirm.order')}

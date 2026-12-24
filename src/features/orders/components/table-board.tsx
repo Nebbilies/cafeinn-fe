@@ -12,7 +12,7 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { ListPagination } from '@/shared/ui/list-pagination';
 import { parsePositiveId } from '@/shared/utils/url-id';
-import { liveOrdersEnabled } from '@/shared/config/env';
+import { liveOrdersEnabled, liveShiftsEnabled } from '@/shared/config/env';
 import { useCurrentShift } from '../hooks/use-current-shift';
 import { useServiceContexts } from '../hooks/use-service-contexts';
 import {
@@ -49,7 +49,7 @@ export function TableBoard() {
   function update(next: Partial<TableBoardFilters>) {
     window.history.replaceState(null, '', tableBoardPath({ ...filters, page: 1, ...next }));
   }
-  const shiftClosed = shift.data?.shift === null;
+  const shiftClosed = shift.isSuccess && shift.data.shift === null;
 
   return (
     <>
@@ -82,7 +82,7 @@ export function TableBoard() {
               {shiftClosed && (
                 <Group gap="xs" role="status">
                   <Text size="sm" c="dimmed">{t('sales.closeShift')}</Text>
-                  {liveOrdersEnabled ? <Text size="sm" c="dimmed">{t('sales.closeShiftLive')}</Text> : <OpenShiftLink />}
+                  {liveOrdersEnabled && !liveShiftsEnabled ? <Text size="sm" c="dimmed">{t('sales.closeShiftLive')}</Text> : <OpenShiftLink source={liveOrdersEnabled ? 'live' : 'fixture'} />}
                 </Group>
               )}
             </Group>
