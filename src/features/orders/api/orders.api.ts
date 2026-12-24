@@ -103,8 +103,8 @@ async function toOrder(order: LiveOrder, signal?: AbortSignal): Promise<Order> {
 }
 
 /** GET /shifts/current; live: 409 SHIFT_NOT_OPEN means no shift, not a failure. */
-export async function getCurrentShift(signal?: AbortSignal): Promise<CurrentShift> {
-  if (liveOrdersEnabled) {
+export async function getCurrentShift(signal?: AbortSignal, source = liveOrdersEnabled ? 'live' : 'fixture'): Promise<CurrentShift> {
+  if (source === 'live') {
     const shift = await readLiveCurrentShift(signal);
     return currentShiftSchema.parse({ shift: shift === null ? null : mapLiveShift(shift) });
   }

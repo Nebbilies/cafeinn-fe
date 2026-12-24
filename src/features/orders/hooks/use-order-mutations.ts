@@ -28,7 +28,7 @@ function refreshAfterOrder(client: QueryClient, order: Order, context?: OrderCon
 /** The error says some data changed underneath: refetch it before the next try. */
 function refreshAfterError(client: QueryClient, error: unknown, orderId?: number) {
   for (const stale of staleDataOf(orderErrorCode(error))) {
-    if (stale === 'shift') void client.invalidateQueries({ queryKey: orderKeys.shift });
+    if (stale === 'shift') void client.invalidateQueries({ queryKey: shiftKeys.all });
     if (stale === 'menu') void client.invalidateQueries({ queryKey: orderKeys.menu });
     if (stale === 'contexts') void client.invalidateQueries({ queryKey: orderKeys.contexts });
     if (stale === 'order') {

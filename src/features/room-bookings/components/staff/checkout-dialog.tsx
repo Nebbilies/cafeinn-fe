@@ -42,7 +42,7 @@ function CheckoutForm({ rental, onDone }: { rental: RoomRental; onDone: (rental:
   const writeFeedback = (
     <FeedbackLine
       message={checkOut.error ? t(rentalWriteErrorKey(checkOut.error)) : null}
-      action={<ShiftClosedAction error={checkOut.error} />}
+      action={<ShiftClosedAction error={checkOut.error} rentalId={rental.id} />}
     />
   );
 

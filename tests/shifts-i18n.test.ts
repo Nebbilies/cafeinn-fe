@@ -32,7 +32,7 @@ test('Vietnamese and English define the same shift keys with the same placeholde
   assert.deepEqual([...vi.keys()].sort(), [...en.keys()].sort());
   for (const [key, text] of vi) {
     assert.deepEqual(placeholders(text), placeholders(en.get(key)!), `placeholders differ for ${key}`);
-    assert.ok(!text.includes('\u00b7') && !en.get(key)!.includes('\u00b7'), `middle dot in ${key}`);
+    assert.ok(!text.includes('·') && !en.get(key)!.includes('·'), `middle dot in ${key}`);
     assert.ok(text.trim() && en.get(key)!.trim(), `${key} is empty`);
   }
 });
@@ -63,4 +63,13 @@ test('every kind, state and error code has a text in both languages', () => {
   }
   for (const code of [...shiftErrorCodes, 'UNKNOWN_CODE']) assertKey(shiftErrorKey(new ShiftError(409, code)));
   for (const key of [view.explanationError(''), view.explanationError('x'.repeat(256))]) assertKey(key!);
+});
+
+
+test('live Vietnamese text preserves UTF-8 accents and the handover facts have separate labels', () => {
+  for (const [key, value] of vi) {
+    if (key.startsWith('live.')) assert.doesNotMatch(value, /[?�]/, key);
+  }
+  assert.equal(vi.get('live.forbidden'), 'Bạn không có quyền quản lý ca.');
+  ['backlog.paid', 'backlog.due', 'live.prepRemaining', 'live.orderOpen'].forEach(assertKey);
 });

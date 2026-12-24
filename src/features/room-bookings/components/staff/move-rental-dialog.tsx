@@ -99,7 +99,7 @@ function MoveForm({ rental, onDone, onViewSchedule }: Pick<MoveRentalDialogProps
       <ChangeReasonField value={reason} onChange={setReason} disabled={move.busy} />
       <FeedbackLine
         message={move.error ? t(rentalWriteErrorKey(move.error)) : null}
-        action={<ShiftClosedAction error={move.error} />}
+        action={<ShiftClosedAction error={move.error} rentalId={rental.id} />}
       />
       <Button size="md" fullWidth loading={move.busy} disabled={roomId === null}
         onClick={() => roomId && move.submit({ id: rental.id, roomId: Number(roomId), reason }, gate.guard(onDone))}>

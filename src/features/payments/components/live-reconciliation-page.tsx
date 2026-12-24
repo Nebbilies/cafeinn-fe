@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '../../auth/api/auth.api';
 import { orderKeys, preparationKeys } from '../../orders';
 import { roomBookingKeys, roomRentalKeys } from '../../room-bookings';
+import { shiftKeys } from '../../shifts';
 import { PortalPageHeader } from '../../portal';
 import { canAccessSection } from '../../portal/portal-navigation';
 import { livePaymentKeys } from '../api/payments-live.queries';
@@ -18,7 +19,7 @@ export function LiveReconciliationPage() {
   if (!session || !canAccessSection(session, 'payment-reconciliation')) return null;
   const generation = session.sessionGeneration;
   function refresh() {
-    for (const queryKey of [livePaymentKeys.session(generation), orderKeys.all, preparationKeys.all,
+    for (const queryKey of [shiftKeys.live(generation), livePaymentKeys.session(generation), orderKeys.all, preparationKeys.all,
       roomRentalKeys.all, roomBookingKeys.schedule, roomBookingKeys.bookings, roomBookingKeys.availability]) {
       void client.invalidateQueries({ queryKey });
     }

@@ -33,7 +33,7 @@ export function orderCacheEntries(order: Order, context?: OrderContext): [queryK
 export const orderRefreshMs = 15_000;
 
 export function currentShiftQueryOptions() {
-  return queryOptions({ queryKey: orderKeys.shift, queryFn: ({ signal }) => getCurrentShift(signal), staleTime: 30_000, refetchInterval: 60_000 });
+  return queryOptions({ queryKey: orderKeys.shift, queryFn: ({ signal }) => getCurrentShift(signal, 'fixture'), staleTime: 30_000, refetchInterval: 60_000 });
 }
 
 /** The catalog changes rarely during a shift; an unavailable item is also caught on confirmation. */
