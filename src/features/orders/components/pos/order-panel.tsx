@@ -32,6 +32,7 @@ type OrderPanelProps = {
   shiftClosed: boolean;
   /** "Mở ca" in the closed-shift message; the page may hold the click to ask about unsent lines. */
   onOpenShift: (event: MouseEvent) => void;
+  shiftReturn: string;
   confirm: ConfirmState;
   confirmLabel: string;
   /** A confirmation is sending the draft: the draft lines are locked. */
@@ -90,7 +91,7 @@ export function OrderPanel(props: OrderPanelProps) {
         <Alert color="var(--cafe-status-warning)" variant="light" icon={<CafeIcon name="info" size={18} />} p="xs">
           {liveOrdersEnabled && !liveShiftsEnabled
             ? <Text size="sm">{t('orders.pos.shift.closedLive')}</Text>
-            : <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink source={liveOrdersEnabled ? 'live' : 'fixture'} onClick={props.onOpenShift} /></Text>}
+            : <Text size="sm">{t('orders.pos.shift.closedBanner')} <OpenShiftLink source={liveOrdersEnabled ? 'live' : 'fixture'} onClick={props.onOpenShift} returnTo={props.shiftReturn} /></Text>}
         </Alert>
       )}
 

@@ -5,11 +5,7 @@ import type { BacklogEntry, BacklogKind } from './schemas/shift.schema.ts';
 // Pure view model for BH01, BH11 and BH12. The client calculates only the opening-cash preview and
 // the difference while typing; the server decides the stored amounts.
 
-export const shiftsRoute = '/portal/shifts';
-
-export function openShiftPath(source: 'live' | 'fixture') {
-  return shiftsRoute + '?source=' + source;
-}
+export { shiftsRoute, openShiftPath } from './shift-navigation.ts';
 
 /** An amount being typed. A refused paste keeps the old text and is flagged, because stripping "1.5" would give 15. */
 export type AmountField = { text: string; invalidPaste: boolean };

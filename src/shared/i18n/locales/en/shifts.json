@@ -134,8 +134,6 @@
     "openReviewConfirm": "Confirm updated handover",
     "offlineWrite": "You are offline. Reconnect and confirm the action again.",
     "forbidden": "You do not have access to manage shifts.",
-    "orderWork": "Collected {{collected}} · Due {{remaining}} · Preparation {{units}}",
-    "rentalWork": "Collected {{collected}} · Due {{remaining}}",
     "unknown": "Unknown",
     "openFound": "The backend reports an open shift.",
     "review": "Shift data changed. Review it before confirming again.",
@@ -172,11 +170,21 @@
     "drawerRejected": "The movement was rejected.",
     "drawerUnknown": "The outcome is unverified. Verify the original movement before submitting a new one.",
     "groups": {
-      "orders": "Orders ({{count}})",
-      "rentals": "Rentals ({{count}})",
-      "refunds": "Refund requests ({{count}})",
-      "reconciliation": "Reconciliation ({{count}})",
-      "pendingQr": "Pending QR ({{count}})"
-    }
+      "orders": "Orders",
+      "rentals": "Rentals",
+      "refunds": "Refund requests",
+      "reconciliation": "Reconciliation",
+      "pendingQr": "Pending QR"
+    },
+    "orderOpen": "Open order",
+    "prepRemaining": "Items to prepare",
+    "method": "Method",
+    "cashMethod": "Cash",
+    "activeShift": "Open",
+    "backToSales": "Back to sales",
+    "backToPayment": "Back to payment",
+    "backToRental": "Back to rental",
+    "breakdownLoading": "Loading the cash breakdown.",
+    "breakdownUnavailable": "The cash breakdown for this shift is unavailable."
   }
 }

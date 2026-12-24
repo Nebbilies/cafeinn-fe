@@ -24,7 +24,7 @@ import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publi
 import { buildLiveSnapshot, idleSnapshot, liveQrDeadline } from '../customer-display';
 import { clearLivePaymentRecovery, dispatchCash, recoverCash, type CashAttempt } from '../payment-recovery';
 import { dueAllocations } from '../payment-live-allocation';
-import { canDisplayLiveQr, changePreview, formatCashInput, parsePastedCashInput, pasteCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
+import { canDisplayLiveQr, changePreview, formatCashInput, livePaymentPath, parsePastedCashInput, pasteCashInput, vietnamDateTime, type PaymentEntry } from '../payment-view';
 import { liveCashInputSchema, type LiveCashResult, type LivePaymentSources } from '../schemas/payment-live.schema';
 import { LiveQr, useQrVisibleUntil } from './live-qr';
 import { LiveReconciliationQueue } from './live-reconciliation-queue';
@@ -382,7 +382,8 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
               </dl>
             </div>}
             {pending && !qrVisible && !needsReconciliation && <Text role="status">{t('live.awaiting')}</Text>}
-            {error && !showQrConfigError && <Alert color="warning" icon={<CafeIcon name="info" />}>{t(error)} {error === 'apiErrors.SHIFT_NOT_OPEN' && <OpenShiftLink source="live" />}</Alert>}
+            {error && !showQrConfigError && <Alert color="warning" icon={<CafeIcon name="info" />}>{t(error)} {error === 'apiErrors.SHIFT_NOT_OPEN' && <OpenShiftLink source="live"
+              returnTo={livePaymentPath(entry.orderId, entry.from === 'rental' ? 'rental' : 'pos', entry.rentalId, entry.boardFilters)} />}</Alert>}
             {attempt && <Alert color="warning">
               <Stack gap="sm" align="flex-start">
                 <Text>{t('live.verifyReceipt')}</Text>

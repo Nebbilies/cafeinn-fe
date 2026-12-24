@@ -109,3 +109,23 @@ test('a walk-in rental, whose code is its room, does not repeat the room code', 
 test('times are shown in Vietnam time with their day', () => {
   assert.equal(view.formatShiftTime('2026-12-15T17:30:00.000Z'), '00:30 (16/12/2026)');
 });
+
+test('live shift return keeps the original supported screen and fixture routes ignore it', async () => {
+  const { readShiftReturn, openShiftPath } = await import('../src/features/shifts/shift-navigation.ts');
+  const routes = [
+    ['/portal/sales?table=2&area=1&page=3', 'pos'],
+    ['/portal/sales?new=takeaway', 'pos'],
+    ['/portal/sales/live-payment?order=3&from=rental&source=live&rental=5', 'payment'],
+    ['/portal/study-room-bookings?rental=5', 'rental'],
+  ] as const;
+  for (const [href, kind] of routes) {
+    const query = new URL(openShiftPath('live', href), 'https://cafeinn.invalid').searchParams;
+    assert.deepEqual(readShiftReturn(query.get('returnTo')!), { kind, href });
+    assert.equal(openShiftPath('fixture', href), '/portal/shifts?source=fixture');
+  }
+  assert.equal(readShiftReturn(undefined), undefined);
+  for (const invalid of ['/portal/sales?table=0', '/portal/sales?table=1&order=2',
+    '/portal/sales/live-payment?order=3&from=rental&source=live', '/portal/study-room-bookings']) {
+    assert.deepEqual(readShiftReturn(invalid), { kind: 'pos', href: '/portal/sales' });
+  }
+});

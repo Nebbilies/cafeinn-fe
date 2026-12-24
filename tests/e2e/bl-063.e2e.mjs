@@ -122,7 +122,10 @@ try {
   const shiftLink = page.getByRole('link', { name: 'Open shift', exact: true });
   async function followShiftLink() {
     await shiftLink.waitFor();
-    assert.equal(await shiftLink.getAttribute('href'), '/portal/shifts?source=' + (enabled ? 'live' : 'fixture'));
+    const target = new URL(await shiftLink.getAttribute('href'), origin);
+    assert.equal(target.pathname, '/portal/shifts');
+    assert.equal(target.searchParams.get('source'), enabled ? 'live' : 'fixture');
+    assert.equal(target.searchParams.get('returnTo'), enabled ? '/portal/sales' : null);
     await shiftLink.click();
     await page.waitForURL(/[/]portal[/]shifts[?]source=/);
   }
@@ -148,10 +151,22 @@ try {
     await followShiftLink();
     const button = name => page.getByRole('button', { name, exact: true });
     const count = () => page.getByLabel('Counted cash');
+    const fact = label => page.locator('dl > div:visible').filter({ has: page.locator('dt').getByText(label, { exact: true }) }).first();
+    const summary = name => page.locator('summary:visible').filter({ hasText: name }).first();
+    async function checkHandover(orderLabel, rentalLabel, collectedLabel, dueLabel, prepLabel) {
+      await summary(orderLabel).click();
+      const order = page.getByRole('listitem').filter({ has: page.getByText('#80', { exact: true }) }).first();
+      await order.getByText(prepLabel, { exact: true }).waitFor();
+      await order.getByText(collectedLabel, { exact: true }).waitFor();
+      await summary(rentalLabel).click();
+      const rental = page.getByRole('listitem').filter({ has: page.getByText('#81', { exact: true }) }).first();
+      await rental.getByText(dueLabel, { exact: true }).waitFor();
+    }
     await button('Open shift').waitFor();
     const openPosts = () => calls.filter(call => call.method === 'POST' && call.path === '/shifts/open');
     const topUp = page.getByLabel('Opening cash adjustment');
     await topUp.fill('25');
+    assert.match(await fact('Opening balance').innerText(), /25/);
     version = 2;
     await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
     await page.getByText('Handover data changed. Review the updated handover before opening.').waitFor();
@@ -167,6 +182,7 @@ try {
     loseOpen = true;
     await button('Open shift').click();
     await page.getByText('The backend reports an open shift.').waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Back to sales' }).getAttribute('href'), '/portal/sales');
     assert.equal(openPosts().length, 1);
     assert.deepEqual(openPosts()[0].body, { revision: revision(2), openingCashAdjustment: 25 });
     assert.equal(await page.getByText('Accepted handover', { exact: true }).count(), 0);
@@ -188,6 +204,8 @@ try {
     await button('Confirm updated close').waitFor();
     assert.equal(await count().inputValue(), '26');
     assert.equal(await button('Confirm updated close').isDisabled(), true);
+    assert.match(await fact('Difference').innerText(), /−[^\d]*1\b/);
+    assert.equal(await page.getByLabel('Explanation').getAttribute('required'), '');
     await page.getByLabel('Explanation').fill('Confirmed count');
     await page.getByRole('checkbox', { name: 'I reviewed the handover' }).check();
     failClose = true;
@@ -206,9 +224,11 @@ try {
       await page.reload();
       await page.getByRole('heading', { name: 'Close shift #2' }).waitFor();
       if (mode === 'matching') {
-        await page.getByRole('heading', { name: 'Closed shift #1' }).waitFor();
-        await page.getByText('Shift keeper: Opening cashier', { exact: true }).waitFor();
-        await page.getByText('Closed by: Closing cashier', { exact: true }).waitFor();
+        await summary('Closed shift #1').click();
+        assert.match(await fact('Shift keeper').innerText(), /Opening cashier/);
+        assert.match(await fact('Closed by').innerText(), /Closing cashier/);
+        await fact('Cash collections').waitFor();
+        await fact('Bank collections').waitFor();
       } else {
         await page.getByText('The closing result for shift #1 is unverified.', { exact: true }).waitFor();
         assert.equal(await page.getByRole('heading', { name: /^Closed shift #/ }).count(), 0);
@@ -218,10 +238,12 @@ try {
     snapshotMode = 'matching';
     previous.closedByEmployee = null;
     await page.reload();
-    await page.getByText('Closed by: #32', { exact: true }).waitFor();
+    await summary('Closed shift #1').click();
+    assert.match(await fact('Closed by').innerText(), /#32/);
     previous.closedByEmployeeId = null;
     await page.reload();
-    await page.getByText('Closed by: Unknown', { exact: true }).waitFor();
+    await summary('Closed shift #1').click();
+    assert.match(await fact('Closed by').innerText(), /Unknown/);
     current = null;
     await page.reload();
     await topUp.fill('75');
@@ -260,6 +282,7 @@ try {
       current = next;
       drawerMode = null;
       await page.reload();
+      await page.getByText('QA cash', { exact: true }).waitFor();
       await button('Verify movement for shift #' + old).click();
       await page.getByText(result, { exact: true }).waitFor();
     }
@@ -288,15 +311,14 @@ try {
     await page.getByRole('checkbox', { name: 'I reviewed the handover' }).check();
     await button('Close shift').click();
     await page.getByRole('heading', { name: 'Closed shift #5' }).waitFor();
-    await page.getByText(/^#80 · Collected .+ · Due .+ · Preparation 1$/).first().waitFor();
-    await page.getByText(/^#81 · Collected .+ · Due .+$/).first().waitFor();
+    await checkHandover('Orders', 'Rentals', 'Received', 'Due', 'Items to prepare');
     await context.addCookies([{ name: 'cafeinn-locale', value: 'vi', url: origin }]);
     await page.reload();
     await page.getByRole('button', { name: 'Mở ca', exact: true }).waitFor();
     await page.getByLabel('Tiền bổ sung đầu ca').waitFor();
-    await page.getByText(/^#80 · Đã thu .+ · Còn thu .+ · Còn chế biến 1$/).first().waitFor();
-    await page.getByText(/^#81 · Đã thu .+ · Còn thu .+$/).first().waitFor();
-    await page.getByText('Người giữ ca: Opening cashier', { exact: true }).waitFor();
+    await summary('Ca đã chốt #5').click();
+    await checkHandover('Đơn hàng', 'Lượt thuê', 'Đã nhận', 'Phải thu', 'Món còn chế biến');
+    assert.match(await fact('Người giữ ca').innerText(), /Opening cashier/);
     allowed = false;
     await page.reload();
     await page.getByRole('button', { name: 'Mở ca', exact: true }).waitFor({ state: 'hidden' });

@@ -134,8 +134,6 @@
     "openReviewConfirm": "Xác nhận bàn giao đã cập nhật",
     "offlineWrite": "Đang ngoại tuyến. Kết nối lại và chủ động xác nhận thao tác.",
     "forbidden": "Bạn không có quyền quản lý ca.",
-    "orderWork": "Đã thu {{collected}} · Còn thu {{remaining}} · Còn chế biến {{units}}",
-    "rentalWork": "Đã thu {{collected}} · Còn thu {{remaining}}",
     "unknown": "Chưa rõ",
     "openFound": "Hệ thống ghi nhận một ca đang mở.",
     "review": "Dữ liệu ca đã thay đổi. Vui lòng kiểm tra và xác nhận lại.",
@@ -172,11 +170,21 @@
     "drawerRejected": "Thao tác thu chi bị từ chối.",
     "drawerUnknown": "Chưa xác minh được kết quả. Hãy xác minh thao tác gốc trước khi ghi khoản mới.",
     "groups": {
-      "orders": "Đơn hàng ({{count}})",
-      "rentals": "Lượt thuê ({{count}})",
-      "refunds": "Yêu cầu hoàn ({{count}})",
-      "reconciliation": "Cần đối soát ({{count}})",
-      "pendingQr": "QR chờ xác nhận ({{count}})"
-    }
+      "orders": "Đơn hàng",
+      "rentals": "Lượt thuê",
+      "refunds": "Yêu cầu hoàn",
+      "reconciliation": "Cần đối soát",
+      "pendingQr": "QR chờ xác nhận"
+    },
+    "orderOpen": "Đơn đang mở",
+    "prepRemaining": "Món còn chế biến",
+    "method": "Phương thức",
+    "cashMethod": "Tiền mặt",
+    "activeShift": "Đang mở",
+    "backToSales": "Về bán hàng",
+    "backToPayment": "Về thanh toán",
+    "backToRental": "Về lượt thuê",
+    "breakdownLoading": "Đang tải chi tiết thu chi.",
+    "breakdownUnavailable": "Chưa có chi tiết thu chi của ca này."
   }
 }

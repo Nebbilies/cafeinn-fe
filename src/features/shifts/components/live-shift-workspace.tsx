@@ -1,9 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Checkbox, Group, Loader, Paper, Stack, Text, Textarea, Title } from '@mantine/core';
+import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, Stack, Text, Textarea, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { PortalPageHeader } from '@/features/portal';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { isCurrentSession } from '../../auth/api/session-scope';
 import { ApiError } from '../../../shared/api/api-error';
 import { useFormatMoney } from '../../../shared/hooks/use-format-money';
@@ -15,15 +18,22 @@ import { currentShiftOutput, type CloseLiveShiftInput, type LiveCloseResult } fr
 import { readCloseTarget, rememberCloseTarget } from '../close-recovery';
 import { shiftKeys } from '../shift-keys';
 import { ShiftDispatchBlocked, shiftWriteOptions, type ShiftActor } from '../shift-write';
-import { amountOf, typedAmount, type AmountField } from '../shift-view';
+import { amountOf, cashDifference, openingCash, signedMoney, typedAmount, type AmountField } from '../shift-view';
 import { AmountInput } from './amount-input';
 import { LiveHandover } from './live-handover';
+import type { ShiftReturn } from '../shift-navigation';
 import { DrawerMovementForm } from './drawer-movement-form';
+import { CashRow } from './cash-rows';
+import { LiveCashRows } from './live-cash-rows';
+import { LiveClosedShift } from './live-closed-shift';
+import classes from './live-shifts.module.css';
+import cashClasses from './shifts.module.css';
 
 type CloseAttempt = { id: number; input: CloseLiveShiftInput };
 type OpeningDraft = { previousShiftId: number | null; revision: string; amount: AmountField };
+type ClosedResult = LiveCloseResult | NonNullable<ReturnType<typeof closeEvidence>>;
 
-export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
+export function LiveShiftWorkspace({ actor, returnTo }: { actor: ShiftActor; returnTo?: ShiftReturn }) {
   const { t } = useTranslation('shifts');
   const money = useFormatMoney();
   const client = useQueryClient();
@@ -42,13 +52,19 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
   const [draft, setDraft] = useState({ id: 0, count: typedAmount(''), explanation: '' });
   const [closeAttempt, setCloseAttempt] = useState<CloseAttempt | null>(null);
   const [closeTarget, setCloseTarget] = useState(() => readCloseTarget(actor));
-  const [result, setResult] = useState<LiveCloseResult | null>(null);
+  const [result, setResult] = useState<ClosedResult | null>(null);
   const [openedId, setOpenedId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [requiresReview, setRequiresReview] = useState(false);
   const [reviewed, setReviewed] = useState<{ id: number; revision: string; expectedCash: number } | null>(null);
   const [openUnknown, setOpenUnknown] = useState(false);
+  const scrollRegion = useRef<HTMLDivElement>(null);
   const authorized = () => isCurrentSession(client, actor.id, generation, 'sales.manage');
+
+  function showShiftState() {
+    scrollRegion.current?.scrollTo({ top: 0 });
+    scrollRegion.current?.focus({ preventScroll: true });
+  }
 
   function saveCloseTarget(id: number | null) {
     setCloseTarget(id);
@@ -67,6 +83,7 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
     if (fresh.data) setOpeningDraft(null);
     setOpenUnknown(false);
     setMessage(fresh.data ? 'live.openFound' : 'live.review');
+    if (fresh.data) showShiftState();
   }
 
   async function open(revision: string, amount: number) {
@@ -79,6 +96,7 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
       setOpeningDraft(null);
       setMessage('live.opened');
       await refresh();
+      if (authorized()) showShiftState();
     } catch (error) {
       if (!authorized()) return;
       if (error instanceof ShiftDispatchBlocked) {
@@ -115,6 +133,7 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
       setReviewed(null);
       setOpenedId(null);
       await refresh();
+      if (authorized()) showShiftState();
     } catch (error) {
       if (!authorized()) return;
       if (error instanceof ShiftDispatchBlocked) {
@@ -145,8 +164,10 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
       if (!authorized()) return;
       const verified = closeEvidence(fresh.isSuccess ? fresh.data : undefined, attempt.id);
       if (verified) {
+        setResult(verified);
         setCloseAttempt(null);
         setMessage(null);
+        showShiftState();
       }
     }
   }
@@ -175,83 +196,143 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
   const unavailable = current.isError || handover.isError;
   const forbidden = [current.error, handover.error].some(error => error instanceof ApiError && [401, 403].includes(error.status));
 
-  return <Stack p="lg">
-    <Title order={2}>{t('pageTitle')}</Title>
-    {message && <Alert role="status">{t(message)}</Alert>}
-    {unavailable && <Alert role="alert">{t(forbidden ? 'live.forbidden' : 'apiErrors.generic')}
-      {!forbidden && <Button ml="sm" onClick={() => void run(refresh)}>{t('retry')}</Button>}
-    </Alert>}
-    {!unavailable && (current.isPending || handover.isPending) && <Loader aria-label={t('loading')} />}
-    {closeTarget !== null && !last && !forbidden &&
-      <Alert role="status">{t('live.closeTargetUnknown', { id: closeTarget })}</Alert>}
-    {last && !forbidden && <Paper withBorder p="md">
-      <Title order={3}>{t('closed.title')} #{last.shift.id}</Title>
-      <Text>{t('live.shiftKeeper')}: {evidence?.employee.fullName || '#' + last.shift.employeeId}</Text>
-      <Text>{t('live.shiftCloser')}: {evidence?.closedByEmployee?.fullName ||
-        (evidence?.closedByEmployeeId != null ? '#' + evidence.closedByEmployeeId : t('live.unknown'))}</Text>
-      <Text>{t('live.opening')}: {money(last.shift.openingBalance)}</Text>
-      <Text>{t('live.expected')}: {money(last.expectedCash)}</Text>
-      <Text>{t('live.counted')}: {money(last.countedCash)}</Text>
-      <Text>{t('live.difference')}: {money(last.difference)}</Text>
-      {last.explanation && <Text>{last.explanation}</Text>}
-      {last.handover && <LiveHandover work={last.handover} />}
-    </Paper>}
-    {!forbidden && openUnknown && <Button disabled={busy} onClick={() => void run(verifyOpen)}>{t('live.verify')}</Button>}
-    {!forbidden && unresolvedClose && <Button disabled={busy} onClick={() => void run(() => close(unresolvedClose))}>
-      {t('live.recoverClose', { id: unresolvedClose.id })}
-    </Button>}
-    {!unavailable && !data && current.isSuccess && preview && !preview.shiftOpen && preview.revision && !openUnknown && !unresolvedClose &&
-      <Paper withBorder p="md"><Stack>
-        <Title order={3}>{t('open.action')}</Title>
-        <Text>{t('live.previousCash')}: {money(preview.previousCountedCash)}</Text>
-        <LiveHandover work={preview.pendingHandover} />
-        <AmountInput label={t('live.topUp')} value={topUp} disabled={busy}
-          onChange={amount => {
-            const revision = openingDraft?.revision ?? preview.revision;
-            if (revision) setOpeningDraft({ previousShiftId, revision, amount });
-          }} />
-        {openingReviewNeeded && <Alert role="status">{t('live.openReviewChanged')}</Alert>}
-        <Group>
-          {openingReviewNeeded && <Button variant="default" disabled={busy} onClick={() => {
-            if (preview.revision && openingDraft) setOpeningDraft({ ...openingDraft, revision: preview.revision });
-          }}>{t('live.openReviewConfirm')}</Button>}
-          <Button disabled={busy || openingReviewNeeded || openingCashAdjustment === null || openingCashAdjustment > 2_147_483_647}
-            onClick={() => {
-              const revision = openingDraft?.revision ?? preview.revision;
-              if (revision && !openingReviewNeeded && openingCashAdjustment !== null) void run(() => open(revision, openingCashAdjustment));
-            }}>{t('open.action')}</Button>
-        </Group>
-      </Stack></Paper>}
-    {!unavailable && data && <Paper withBorder p="md"><Stack>
-      <Title order={3}>{t('close.title')} #{data.shift.id}</Title>
-      <Text>{t('live.opening')}: {money(data.shift.openingBalance)}</Text>
-      <Text>{t('live.expected')}: {money(data.expectedCash)}</Text>
-      <Text>{t('live.cashCollected')}: {money(data.cash.cashCollections.total)}</Text>
-      <Text>{t('live.cashRefunded')}: {money(data.cash.cashRefunds.total)}</Text>
-      <Text>{t('live.bankCollected')}: {money(data.cash.bankTransferCollections.total)}</Text>
-      <Text>{t('live.cashIn')}: {money(data.cash.cashIn.total)} · {t('live.cashOut')}: {money(data.cash.cashOut.total)}</Text>
-      <Title order={4}>{t('live.pending')}</Title>
-      <LiveHandover work={data.pendingHandover} />
-      {accepted && <><Title order={4}>{t('live.accepted')}</Title><LiveHandover work={accepted.work} /></>}
-      <AmountInput label={t('live.counted')} value={count} disabled={busy || !!unresolvedClose}
-        onChange={value => setDraft({ id: data.shift.id, count: value, explanation })} required />
-      <Textarea label={t('live.explanation')} value={explanation} maxLength={255}
-        disabled={busy || !!unresolvedClose}
-        onChange={event => setDraft({ id: data.shift.id, count, explanation: event.currentTarget.value })} />
-      {reviewChanged && reviewed && <Alert role="status">{t('close.totalsChanged', {
-        from: money(reviewed.expectedCash), to: money(data.expectedCash),
-      })}</Alert>}
-      <Checkbox label={t('close.confirmBacklog')} checked={reviewCurrent} disabled={busy || !!unresolvedClose}
-        onChange={event => setReviewed(event.currentTarget.checked
-          ? { id: data.shift.id, revision: data.revision, expectedCash: data.expectedCash } : null)} />
-      <Group><Button disabled={busy || !reviewCurrent || !!unresolvedClose || countedCash === null || countedCash > 4_294_967_295 ||
-        (countedCash !== data.expectedCash && !explanation.trim())}
-        onClick={() => {
-          if (reviewCurrent && countedCash !== null) void run(() => close({ id: data.shift.id,
-            input: { revision: data.revision, countedCash, explanation: explanation.trim() || undefined } }));
-        }}>{t(requiresReview ? 'live.confirmUpdated' : 'live.closeAction')}</Button></Group>
-    </Stack></Paper>}
-    {!forbidden && <DrawerMovementForm actor={actor} shiftId={unavailable ? undefined : id}
-      disabled={busy || !!unresolvedClose} onRecorded={refresh} />}
-  </Stack>;
+  const difference = data ? cashDifference(data.expectedCash, countedCash) : null;
+  const explanationRequired = difference !== null && difference !== 0;
+  const openingTotal = preview ? openingCash(preview.previousCountedCash, openingCashAdjustment) : null;
+  const returnLabel = returnTo?.kind === 'payment' ? 'live.backToPayment'
+    : returnTo?.kind === 'rental' ? 'live.backToRental' : 'live.backToSales';
+
+  return (
+    <div className={classes.page}>
+      <PortalPageHeader title={t('pageTitle')} />
+      <div ref={scrollRegion} className={classes.scroll} role="region" aria-label={t('pageTitle')} tabIndex={0}>
+        <div className={classes.content}>
+          {message && <Alert role="status" color={data && openedId === id ? 'success' : 'info'} icon={<CafeIcon name="info" />}>{t(message)}</Alert>}
+          {unavailable && <Alert role="alert" color={forbidden ? 'error' : 'warning'} icon={<CafeIcon name="info" />}>
+            {t(forbidden ? 'live.forbidden' : 'apiErrors.generic')}
+            {!forbidden && <Button ml="sm" onClick={() => void run(refresh)}>{t('retry')}</Button>}
+          </Alert>}
+          {!unavailable && (current.isPending || handover.isPending) && <Loader aria-label={t('loading')} />}
+          {closeTarget !== null && !last && !forbidden &&
+            <Alert color="warning" role="status">{t('live.closeTargetUnknown', { id: closeTarget })}</Alert>}
+          {!forbidden && openUnknown && <Group><Button disabled={busy} onClick={() => void run(verifyOpen)}>{t('live.verify')}</Button></Group>}
+          {!forbidden && unresolvedClose && <Group><Button disabled={busy} onClick={() => void run(() => close(unresolvedClose))}>
+            {t('live.recoverClose', { id: unresolvedClose.id })}
+          </Button></Group>}
+          {!unavailable && data && current.isSuccess && returnTo && (
+            <Group><Button component={Link} href={returnTo.href} variant="default" className={classes.cta}
+              leftSection={<CafeIcon name="chevron-left" />}>{t(returnLabel)}</Button></Group>
+          )}
+          {last && !forbidden && <LiveClosedShift result={last} evidence={evidence}
+            compact={Boolean(data || (returnTo && result?.shift.id !== last.shift.id))}
+            fetching={handover.isFetching} onRetry={() => void run(refresh)} />}
+
+          {!unavailable && !data && current.isSuccess && preview && !preview.shiftOpen && preview.revision && !openUnknown && !unresolvedClose &&
+            <div className={classes.workspace}>
+              <Paper withBorder className={`${classes.panel} ${classes.money}`}>
+                <Stack gap="sm">
+                  <Title order={2} size="h3">{t('open.action')}</Title>
+                  <dl className={cashClasses.rows}>
+                    <CashRow label={t('live.previousCash')}>{money(preview.previousCountedCash)}</CashRow>
+                  </dl>
+                  <AmountInput label={t('live.topUp')} value={topUp} disabled={busy}
+                    onChange={amount => {
+                      const revision = openingDraft?.revision ?? preview.revision;
+                      if (revision) setOpeningDraft({ previousShiftId, revision, amount });
+                    }} />
+                  {openingTotal !== null && <dl className={cashClasses.cashFocus} aria-live="polite">
+                    <CashRow label={t('live.opening')} strong>{money(openingTotal)}</CashRow>
+                  </dl>}
+                </Stack>
+              </Paper>
+              <Paper withBorder className={`${classes.panel} ${classes.handover}`}>
+                <Title order={3} size="h5" mb="xs">{t('open.backlog')}</Title>
+                <LiveHandover work={preview.pendingHandover} />
+              </Paper>
+              <Stack gap="sm" className={classes.actions}>
+                {openingReviewNeeded && <Alert color="warning" role="status">{t('live.openReviewChanged')}</Alert>}
+                <Group>
+                  {openingReviewNeeded && <Button variant="default" disabled={busy} className={classes.cta} onClick={() => {
+                    if (preview.revision && openingDraft) setOpeningDraft({ ...openingDraft, revision: preview.revision });
+                  }}>{t('live.openReviewConfirm')}</Button>}
+                  <Button disabled={busy || openingReviewNeeded || openingCashAdjustment === null || openingCashAdjustment > 2_147_483_647}
+                    className={classes.cta} onClick={() => {
+                      const revision = openingDraft?.revision ?? preview.revision;
+                      if (revision && !openingReviewNeeded && openingCashAdjustment !== null) void run(() => open(revision, openingCashAdjustment));
+                    }}>{t('open.action')}</Button>
+                </Group>
+              </Stack>
+            </div>}
+
+          {!forbidden && (
+            <div className={data && !unavailable ? classes.workspace : classes.optional}>
+              {!unavailable && data && <>
+                <Paper withBorder className={`${classes.panel} ${classes.money}`}>
+                  <Stack gap="sm">
+                    <div className={classes.panelHeading}>
+                      <Title order={2} size="h3">{t('close.title')} #{data.shift.id}</Title>
+                      <Badge color="success" classNames={{ root: classes.badge, label: classes.badgeLabel }}>{t('live.activeShift')}</Badge>
+                    </div>
+                    <dl className={cashClasses.cashFocus}>
+                      <CashRow label={t('live.expected')} strong>{money(data.expectedCash)}</CashRow>
+                    </dl>
+                    <LiveCashRows opening={data.shift.openingBalance} cash={data.cash} />
+                  </Stack>
+                </Paper>
+                <Paper withBorder className={`${classes.panel} ${classes.handover}`}>
+                  <Title order={3} size="h5" mb="xs">{t('live.pending')}</Title>
+                  <LiveHandover work={data.pendingHandover} />
+                  {accepted && (
+                    <details className={classes.history}>
+                      <summary className={classes.historySummary}>
+                        <CafeIcon name="receipt" />
+                        <Text component="span" fw={600} size="sm">{t('live.accepted')}</Text>
+                        <span className={classes.chevron}><CafeIcon name="chevron-down" /></span>
+                      </summary>
+                      <LiveHandover work={accepted.work} />
+                    </details>
+                  )}
+                </Paper>
+                <Paper withBorder className={`${classes.panel} ${classes.actions}`}>
+                  <Stack gap="sm">
+                    <Title order={3} size="h5">{t('close.cashTitle')}</Title>
+                    <AmountInput label={t('live.counted')} value={count} disabled={busy || !!unresolvedClose}
+                      onChange={value => setDraft({ id: data.shift.id, count: value, explanation })} required />
+                    {difference !== null && (
+                      <dl className={cashClasses.rows} aria-live="polite">
+                        <CashRow label={t('live.difference')}>
+                          <span className={classes.difference} data-shortfall={difference < 0 || undefined}
+                            data-surplus={difference > 0 || undefined} data-balanced={difference === 0 || undefined}>
+                            {signedMoney(difference, money)}
+                          </span>
+                        </CashRow>
+                      </dl>
+                    )}
+                    <Textarea label={t('live.explanation')} value={explanation} maxLength={255}
+                      required={explanationRequired} disabled={busy || !!unresolvedClose}
+                      error={explanationRequired && !explanation.trim() ? t('difference.required') : undefined}
+                      onChange={event => setDraft({ id: data.shift.id, count, explanation: event.currentTarget.value })} />
+                    {reviewChanged && reviewed && <Alert color="warning" role="status">{t('close.totalsChanged', {
+                      from: money(reviewed.expectedCash), to: money(data.expectedCash),
+                    })}</Alert>}
+                    <Checkbox size="md" label={t('close.confirmBacklog')} checked={reviewCurrent} disabled={busy || !!unresolvedClose}
+                      onChange={event => setReviewed(event.currentTarget.checked
+                        ? { id: data.shift.id, revision: data.revision, expectedCash: data.expectedCash } : null)} />
+                    <Group><Button className={classes.cta} disabled={busy || !reviewCurrent || !!unresolvedClose || countedCash === null ||
+                      countedCash > 4_294_967_295 || (explanationRequired && !explanation.trim())}
+                      onClick={() => {
+                        if (reviewCurrent && countedCash !== null) void run(() => close({ id: data.shift.id,
+                          input: { revision: data.revision, countedCash, explanation: explanation.trim() || undefined } }));
+                      }}>{t(requiresReview ? 'live.confirmUpdated' : 'live.closeAction')}</Button></Group>
+                  </Stack>
+                </Paper>
+              </>}
+              {!forbidden && <DrawerMovementForm actor={actor} shiftId={unavailable ? undefined : id}
+                disabled={busy || !!unresolvedClose} onRecorded={refresh} layoutClass={data && !unavailable ? classes.drawer : undefined} />}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }

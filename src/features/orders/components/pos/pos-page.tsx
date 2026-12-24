@@ -109,10 +109,13 @@ export function PosPage({
     else if (step === 'ask') setLeaving(href);
   };
   /** "Mở ca" (BL-063 S14) is another page too: the same question, and no leaving while lines are being sent. */
+  const shiftReturn = context
+    ? withTableBoardFilters(posPath + (posContextSearch(context) || '?new=takeaway'), boardFilters)
+    : tableBoardPath(boardFilters);
   const openShift = (event: MouseEvent) => {
     if (!isPlainLeftClick(event) || (draft.lines.length === 0 && !confirmingDraft)) return;
     event.preventDefault();
-    if (!confirmingDraft) setLeaving(openShiftPath(liveOrdersEnabled ? 'live' : 'fixture'));
+    if (!confirmingDraft) setLeaving(openShiftPath(liveOrdersEnabled ? 'live' : 'fixture', shiftReturn));
   };
   const discardAndLeave = () => {
     if (leaving === null) return;
@@ -192,6 +195,7 @@ export function PosPage({
             rejectedItemId={rejectedItemId}
             shiftClosed={shift.isSuccess && shift.data.shift === null}
             onOpenShift={openShift}
+            shiftReturn={shiftReturn}
             confirm={confirm}
             confirmLabel={t(context.serviceType === 'TAKEAWAY' ? 'orders.pos.confirm.takeaway' : 'orders.pos.confirm.order')}
             confirming={confirmingDraft}

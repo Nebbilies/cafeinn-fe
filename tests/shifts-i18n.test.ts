@@ -32,9 +32,7 @@ test('Vietnamese and English define the same shift keys with the same placeholde
   assert.deepEqual([...vi.keys()].sort(), [...en.keys()].sort());
   for (const [key, text] of vi) {
     assert.deepEqual(placeholders(text), placeholders(en.get(key)!), `placeholders differ for ${key}`);
-    if (key !== 'live.orderWork' && key !== 'live.rentalWork') {
-      assert.ok(!text.includes('·') && !en.get(key)!.includes('·'), `middle dot in ${key}`);
-    }
+    assert.ok(!text.includes('·') && !en.get(key)!.includes('·'), `middle dot in ${key}`);
     assert.ok(text.trim() && en.get(key)!.trim(), `${key} is empty`);
   }
 });
@@ -68,13 +66,10 @@ test('every kind, state and error code has a text in both languages', () => {
 });
 
 
-test('live Vietnamese text preserves UTF-8 accents and both locale handover rows use middle dots', () => {
+test('live Vietnamese text preserves UTF-8 accents and the handover facts have separate labels', () => {
   for (const [key, value] of vi) {
     if (key.startsWith('live.')) assert.doesNotMatch(value, /[?�]/, key);
   }
   assert.equal(vi.get('live.forbidden'), 'Bạn không có quyền quản lý ca.');
-  assert.equal(vi.get('live.orderWork'), 'Đã thu {{collected}} · Còn thu {{remaining}} · Còn chế biến {{units}}');
-  assert.equal(vi.get('live.rentalWork'), 'Đã thu {{collected}} · Còn thu {{remaining}}');
-  assert.equal(en.get('live.orderWork'), 'Collected {{collected}} · Due {{remaining}} · Preparation {{units}}');
-  assert.equal(en.get('live.rentalWork'), 'Collected {{collected}} · Due {{remaining}}');
+  ['backlog.paid', 'backlog.due', 'live.prepRemaining', 'live.orderOpen'].forEach(assertKey);
 });

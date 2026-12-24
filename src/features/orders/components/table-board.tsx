@@ -82,7 +82,7 @@ export function TableBoard() {
               {shiftClosed && (
                 <Group gap="xs" role="status">
                   <Text size="sm" c="dimmed">{t('sales.closeShift')}</Text>
-                  {liveOrdersEnabled && !liveShiftsEnabled ? <Text size="sm" c="dimmed">{t('sales.closeShiftLive')}</Text> : <OpenShiftLink source={liveOrdersEnabled ? 'live' : 'fixture'} />}
+                  {liveOrdersEnabled && !liveShiftsEnabled ? <Text size="sm" c="dimmed">{t('sales.closeShiftLive')}</Text> : <OpenShiftLink source={liveOrdersEnabled ? 'live' : 'fixture'} returnTo={tableBoardPath(boardContext)} />}
                 </Group>
               )}
             </Group>

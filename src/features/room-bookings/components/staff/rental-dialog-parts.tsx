@@ -99,10 +99,11 @@ export function FeedbackLine({ message, action }: { message: string | null; acti
 }
 
 /** Offer the appropriate shift destination after checkout rejects a closed shift. */
-export function ShiftClosedAction({ error }: { error: unknown }) {
+export function ShiftClosedAction({ error, rentalId }: { error: unknown; rentalId?: number }) {
   const { t } = useTranslation();
   if (apiErrorCode(error) !== 'SHIFT_NOT_OPEN') return null;
-  return liveRoomsEnabled && !liveShiftsEnabled ? <Text span size="sm" c="dimmed">{t('roomBookings.rental.shiftClosedLive')}</Text> : <OpenShiftLink source={liveRoomsEnabled ? 'live' : 'fixture'} />;
+  return liveRoomsEnabled && !liveShiftsEnabled ? <Text span size="sm" c="dimmed">{t('roomBookings.rental.shiftClosedLive')}</Text> : <OpenShiftLink source={liveRoomsEnabled ? 'live' : 'fixture'}
+    returnTo={rentalId === undefined ? undefined : `/portal/study-room-bookings?rental=${rentalId}`} />;
 }
 
 /** D23: optional reason of an extension or transfer, at most 255 characters; an empty one is not sent. */
