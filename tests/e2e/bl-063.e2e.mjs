@@ -31,7 +31,7 @@ const cash = {
   cashIn: empty, cashOut: empty, cashReconciliationRequired: empty, movements: [],
 };
 function shift(id, openingBalance = 0, closed = false) {
-  return { id, employeeId: 99, previousShiftId: id > 1 ? id - 1 : null, openedAt: now,
+  return { id, employeeId: 31, previousShiftId: id > 1 ? id - 1 : null, openedAt: now,
     closedAt: closed ? now : null, openingCashAdjustment: 0, countedCash: closed ? openingBalance : null, openingBalance };
 }
 const revision = n => String(n).repeat(64);
@@ -45,6 +45,7 @@ let loseOpen = false;
 let raceOpen = false;
 let drawerMode = null;
 let allowed = true;
+let snapshotMode = 'matching';
 let movements = new Map();
 const calls = [];
 const drop = new Set();
@@ -62,14 +63,15 @@ try {
   const preview = () => ({
     revision: current ? null : revision(version), shiftOpen: !!current, currentShift: current,
     previousClosedShift: previous?.shift ?? null, previousCountedCash: previous?.countedCash ?? 0,
-    previousReconciliation: previous, pendingHandover: work, preservedHandover: previous?.handover ?? null,
+    previousReconciliation: snapshotMode === 'missing' ? null : snapshotMode === 'different' && previous
+      ? { ...previous, shift: { ...previous.shift, id: 44 } } : previous, pendingHandover: work, preservedHandover: previous?.handover ?? null,
     acceptedHandover: current ? { sourceShiftId: previous?.shift.id ?? null, receivingShiftId: acceptedId, work } : null,
   });
   await context.route('**/api/v1/**', async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname.replace('/api/v1', '');
     if (path === '/auth/session') {
-      return route.fulfill({ json: { id: 99, fullName: 'QA', roles: ['CASHIER'], permissions: allowed ? ['sales.manage'] : [] } });
+      return route.fulfill({ json: { id: 99, sessionId: '68e8905f-768c-4f09-bbc0-4be44bd0d6ca', fullName: 'Current viewer', roles: ['CASHIER'], permissions: allowed ? ['sales.manage'] : [] } });
     }
     const body = req.postDataJSON();
     calls.push({ path, body, method: req.method() });
@@ -91,7 +93,8 @@ try {
       const expected = currentDto().expectedCash;
       const result = { shift: { ...current, closedAt: now, countedCash: body.countedCash }, countedCash: body.countedCash,
         expectedCash: expected, difference: body.countedCash - expected, explanation: body.explanation ?? null, handover: work };
-      previous = { ...result, employee: { id: 99, fullName: 'QA' }, closedByEmployeeId: 99, closedByEmployee: null, cash };
+      previous = { ...result, employee: { id: 31, fullName: 'Opening cashier' }, closedByEmployeeId: 32,
+        closedByEmployee: { id: 32, fullName: 'Closing cashier' }, cash };
       current = null;
       if (loseClose) { loseClose = false; return route.abort(); }
       return route.fulfill({ json: result });
@@ -167,6 +170,33 @@ try {
     loseClose = true;
     await button('Confirm updated close').click();
     await page.getByRole('heading', { name: 'Closed shift #1' }).waitFor();
+
+    current = shift(2);
+    const closePostCount = () => calls.filter(call => call.method === 'POST' && call.path.endsWith('/close')).length;
+    const postsBeforeReload = closePostCount();
+    for (const mode of ['matching', 'different', 'missing']) {
+      snapshotMode = mode;
+      await page.reload();
+      await page.getByRole('heading', { name: 'Close shift #2' }).waitFor();
+      if (mode === 'matching') {
+        await page.getByRole('heading', { name: 'Closed shift #1' }).waitFor();
+        await page.getByText('Shift keeper: Opening cashier', { exact: true }).waitFor();
+        await page.getByText('Closed by: Closing cashier', { exact: true }).waitFor();
+      } else {
+        await page.getByText('The closing result for shift #1 is unverified.', { exact: true }).waitFor();
+        assert.equal(await page.getByRole('heading', { name: /^Closed shift #/ }).count(), 0);
+      }
+      assert.equal(closePostCount(), postsBeforeReload);
+    }
+    snapshotMode = 'matching';
+    previous.closedByEmployee = null;
+    await page.reload();
+    await page.getByText('Closed by: #32', { exact: true }).waitFor();
+    previous.closedByEmployeeId = null;
+    await page.reload();
+    await page.getByText('Closed by: Unknown', { exact: true }).waitFor();
+    current = null;
+    await page.reload();
 
     raceOpen = true;
     await button('Open shift').click();

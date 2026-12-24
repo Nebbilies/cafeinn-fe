@@ -12,6 +12,7 @@ import { liveCurrentShiftOptions } from '../api/current-shift-live.api';
 import { closeLiveShift, openLiveShift, readHandoverPreview } from '../api/shifts-live.api';
 import { acceptedFor, closeEvidence, readPreviewChange } from '../live-shift-result';
 import { currentShiftOutput, type CloseLiveShiftInput, type LiveCloseResult } from '../schemas/shift-live.schema';
+import { readCloseTarget, rememberCloseTarget } from '../close-recovery';
 import { shiftKeys } from '../shift-keys';
 import { ShiftDispatchBlocked, shiftWriteOptions, type ShiftActor } from '../shift-write';
 import { amountOf, typedAmount } from '../shift-view';
@@ -31,18 +32,27 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
   const current = useQuery({ ...liveCurrentShiftOptions(generation), select: value => value && currentShiftOutput.parse(value) });
   const handover = useQuery({ queryKey: previewKey, queryFn: ({ signal }) => readHandoverPreview(signal) });
   const opening = useMutation(shiftWriteOptions(client, actor, openLiveShift));
-  const closing = useMutation(shiftWriteOptions(client, actor, ({ id, input }: CloseAttempt) => closeLiveShift(id, input)));
+  const closing = useMutation(shiftWriteOptions(client, actor, ({ id, input }: CloseAttempt) => {
+    saveCloseTarget(id);
+    return closeLiveShift(id, input);
+  }));
   const { busy, run } = useSingleFlightState();
   const [topUp, setTopUp] = useState(typedAmount('0'));
   const [draft, setDraft] = useState({ id: 0, count: typedAmount(''), explanation: '' });
   const [closeAttempt, setCloseAttempt] = useState<CloseAttempt | null>(null);
-  const [result, setResult] = useState<(Omit<LiveCloseResult, 'handover'> & { handover: LiveCloseResult['handover'] | null }) | null>(null);
+  const [closeTarget, setCloseTarget] = useState(() => readCloseTarget(actor));
+  const [result, setResult] = useState<LiveCloseResult | null>(null);
   const [openedId, setOpenedId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [requiresReview, setRequiresReview] = useState(false);
   const [reviewed, setReviewed] = useState<{ id: number; revision: string; expectedCash: number } | null>(null);
   const [openUnknown, setOpenUnknown] = useState(false);
   const authorized = () => isCurrentSession(client, actor.id, generation, 'sales.manage');
+
+  function saveCloseTarget(id: number | null) {
+    setCloseTarget(id);
+    rememberCloseTarget(actor, id);
+  }
 
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: shiftKeys.live(generation), refetchType: 'none' });
@@ -64,7 +74,6 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
       const opened = await opening.mutateAsync({ revision, openingCashAdjustment: amount });
       if (!authorized()) return;
       setOpenedId(opened.id);
-      setResult(null);
       setMessage('live.opened');
       await refresh();
     } catch (error) {
@@ -114,24 +123,25 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
         await client.cancelQueries({ queryKey: currentKey });
         if (!authorized()) return;
         client.setQueryData(currentKey, change.preview);
+        saveCloseTarget(closeTarget);
         setCloseAttempt(null);
         setRequiresReview(true);
         setMessage('live.review');
         return;
       }
-      if (error instanceof ApiError && error.status < 500 && error.code !== 'SHIFT_ALREADY_CLOSED') {
+      if (error instanceof ApiError && error.status < 500 &&
+        ![401, 403, 408, 429].includes(error.status) && error.code !== 'SHIFT_ALREADY_CLOSED') {
+        saveCloseTarget(closeTarget);
         setCloseAttempt(null);
         setMessage('live.writeFailed');
         await refresh();
         return;
       }
       setCloseAttempt(attempt);
-      setMessage('live.closeUnknown');
       const [, fresh] = await refresh();
       if (!authorized()) return;
       const verified = closeEvidence(fresh.isSuccess ? fresh.data : undefined, attempt.id);
       if (verified) {
-        setResult(verified);
         setCloseAttempt(null);
         setMessage(null);
       }
@@ -148,9 +158,10 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
   const countedCash = amountOf(count);
   const openingCashAdjustment = amountOf(topUp);
   const accepted = openedId !== null && openedId !== id ? null : acceptedFor(preview, id);
-  const last = result ?? (!data && !closeAttempt && preview?.previousClosedShift
-    ? closeEvidence(preview, preview.previousClosedShift.id)
-    : null);
+  const resultId = closeTarget ?? (!data ? preview?.previousClosedShift?.id : undefined);
+  const evidence = resultId === undefined || !handover.isSuccess ? null : closeEvidence(preview, resultId);
+  const last = result?.shift.id === resultId ? result : evidence;
+  const unresolvedClose = closeAttempt && !evidence ? closeAttempt : null;
   const unavailable = current.isError || handover.isError;
   const forbidden = [current.error, handover.error].some(error => error instanceof ApiError && [401, 403].includes(error.status));
 
@@ -161,8 +172,13 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
       {!forbidden && <Button ml="sm" onClick={() => void run(refresh)}>{t('retry')}</Button>}
     </Alert>}
     {!unavailable && (current.isPending || handover.isPending) && <Loader aria-label={t('loading')} />}
+    {closeTarget !== null && !last && !forbidden &&
+      <Alert role="status">{t('live.closeTargetUnknown', { id: closeTarget })}</Alert>}
     {last && !forbidden && <Paper withBorder p="md">
       <Title order={3}>{t('closed.title')} #{last.shift.id}</Title>
+      <Text>{t('live.shiftKeeper')}: {evidence?.employee.fullName || '#' + last.shift.employeeId}</Text>
+      <Text>{t('live.shiftCloser')}: {evidence?.closedByEmployee?.fullName ||
+        (evidence?.closedByEmployeeId != null ? '#' + evidence.closedByEmployeeId : t('live.unknown'))}</Text>
       <Text>{t('live.opening')}: {money(last.shift.openingBalance)}</Text>
       <Text>{t('live.expected')}: {money(last.expectedCash)}</Text>
       <Text>{t('live.counted')}: {money(last.countedCash)}</Text>
@@ -171,10 +187,10 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
       {last.handover && <LiveHandover work={last.handover} />}
     </Paper>}
     {!forbidden && openUnknown && <Button disabled={busy} onClick={() => void run(verifyOpen)}>{t('live.verify')}</Button>}
-    {!forbidden && closeAttempt && <Button disabled={busy} onClick={() => void run(() => close(closeAttempt))}>
-      {t('live.recoverClose', { id: closeAttempt.id })}
+    {!forbidden && unresolvedClose && <Button disabled={busy} onClick={() => void run(() => close(unresolvedClose))}>
+      {t('live.recoverClose', { id: unresolvedClose.id })}
     </Button>}
-    {!unavailable && !data && current.isSuccess && preview && !preview.shiftOpen && preview.revision && !openUnknown && !closeAttempt &&
+    {!unavailable && !data && current.isSuccess && preview && !preview.shiftOpen && preview.revision && !openUnknown && !unresolvedClose &&
       <Paper withBorder p="md"><Stack>
         <Title order={3}>{t('open.action')}</Title>
         <Text>{t('live.previousCash')}: {money(preview.previousCountedCash)}</Text>
@@ -197,18 +213,18 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
       <Title order={4}>{t('live.pending')}</Title>
       <LiveHandover work={data.pendingHandover} />
       {accepted && <><Title order={4}>{t('live.accepted')}</Title><LiveHandover work={accepted.work} /></>}
-      <AmountInput label={t('live.counted')} value={count} disabled={busy || !!closeAttempt}
+      <AmountInput label={t('live.counted')} value={count} disabled={busy || !!unresolvedClose}
         onChange={value => setDraft({ id: data.shift.id, count: value, explanation })} required />
       <Textarea label={t('live.explanation')} value={explanation} maxLength={255}
-        disabled={busy || !!closeAttempt}
+        disabled={busy || !!unresolvedClose}
         onChange={event => setDraft({ id: data.shift.id, count, explanation: event.currentTarget.value })} />
       {reviewChanged && reviewed && <Alert role="status">{t('close.totalsChanged', {
         from: money(reviewed.expectedCash), to: money(data.expectedCash),
       })}</Alert>}
-      <Checkbox label={t('close.confirmBacklog')} checked={reviewCurrent} disabled={busy || !!closeAttempt}
+      <Checkbox label={t('close.confirmBacklog')} checked={reviewCurrent} disabled={busy || !!unresolvedClose}
         onChange={event => setReviewed(event.currentTarget.checked
           ? { id: data.shift.id, revision: data.revision, expectedCash: data.expectedCash } : null)} />
-      <Group><Button disabled={busy || !reviewCurrent || !!closeAttempt || countedCash === null || countedCash > 4_294_967_295 ||
+      <Group><Button disabled={busy || !reviewCurrent || !!unresolvedClose || countedCash === null || countedCash > 4_294_967_295 ||
         (countedCash !== data.expectedCash && !explanation.trim())}
         onClick={() => {
           if (reviewCurrent && countedCash !== null) void run(() => close({ id: data.shift.id,
@@ -216,6 +232,6 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
         }}>{t(requiresReview ? 'live.confirmUpdated' : 'live.closeAction')}</Button></Group>
     </Stack></Paper>}
     {!forbidden && <DrawerMovementForm actor={actor} shiftId={unavailable ? undefined : id}
-      disabled={busy || !!closeAttempt} onRecorded={refresh} />}
+      disabled={busy || !!unresolvedClose} onRecorded={refresh} />}
   </Stack>;
 }

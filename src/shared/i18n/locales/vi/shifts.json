@@ -127,6 +127,9 @@
     "closedAt": "Chốt lúc {{time}}"
   },
   "live": {
+    "shiftCloser": "Ng??i ch?t ca",
+    "shiftKeeper": "Ng??i gi? ca",
+    "closeTargetUnknown": "Ch?a x?c minh ???c k?t qu? ch?t ca #{{id}}.",
     "offlineWrite": "?ang ngo?i tuy?n. K?t n?i l?i v? ch? ??ng x?c nh?n thao t?c.",
     "forbidden": "B?n kh?ng c? quy?n qu?n l? ca.",
     "orderWork": "?? thu {{collected}} ? C?n thu {{remaining}} ? C?n ch? bi?n {{units}}",
@@ -139,7 +142,7 @@
     "openUnknown": "Ch?a x?c minh ???c k?t qu? m? ca.",
     "closeUnknown": "Ch?a x?c minh ???c k?t qu? ch?t ca.",
     "verify": "Ki?m tra tr?ng th?i ca",
-    "recoverClose": "X?c minh ch?t ca #{{id}}",
+    "recoverClose": "X?c nh?n g?i l?i y?u c?u ch?t g?c cho ca #{{id}}",
     "expected": "Ti?n k? v?ng",
     "counted": "Ti?n th?c ??m",
     "difference": "Ch?nh l?ch",

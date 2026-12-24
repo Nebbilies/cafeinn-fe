@@ -127,6 +127,9 @@
     "closedAt": "Closed at {{time}}"
   },
   "live": {
+    "shiftCloser": "Closed by",
+    "shiftKeeper": "Shift keeper",
+    "closeTargetUnknown": "The closing result for shift #{{id}} is unverified.",
     "offlineWrite": "You are offline. Reconnect and confirm the action again.",
     "forbidden": "You do not have access to manage shifts.",
     "orderWork": "Collected {{collected}} ? Due {{remaining}} ? Preparation {{units}}",
@@ -139,7 +142,7 @@
     "openUnknown": "Opening outcome is unverified.",
     "closeUnknown": "Closing outcome is unverified.",
     "verify": "Check shift status",
-    "recoverClose": "Verify close for shift #{{id}}",
+    "recoverClose": "Confirm resending the original close for shift #{{id}}",
     "expected": "Expected cash",
     "counted": "Counted cash",
     "difference": "Difference",
