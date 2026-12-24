@@ -9,12 +9,13 @@ import { ApiError } from '../../../shared/api/api-error';
 import { useSingleFlightState } from '../../../shared/hooks/use-single-flight';
 import { recordDrawerMovement } from '../api/drawer-live.api';
 import { drawerAttemptKey, readDrawerAttempt } from '../drawer-recovery';
+import { ShiftDispatchBlocked, shiftWriteOptions, type ShiftActor } from '../shift-write';
 import { amountOf, typedAmount } from '../shift-view';
 import { drawerInput, type DrawerInput } from '../schemas/shift-live.schema';
 import { AmountInput } from './amount-input';
 
 export function DrawerMovementForm({ actor, shiftId, disabled, onRecorded }: {
-  actor: { id: number; sessionGeneration: string };
+  actor: ShiftActor;
   shiftId?: number;
   disabled: boolean;
   onRecorded: () => Promise<unknown>;
@@ -29,7 +30,7 @@ export function DrawerMovementForm({ actor, shiftId, disabled, onRecorded }: {
   const [reason, setReason] = useState('');
   const [kind, setKind] = useState<DrawerInput['kind']>('CASH_IN');
   const [message, setMessage] = useState<string>();
-  const request = useMutation({ mutationFn: recordDrawerMovement });
+  const request = useMutation(shiftWriteOptions(client, actor, recordDrawerMovement));
   const { run, busy } = useSingleFlightState();
   const authorized = () => isCurrentSession(client, actor.id, actor.sessionGeneration, 'sales.manage');
 
@@ -58,7 +59,9 @@ export function DrawerMovementForm({ actor, shiftId, disabled, onRecorded }: {
       await onRecorded();
     } catch (error) {
       if (!authorized()) return;
-      if (error instanceof ApiError && error.status < 500 &&
+      if (error instanceof ShiftDispatchBlocked) {
+        setMessage(error.reason === 'offline' ? 'live.offlineWrite' : 'live.forbidden');
+      } else if (error instanceof ApiError && error.status < 500 &&
         ![401, 403, 408, 429].includes(error.status) && error.code !== 'SHIFT_WRITE_CONFLICT') {
         retain(null);
         setMessage(error.code === 'SHIFT_REQUEST_CONFLICT' ? 'live.drawerConflict' : 'live.drawerRejected');

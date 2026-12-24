@@ -127,6 +127,7 @@
     "closedAt": "Closed at {{time}}"
   },
   "live": {
+    "offlineWrite": "You are offline. Reconnect and confirm the action again.",
     "forbidden": "You do not have access to manage shifts.",
     "orderWork": "Collected {{collected}} ? Due {{remaining}} ? Preparation {{units}}",
     "rentalWork": "Collected {{collected}} ? Due {{remaining}}",

@@ -13,15 +13,15 @@ import { closeLiveShift, openLiveShift, readHandoverPreview } from '../api/shift
 import { acceptedFor, closeEvidence, readPreviewChange } from '../live-shift-result';
 import { currentShiftOutput, type CloseLiveShiftInput, type LiveCloseResult } from '../schemas/shift-live.schema';
 import { shiftKeys } from '../shift-keys';
+import { ShiftDispatchBlocked, shiftWriteOptions, type ShiftActor } from '../shift-write';
 import { amountOf, typedAmount } from '../shift-view';
 import { AmountInput } from './amount-input';
 import { LiveHandover } from './live-handover';
 import { DrawerMovementForm } from './drawer-movement-form';
 
-type Actor = { id: number; sessionGeneration: string; sessionId?: string; loginMarker?: string };
 type CloseAttempt = { id: number; input: CloseLiveShiftInput };
 
-export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
+export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
   const { t } = useTranslation('shifts');
   const money = useFormatMoney();
   const client = useQueryClient();
@@ -30,8 +30,8 @@ export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
   const previewKey = shiftKeys.handover(generation);
   const current = useQuery({ ...liveCurrentShiftOptions(generation), select: value => value && currentShiftOutput.parse(value) });
   const handover = useQuery({ queryKey: previewKey, queryFn: ({ signal }) => readHandoverPreview(signal) });
-  const opening = useMutation({ mutationFn: openLiveShift });
-  const closing = useMutation({ mutationFn: ({ id, input }: CloseAttempt) => closeLiveShift(id, input) });
+  const opening = useMutation(shiftWriteOptions(client, actor, openLiveShift));
+  const closing = useMutation(shiftWriteOptions(client, actor, ({ id, input }: CloseAttempt) => closeLiveShift(id, input)));
   const { busy, run } = useSingleFlightState();
   const [topUp, setTopUp] = useState(typedAmount('0'));
   const [draft, setDraft] = useState({ id: 0, count: typedAmount(''), explanation: '' });
@@ -69,6 +69,10 @@ export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
       await refresh();
     } catch (error) {
       if (!authorized()) return;
+      if (error instanceof ShiftDispatchBlocked) {
+        setMessage(error.reason === 'offline' ? 'live.offlineWrite' : 'live.forbidden');
+        return;
+      }
       const change = readPreviewChange(error);
       if (change?.operation === 'OPEN') {
         await refresh();
@@ -101,6 +105,10 @@ export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
       await refresh();
     } catch (error) {
       if (!authorized()) return;
+      if (error instanceof ShiftDispatchBlocked) {
+        setMessage(error.reason === 'offline' ? 'live.offlineWrite' : 'live.forbidden');
+        return;
+      }
       const change = readPreviewChange(error);
       if (change?.operation === 'CLOSE' && change.preview.shift.id === attempt.id) {
         await client.cancelQueries({ queryKey: currentKey });

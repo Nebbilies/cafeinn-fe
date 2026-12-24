@@ -127,6 +127,7 @@
     "closedAt": "Chốt lúc {{time}}"
   },
   "live": {
+    "offlineWrite": "?ang ngo?i tuy?n. K?t n?i l?i v? ch? ??ng x?c nh?n thao t?c.",
     "forbidden": "B?n kh?ng c? quy?n qu?n l? ca.",
     "orderWork": "?? thu {{collected}} ? C?n thu {{remaining}} ? C?n ch? bi?n {{units}}",
     "rentalWork": "?? thu {{collected}} ? C?n thu {{remaining}}",
