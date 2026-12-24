@@ -7,6 +7,9 @@ import { closeLiveShift, openLiveShift } from '../src/features/shifts/api/shifts
 import { ShiftDispatchBlocked, shiftWriteOptions } from '../src/features/shifts/shift-write.ts';
 
 const actor = { id: 11, sessionGeneration: 'A' };
+const staff = (scope: typeof actor, permissions: string[] = ['sales.manage']) => ({
+  ...scope, permissions, fullName: 'Cashier', roles: ['CASHIER'],
+});
 const revision = 'a'.repeat(64);
 const drawer = {
   shiftId: 7, requestId: '9dcd6fa3-b5ad-4313-aa7f-53ec53953f38',
@@ -14,7 +17,7 @@ const drawer = {
 };
 type Input = { operation: 'open' | 'close' | 'drawer' };
 const commands: Input[] = [{ operation: 'open' }, { operation: 'close' }, { operation: 'drawer' }];
-const dispatch = ({ operation }: Input) => {
+const dispatch = async ({ operation }: Input): Promise<unknown> => {
   switch (operation) {
     case 'open': return openLiveShift({ revision, openingCashAdjustment: 5000 });
     case 'close': return closeLiveShift(7, { revision, countedCash: 5000 });
@@ -31,7 +34,7 @@ test('offline shift writes do not pause or POST after reconnect, including a fre
     const client = new QueryClient();
     client.mount();
     try {
-      client.setQueryData(sessionQuery.queryKey, { ...actor, permissions: ['sales.manage'] });
+      client.setQueryData(sessionQuery.queryKey, staff(actor));
       onlineManager.setOnline(false);
       const observers = commands.map(command => {
         const observer = new MutationObserver(client, shiftWriteOptions(client, actor, dispatch));
@@ -40,7 +43,7 @@ test('offline shift writes do not pause or POST after reconnect, including a fre
       await Promise.all(observers.map(({ task }) => assert.rejects(task, isBlocked('offline'))));
       assert.ok(observers.every(({ observer }) => !observer.getCurrentResult().isPaused));
       client.setQueryData(sessionQuery.queryKey, null);
-      client.setQueryData(sessionQuery.queryKey, { ...replacement, permissions: ['sales.manage'] });
+      client.setQueryData(sessionQuery.queryKey, staff(replacement));
       onlineManager.setOnline(true);
       await client.resumePausedMutations();
 
@@ -65,10 +68,10 @@ test('drawer replay needs current sales permission and deliberately dispatches t
     return Response.json({ ...drawer, id: 8, employeeId: actor.id, createdAt: '2026-12-24T03:00:00Z' });
   });
   const replay = new MutationObserver(client, shiftWriteOptions(client, fresh, recordDrawerMovement));
-  client.setQueryData(sessionQuery.queryKey, { ...fresh, permissions: [] });
+  client.setQueryData(sessionQuery.queryKey, staff(fresh, []));
   await assert.rejects(replay.mutate(drawer), isBlocked('session'));
   assert.equal(post.mock.callCount(), 0);
-  client.setQueryData(sessionQuery.queryKey, { ...fresh, permissions: ['sales.manage'] });
+  client.setQueryData(sessionQuery.queryKey, staff(fresh));
   await client.resumePausedMutations();
   assert.equal(post.mock.callCount(), 0);
   assert.equal((await replay.mutate(drawer)).shiftId, drawer.shiftId);

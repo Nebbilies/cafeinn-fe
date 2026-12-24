@@ -24,7 +24,9 @@ const empty = { count: 0, total: 0 };
 const work = {
   orders: [{ id: 80, serviceType: 'TAKEAWAY', status: 'OPEN', remainingPrepUnits: 1,
     totalAmount: 50000, collectedAmount: 0, remainingAmount: 50000, createdAt: now }],
-  roomRentals: [], refundRequests: [], reconciliationTransactions: [], pendingQrTransactions: [],
+  roomRentals: [{ id: 81, roomId: 3, roomBookingId: null, contactName: null, checkedInAt: now,
+    expectedCheckoutAt: now, totalAmount: 50000, collectedAmount: 20000, remainingAmount: 30000 }],
+  refundRequests: [], reconciliationTransactions: [], pendingQrTransactions: [],
 };
 const cash = {
   cashCollections: empty, cashRefunds: empty, bankTransferCollections: empty, bankTransferRefunds: empty,
@@ -40,6 +42,7 @@ let previous = null;
 let version = 1;
 let acceptedId = 0;
 let failClose = false;
+let changeCloseRevision = false;
 let loseClose = false;
 let loseOpen = false;
 let raceOpen = false;
@@ -88,6 +91,7 @@ try {
     }
     if (/^\/shifts\/\d+\/close$/.test(path)) {
       assert.equal(Number(path.split('/')[2]), current.id);
+      if (changeCloseRevision) { changeCloseRevision = false; version = 3; }
       if (body.revision !== revision(version)) return error('SHIFT_PREVIEW_CHANGED', { operation: 'CLOSE', preview: currentDto() });
       if (failClose) { failClose = false; return error('SHIFT_WRITE_CONFLICT'); }
       const expected = currentDto().expectedCash;
@@ -170,12 +174,19 @@ try {
     await page.reload();
     await page.getByText('Accepted handover', { exact: true }).waitFor();
 
-    await count().fill('0');
+    const closePosts = () => calls.filter(call => call.method === 'POST' && call.path.endsWith('/close'));
+    const drawerPosts = () => calls.filter(call => call.method === 'POST' && call.path.endsWith('/cash-movements'));
+    await count().fill('26');
     await page.getByRole('checkbox', { name: 'I reviewed the handover' }).check();
-    version = 3;
+    await context.setOffline(true);
+    await button('Close shift').click();
+    await page.getByText('You are offline. Reconnect and confirm the action again.').waitFor();
+    await context.setOffline(false);
+    assert.equal(closePosts().length, 0);
+    changeCloseRevision = true;
     await button('Close shift').click();
     await button('Confirm updated close').waitFor();
-    assert.equal(await count().inputValue(), '0');
+    assert.equal(await count().inputValue(), '26');
     assert.equal(await button('Confirm updated close').isDisabled(), true);
     await page.getByLabel('Explanation').fill('Confirmed count');
     await page.getByRole('checkbox', { name: 'I reviewed the handover' }).check();
@@ -260,17 +271,36 @@ try {
     }
     current = shift(5);
     await page.reload();
+    const beforeOfflineDrawer = drawerPosts().length;
+    await page.getByLabel('Amount', { exact: false }).fill('1500');
+    await page.getByLabel('Reason', { exact: false }).fill('Offline cash');
+    await context.setOffline(true);
+    await button('Record movement').click();
+    await page.getByText('You are offline. Reconnect and confirm the action again.').waitFor();
+    const retainedDrawer = await page.evaluate(() => JSON.parse(sessionStorage.getItem('cafeinn:drawer-attempt:99')).input);
+    await context.setOffline(false);
+    assert.equal(drawerPosts().length, beforeOfflineDrawer);
+    await button('Verify movement for shift #5').click();
+    await page.getByText('Movement confirmed.', { exact: true }).waitFor();
+    assert.equal(drawerPosts().length, beforeOfflineDrawer + 1);
+    assert.deepEqual(drawerPosts().at(-1).body, retainedDrawer);
     await count().fill(String(version - 1));
     await page.getByRole('checkbox', { name: 'I reviewed the handover' }).check();
     await button('Close shift').click();
     await page.getByRole('heading', { name: 'Closed shift #5' }).waitFor();
+    await page.getByText(/^#80 · Collected .+ · Due .+ · Preparation 1$/).first().waitFor();
+    await page.getByText(/^#81 · Collected .+ · Due .+$/).first().waitFor();
     await context.addCookies([{ name: 'cafeinn-locale', value: 'vi', url: origin }]);
     await page.reload();
     await page.getByRole('button', { name: 'Mở ca', exact: true }).waitFor();
+    await page.getByLabel('Tiền bổ sung đầu ca').waitFor();
+    await page.getByText(/^#80 · Đã thu .+ · Còn thu .+ · Còn chế biến 1$/).first().waitFor();
+    await page.getByText(/^#81 · Đã thu .+ · Còn thu .+$/).first().waitFor();
+    await page.getByText('Người giữ ca: Opening cashier', { exact: true }).waitFor();
     allowed = false;
     await page.reload();
     await page.getByRole('button', { name: 'Mở ca', exact: true }).waitFor({ state: 'hidden' });
-    console.log('PASS flag on: open/readback, receiving ID, concurrent-open conflict, stale close draft, close conflict/lost reply, drawer recovery after shift change, vi/en and access');
+    console.log('PASS flag on: open/readback, receiving ID, concurrent-open conflict, stale close draft, close conflict/lost reply, drawer recovery after shift change, no offline POST, vi/en handover text and access');
   }
 } finally {
   await browser?.close();
