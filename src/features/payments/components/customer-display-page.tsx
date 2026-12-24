@@ -4,7 +4,9 @@ import { Badge, Paper, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { BrandLogo } from '@/shared/ui/brand-logo';
-import { contentKeys, displayStateKey } from '../customer-display';
+import { contentKeys, displayStateKey, liveQrDeadline } from '../customer-display';
+import { LiveQr, useQrVisibleUntil } from './live-qr';
+import { vietnamDateTime } from '../payment-view';
 import { useCustomerDisplaySnapshot } from '../hooks/use-customer-display-snapshot';
 import type { CustomerDisplaySnapshot } from '../schemas/customer-display.schema';
 import classes from './payments.module.css';
@@ -32,11 +34,11 @@ function Idle() {
 }
 
 const stateColor = {
-  UNPAID: 'var(--cafe-status-info)',
-  AWAITING_BANK: 'var(--cafe-status-warning)',
-  NEEDS_RECONCILIATION: 'var(--cafe-status-warning)',
-  PAID: 'var(--cafe-status-success)',
-  IDLE: 'gray',
+  UNPAID: 'info',
+  AWAITING_BANK: 'warning',
+  NEEDS_RECONCILIATION: 'warning',
+  PAID: 'success',
+  IDLE: 'neutral',
 } as const;
 
 function OrderView({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
@@ -48,9 +50,12 @@ function OrderView({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
   return (
     <div className={classes.displayBody}>
       <Paper withBorder radius="md" className={classes.panel} component="section" aria-labelledby="display-order">
-        <h1 id="display-order" className={classes.displayTitle}>{t('display.title')}</h1>
-        <Text size="lg">{order.code} · {order.location}</Text>
-        <table className={`${tableStyles.table} ${classes.table} ${classes.displayTable}`}>
+        <header className={classes.displayOrderHeading}>
+          <h1 id="display-order" className={classes.displayTitle}>{t('display.title')}</h1>
+          <Text size="lg" fw={600}>{order.code}</Text>
+          {order.location && <Text c="dimmed">{order.location}</Text>}
+        </header>
+        {snapshot.lines.length > 0 && <table className={`${tableStyles.table} ${classes.table} ${classes.displayTable}`}>
           <thead>
             <tr>
               <th scope="col">{t('sources.item')}</th>
@@ -68,18 +73,22 @@ function OrderView({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
                 <td className={classes.number}>{formatMoney(line.amount)}</td>
               </tr>
             ))}
-            {snapshot.extras.map((extra, row) => (
-              <tr key={extraKeys[row]}>
-                <td colSpan={3}>{extra.label}{extra.detail && <span className={classes.meta}>{extra.detail}</span>}</td>
-                <td className={classes.number}>{formatMoney(extra.amount)}</td>
-              </tr>
-            ))}
           </tbody>
-        </table>
+        </table>}
+        {snapshot.extras.length > 0 && <dl className={classes.totals}>
+          {snapshot.extras.map((extra, row) => (
+            <div className={classes.totalRow} key={extraKeys[row]}>
+              <dt>{extra.label}{extra.detail && <span className={classes.meta}>{extra.detail}</span>}</dt>
+              <dd>{formatMoney(extra.amount)}</dd>
+            </div>
+          ))}
+        </dl>}
         <div className={classes.displayTotal}><span>{t('display.total')}</span><span>{formatMoney(snapshot.total)}</span></div>
       </Paper>
       <Paper withBorder radius="md" className={classes.displayAside} component="section" aria-live="polite" aria-label={t(displayStateKey(snapshot.state))}>
-        <Badge size="lg" variant="light" color={stateColor[snapshot.state]}>{t(displayStateKey(snapshot.state))}</Badge>
+        <Badge size="lg" variant="light" className={classes.statusBadge} color={stateColor[snapshot.state]}>
+          {t(displayStateKey(snapshot.state))}
+        </Badge>
         <Aside snapshot={snapshot} />
       </Paper>
     </div>
@@ -89,16 +98,33 @@ function OrderView({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
 function Aside({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
   const { t } = useTranslation('payments');
   const formatMoney = useFormatMoney();
+  const liveQr = snapshot.qr && 'qrPayload' in snapshot.qr ? snapshot.qr : null;
+  const liveVisible = useQrVisibleUntil(liveQr ? liveQrDeadline(liveQr) : undefined);
   if (snapshot.state === 'PAID') return <Text size="xl" fw={600}>{t('display.thanks')}</Text>;
   if (snapshot.state === 'NEEDS_RECONCILIATION') return <Text size="lg">{t('display.wait')}</Text>;
-  if (snapshot.qr) {
+  if (liveQr) {
+    return liveVisible ? (
+      <>
+        <Text size="lg" fw={600}>{t('display.scan')}</Text>
+        <LiveQr payload={liveQr.qrPayload} label={t('qr.image')} className={classes.displayQr} />
+        <span className={classes.displayAmount}>{formatMoney(liveQr.amount)}</span>
+        <dl className={`${classes.facts} ${classes.qrFacts}`}>
+          <div className={classes.fact}><dt>{t('qr.content')}</dt><dd>{liveQr.transferContent}</dd></div>
+          <div className={classes.fact}><dt>{t('live.expiryLabel')}</dt><dd>{vietnamDateTime(liveQr.expiresAt)}</dd></div>
+        </dl>
+      </>
+    ) : <Text>{t('display.wait')}</Text>;
+  }
+  if (snapshot.qr && 'imageDataUrl' in snapshot.qr) {
     return (
       <>
         <Text size="lg" fw={600}>{t('display.scan')}</Text>
         {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from the server (D27) */}
         <img className={classes.displayQr} src={snapshot.qr.imageDataUrl} alt={t('qr.image')} />
         <span className={classes.displayAmount}>{formatMoney(snapshot.qr.amount)}</span>
-        <Text>{t('display.content', { content: snapshot.qr.transferContent })}</Text>
+        <dl className={`${classes.facts} ${classes.qrFacts}`}>
+          <div className={classes.fact}><dt>{t('qr.content')}</dt><dd>{snapshot.qr.transferContent}</dd></div>
+        </dl>
         <Text size="xs" c="dimmed">{t('qr.illustrative')}</Text>
       </>
     );
@@ -111,5 +137,5 @@ function Aside({ snapshot }: { snapshot: CustomerDisplaySnapshot }) {
       </>
     );
   }
-  return <Text>{t('display.transferSoon')}</Text>;
+  return <Text>{t(snapshot.state === 'AWAITING_BANK' ? 'display.wait' : 'display.transferSoon')}</Text>;
 }

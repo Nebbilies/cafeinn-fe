@@ -53,11 +53,6 @@ export const livePlaceOrderSchema = z.object({ order: liveOrderSchema, created: 
 /** POST /orders/:id/items */
 export const liveAddItemsSchema = z.object({ order: liveOrderSchema });
 
-/** GET /shifts/current: only what the POS shows; the cash breakdown is ignored. */
-export const liveCurrentShiftSchema = z.object({
-  shift: z.object({ id, openedAt: instant, openingBalance: money }),
-});
-
 export const liveMenuCategorySchema = z.object({ id: z.number().int().positive(), name: z.string() });
 export const liveMenuPageSchema = z.object({
   items: z.array(z.object({

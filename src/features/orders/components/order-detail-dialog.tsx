@@ -6,7 +6,7 @@ import { Button, Group, Loader, Modal, Stack, Table, Text, VisuallyHidden } from
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '@/features/auth/api/auth.api';
-import { paymentPath, type PaymentOrigin } from '@/features/payments';
+import { livePaymentPath, paymentPath, type PaymentOrigin } from '@/features/payments';
 import { RequestRefundButton } from '@/features/refunds';
 import { liveOrdersEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
@@ -69,12 +69,14 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const pay = payAction({ order, ...guard });
+  const payHref = liveOrdersEnabled ? livePaymentPath(order.id, 'pos', undefined, boardFilters)
+    : paymentPath(order.id, from, false, boardFilters);
   // A modified click opens a new tab and keeps this POS and its draft: the browser handles it (R6).
   const leave = (target: PosExitTarget) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (!isPlainLeftClick(event, event.currentTarget.getAttribute('target'))) return;
     if (!guard.askLeave || posExit({ target, order, ...guard }) !== 'ask') return;
     event.preventDefault();
-    guard.askLeave(paymentPath(order.id, from, target === 'receipt', boardFilters));
+    guard.askLeave(target === 'payment' ? payHref : paymentPath(order.id, from, true, boardFilters));
   };
   const payReasonId = useId();
   const cancelReasonId = useId();
@@ -157,7 +159,7 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
           )}
           {pay.visible && (pay.disabled
             ? <Button size="sm" disabled aria-describedby={pay.reasonKey ? payReasonId : undefined}>{t(pay.labelKey)}</Button>
-            : <Button component={Link} href={paymentPath(order.id, from, false, boardFilters)} onClick={leave('payment')} size="sm">{t(pay.labelKey)}</Button>)}
+            : <Button component={Link} href={payHref} onClick={leave('payment')} size="sm">{t(pay.labelKey)}</Button>)}
         </Group>
       </Group>
       <CancelItemDialog target={cancellingItem} onClose={() => setCancellingItem(null)} onCancelled={() => undefined} />

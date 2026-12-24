@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
 const money = z.number().int().nonnegative();
+const liveDisplayQr = z.strictObject({
+  qrPayload: z.string().min(1), transferContent: z.string(), amount: money,
+  expiresAt: z.iso.datetime(), freshUntil: z.number().finite(),
+});
 
 /**
  * What BH05 shows the customer (D7, CD1–CD3): a browser message between two windows, never sent to
@@ -15,7 +19,10 @@ export const customerDisplaySnapshotSchema = z.strictObject({
   extras: z.array(z.strictObject({ label: z.string(), detail: z.string().nullable(), amount: money })),
   total: money,
   method: z.enum(['CASH', 'BANK_TRANSFER']).nullable(),
-  qr: z.strictObject({ imageDataUrl: z.string().startsWith('data:image/'), transferContent: z.string(), amount: money }).nullable(),
+  qr: z.union([
+    z.strictObject({ imageDataUrl: z.string().startsWith('data:image/'), transferContent: z.string(), amount: money }),
+    liveDisplayQr,
+  ]).nullable(),
 });
 
 /** Messages on the channel. Another window is an untrusted boundary, so every message is parsed. */

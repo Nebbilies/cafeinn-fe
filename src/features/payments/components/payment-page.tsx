@@ -13,13 +13,13 @@ import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { FeedbackToast, type FeedbackMessage } from '@/shared/ui/feedback-toast';
 import { paymentDemoEnabled } from '../api/payments.api';
 import { paymentErrorKey } from '../api/payments.queries';
-import { buildSnapshot, customerDisplayPath, customerDisplayTabSource, customerDisplayWindow } from '../customer-display';
+import { buildSnapshot } from '../customer-display';
 import { useCustomerDisplayPublisher } from '../hooks/use-customer-display-publisher';
 import { usePayment } from '../hooks/use-payment';
 import { refreshAfterPayment } from '../hooks/use-payment-mutations';
 import { usePaymentSummary } from '../hooks/use-payment-summary';
 import {
-  effectiveMethod, followSummary, handoverPaymentState, noWatch, observePayment, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath,
+  effectiveMethod, followSummary, handoverPaymentState, livePaymentSourceAllowed, noWatch, observePayment, parsePaymentEntry, paymentStateKey, paymentTitle, reconcileTarget, returnPath,
   type PaymentEntry,
 } from '../payment-view';
 import type { Payment, PaymentDetail, PaymentMethod, PaymentSummary } from '../schemas/payment.schema';
@@ -28,16 +28,19 @@ import { CashPaymentForm } from './cash-payment-form';
 import { PaidState } from './paid-state';
 import { PaymentResultDialog } from './payment-result-dialog';
 import { PaymentSources } from './payment-sources';
+import { LivePaymentPage } from './live-payment-page';
+import { liveOrdersEnabled, liveRoomsEnabled } from '@/shared/config/env';
 import { QrPaymentPanel } from './qr-payment-panel';
 import { ReceiptDialog, type ReceiptTarget } from './receipt-dialog';
 import { ReconcileDialog } from './reconcile-dialog';
 import classes from './payments.module.css';
 
 /** BH05 "Thanh toán" for the order in `?order=<id>` (D13). */
-export function PaymentPage() {
+export function PaymentPage({ liveOnly = false }: { liveOnly?: boolean }) {
   const { t } = useTranslation('payments');
-  const entry = parsePaymentEntry(useSearchParams());
-  if (!entry) {
+  const params = useSearchParams();
+  const entry = parsePaymentEntry(params);
+  if (!entry || (liveOnly && entry.source !== 'live')) {
     return (
       <>
         <PortalPageHeader title={t('pageTitle')} />
@@ -50,6 +53,14 @@ export function PaymentPage() {
   }
   // Navigation between handover links for the same order must also reset the initial selection.
   const screenKey = `${entry.orderId}:${entry.paymentId === undefined ? 'order' : entry.paymentId}`;
+  if (entry.source === 'live') {
+    return livePaymentSourceAllowed(entry, liveRoomsEnabled, liveOrdersEnabled)
+      ? <LivePaymentPage key={screenKey} entry={entry} />
+      : <Button component={Link} href="/portal/sales">{t('backToPos')}</Button>;
+  }
+  if (!entry.source && (liveOrdersEnabled || liveRoomsEnabled)) {
+    return <Button component={Link} href="/portal/sales">{t('backToPos')}</Button>;
+  }
   return <PaymentScreen key={screenKey} entry={entry} />;
 }
 
@@ -78,7 +89,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
   const watched = usePayment(followed.id);
   const pendingDetail = watched.data && watched.data.payment.id === activeId && watched.data.payment.status === 'PENDING' ? watched.data : null;
   // D7, CD2: the customer display follows this screen.
-  useCustomerDisplayPublisher(buildSnapshot({ summary, method, qr: pendingDetail?.qr ?? null, t: (key, values) => t(key, values ?? {}) }));
+  const openCustomerDisplay = useCustomerDisplayPublisher(buildSnapshot({ summary, method, qr: pendingDetail?.qr ?? null, t: (key, values) => t(key, values ?? {}) }));
 
   /** A collection settled (cash, webhook or recheck) or went to reconciliation. */
   // The React Compiler memoizes these handlers.
@@ -235,7 +246,7 @@ function PaymentScreen({ entry }: { entry: PaymentEntry }) {
               variant="default"
               size="sm"
               // A fixed window name: a second click focuses the same window.
-              onClick={() => window.open(customerDisplayPath(customerDisplayTabSource()), customerDisplayWindow)?.focus()}
+              onClick={openCustomerDisplay}
             >
               {t('display.open')}
             </Button>

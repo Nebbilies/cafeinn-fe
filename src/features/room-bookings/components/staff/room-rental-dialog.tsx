@@ -16,7 +16,8 @@ import {
 import { formatLocalDate, vietnamDate } from '../../room-schedule';
 import type { RoomRental } from '../../schemas/room-rental.schema';
 import { CheckoutDialog } from './checkout-dialog';
-import { paymentPath } from '@/features/payments';
+import { livePaymentPath, paymentPath } from '@/features/payments';
+import { useLivePayment } from '@/features/payments/live';
 import { ExtendRentalDialog } from './extend-rental-dialog';
 import { MoveRentalDialog } from './move-rental-dialog';
 import { DetailRows, DialogActions, useResultGate } from './rental-dialog-parts';
@@ -74,6 +75,7 @@ export function RoomRentalDialog({ rentalId, onClose, onStartAction, onDone, onV
   // Right after a checkout, "Thanh toán" reads "Thanh toán ngay" and is the primary action (D24).
   const [checkedOutNow, setCheckedOutNow] = useState(false);
   const rental = rentalId !== null && query.data?.id === rentalId ? query.data : null;
+  const payment = useLivePayment(liveRoomsEnabled && rental?.status === 'CHECKED_OUT' ? rental.order?.id ?? 0 : 0, null);
 
   const close = () => {
     setSub(null);
@@ -93,7 +95,9 @@ export function RoomRentalDialog({ rentalId, onClose, onStartAction, onDone, onV
     onStartAction();
     if (id === 'confirmReady') ready.submit(rental.id, gate.guard(finish('ready')));
     else if (id === 'orderItems') router.push(posRentalPath(rental.id)); // BL-058 D8
-    else if (id === 'pay' && rental.order) router.push(paymentPath(rental.order.id, 'rental')); // BL-060 D24
+    else if (id === 'pay' && rental.order) router.push(liveRoomsEnabled
+      ? livePaymentPath(rental.order.id, 'rental', rental.id)
+      : paymentPath(rental.order.id, 'rental'));
     else if (id === 'extend' || id === 'move' || id === 'checkOut') { setSub(id); setReturnTo(id); }
   };
 
@@ -113,6 +117,10 @@ export function RoomRentalDialog({ rentalId, onClose, onStartAction, onDone, onV
       );
     }
     const buttons = visibleRentalDialogButtons(rental, liveRoomsEnabled, liveOrdersEnabled);
+    if (liveRoomsEnabled && rental.status === 'CHECKED_OUT' && payment.data?.status === 'OPEN' &&
+      payment.data.dueAmount > 0 && !payment.isError) {
+      buttons.unshift({ id: 'pay', disabled: false, reasonKey: null });
+    }
     const primary = buttons.find(({ id }) => id === 'checkOut' || id === 'pay' || id === 'confirmReady')?.id ?? null;
     return (
       <Stack gap="md">

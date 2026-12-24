@@ -1,0 +1,24 @@
+import type { LiveCashInput, LivePaymentSources } from './schemas/payment-live.schema.ts';
+
+type Allocation = LiveCashInput['allocations'][number];
+
+export function dueAllocations(sources: LivePaymentSources['sources']): Allocation[] {
+  return [
+    { orderId: sources.items.orderId, amount: sources.items.dueAmount },
+    ...sources.eventSurcharges.map((item) => ({ eventSurchargeId: item.eventSurchargeId, amount: item.dueAmount })),
+    ...sources.roomRentals.map((item) => ({ roomRentalId: item.roomRentalId, amount: item.dueAmount })),
+  ].filter(({ amount }) => amount > 0);
+}
+
+export function singleOrderAllocation(sources: Allocation[], amount: number) {
+  let remaining = amount;
+  const result: Allocation[] = [];
+  for (const source of sources) {
+    if (remaining <= 0) break;
+    const allocated = Math.min(remaining, source.amount);
+    if (allocated <= 0) continue;
+    result.push({ ...source, amount: allocated });
+    remaining -= allocated;
+  }
+  return remaining === 0 && result.length > 0 && result.length <= 100 ? result : null;
+}

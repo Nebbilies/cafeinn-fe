@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { sessionQuery, staffRequest } from '@/features/auth/api/auth.api';
 import { clearUnownedPendingArrivals } from '@/features/event-check-in';
 import { orderKeys } from '@/features/orders';
+import { clearLivePaymentRecovery } from '@/features/payments/live';
 
 /** Ends the session and removes the private data of the features; the shell then shows the login page. */
 export function useSignOut() {
@@ -12,6 +13,7 @@ export function useSignOut() {
     mutationFn: () => staffRequest('/auth/logout', 'POST'),
     onSuccess: async () => {
       clearUnownedPendingArrivals();
+      try { clearLivePaymentRecovery(sessionStorage); } catch { /* Storage can be blocked by browser settings. */ }
       await client.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true });
       client.setQueryData(sessionQuery.queryKey, null);
       for (const feature of ['invitations', 'artists', 'programs', 'schedules', 'admission-operations']) {

@@ -1,3 +1,5 @@
+import { liveOrdersEnabled, liveRoomsEnabled } from '../../shared/config/env.ts';
+
 export const portalSections = [
   { slug: 'sales', icon: 'sales' },
   { slug: 'preparation', icon: 'preparation' },
@@ -10,6 +12,7 @@ export const portalSections = [
   { slug: 'tables', icon: 'table' },
   { slug: 'study-rooms', icon: 'room' },
   { slug: 'adjustments', icon: 'refund' },
+  { slug: 'payment-reconciliation', icon: 'refund' },
   { slug: 'revenue', icon: 'bar-chart' },
   { slug: 'expenses', icon: 'receipt' },
   { slug: 'policies', icon: 'policy' },
@@ -30,6 +33,7 @@ const permissions: Record<PortalSection['slug'], string> = {
   tables: 'tables.manage',
   'study-rooms': 'rooms.manage',
   adjustments: 'refunds.approve',
+  'payment-reconciliation': 'refunds.approve',
   revenue: 'reports.read',
   expenses: 'expenses.manage',
   policies: 'policies.manage',
@@ -38,6 +42,8 @@ const permissions: Record<PortalSection['slug'], string> = {
 type PortalAccess = { permissions: readonly string[]; roles: readonly string[] };
 
 export function canAccessSection(session: PortalAccess, slug: PortalSection['slug']) {
+  if (slug === 'payment-reconciliation') return (liveOrdersEnabled || liveRoomsEnabled) &&
+    (session.permissions.includes('refunds.approve') || session.permissions.includes('reports.read'));
   if (slug === 'menu' && session.permissions.includes('menu.status')) return true;
   return session.permissions.includes(permissions[slug]);
 }

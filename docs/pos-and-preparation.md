@@ -278,7 +278,7 @@ Line = { menuItemId: number; quantity: number; notes: string | null }
 
 Mapping of the live order to `Order` (`orders.adapter.ts`, pure functions): `shiftId` is `createdInShiftId`; `amounts` come from `itemsAmount`, `surchargeAmount`, `roomCharge`, `totalAmount`, `paidAmount`, `dueAmount` and `refundedAmount`; `table` and `rental` are matched from the loaded table and rental lists (an unknown table shows `Bàn #<id>` with no area, an unknown rental is `null`); each surcharge is one line labelled "Phụ thu sự kiện" with quantity 1; `preparation` sums the line counts; `paymentState` is `CANCELLED`, `PAID` or `UNPAID` by order status; a line's `minQuantity` is `preparedQuantity + cancelledQuantity` and `refundHeldQuantity` and `refundedQuantity` are 0. The table and rental lists used for naming are shared by order reads for 30 seconds.
 
-Until payment and cancellation have live endpoints (BL-060, BL-062), `allowedActions` is `['ADD_ITEMS']` for an open order and `[]` for a paid or cancelled one, and `cancelBlockers` is empty, so the "Thanh toán" and cancel controls stay hidden.
+Before BL-060, `allowedActions` was `['ADD_ITEMS']` for an open live order and `[]` for a paid or cancelled one. BL-060 adds the payment entry for open live orders with an outstanding balance. See [Live API integration (BL-060)](payment-and-receipts.md#live-api-integration-bl-060).
 
 A list with more pages than the client reads (40) is an error, not a shortened list. After `POST /orders` and `POST /orders/:id/items` the returned order is shown at once: it is named from the table and rental lists if they are already loaded, otherwise by id (`Bàn #<id>`), and the lists load in the background for the next read. `GET /orders/:id` and `GET /orders/open` still wait for them.
 

@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { ApiError } from '../../../shared/api/api-error.ts';
 import { requestJson, requestStaffJson } from '../../../shared/api/http-client.ts';
 import { queryString } from '../../../shared/api/query-string.ts';
 import { liveOrdersEnabled, publicEnvironment } from '../../../shared/config/env.ts';
 import { simulateRequest } from '../../room-bookings/index.ts';
+import { readLiveCurrentShift } from '../../shifts/api/current-shift-live.api.ts';
 import {
-  liveAddItemsSchema, liveCurrentShiftSchema, liveMenuCategorySchema, liveMenuPageSchema, liveOpenOrderSchema, liveOrderSchema,
+  liveAddItemsSchema, liveMenuCategorySchema, liveMenuPageSchema, liveOpenOrderSchema, liveOrderSchema,
   livePlaceOrderSchema, liveRentalAvailabilityPageSchema, liveTablePageSchema, type LiveOrder,
 } from '../schemas/order-live.schema.ts';
 import {
@@ -105,13 +105,8 @@ async function toOrder(order: LiveOrder, signal?: AbortSignal): Promise<Order> {
 /** GET /shifts/current; live: 409 SHIFT_NOT_OPEN means no shift, not a failure. */
 export async function getCurrentShift(signal?: AbortSignal): Promise<CurrentShift> {
   if (liveOrdersEnabled) {
-    try {
-      const { shift } = liveCurrentShiftSchema.parse(await requestStaffJson(`${base}/shifts/current`, 'GET', undefined, signal));
-      return currentShiftSchema.parse({ shift: mapLiveShift(shift) });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409 && error.code === 'SHIFT_NOT_OPEN') return { shift: null };
-      throw error;
-    }
+    const shift = await readLiveCurrentShift(signal);
+    return currentShiftSchema.parse({ shift: shift === null ? null : mapLiveShift(shift) });
   }
   return currentShiftSchema.parse(await simulateRequest((backend) => backend.getCurrentShift(), signal));
 }
@@ -167,9 +162,13 @@ export async function releaseTable(tableId: number, visitId: number): Promise<Ta
 }
 
 /** GET /orders/:id */
+export async function readLiveOrder(id: number, signal?: AbortSignal): Promise<LiveOrder> {
+  return liveOrderSchema.parse(await requestStaffJson(`${base}/orders/${id}`, 'GET', undefined, signal));
+}
+
 export async function getOrder(id: number, signal?: AbortSignal): Promise<Order> {
   if (liveOrdersEnabled) {
-    return orderSchema.parse(await toOrder(liveOrderSchema.parse(await requestStaffJson(`${base}/orders/${id}`, 'GET', undefined, signal)), signal));
+    return orderSchema.parse(await toOrder(await readLiveOrder(id, signal), signal));
   }
   return orderSchema.parse(await simulateRequest((backend) => backend.getOrder(id), signal));
 }

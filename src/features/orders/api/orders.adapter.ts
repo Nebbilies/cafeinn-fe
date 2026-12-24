@@ -13,9 +13,9 @@ type MapOrderOptions = {
   rentals?: readonly PosRental[];
 };
 
-/** Live mode shows only add-on ordering: payment and cancellation arrive with BL-060 and BL-062. */
-export function liveAllowedActions(status: LiveOrder['status']): OrderAction[] {
-  return status === 'OPEN' ? ['ADD_ITEMS'] : [];
+/** Payment eligibility follows the balance from the live order. */
+export function liveAllowedActions(status: LiveOrder['status'], dueAmount = 1): OrderAction[] {
+  return status === 'OPEN' ? (dueAmount > 0 ? ['ADD_ITEMS', 'PAY'] : ['ADD_ITEMS']) : [];
 }
 
 export function mapLiveOrder(order: LiveOrder, options: MapOrderOptions = {}): Order {
@@ -72,7 +72,7 @@ export function mapLiveOrder(order: LiveOrder, options: MapOrderOptions = {}): O
       preparedUnits: sum((item) => item.preparedQuantity),
       cancelledUnits: sum((item) => item.cancelledQuantity),
     },
-    allowedActions: liveAllowedActions(order.status),
+    allowedActions: liveAllowedActions(order.status, order.dueAmount),
     cancelBlockers: [],
   };
 }
