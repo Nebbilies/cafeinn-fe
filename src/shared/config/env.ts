@@ -32,3 +32,6 @@ export const livePreparationEnabled = process.env.NEXT_PUBLIC_LIVE_PREPARATION =
  * cancellation, refunds and receipts retain their existing fixture behavior.
  */
 export const liveOrdersEnabled = process.env.NEXT_PUBLIC_LIVE_ORDERS === 'true' && livePreparationEnabled;
+
+/** Enables backend shift management. Live consumers always read backend shift status. */
+export const liveShiftsEnabled = process.env.NEXT_PUBLIC_LIVE_SHIFTS === 'true';
