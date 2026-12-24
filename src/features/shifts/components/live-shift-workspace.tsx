@@ -15,12 +15,13 @@ import { currentShiftOutput, type CloseLiveShiftInput, type LiveCloseResult } fr
 import { readCloseTarget, rememberCloseTarget } from '../close-recovery';
 import { shiftKeys } from '../shift-keys';
 import { ShiftDispatchBlocked, shiftWriteOptions, type ShiftActor } from '../shift-write';
-import { amountOf, typedAmount } from '../shift-view';
+import { amountOf, typedAmount, type AmountField } from '../shift-view';
 import { AmountInput } from './amount-input';
 import { LiveHandover } from './live-handover';
 import { DrawerMovementForm } from './drawer-movement-form';
 
 type CloseAttempt = { id: number; input: CloseLiveShiftInput };
+type OpeningDraft = { previousShiftId: number | null; revision: string; amount: AmountField };
 
 export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
   const { t } = useTranslation('shifts');
@@ -37,7 +38,7 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
     return closeLiveShift(id, input);
   }));
   const { busy, run } = useSingleFlightState();
-  const [topUp, setTopUp] = useState(typedAmount('0'));
+  const [openingDraft, setOpeningDraft] = useState<OpeningDraft | null>(null);
   const [draft, setDraft] = useState({ id: 0, count: typedAmount(''), explanation: '' });
   const [closeAttempt, setCloseAttempt] = useState<CloseAttempt | null>(null);
   const [closeTarget, setCloseTarget] = useState(() => readCloseTarget(actor));
@@ -63,6 +64,7 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
     const [fresh, preview] = await refresh();
     if (!authorized() || !fresh.isSuccess || !preview.isSuccess) return;
     setOpenedId(fresh.data?.shift.id ?? null);
+    if (fresh.data) setOpeningDraft(null);
     setOpenUnknown(false);
     setMessage(fresh.data ? 'live.openFound' : 'live.review');
   }
@@ -74,6 +76,7 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
       const opened = await opening.mutateAsync({ revision, openingCashAdjustment: amount });
       if (!authorized()) return;
       setOpenedId(opened.id);
+      setOpeningDraft(null);
       setMessage('live.opened');
       await refresh();
     } catch (error) {
@@ -156,7 +159,14 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
   const count = draft.id === id ? draft.count : typedAmount('');
   const explanation = draft.id === id ? draft.explanation : '';
   const countedCash = amountOf(count);
+  const previousShiftId = preview?.previousClosedShift?.id ?? null;
+  if (openingDraft && (data || (preview && openingDraft.previousShiftId !== previousShiftId))) {
+    setOpeningDraft(null);
+  }
+  const topUp = openingDraft?.previousShiftId === previousShiftId ? openingDraft.amount : typedAmount('0');
   const openingCashAdjustment = amountOf(topUp);
+  const openingReviewNeeded = openingDraft?.previousShiftId === previousShiftId &&
+    openingDraft.revision !== preview?.revision;
   const accepted = openedId !== null && openedId !== id ? null : acceptedFor(preview, id);
   const resultId = closeTarget ?? (!data ? preview?.previousClosedShift?.id : undefined);
   const evidence = resultId === undefined || !handover.isSuccess ? null : closeEvidence(preview, resultId);
@@ -195,12 +205,22 @@ export function LiveShiftWorkspace({ actor }: { actor: ShiftActor }) {
         <Title order={3}>{t('open.action')}</Title>
         <Text>{t('live.previousCash')}: {money(preview.previousCountedCash)}</Text>
         <LiveHandover work={preview.pendingHandover} />
-        <AmountInput label={t('live.topUp')} value={topUp} onChange={setTopUp} disabled={busy} />
-        <Group><Button disabled={busy || openingCashAdjustment === null || openingCashAdjustment > 2_147_483_647}
-          onClick={() => {
-            const revision = preview.revision;
-            if (revision && openingCashAdjustment !== null) void run(() => open(revision, openingCashAdjustment));
-          }}>{t('open.action')}</Button></Group>
+        <AmountInput label={t('live.topUp')} value={topUp} disabled={busy}
+          onChange={amount => {
+            const revision = openingDraft?.revision ?? preview.revision;
+            if (revision) setOpeningDraft({ previousShiftId, revision, amount });
+          }} />
+        {openingReviewNeeded && <Alert role="status">{t('live.openReviewChanged')}</Alert>}
+        <Group>
+          {openingReviewNeeded && <Button variant="default" disabled={busy} onClick={() => {
+            if (preview.revision && openingDraft) setOpeningDraft({ ...openingDraft, revision: preview.revision });
+          }}>{t('live.openReviewConfirm')}</Button>}
+          <Button disabled={busy || openingReviewNeeded || openingCashAdjustment === null || openingCashAdjustment > 2_147_483_647}
+            onClick={() => {
+              const revision = openingDraft?.revision ?? preview.revision;
+              if (revision && !openingReviewNeeded && openingCashAdjustment !== null) void run(() => open(revision, openingCashAdjustment));
+            }}>{t('open.action')}</Button>
+        </Group>
       </Stack></Paper>}
     {!unavailable && data && <Paper withBorder p="md"><Stack>
       <Title order={3}>{t('close.title')} #{data.shift.id}</Title>

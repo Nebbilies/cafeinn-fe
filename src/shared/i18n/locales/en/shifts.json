@@ -130,6 +130,8 @@
     "shiftCloser": "Closed by",
     "shiftKeeper": "Shift keeper",
     "closeTargetUnknown": "The closing result for shift #{{id}} is unverified.",
+    "openReviewChanged": "Handover data changed. Review the updated handover before opening.",
+    "openReviewConfirm": "Confirm updated handover",
     "offlineWrite": "You are offline. Reconnect and confirm the action again.",
     "forbidden": "You do not have access to manage shifts.",
     "orderWork": "Collected {{collected}} ? Due {{remaining}} ? Preparation {{units}}",

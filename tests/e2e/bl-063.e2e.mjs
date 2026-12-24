@@ -145,10 +145,26 @@ try {
     const button = name => page.getByRole('button', { name, exact: true });
     const count = () => page.getByLabel('Counted cash');
     await button('Open shift').waitFor();
+    const openPosts = () => calls.filter(call => call.method === 'POST' && call.path === '/shifts/open');
+    const topUp = page.getByLabel('Opening cash adjustment');
+    await topUp.fill('25');
+    version = 2;
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByText('Handover data changed. Review the updated handover before opening.').waitFor();
+    assert.equal(await topUp.inputValue(), '25');
+    assert.equal(await button('Open shift').isDisabled(), true);
+    assert.equal(openPosts().length, 0);
+    await button('Confirm updated handover').click();
+    await context.setOffline(true);
+    await button('Open shift').click();
+    await page.getByText('You are offline. Reconnect and confirm the action again.').waitFor();
+    await context.setOffline(false);
+    assert.equal(openPosts().length, 0);
     loseOpen = true;
     await button('Open shift').click();
     await page.getByText('The backend reports an open shift.').waitFor();
-    assert.equal(calls.filter(call => call.path === '/shifts/open').length, 1);
+    assert.equal(openPosts().length, 1);
+    assert.deepEqual(openPosts()[0].body, { revision: revision(2), openingCashAdjustment: 25 });
     assert.equal(await page.getByText('Accepted handover', { exact: true }).count(), 0);
     acceptedId = 1;
     await page.reload();
@@ -156,7 +172,7 @@ try {
 
     await count().fill('0');
     await page.getByRole('checkbox', { name: 'I reviewed the handover' }).check();
-    version = 2;
+    version = 3;
     await button('Close shift').click();
     await button('Confirm updated close').waitFor();
     assert.equal(await count().inputValue(), '0');
@@ -197,10 +213,26 @@ try {
     await page.getByText('Closed by: Unknown', { exact: true }).waitFor();
     current = null;
     await page.reload();
+    await topUp.fill('75');
+    previous = { ...previous, shift: { ...previous.shift, id: 6 } };
+    version = 4;
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(() => [...document.querySelectorAll('input')].some(input => input.value === '0'));
+    assert.equal(await topUp.inputValue(), '0');
+    await topUp.fill('45');
+    await button('Open shift').click();
+    await page.getByText('Shift opened.', { exact: true }).waitFor();
+    assert.deepEqual(openPosts().at(-1).body, { revision: revision(4), openingCashAdjustment: 45 });
+    await page.getByRole('heading', { name: 'Close shift #7' }).waitFor();
+    current = null;
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await topUp.waitFor();
+    assert.equal(await topUp.inputValue(), '0');
 
     raceOpen = true;
     await button('Open shift').click();
     await page.getByText('The backend reports an open shift.').waitFor();
+    assert.deepEqual(openPosts().at(-1).body, { revision: revision(4), openingCashAdjustment: 0 });
     await page.getByRole('heading', { name: 'Close shift #2' }).waitFor();
 
     for (const [mode, next, result] of [
@@ -228,7 +260,7 @@ try {
     }
     current = shift(5);
     await page.reload();
-    await count().fill('1');
+    await count().fill(String(version - 1));
     await page.getByRole('checkbox', { name: 'I reviewed the handover' }).check();
     await button('Close shift').click();
     await page.getByRole('heading', { name: 'Closed shift #5' }).waitFor();

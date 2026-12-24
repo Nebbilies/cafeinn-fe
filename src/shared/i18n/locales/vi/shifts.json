@@ -130,6 +130,8 @@
     "shiftCloser": "Ng??i ch?t ca",
     "shiftKeeper": "Ng??i gi? ca",
     "closeTargetUnknown": "Ch?a x?c minh ???c k?t qu? ch?t ca #{{id}}.",
+    "openReviewChanged": "Dữ liệu bàn giao đã thay đổi. Kiểm tra nội dung mới trước khi mở ca.",
+    "openReviewConfirm": "Xác nhận bàn giao đã cập nhật",
     "offlineWrite": "?ang ngo?i tuy?n. K?t n?i l?i v? ch? ??ng x?c nh?n thao t?c.",
     "forbidden": "B?n kh?ng c? quy?n qu?n l? ca.",
     "orderWork": "?? thu {{collected}} ? C?n thu {{remaining}} ? C?n ch? bi?n {{units}}",
