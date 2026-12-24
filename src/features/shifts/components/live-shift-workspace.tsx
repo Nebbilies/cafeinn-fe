@@ -16,6 +16,7 @@ import { shiftKeys } from '../shift-keys';
 import { amountOf, typedAmount } from '../shift-view';
 import { AmountInput } from './amount-input';
 import { LiveHandover } from './live-handover';
+import { DrawerMovementForm } from './drawer-movement-form';
 
 type Actor = { id: number; sessionGeneration: string; sessionId?: string; loginMarker?: string };
 type CloseAttempt = { id: number; input: CloseLiveShiftInput };
@@ -196,5 +197,7 @@ export function LiveShiftWorkspace({ actor }: { actor: Actor }) {
             input: { revision: data.revision, countedCash, explanation: explanation.trim() || undefined } }));
         }}>{t(requiresReview ? 'live.confirmUpdated' : 'live.closeAction')}</Button></Group>
     </Stack></Paper>}
+    {!forbidden && <DrawerMovementForm actor={actor} shiftId={unavailable ? undefined : id}
+      disabled={busy || !!closeAttempt} onRecorded={refresh} />}
   </Stack>;
 }
