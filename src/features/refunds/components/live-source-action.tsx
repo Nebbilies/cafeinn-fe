@@ -1,10 +1,11 @@
 ﻿'use client';
 
 import { Alert, Anchor, Button, Group, Modal, NumberInput, Stack, TextInput } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { sessionQuery } from '@/features/auth/api/auth.api';
 import { ApiError } from '@/shared/api/api-error';
 import { cancelLiveItem, createLiveAdjustment } from '../api/refunds-live.api';
 import { z } from 'zod';
@@ -16,9 +17,35 @@ type Action =
 
 const attemptSchema = z.object({ key: z.uuid(), amount: z.int().positive(), reason: z.string().min(1).max(255) });
 
+function operationKey(action: Action) {
+  return action.kind === 'item' ? `${action.orderId}:${action.itemId}`
+    : 'roomRentalId' in action.source ? `rental:${action.source.roomRentalId}` : `surcharge:${action.source.eventSurchargeId}`;
+}
+
+function savedAttempt(storageKey: string, raw: string | null) {
+  if (!raw) return null;
+  try {
+    const stored = attemptSchema.safeParse(JSON.parse(raw));
+    if (stored.success) return stored.data;
+  } catch { /* Legacy markers contain only a key. */ }
+  try {
+    const previous = attemptSchema.safeParse(JSON.parse(sessionStorage.getItem(storageKey) ?? 'null'));
+    return previous.success && previous.data.key === raw ? previous.data : null;
+  } catch { return null; }
+}
+
 export function LiveSourceAction({ action }: { action: Action }) {
+  const actor = useQuery(sessionQuery).data;
+  const permission = action.kind === 'adjustment' ? 'refunds.request' : 'sales.manage';
+  if (!actor?.permissions.includes(permission)) return null;
+  const source = operationKey(action);
+  const storageKey = `cafeinn.live-refund.${actor.sessionId ?? actor.loginMarker ?? actor.sessionGeneration}.${action.kind}.${source}`;
+  return <SourceAction key={`${actor.sessionGeneration}:${storageKey}`} action={action} storageKey={storageKey} permission={permission} />;
+}
+
+function SourceAction({ action, storageKey, permission }: { action: Action; storageKey: string; permission: string }) {
   const { t } = useTranslation('refunds');
-  const { actor, busy, run } = useLiveRefundWrite();
+  const { actor, busy, run, current } = useLiveRefundWrite();
   const client = useQueryClient();
   const [hasAttempt, setHasAttempt] = useState(false);
   const [open, setOpen] = useState(false);
@@ -26,97 +53,84 @@ export function LiveSourceAction({ action }: { action: Action }) {
   const [amount, setAmount] = useState<number | string>(1);
   const [outcome, setOutcome] = useState<'done' | 'unknown' | 'refused'>();
   const [requests, setRequests] = useState<number[]>([]);
-  const attempt = useRef<{ key: string; amount: number; reason: string } | null>(null);
   const actionName = action.kind === 'item' ? 'cancelItem' : 'newAdjustment';
-  const permission = action.kind === 'adjustment' ? 'refunds.request' : 'sales.manage';
-  if (!actor?.permissions.includes(permission)) return null;
   const max = action.kind === 'item' ? action.remaining : action.due;
-  const source = action.kind === 'adjustment'
-    ? 'roomRentalId' in action.source ? `rental:${action.source.roomRentalId}` : `surcharge:${action.source.eventSurchargeId}`
-    : `${action.orderId}:${action.itemId}`;
-  const storageKey = `cafeinn.live-refund.${actor.sessionId ?? actor.loginMarker ?? actor.sessionGeneration}.${action.kind}.${source}`;
+
+  function readMarker() {
+    try { return localStorage.getItem(storageKey); }
+    catch { return 'unavailable'; }
+  }
 
   function openAction() {
-    if (outcome === 'done' || outcome === 'refused') {
-      attempt.current = null;
-      setHasAttempt(false);
-      setOutcome(undefined);
-      setAmount(1);
-      setReason('');
-      setRequests([]);
-    }
-    try {
-      const stored = attemptSchema.safeParse(JSON.parse(sessionStorage.getItem(storageKey) ?? 'null'));
-      if (stored.success) {
-        attempt.current = stored.data;
-        setHasAttempt(true);
-        setAmount(stored.data.amount);
-        setReason(stored.data.reason);
-        setOutcome('unknown');
-      } else if (localStorage.getItem(storageKey)) setOutcome('unknown');
-    } catch { /* Dispatch also checks storage before writing. */ }
+    const raw = readMarker();
+    const stored = savedAttempt(storageKey, raw);
+    setHasAttempt(Boolean(stored));
+    setOutcome(raw ? 'unknown' : undefined);
+    setAmount(stored?.amount ?? 1);
+    setReason(stored?.reason ?? '');
+    setRequests([]);
     setOpen(true);
   }
 
   const allowed = typeof amount === 'number' && Number.isSafeInteger(amount) && amount > 0 && amount <= max && reason.trim() !== '';
   const frozen = outcome === 'unknown';
   async function submit() {
-    if (!actor || (!allowed && !attempt.current) || busy || outcome === 'done'
-      || (frozen && !attempt.current)) return;
-    const payload = attempt.current ?? { key: crypto.randomUUID(), amount: Number(amount), reason: reason.trim() };
-    attempt.current = payload;
-    setHasAttempt(true);
-    async function perform<T>(stillAllowed: () => boolean, write: () => Promise<T>) {
-      const dispatch = async () => {
-        if (!stillAllowed()) throw new Error('Session changed');
-        const previous = localStorage.getItem(storageKey);
-        if (previous && previous !== payload.key) throw new Error('A previous result must be verified');
-        sessionStorage.setItem(storageKey, JSON.stringify(payload));
-        localStorage.setItem(storageKey, payload.key);
-        try {
-          const result = await write();
-          return result;
-        } catch (error) {
-          if (error instanceof ApiError && error.status >= 400 && error.status < 500 && !previous) {
-            sessionStorage.removeItem(storageKey);
-            localStorage.removeItem(storageKey);
-          }
-          throw error;
-        }
-      };
-      return navigator.locks
-        ? navigator.locks.request(storageKey, { ifAvailable: true }, (lock) => {
-          if (!lock) throw new Error('Operation in progress');
-          return dispatch();
-        })
-        : dispatch();
-    }
+    if (!actor || busy || outcome === 'done' || (frozen ? !hasAttempt : !allowed)) return;
+    let dispatched = false;
     try {
-      if (action.kind === 'item') {
-        const result = await run(permission, (stillAllowed) => perform(stillAllowed, () => cancelLiveItem(action.orderId, action.itemId, payload.amount, payload.reason, payload.key)));
-        if (!result) return;
-        for (const request of result.refundRequests) {
-          client.setQueryData([...liveRefundKey(actor.sessionGeneration), 'cancellation', request.id], result);
+      const result = await run(permission, (stillAllowed) => {
+        async function dispatch() {
+          if (!stillAllowed()) return;
+          const raw = readMarker();
+          const previous = savedAttempt(storageKey, raw);
+          if (Boolean(raw) !== frozen || (raw && !previous)) {
+            setHasAttempt(Boolean(previous));
+            setOutcome('unknown');
+            return;
+          }
+          const payload = previous ?? { key: crypto.randomUUID(), amount: Number(amount), reason: reason.trim() };
+          const record = JSON.stringify(payload);
+          localStorage.setItem(storageKey, record);
+          dispatched = true;
+          setHasAttempt(true);
+          try {
+            const cancellation = action.kind === 'item'
+              ? await cancelLiveItem(action.orderId, action.itemId, payload.amount, payload.reason, payload.key)
+              : undefined;
+            if (action.kind === 'adjustment') await createLiveAdjustment(action.source, payload.amount, payload.reason, payload.key);
+            if (stillAllowed() && localStorage.getItem(storageKey) === record) localStorage.removeItem(storageKey);
+            return { cancellation };
+          } catch (error) {
+            if (!previous && stillAllowed() && error instanceof ApiError && error.status >= 400 && error.status < 500
+              && localStorage.getItem(storageKey) === record) localStorage.removeItem(storageKey);
+            throw error;
+          }
         }
-        setRequests(result.refundRequests.map((request) => request.id));
-      } else if (!await run(permission, (stillAllowed) => perform(stillAllowed, () => createLiveAdjustment(action.source, payload.amount, payload.reason, payload.key)))) return;
-      try {
-        sessionStorage.removeItem(storageKey);
-        localStorage.removeItem(storageKey);
-      } catch { /* Retain the recovery marker if storage is unavailable. */ }
-      setOutcome('done');
-    } catch (error) {
-      if (!frozen && error instanceof ApiError && error.status >= 400 && error.status < 500) {
-        attempt.current = null;
+        return navigator.locks
+          ? navigator.locks.request(storageKey, { ifAvailable: true }, (lock) => lock ? dispatch() : undefined)
+          : dispatch();
+      });
+      if (!result || !current(permission)) return;
+      if (result.cancellation) {
+        for (const request of result.cancellation.refundRequests) {
+          client.setQueryData([...liveRefundKey(actor.sessionGeneration), 'cancellation', request.id], result.cancellation);
+        }
+        setRequests(result.cancellation.refundRequests.map((request) => request.id));
+      }
       setHasAttempt(false);
-        setOutcome('refused');
-      } else setOutcome('unknown');
+      setOutcome('done');
+    } catch {
+      if (!current(permission)) return;
+      const raw = readMarker();
+      setHasAttempt(Boolean(savedAttempt(storageKey, raw)));
+      setOutcome(dispatched && raw ? 'unknown' : 'refused');
     }
   }
-  if (max < 1 && !open) return null;
+  const recoverable = Boolean(readMarker());
+  if (max < 1 && !recoverable && !open) return null;
   return <>
-    <Button variant="subtle" color={action.kind === 'adjustment' ? undefined : 'red'} disabled={max < 1}
-      onClick={openAction}>{t(`live.${actionName}`)}{action.kind === 'adjustment' ? ` · ${action.label}` : ''}</Button>
+    <Button variant="subtle" color={action.kind === 'adjustment' ? undefined : 'red'} disabled={max < 1 && !recoverable}
+      onClick={openAction}>{t(recoverable ? 'live.retrySame' : `live.${actionName}`)}{action.kind === 'adjustment' ? ` · ${action.label}` : ''}</Button>
     <Modal opened={open} onClose={() => { if (!busy) setOpen(false); }} title={t(`live.${actionName}`)} closeOnClickOutside={!busy}>
       <Stack>
         {outcome && <Alert>{t(`live.${outcome}`)}</Alert>}

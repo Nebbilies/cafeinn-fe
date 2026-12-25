@@ -5,6 +5,7 @@ import { isCurrentSession } from '../../auth/api/session-scope';
 import { orderKeys, preparationKeys } from '../../orders';
 import { roomRentalKeys } from '../../room-bookings';
 import { shiftKeys } from '../../shifts';
+import { runScopedRefundWrite } from '../refund-write-session';
 import { livePaymentKeys } from '../../payments/api/payments-live.queries';
 
 export const liveRefundKey = (generation: string) => ['refunds-live', generation] as const;
@@ -20,25 +21,23 @@ export function useLiveRefundWrite() {
     if (!actor || !current(permission) || guard.current) return;
     guard.current = true;
     setBusy(true);
-    let dispatched = false;
     try {
       const identity = await readStaffIdentity(new AbortController().signal);
       if (!current(permission) || identity.id !== actor.id || identity.sessionId !== actor.sessionId
         || !identity.permissions.includes(permission)) return;
-      dispatched = true;
-      const result = await operation(() => current(permission));
-      if (current(permission)) return result;
-    } finally {
-      if (dispatched && current(permission)) {
-        const generation = actor.sessionGeneration;
-        await Promise.all([
+      const generation = actor.sessionGeneration;
+      const result = await runScopedRefundWrite(() => current(permission), operation, () =>
+        Promise.allSettled([
           liveRefundKey(generation), ['charge-adjustments-live', generation], livePaymentKeys.session(generation),
           orderKeys.all, preparationKeys.all, roomRentalKeys.all, shiftKeys.live(generation),
-        ].map((queryKey) => client.invalidateQueries({ queryKey })));
-      }
+        ].map((queryKey) => client.invalidateQueries({ queryKey }))));
+      return current(permission) ? result : undefined;
+    } catch (error) {
+      if (current(permission)) throw error;
+    } finally {
       guard.current = false;
       setBusy(false);
     }
   }
-  return { actor, busy, run };
+  return { actor, busy, run, current };
 }

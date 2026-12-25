@@ -386,13 +386,13 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
             {liveReceiptsEnabled && receiptTarget && <Button variant="default"
               onClick={openReceipt}>{t('receipt.view')}</Button>}
             {entry.receipt && (!liveReceiptsEnabled || !receiptTarget) && <Alert color="info">{t('live.receiptUnavailable')}</Alert>}
-            {liveRefundsEnabled && data?.status === 'OPEN' && <>
-              {data.sources.eventSurcharges.filter((line) => line.dueAmount > 0).map((line) => <LiveSourceAction
-                key={`surcharge:${line.eventSurchargeId}`} action={{ kind: 'adjustment', due: line.dueAmount,
+            {liveRefundsEnabled && data && <>
+              {data.sources.eventSurcharges.map((line) => <LiveSourceAction
+                key={`surcharge:${line.eventSurchargeId}`} action={{ kind: 'adjustment', due: data.status === 'OPEN' ? line.dueAmount : 0,
                   label: t('live.surcharge'), source: { eventSurchargeId: line.eventSurchargeId } }} />)}
-              {data.sources.roomRentals.filter((line) => line.dueAmount > 0 && (entry.from !== 'rental' || line.roomRentalId === entry.rentalId))
+              {data.sources.roomRentals.filter((line) => entry.from !== 'rental' || line.roomRentalId === entry.rentalId)
                 .map((line) => <LiveSourceAction key={`rental:${line.roomRentalId}`}
-                  action={{ kind: 'adjustment', due: line.dueAmount, label: t('live.room'), source: { roomRentalId: line.roomRentalId } }} />)}
+                  action={{ kind: 'adjustment', due: data.status === 'OPEN' ? line.dueAmount : 0, label: t('live.room'), source: { roomRentalId: line.roomRentalId } }} />)}
             </>}
             {data?.status === 'CANCELLED' && <Text>{t('collect.cancelledOrder')}</Text>}
             {needsReconciliation && <Alert color="warning">{t('live.reconciliation')}</Alert>}

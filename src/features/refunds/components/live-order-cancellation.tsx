@@ -6,18 +6,29 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { ApiError } from '@/shared/api/api-error';
-import { sessionQuery } from '../../auth/api/auth.api';
-import { readLiveOrder } from '../../orders';
+import { sessionQuery } from '@/features/auth/api/auth.api';
+import { readLiveOrder } from '@/features/orders';
 import { cancelLiveOrder } from '../api/refunds-live.api';
 import { useLiveRefundWrite } from '../hooks/use-live-refund-write';
 
 const pendingSchema = z.object({ orderId: z.int().positive(), token: z.uuid() });
 type Pending = z.infer<typeof pendingSchema>;
+type SelectedPending = Pending & { storageKey: string };
 const permission = 'sales.manage';
 
 function readPending(key: string): Pending | null {
   const parsed = pendingSchema.safeParse(JSON.parse(localStorage.getItem(key) ?? 'null'));
   return parsed.success ? parsed.data : null;
+}
+
+function listPending(context: string): SelectedPending[] {
+  try {
+    return Object.keys(localStorage).filter((key) => key === context || key.startsWith(context + ':order:'))
+      .flatMap((storageKey) => {
+        const operation = readPending(storageKey);
+        return operation ? [{ ...operation, storageKey }] : [];
+      });
+  } catch { return []; }
 }
 
 function withCancellationLock<T>(key: string, operation: () => Promise<T>) {
@@ -31,31 +42,30 @@ export function LiveOrderCancellation({ orderId, contextKey }: { orderId: number
   if (!actor?.permissions.includes(permission)) return null;
   const scope = actor.sessionId ?? actor.loginMarker ?? actor.sessionGeneration;
   return <Cancellation key={`${actor.sessionGeneration}:${contextKey}`} orderId={orderId}
-    storageKey={`cafeinn.live-order-cancel.${actor.id}.${scope}.${contextKey}`} />;
+    contextStorage={`cafeinn.live-order-cancel.${actor.id}.${scope}.${contextKey}`} />;
 }
 
-function Cancellation({ orderId, storageKey }: { orderId: number | null; storageKey: string }) {
+function Cancellation({ orderId, contextStorage }: { orderId: number | null; contextStorage: string }) {
   const { t } = useTranslation('refunds');
-  const { busy, run } = useLiveRefundWrite();
-  const [pending, setPending] = useState(() => {
-    try { return readPending(storageKey); } catch { return null; }
-  });
+  const { busy, run, current } = useLiveRefundWrite();
+  const [pending, setPending] = useState<SelectedPending | null>(null);
+  const recoveries = listPending(contextStorage);
   const [target, setTarget] = useState<number>();
   const [reason, setReason] = useState('');
   const [notice, setNotice] = useState<string>();
   const [blocked, setBlocked] = useState(false);
   const guard = useRef(false);
 
-  function clear(operation: Pending) {
-    if (readPending(storageKey)?.token === operation.token) localStorage.removeItem(storageKey);
+  function clear(operation: SelectedPending) {
+    if (readPending(operation.storageKey)?.token === operation.token) localStorage.removeItem(operation.storageKey);
   }
 
-  async function check(operation: Pending) {
+  async function check(operation: SelectedPending) {
     setNotice('live.cancelUnconfirmed');
     try {
-      const result = await run(permission, (stillAllowed) => withCancellationLock(storageKey, async () => {
+      const result = await run(permission, (stillAllowed) => withCancellationLock(operation.storageKey, async () => {
         const order = await readLiveOrder(operation.orderId);
-        if (!stillAllowed() || order.id !== operation.orderId || readPending(storageKey)?.token !== operation.token) return;
+        if (!stillAllowed() || order.id !== operation.orderId || readPending(operation.storageKey)?.token !== operation.token) return;
         if (order.status === 'CANCELLED') {
           clear(operation);
           return 'cancelled';
@@ -67,16 +77,16 @@ function Cancellation({ orderId, storageKey }: { orderId: number | null; storage
         clear(operation);
         return 'cancelOpen';
       }));
-      if (!result) return;
+      if (!result || !current(permission)) return;
       setNotice(`live.${result}`);
       setBlocked(result !== 'cancelOpen');
       if (result === 'cancelOpen' || result === 'cancelled') setPending(null);
     } catch { /* Keep the same pending record for the next read. */ }
   }
 
-  function open() {
+  function open(selected?: SelectedPending) {
     try {
-      const operation = readPending(storageKey);
+      const operation = selected ?? listPending(contextStorage).find((entry) => entry.orderId === orderId) ?? null;
       setPending(operation);
       setTarget(operation?.orderId ?? orderId ?? undefined);
       setReason('');
@@ -94,15 +104,16 @@ function Cancellation({ orderId, storageKey }: { orderId: number | null; storage
     const selectedOrderId = target;
     if (!selectedOrderId || selectedOrderId !== orderId || !reason.trim() || pending || blocked || busy || guard.current) return;
     guard.current = true;
-    const operation: Pending = { orderId: selectedOrderId, token: crypto.randomUUID() };
-    let dispatched: Pending | undefined;
+    const storageKey = `${contextStorage}:order:${selectedOrderId}`;
+    const operation: SelectedPending = { orderId: selectedOrderId, token: crypto.randomUUID(), storageKey };
+    let dispatched: SelectedPending | undefined;
     try {
       const result = await run(permission, (stillAllowed) => {
         async function write() {
           if (!stillAllowed()) return;
-          const existing = readPending(storageKey);
+          const existing = listPending(contextStorage).find((entry) => entry.orderId === selectedOrderId);
           if (existing) return { existing };
-          localStorage.setItem(storageKey, JSON.stringify(operation));
+          localStorage.setItem(storageKey, JSON.stringify({ orderId: operation.orderId, token: operation.token }));
           dispatched = operation;
           try {
             await cancelLiveOrder(operation.orderId, reason.trim());
@@ -115,6 +126,7 @@ function Cancellation({ orderId, storageKey }: { orderId: number | null; storage
         }
         return withCancellationLock(storageKey, write);
       });
+      if (!current(permission)) return;
       if (result?.existing) {
         setTarget(result.existing.orderId);
         setPending(result.existing);
@@ -124,6 +136,7 @@ function Cancellation({ orderId, storageKey }: { orderId: number | null; storage
         setNotice('live.cancelled');
       }
     } catch (error) {
+      if (!current(permission)) return;
       if (dispatched && !(error instanceof ApiError && error.status >= 400 && error.status < 500)) {
         setPending(dispatched);
         await check(dispatched);
@@ -136,9 +149,11 @@ function Cancellation({ orderId, storageKey }: { orderId: number | null; storage
     }
   }
 
-  if (orderId === null && !pending && target === undefined) return null;
+  if (orderId === null && recoveries.length === 0 && target === undefined) return null;
   return <>
-    {(orderId !== null || pending) && <Button variant="subtle" color="red" onClick={open}>{t('live.cancelOrder')}</Button>}
+    {orderId !== null && <Button variant="subtle" color="red" onClick={() => open()}>{t('live.cancelOrder')}</Button>}
+    {recoveries.filter((entry) => entry.orderId !== orderId).map((entry) =>
+      <Button key={entry.storageKey} variant="subtle" onClick={() => open(entry)}>{t('live.checkOrder')} #{entry.orderId}</Button>)}
     <Modal opened={target !== undefined} onClose={() => { if (!busy) setTarget(undefined); }}
       title={`${t('live.cancelOrder')} #${target ?? ''}`} closeOnClickOutside={!busy} closeOnEscape={!busy}>
       <Stack>

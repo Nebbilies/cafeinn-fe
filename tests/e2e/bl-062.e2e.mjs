@@ -43,18 +43,37 @@ try {
     const calls = [];
     let cancelled = false;
     let cancelPosts = 0;
+    let rejectIdentity = false;
     let orderReadAvailable = false;
     const order = (id = 30) => ({
-      id, code: `QA${id}`, serviceType: 'TAKEAWAY',
-      status: cancelPosts && cancellationMode === 'committed' && id === 30 ? 'CANCELLED' : 'OPEN',
-      diningTableId: null, roomRentalId: null, createdInShiftId: 1, createdAt: time, updatedAt: time,
+      id, code: `QA${id}`, serviceType: cancellationMode === 'next-order' ? 'DINE_IN' : 'TAKEAWAY',
+      status: cancelPosts && id === 30
+        ? cancellationMode === 'committed' ? 'CANCELLED' : cancellationMode === 'next-order' ? 'PAID' : 'OPEN' : 'OPEN',
+      diningTableId: cancellationMode === 'next-order' ? 5 : null, roomRentalId: null, createdInShiftId: 1, createdAt: time, updatedAt: time,
       itemsAmount: 0, surchargeAmount: 0, roomCharge: 0, totalAmount: 0, paidAmount: cancelPosts && cancellationMode === 'blocked' ? 100 : 0, refundedAmount: 0,
       dueAmount: 0, surcharges: [], roomCharges: [], items: [],
     });
     let cancellationBody;
+    let deferPreparation = false;
+    let releasePreparation;
+    const preparationGate = new Promise((resolve) => { releasePreparation = resolve; });
+    let staged = false;
+    let executionBody;
+    const bankRow = (id, linked, returnedItems = [{ orderItemId: 4, quantity: 1 }]) => ({
+      ...row, id, returnedItems, refundTransactionId: linked,
+      originalCollection: { ...row.originalCollection, method: 'BANK_TRANSFER' },
+    });
+    const bankResult = (request, status, replayed = false) => ({
+      ...request, status: status === 'SUCCEEDED' ? 'COMPLETED' : 'APPROVED', replayed,
+      refundTransaction: { id: request.refundTransactionId, receivedInShiftId: 3, kind: 'REFUND',
+        method: 'BANK_TRANSFER', amount: request.amount, status, cashTendered: null,
+        bankReference: status === 'SUCCEEDED' ? 'DEMO-REF' : null, transferContent: null,
+        targetOrderId: 3, reconciliationNote: null, createdAt: time, updatedAt: time },
+    });
+    let reconciled = false;
     const prep = () => ({
       orderId: 3, code: 'QA3', serviceType: 'TAKEAWAY', status: 'OPEN', location: null,
-      pendingUnits: cancelled ? 1 : 2, preparedUnits: 0, oldestPendingAt: time, deadlineAt: null,
+      pendingUnits: cancelled ? 0 : 1, preparedUnits: 0, oldestPendingAt: time, deadlineAt: null,
     });
     let adjustment = { id: 21, source: 'ROOM_RENTAL', roomRentalId: 31, eventSurchargeId: null,
       orderId: 3, orderCode: 'QA3', status: 'PENDING_APPROVAL', amount: 30_000, collectedAmount: 0,
@@ -62,10 +81,18 @@ try {
       reviewerId: null, reviewerName: null, approvalBasis: null, reviewedAt: null, createdAt: time, updatedAt: time };
     await context.route('**/api/v1/**', async (route) => {
       const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
+      if (path === '/auth/session' && rejectIdentity) {
+        rejectIdentity = false;
+        return route.fulfill({ status: 503, json: { error: { code: 'HTTP_ERROR' } } });
+      }
       if (path === '/auth/session') return route.fulfill({ json: {
         id: 1, sessionId: 'd7cba15a-a1ef-4655-8e9d-4b33b118bcff', fullName: 'Demo cashier', roles: ['CASHIER'], permissions,
       } });
       calls.push([path, route.request().method()]);
+      if (path === '/orders/open') return route.fulfill({ json: { order: order(cancelPosts ? 31 : 30) } });
+      if (path === '/orders/31/cancel') {
+        return route.fulfill({ json: { orderId: 31, status: 'CANCELLED', reason: 'Cancel current order', cancelledAt: time } });
+      }
       if (path === '/orders/30/cancel') {
         assert.deepEqual(route.request().postDataJSON(), { reason: 'Customer changed their mind' });
         cancelPosts++;
@@ -84,28 +111,52 @@ try {
       if (path === '/preparation-queue') return route.fulfill({ json: {
         ...pageOf([prep()]), counts: { pending: 1, prepared: 0 }, serverTime: time,
       } });
-      if (path === '/preparation-queue/3') return route.fulfill({ json: {
+      if (path === '/preparation-queue/3') {
+        if (deferPreparation) await preparationGate;
+        return route.fulfill({ json: {
         ...prep(), createdAt: time, serverTime: time, waitThresholdMinutes: 15, items: [{
-          id: 4, menuItem: { id: 5, name: 'Demo item' }, quantity: 2, preparedQuantity: 0,
-          cancelledQuantity: cancelled ? 1 : 0, remainingQuantity: cancelled ? 1 : 2,
-          minQuantity: cancelled ? 1 : 0, unitPrice: 12_000, amount: cancelled ? 12_000 : 24_000,
-          status: 'PENDING', notes: null, createdAt: time,
+          id: 4, menuItem: { id: 5, name: 'Demo item' }, quantity: 1, preparedQuantity: 0,
+          cancelledQuantity: cancelled ? 1 : 0, remainingQuantity: cancelled ? 0 : 1,
+          minQuantity: cancelled ? 1 : 0, unitPrice: 12_000, amount: cancelled ? 0 : 12_000,
+          status: cancelled ? 'CANCELLED' : 'PENDING', notes: null, createdAt: time,
         }],
-      } });
+        } });
+      }
       if (path === '/orders/3/items/4/cancellations') {
         const body = route.request().postDataJSON();
-        if (!cancelled) { cancelled = true; cancellationBody = body; return route.abort(); }
+        if (!cancelled) {
+          assert.equal(body.reason, 'Corrected reason');
+          cancelled = true;
+          cancellationBody = body;
+          return route.abort();
+        }
         assert.deepEqual(body, cancellationBody);
+        deferPreparation = true;
         return route.fulfill({ json: {
           cancellation: { id: 25, orderId: 3, orderItemId: 4, employeeId: 1, quantity: 1, reason: body.reason, createdAt: time },
-          item: { id: 4, orderId: 3, menuItemId: 5, quantity: 2, preparedQuantity: 0, cancelledQuantity: 1,
-            remainingQuantity: 1, unitPrice: 12_000, lineTotal: 12_000 },
+          item: { id: 4, orderId: 3, menuItemId: 5, quantity: 1, preparedQuantity: 0, cancelledQuantity: 1,
+            remainingQuantity: 0, unitPrice: 12_000, lineTotal: 0 },
           order: { orderId: 3, status: 'OPEN', itemsAmount: 12_000, surchargeAmount: 0, roomCharge: 0, totalAmount: 12_000,
             paidAmount: 0, refundedAmount: 0, dueAmount: 12_000 }, refundRequests: [], replayed: true,
         } });
       }
       if (path === '/refunds') return route.fulfill({ json: pageOf([row]) });
       if (path === '/refunds/18') return route.fulfill({ json: { ...row, id: 18, status: 'PENDING_APPROVAL', reviewer: null, approvedAt: null, approvalBasis: null } });
+      if (path === '/refunds/19') return route.fulfill({ json: reconciled
+        ? { ...bankRow(19, 29), status: 'COMPLETED' } : bankRow(19, 29) });
+      if (path === '/refunds/20') return route.fulfill({ json: bankRow(20, null) });
+      if (path === '/refunds/22') return route.fulfill({ json: bankRow(22, staged ? 32 : null, null) });
+      if (path === '/refunds/19/reconcile') {
+        assert.deepEqual(route.request().postDataJSON(), { outcome: 'SUCCEEDED', bankReference: 'DEMO-REF' });
+        reconciled = true;
+        return route.fulfill({ json: bankResult(bankRow(19, 29), 'SUCCEEDED') });
+      }
+      if (path === '/refunds/22/execute') {
+        const body = route.request().postDataJSON();
+        if (!staged) { staged = true; executionBody = body; return route.abort(); }
+        assert.deepEqual(body, executionBody);
+        return route.fulfill({ json: bankResult(bankRow(22, 32, null), 'PENDING', true) });
+      }
       if (path === '/refunds/17') return route.fulfill({ json: row });
       if (path === '/charge-adjustments') return route.fulfill({ json: pageOf([adjustment]) });
       if (path === '/charge-adjustments/21/approve') {
@@ -115,7 +166,7 @@ try {
       }
       return route.abort();
     });
-    try { await check(await context.newPage(), calls, () => { orderReadAvailable = true; }); } finally { await context.close(); }
+    try { await check(await context.newPage(), calls, () => { orderReadAvailable = true; }, () => { rejectIdentity = true; }); } finally { releasePreparation(); await context.close(); }
   };
   const path = '/portal/sales/refunds';
   if (fixture) {
@@ -167,20 +218,39 @@ try {
       assert.equal(await dialog.getByRole('button', { name: /^(Approve|Reject)$/ }).count(), 0);
     });
     if (process.env.NEXT_PUBLIC_LIVE_PREPARATION === 'true') {
-      await verify(['sales.manage', 'refunds.request'], async (page, calls) => {
+      await verify(['sales.manage', 'refunds.request'], async (page, calls, _, denyPreflight) => {
         await page.goto(origin + '/portal/preparation?order=3');
         await page.getByRole('button', { name: 'Cancel item quantity' }).click();
         const dialog = page.getByRole('dialog');
         await dialog.getByLabel('Reason or decision basis').fill('Wrong item');
+        denyPreflight();
+        await dialog.getByRole('button', { name: 'Cancel item quantity' }).click();
+        await dialog.getByText(/server refused the action/).waitFor();
+        assert.equal(calls.filter(([name]) => name.endsWith('/cancellations')).length, 0);
+        await dialog.getByLabel('Reason or decision basis').fill('Corrected reason');
         await dialog.getByRole('button', { name: 'Cancel item quantity' }).dblclick();
         await dialog.getByText(/result is unknown/).waitFor();
         assert.equal(calls.filter(([name]) => name.endsWith('/cancellations')).length, 1);
-        await dialog.getByRole('button', { name: 'Recover the same operation' }).click();
-        await dialog.getByText('Saved.', { exact: true }).waitFor();
-        if (process.env.BL062_SCREENSHOT_DIRECTORY) await page.screenshot({ path: join(process.env.BL062_SCREENSHOT_DIRECTORY, 'preparation-cancellation.png') });
+        const resumed = await page.context().newPage();
+        await resumed.goto(origin + '/portal/preparation?order=3');
+        await resumed.getByRole('button', { name: 'Recover the same operation' }).click();
+        const recovery = resumed.getByRole('dialog');
+        await recovery.getByRole('button', { name: 'Recover the same operation' }).click();
+        await recovery.getByText('Saved.', { exact: true }).waitFor();
+        if (process.env.BL062_SCREENSHOT_DIRECTORY) await resumed.screenshot({ path: join(process.env.BL062_SCREENSHOT_DIRECTORY, 'preparation-cancellation.png') });
         assert.equal(calls.filter(([name]) => name.endsWith('/cancellations')).length, 2);
       });
-      console.log('PASS preparation cancellation readback and same-key recovery after response loss');
+      await verify(['sales.manage'], async (page, calls) => {
+        await page.addInitScript(() => localStorage.setItem(
+          'cafeinn.live-refund.d7cba15a-a1ef-4655-8e9d-4b33b118bcff.item.3:4', 'legacy-key-without-payload'));
+        await page.goto(origin + '/portal/preparation?order=3');
+        await page.getByRole('button', { name: 'Recover the same operation' }).click();
+        const legacy = page.getByRole('dialog');
+        await legacy.getByText(/result is unknown/).waitFor();
+        assert.equal(await legacy.getByRole('button', { name: 'Recover the same operation' }).isDisabled(), true);
+        assert.equal(calls.filter(([name, method]) => name.endsWith('/cancellations') && method === 'POST').length, 0);
+      });
+      console.log('PASS preflight, last-unit cross-tab replay, pending refresh and legacy marker gate');
     }
     if (process.env.NEXT_PUBLIC_LIVE_ORDERS === 'true') {
       for (const mode of ['committed', 'still-open', 'blocked', 'read-fails']) {
@@ -213,7 +283,7 @@ try {
             await openCancel();
             await page.getByRole('heading', { name: 'Cancel order #31' }).waitFor();
             await page.goto(url);
-            await openCancel();
+            await page.getByRole('button', { name: 'Check order status #30' }).click();
             await check.and(page.locator(':enabled')).waitFor();
             await dialog.getByText(/Cancellation unconfirmed/).waitFor();
             assert.equal(await dialog.getByRole('button', { name: 'Cancel order', exact: true }).count(), 0);
@@ -227,6 +297,27 @@ try {
           assert.equal(posts(), 1);
         }, mode);
       }
+      await verify(['sales.manage'], async (page, calls) => {
+        await page.goto(origin + '/portal/sales?table=5');
+        const cancel = page.getByRole('button', { name: 'Cancel order', exact: true });
+        const dialog = page.getByRole('dialog');
+        await cancel.click();
+        await dialog.getByLabel('Reason or decision basis').fill('Customer changed their mind');
+        await dialog.getByRole('button', { name: 'Cancel order', exact: true }).click();
+        await dialog.getByText('This order has a confirmed collection.').waitFor();
+        await page.keyboard.press('Escape');
+        const prior = page.getByRole('button', { name: 'Check order status #30' });
+        await prior.click();
+        await dialog.getByText('This order has a confirmed collection.').waitFor();
+        await page.keyboard.press('Escape');
+        await cancel.click();
+        await page.getByRole('heading', { name: 'Cancel order #31' }).waitFor();
+        await dialog.getByLabel('Reason or decision basis').fill('Cancel current order');
+        await dialog.getByRole('button', { name: 'Cancel order', exact: true }).click();
+        await dialog.getByText('Order is cancelled.').waitFor();
+        assert.deepEqual(calls.filter(([path, method]) => path.endsWith('/cancel') && method === 'POST').map(([path]) => path),
+          ['/orders/30/cancel', '/orders/31/cancel']);
+      }, 'next-order');
       console.log('PASS whole-order cancellation readback after lost response, eligible reopen and failed-read recovery');
     }
     console.log('PASS live refund list/detail, standalone access, fixture isolation and closed cash gate');
