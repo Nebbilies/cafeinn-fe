@@ -20,6 +20,8 @@ const instant = '2026-12-23T03:00:00.000Z';
 const orderId = 943;
 const qrId = 171;
 const rentalId = 41;
+const rentalQrId = 512;
+const itemsOnlyQrId = 513;
 const shiftA = 4;
 const shiftB = 5;
 
@@ -31,7 +33,7 @@ function assertPayload(image) {
 
 let server;
 let browser;
-try {
+run: try {
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const port = probe.address().port;
@@ -52,6 +54,18 @@ try {
   await context.addCookies([{ name: 'cafeinn-locale', value: 'en', url: origin }]);
 
   const expiresAt = new Date(Date.now() + 300_000).toISOString();
+  const deliveryStub = process.env.BL061_TEST_DELIVERY === 'true';
+  let rejectDeliveryIdentity = false;
+  let finishPrint;
+  const printResponse = new Promise((resolve) => { finishPrint = resolve; });
+  let printRequests = 0;
+  let emailRequests = 0;
+  const receiptDemo = process.env.NEXT_PUBLIC_LIVE_RECEIPTS === 'true';
+  let issuedReceipt = false;
+  let issueCount = 0;
+  let receiptReads = 0;
+  const qrReceiptWrites = [];
+  let deliveryCount = 0;
   let qrState = null;
   let zeroDue = false;
   let changeAllocation = false;
@@ -108,14 +122,72 @@ try {
       },
     };
   };
+  const stubReceipt = (id = qrId) => {
+    const amount = id === 502 || id === 511 ? 5_000 : 10_000;
+    const source = { orderId, orderCode: 'QA943', allocatedAmount: amount };
+    const cash = id === 201;
+    const surcharge = id === 502;
+    const room = id === 511 || id === rentalQrId;
+    return {
+      receiptId: id === qrId ? 70 : id, transactionId: id, transactionCode: `QA-${id}`, issuedAt: instant,
+      transactionCreatedAt: instant, documentLabel: 'Internal receipt', isLegalInvoice: false,
+      disclaimer: 'Internal use', copyKind: 'ORIGINAL', isCopy: false, currency: 'VND',
+      payment: { method: cash ? 'CASH' : 'BANK_TRANSFER', cashTendered: cash ? amount : null,
+        change: cash ? 0 : null, transferContent: cash ? null : 'CAFEINN416', bankReference: null },
+      groups: {
+        items: room || surcharge ? [] : [{ ...source, lines: [] }],
+        roomCharges: room ? [{ ...source, roomRentalId: rentalId, roomId: 2, roomCode: 'P02', roomName: 'Study room 41',
+          checkedInAt: instant, checkedOutAt: '2026-12-23T04:00:00.000Z', amount }] : [],
+        surcharges: surcharge ? [{ ...source, eventSurchargeId: 8, checkInId: 9, unitPrice: 10_000, amount }] : [],
+        discounts: [],
+      },
+      totals: { itemsAmount: room || surcharge ? 0 : amount, surchargesAmount: surcharge ? amount : 0,
+        roomChargesAmount: room ? amount : 0, discountAmount: 0, transactionAmount: amount },
+    };
+  };
   await context.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/api/v1', '');
     const send = (json, status = 200) => route.fulfill({ json, status });
+    if (path === '/auth/session' && rejectDeliveryIdentity) {
+      rejectDeliveryIdentity = false;
+      return send({ error: { code: 'HTTP_ERROR' } }, 503);
+    }
     if (path === '/auth/session') return send({
       id: 99, sessionId: '35b2591c-6325-4c42-b5f3-8bd2b85c437e', fullName: 'Payment QA',
       roles: ['CASHIER'], permissions: ['sales.manage', 'rooms.manage', 'refunds.approve', 'audit.read'],
     });
+    if (receiptDemo && path === `/payments/${qrId}/receipt`) {
+      if (route.request().method() === 'POST') {
+        issueCount++;
+        issuedReceipt = true;
+        return route.abort();
+      }
+      receiptReads++;
+      if (!issuedReceipt) return send({ error: { code: 'RECEIPT_NOT_FOUND' } }, 404);
+      return send(stubReceipt());
+    }
+    const matchingReceipt = /^\/payments\/(201|502|511)\/receipt$/.exec(path);
+    if (receiptDemo && matchingReceipt && route.request().method() === 'GET') return send(stubReceipt(Number(matchingReceipt[1])));
+    if (receiptDemo && [rentalQrId, itemsOnlyQrId].some((id) => path === `/payments/${id}/receipt`)) {
+      const id = Number(path.split('/')[2]);
+      if (route.request().method() === 'POST') {
+        qrReceiptWrites.push(id);
+        return send(stubReceipt(id), 201);
+      }
+      if (qrReceiptWrites.includes(id)) return send(stubReceipt(id));
+      return send({ error: { code: 'RECEIPT_NOT_FOUND' } }, 404);
+    }
+    if (path.endsWith('/receipt/deliver') || path.endsWith('/receipt/reprint')) {
+      deliveryCount++;
+      if (!deliveryStub || path !== `/payments/${qrId}/receipt/deliver`) return route.abort();
+      const body = route.request().postDataJSON();
+      if (body.channel === 'EMAIL') { emailRequests++; return route.abort(); }
+      printRequests++;
+      await printResponse;
+      return send({ receiptId: 70, transactionId: qrId, channel: 'PRINT', status: 'READY_TO_PRINT',
+        recipient: null, deliveredAt: instant, retryable: false, receipt: stubReceipt() });
+    }
     if (path === '/shifts/current') {
       if (shift === null) return send({ error: { code: 'SHIFT_NOT_OPEN' } }, 409);
       if (shift === 'offline') return send({ error: { code: 'INTERNAL_ERROR' } }, 503);
@@ -127,6 +199,11 @@ try {
         return send({ error: { code: 'INTERNAL_ERROR' } }, 500);
       }
       const id = url.searchParams.get('transactionId');
+      if (receiptDemo && [String(rentalQrId), String(itemsOnlyQrId)].includes(id)) {
+        assert.equal(url.searchParams.get('includeReceiptEvidence'), 'true');
+        return send({ ...order(), qrIntent: { ...intent(), transactionId: Number(id), status: 'SUCCEEDED',
+          confirmedRentalIds: id === String(rentalQrId) ? [rentalId] : [] }, reconciliationTransactions: [] });
+      }
       return send({ ...order(), qrIntent: qrState && (id === String(qrId) || (!id && qrState === 'PENDING')) ? intent() : null,
         reconciliationTransactions: reconciliation.map(({ transactionId, method, amount }) => ({ transactionId, method, amount })) });
     }
@@ -176,7 +253,10 @@ try {
       if (failApply) { failApply = false; return route.abort(); }
       reconciliation = reconciliation.filter((candidate) => candidate !== item);
       return send({ ...item, status: 'SUCCEEDED', receivedInShiftId: shiftB, reconciliationNote: body.reconciliationNote,
-        allocations: [{ id: 1, amount: item.amount, orderId, eventSurchargeId: null, roomRentalId: null }], fullyPaidOrderIds: [] });
+        allocations: body.allocations.map((line, index) => ({
+          id: index + 1, amount: line.amount, orderId: line.orderId ?? null, eventSurchargeId: line.eventSurchargeId ?? null,
+          roomRentalId: line.roomRentalId ?? null,
+        })), fullyPaidOrderIds: [] });
     }
     if (path === `/room-rentals/${rentalId}`) return send(rental());
     if (path === `/room-rentals/${rentalId}/checkout-preview`) return send({
@@ -188,6 +268,10 @@ try {
       items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
     });
     return send({ error: { code: 'ORDER_NOT_FOUND' } }, 404);
+  });
+  if (deliveryStub) await context.addInitScript(() => {
+    window.receiptPrintPrompts = 0;
+    window.print = () => { window.receiptPrintPrompts++; };
   });
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
@@ -263,6 +347,67 @@ try {
   await button('Refresh status').click();
   await page.getByText(/Transfer #171 confirmed/).waitFor();
   await code(display).waitFor({ state: 'hidden' });
+  if (receiptDemo) {
+    const receiptButton = page.getByRole('button', { name: /view receipt/i });
+    await receiptButton.click();
+    await page.getByRole('button', { name: 'Issue receipt' }).click();
+    await page.getByText(/QA-171/).waitFor();
+    await page.keyboard.press('Escape');
+    const beforeReopen = receiptReads;
+    const reopened = page.waitForResponse((response) => response.request().method() === 'GET'
+      && new URL(response.url()).pathname.endsWith(`/payments/${qrId}/receipt`));
+    await receiptButton.click();
+    await reopened;
+    assert.equal(receiptReads, beforeReopen + 1);
+    await page.getByText(/QA-171/).waitFor();
+    await page.getByRole('dialog').getByText('Internal use', { exact: true }).waitFor();
+    assert.equal(issueCount, 1);
+    assert.ok(receiptReads >= 2);
+    assert.equal(deliveryCount, 0);
+    if (deliveryStub) {
+      const modal = page.getByRole('dialog');
+      const verifyDelivery = modal.getByRole('checkbox', { name: 'I verified delivery history and any original claim' });
+      const print = modal.getByRole('button', { name: 'Print receipt' });
+      await verifyDelivery.check();
+      rejectDeliveryIdentity = true;
+      await print.click();
+      await modal.getByText(/Something went wrong/).waitFor();
+      assert.equal(deliveryCount, 0);
+      await verifyDelivery.check();
+      await Promise.all([
+        page.waitForRequest((request) => request.url().endsWith('/receipt/deliver')),
+        print.click(),
+      ]);
+      await page.keyboard.press('Escape');
+      assert.equal(await modal.isVisible(), true);
+      assert.equal(await modal.locator('button.mantine-Modal-close').count(), 0);
+      finishPrint();
+      const openPrint = modal.getByRole('button', { name: 'Open print dialog' });
+      await openPrint.waitFor();
+      assert.equal(await page.getByText('Internal use', { exact: true }).count(), 2);
+      await openPrint.click();
+      assert.equal(await page.evaluate(() => window.receiptPrintPrompts), 1);
+      assert.equal(printRequests, 1);
+      const email = modal.getByLabel('Customer email');
+      assert.equal(await email.getAttribute('maxlength'), '100');
+      await email.fill('qa@example.test');
+      await verifyDelivery.check();
+      await modal.getByRole('button', { name: 'Send', exact: true }).click();
+      await modal.getByText('Delivery unconfirmed', { exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+      await receiptButton.click();
+      await modal.getByText('Delivery unconfirmed', { exact: true }).waitFor();
+      await email.fill('qa@example.test');
+      await verifyDelivery.check();
+      assert.equal(await modal.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
+      assert.equal(emailRequests, 1);
+      assert.equal(deliveryCount, 2);
+      console.log('PASS stub-only delivery preflight, pending modal, print reuse and uncertain email reopen');
+      break run;
+    }
+    await page.keyboard.press('Escape');
+    console.log('PASS receipt issue response loss, GET readback and reopen with delivery disabled');
+  }
   reconciliation = [{ transactionId: 502, method: 'BANK_TRANSFER', amount: 10_000, bankReference: 'LATE-SECOND',
     transferContent: 'CAFEINN416', receivedInShiftId: shiftA, reconciliationNote: null, createdAt: instant, updatedAt: instant }];
   await button('Refresh status').click();
@@ -369,12 +514,80 @@ try {
   assert.equal(resolveBodies.length, 3);
   console.log('PASS existing-shift and null-shift reconciliation results show B');
 
+  if (receiptDemo) {
+    const receiptButton = page.getByRole('button', { name: 'View receipt', exact: true });
+    const readReceipt = (id) => page.waitForResponse((response) => response.request().method() === 'GET'
+      && new URL(response.url()).pathname.endsWith(`/payments/${id}/receipt`));
+    const reconciledRead = readReceipt(502);
+    await receiptButton.click();
+    assert.equal((await reconciledRead).status(), 200);
+    await page.getByRole('dialog').getByRole('heading', { name: 'QA-502' }).waitFor();
+    await page.getByRole('dialog').locator('dt').filter({ hasText: /surcharge/i }).waitFor();
+    await page.keyboard.press('Escape');
+    cashMode = 'paid';
+    await collect();
+    await page.getByText(/recorded in shift #5/).waitFor();
+    const cashRead = readReceipt(201);
+    await receiptButton.click();
+    assert.equal((await cashRead).status(), 200);
+    await page.getByRole('dialog').getByRole('heading', { name: 'QA-201' }).waitFor();
+    await page.getByRole('dialog').getByText('Cash', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    paid = false;
+    console.log('PASS surcharge-only reconciliation opens its own receipt and the next cash result replaces it');
+  }
   changeAllocation = false;
   await page.goto(origin + `/portal/study-room-bookings?rental=${rentalId}`);
   await button('Check out').click();
   await button('Confirm checkout').click();
+  if (receiptDemo) reconciliation = [{
+    transactionId: 511, method: 'BANK_TRANSFER', amount: 5000, bankReference: 'BANK-RENTAL',
+    transferContent: 'CAFEINN416', receivedInShiftId: shiftA, reconciliationNote: null, createdAt: instant, updatedAt: instant,
+  }];
   await button('Pay now').click();
   await page.waitForURL(/\/sales\/live-payment\?.*source=live/);
+  if (receiptDemo) {
+    await button('View reconciliation').click();
+    await page.getByText('Collection #511', { exact: true }).waitFor();
+    await button('Review collection').click();
+    await page.getByRole('textbox', { name: 'Reconciliation note' }).fill('Verified rental collection');
+    await button('Apply receipt').click();
+    const opened = page.waitForResponse((response) => response.request().method() === 'GET'
+      && new URL(response.url()).pathname.endsWith('/payments/511/receipt'));
+    await page.getByRole('button', { name: 'View receipt', exact: true }).click();
+    assert.equal((await opened).status(), 200);
+    await page.getByRole('dialog').getByRole('heading', { name: 'QA-511' }).waitFor();
+    await page.getByRole('dialog').getByText('Study room 41 (P02)', { exact: true }).waitFor();
+    assert.equal(resolveBodies.at(-1).allocations[0].roomRentalId, rentalId);
+    await page.keyboard.press('Escape');
+    console.log('PASS room-only reconciliation exposes the verified receipt in BH10');
+    const payment = page.url();
+    const rentalQrUrl = new URL(payment);
+    rentalQrUrl.searchParams.set('transactionId', String(rentalQrId));
+    await page.goto(rentalQrUrl.toString());
+    const viewReceipt = button('View receipt');
+    await viewReceipt.click();
+    const receipt = page.getByRole('dialog');
+    await receipt.getByRole('button', { name: 'Issue receipt' }).click();
+    await receipt.getByRole('heading', { name: `QA-${rentalQrId}` }).waitFor();
+    await receipt.getByText('Study room 41 (P02)', { exact: true }).waitFor();
+    await page.reload();
+    const savedReceipt = page.waitForResponse((response) => response.request().method() === 'GET'
+      && new URL(response.url()).pathname.endsWith(`/payments/${rentalQrId}/receipt`));
+    await viewReceipt.click();
+    assert.equal((await savedReceipt).status(), 200);
+    await receipt.getByRole('heading', { name: `QA-${rentalQrId}` }).waitFor();
+    assert.deepEqual(qrReceiptWrites, [rentalQrId]);
+
+    rentalQrUrl.searchParams.set('transactionId', String(itemsOnlyQrId));
+    await page.goto(rentalQrUrl.toString());
+    await page.getByText(/This collection did not include a charge for this rental/).waitFor();
+    assert.equal(await viewReceipt.count(), 0);
+    assert.deepEqual(qrReceiptWrites, [rentalQrId]);
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(payment);
+    console.log('PASS confirmed BH10 QR receipt issue, GET-only reload and zero receipt writes for an items-only QR');
+  }
   cashMode = 'paid';
   await collect();
   await page.getByText(/recorded in shift #5/).waitFor();

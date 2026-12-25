@@ -1,6 +1,9 @@
 'use client';
 
+import { LiveSourceAction } from '@/features/refunds';
+import { liveRefundsEnabled } from '@/shared/config/env';
 import { Anchor, Button, Group, Loader, Paper, Stack, Table, Text } from '@mantine/core';
+import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import { livePreparationEnabled } from '../../api/preparation.api';
 import { orderErrorKey } from '../../api/orders.queries';
@@ -83,7 +86,12 @@ function DetailBody({ order, receivedAt, busy, error, onPrepareLine, onPrepareAl
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {order.items.map((item) => <PreparationLine key={item.id} item={item} busy={busy} onPrepare={(line, quantity) => onPrepareLine(order, line, quantity)} />)}
+            {order.items.map((item) => <Fragment key={item.id}>
+              <PreparationLine item={item} busy={busy} onPrepare={(line, quantity) => onPrepareLine(order, line, quantity)} />
+              {livePreparationEnabled && liveRefundsEnabled && <Table.Tr><Table.Td colSpan={4}>
+                <LiveSourceAction action={{ kind: 'item', orderId: order.orderId, itemId: item.id, remaining: item.remainingQuantity }} />
+              </Table.Td></Table.Tr>}
+            </Fragment>)}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>

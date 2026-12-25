@@ -24,8 +24,8 @@ function readUncertainCases(key: string): number[] {
   }
 }
 
-export function LiveReconciliationQueue({ generation, writable, order, refresh, standalone = false, mayReadOrders = true }: {
-  generation: string; writable: boolean; order?: LivePaymentSources; refresh: () => void; standalone?: boolean; mayReadOrders?: boolean;
+export function LiveReconciliationQueue({ generation, writable, order, refresh, standalone = false, mayReadOrders = true, onConfirmed }: {
+  generation: string; writable: boolean; order?: LivePaymentSources; refresh: () => void; standalone?: boolean; mayReadOrders?: boolean; onConfirmed?: (transactionId: number, rentalIds: number[]) => void;
 }) {
   const { t } = useTranslation('payments');
   const money = useFormatMoney();
@@ -96,7 +96,11 @@ export function LiveReconciliationQueue({ generation, writable, order, refresh, 
       onCheck={() => checkUncertain(selected.transactionId)}
       onClose={() => setSelected(undefined)} onResult={(value) => {
         refresh();
-        if (value) { setOutcome(value); setSelected(undefined); }
+        if (value) {
+          setOutcome(value);
+          setSelected(undefined);
+          if (order && value.orderId === order.orderId) onConfirmed?.(value.id, value.rentalIds ?? []);
+        }
       }} />}
   </Stack>;
 }
