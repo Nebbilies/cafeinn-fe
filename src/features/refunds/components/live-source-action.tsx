@@ -47,7 +47,7 @@ function SourceAction({ action, storageKey, permission }: { action: Action; stor
   const { t } = useTranslation('refunds');
   const { actor, busy, run, current } = useLiveRefundWrite();
   const client = useQueryClient();
-  const [hasAttempt, setHasAttempt] = useState(false);
+  const [reviewedAttempt, setReviewedAttempt] = useState<{ marker: string; payload: z.infer<typeof attemptSchema> }>();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [amount, setAmount] = useState<number | string>(1);
@@ -61,13 +61,16 @@ function SourceAction({ action, storageKey, permission }: { action: Action; stor
     catch { return 'unavailable'; }
   }
 
-  function openAction() {
-    const raw = readMarker();
+  function displayRecovery(raw: string | null) {
     const stored = savedAttempt(storageKey, raw);
-    setHasAttempt(Boolean(stored));
+    setReviewedAttempt(raw && stored ? { marker: raw, payload: stored } : undefined);
     setOutcome(raw ? 'unknown' : undefined);
     setAmount(stored?.amount ?? 1);
     setReason(stored?.reason ?? '');
+  }
+
+  function openAction() {
+    displayRecovery(readMarker());
     setRequests([]);
     setOpen(true);
   }
@@ -75,24 +78,23 @@ function SourceAction({ action, storageKey, permission }: { action: Action; stor
   const allowed = typeof amount === 'number' && Number.isSafeInteger(amount) && amount > 0 && amount <= max && reason.trim() !== '';
   const frozen = outcome === 'unknown';
   async function submit() {
-    if (!actor || busy || outcome === 'done' || (frozen ? !hasAttempt : !allowed)) return;
-    let dispatched = false;
+    if (!actor || busy || outcome === 'done' || (frozen ? !reviewedAttempt : !allowed)) return;
     try {
       const result = await run(permission, (stillAllowed) => {
         async function dispatch() {
           if (!stillAllowed()) return;
           const raw = readMarker();
           const previous = savedAttempt(storageKey, raw);
-          if (Boolean(raw) !== frozen || (raw && !previous)) {
-            setHasAttempt(Boolean(previous));
-            setOutcome('unknown');
+          if (Boolean(raw) !== frozen || (raw && (!previous || raw !== reviewedAttempt?.marker
+            || previous.key !== reviewedAttempt.payload.key || previous.amount !== reviewedAttempt.payload.amount
+            || previous.reason !== reviewedAttempt.payload.reason))) {
+            displayRecovery(raw);
             return;
           }
           const payload = previous ?? { key: crypto.randomUUID(), amount: Number(amount), reason: reason.trim() };
           const record = JSON.stringify(payload);
           localStorage.setItem(storageKey, record);
-          dispatched = true;
-          setHasAttempt(true);
+          setReviewedAttempt({ marker: record, payload });
           try {
             const cancellation = action.kind === 'item'
               ? await cancelLiveItem(action.orderId, action.itemId, payload.amount, payload.reason, payload.key)
@@ -117,13 +119,16 @@ function SourceAction({ action, storageKey, permission }: { action: Action; stor
         }
         setRequests(result.cancellation.refundRequests.map((request) => request.id));
       }
-      setHasAttempt(false);
+      setReviewedAttempt(undefined);
       setOutcome('done');
     } catch {
       if (!current(permission)) return;
       const raw = readMarker();
-      setHasAttempt(Boolean(savedAttempt(storageKey, raw)));
-      setOutcome(dispatched && raw ? 'unknown' : 'refused');
+      if (raw) displayRecovery(raw);
+      else {
+        setReviewedAttempt(undefined);
+        setOutcome('refused');
+      }
     }
   }
   const recoverable = Boolean(readMarker());
@@ -137,11 +142,11 @@ function SourceAction({ action, storageKey, permission }: { action: Action; stor
         {requests.length > 0 && <Group>{requests.map((id) =>
           <Anchor key={id} component={Link} href={`/portal/sales/refunds?request=${id}`}>{t('live.request')} #{id}</Anchor>)}</Group>}
         {outcome !== 'done' && <>
-          <NumberInput allowDecimal={false} min={1} max={max} value={amount}
+          <NumberInput allowDecimal={false} min={1} max={frozen ? undefined : max} value={amount}
             disabled={frozen || busy} onChange={setAmount} label={t(action.kind === 'item' ? 'live.quantity' : 'live.amount')} />
           <TextInput maxLength={255} value={reason} disabled={frozen || busy} onChange={(event) => setReason(event.currentTarget.value)}
             label={t('live.reason')} />
-          <Button loading={busy} disabled={(!allowed && !frozen) || (frozen && !hasAttempt)} onClick={() => void submit()}>
+          <Button loading={busy} disabled={(!allowed && !frozen) || (frozen && !reviewedAttempt)} onClick={() => void submit()}>
             {t(frozen ? 'live.retrySame' : `live.${actionName}`)}
           </Button>
         </>}

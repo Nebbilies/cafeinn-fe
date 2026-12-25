@@ -124,6 +124,10 @@ try {
       }
       if (path === '/orders/3/items/4/cancellations') {
         const body = route.request().postDataJSON();
+        if (cancellationMode === 'cross-tab-form') {
+          assert.deepEqual(body, { quantity: 3, reason: 'Other tab changed the pending attempt', requestKey: '20cba15a-a1ef-4655-8e9d-4b33b118bcff' });
+          return route.fulfill({ status: 503, json: { error: { code: 'HTTP_ERROR' } } });
+        }
         if (!cancelled) {
           assert.equal(body.reason, 'Corrected reason');
           cancelled = true;
@@ -284,6 +288,34 @@ try {
         assert.equal(await legacy.getByRole('button', { name: 'Recover the same operation' }).isDisabled(), true);
         assert.equal(calls.filter(([name, method]) => name.endsWith('/cancellations') && method === 'POST').length, 0);
       });
+      await verify(['sales.manage'], async (page, calls) => {
+        const peer = await page.context().newPage();
+        await Promise.all([page.goto(origin + '/portal/preparation?order=3'), peer.goto(origin + '/portal/preparation?order=3')]);
+        await page.getByRole('button', { name: 'Cancel item quantity' }).click();
+        const dialog = page.getByRole('dialog');
+        const reason = dialog.getByLabel('Reason or decision basis');
+        const quantity = dialog.getByLabel('Quantity');
+        await reason.fill('Unsent form entry');
+        const marker = 'cafeinn.live-refund.d7cba15a-a1ef-4655-8e9d-4b33b118bcff.item.3:4';
+        const save = (payload) => peer.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [marker, payload]);
+        const count = () => calls.filter(([name, method]) => name.endsWith('/cancellations') && method === 'POST').length;
+        await save({ key: '10cba15a-a1ef-4655-8e9d-4b33b118bcff', amount: 2, reason: 'Other tab recorded an attempt' });
+        await dialog.getByRole('button', { name: 'Cancel item quantity' }).click();
+        await dialog.getByRole('button', { name: 'Recover the same operation' }).waitFor();
+        assert.equal(count(), 0);
+        assert.equal(await quantity.inputValue(), '2');
+        assert.equal(await reason.inputValue(), 'Other tab recorded an attempt');
+        await save({ key: '20cba15a-a1ef-4655-8e9d-4b33b118bcff', amount: 3, reason: 'Other tab changed the pending attempt' });
+        await dialog.getByRole('button', { name: 'Recover the same operation' }).click();
+        await page.waitForFunction(() => document.querySelector('[role="dialog"] input[maxlength="255"]')?.value === 'Other tab changed the pending attempt');
+        assert.equal(count(), 0);
+        assert.equal(await quantity.inputValue(), '3');
+        await Promise.all([
+          page.waitForResponse((response) => response.url().endsWith('/orders/3/items/4/cancellations')),
+          dialog.getByRole('button', { name: 'Recover the same operation' }).click(),
+        ]);
+        assert.equal(count(), 1);
+      }, 'cross-tab-form');
       console.log('PASS preflight, last-unit cross-tab replay, pending refresh and legacy marker gate');
     }
     if (process.env.NEXT_PUBLIC_LIVE_ORDERS === 'true') {
