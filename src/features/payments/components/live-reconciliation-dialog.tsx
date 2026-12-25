@@ -22,7 +22,7 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
   onCheck: () => Promise<boolean>;
   generation: string;
   onClose: () => void;
-  onResult: (label?: { id: number; shift?: number }) => void;
+  onResult: (label?: { id: number; shift?: number; orderId?: number }) => void;
 }) {
   const { t } = useTranslation('payments');
   const money = useFormatMoney();
@@ -86,6 +86,9 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
       if (result && sameSession(client, generation)) onResult({
         id: result.transactionId,
         shift: result.status === 'SUCCEEDED' ? result.receivedInShiftId : undefined,
+        orderId: result.status === 'SUCCEEDED' && reviewedOrder
+          && result.allocations.some((allocation) => allocation.orderId === reviewedOrder.orderId)
+          ? reviewedOrder.orderId : undefined,
       });
     } catch (cause) {
       if (sameSession(client, generation)) {

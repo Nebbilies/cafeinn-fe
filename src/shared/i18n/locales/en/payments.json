@@ -276,5 +276,16 @@
     "signIn": "Sign in on the counter computer to open the customer display.",
     "signInAction": "Sign in",
     "forbidden": "This account cannot open the customer display."
+  },
+  "liveReceipt": {
+    "issue": "Issue receipt",
+    "ready": "Print ready",
+    "sent": "Email delivery recorded",
+    "unconfirmed": "Delivery unconfirmed",
+    "readback": "Check the saved receipt before issuing again.",
+    "verify": "Verify prior delivery and resolve any pending original claim before sending or printing again.",
+    "checked": "I verified delivery history and any original claim",
+    "copy": "Deliver a copy",
+    "printDialog": "Open print dialog"
   }
 }

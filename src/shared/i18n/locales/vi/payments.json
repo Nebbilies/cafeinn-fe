@@ -276,5 +276,16 @@
     "signIn": "Đăng nhập trên máy quầy để mở màn khách.",
     "signInAction": "Đăng nhập",
     "forbidden": "Tài khoản này không mở được màn khách."
+  },
+  "liveReceipt": {
+    "issue": "Phát hành biên lai",
+    "ready": "Sẵn sàng in",
+    "sent": "Đã ghi nhận gửi email",
+    "unconfirmed": "Chưa xác nhận",
+    "readback": "Kiểm tra biên lai đã lưu trước khi phát hành lại.",
+    "verify": "Xác minh lần giao trước và xử lý yêu cầu giao bản gốc còn treo trước khi in hoặc gửi lại.",
+    "checked": "Tôi đã xác minh lần giao trước và yêu cầu giao bản gốc",
+    "copy": "Giao bản sao",
+    "printDialog": "Mở hộp thoại in"
   }
 }

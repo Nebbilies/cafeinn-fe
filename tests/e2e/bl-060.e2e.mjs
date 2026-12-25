@@ -52,6 +52,11 @@ try {
   await context.addCookies([{ name: 'cafeinn-locale', value: 'en', url: origin }]);
 
   const expiresAt = new Date(Date.now() + 300_000).toISOString();
+  const receiptDemo = process.env.NEXT_PUBLIC_LIVE_RECEIPTS === 'true';
+  let issuedReceipt = false;
+  let issueCount = 0;
+  let receiptReads = 0;
+  let deliveryCount = 0;
   let qrState = null;
   let zeroDue = false;
   let changeAllocation = false;
@@ -116,6 +121,28 @@ try {
       id: 99, sessionId: '35b2591c-6325-4c42-b5f3-8bd2b85c437e', fullName: 'Payment QA',
       roles: ['CASHIER'], permissions: ['sales.manage', 'rooms.manage', 'refunds.approve', 'audit.read'],
     });
+    if (receiptDemo && path === `/payments/${qrId}/receipt`) {
+      if (route.request().method() === 'POST') {
+        issueCount++;
+        issuedReceipt = true;
+        return route.abort();
+      }
+      receiptReads++;
+      if (!issuedReceipt) return send({ error: { code: 'RECEIPT_NOT_FOUND' } }, 404);
+      return send({
+        receiptId: 70, transactionId: qrId, transactionCode: 'QA-171', issuedAt: instant, transactionCreatedAt: instant,
+        documentLabel: 'Internal receipt', isLegalInvoice: false, disclaimer: 'Internal use', copyKind: 'ORIGINAL',
+        isCopy: false, currency: 'VND',
+        payment: { method: 'BANK_TRANSFER', cashTendered: null, change: null, transferContent: 'CAFEINN416', bankReference: null },
+        groups: { items: [{ orderId, orderCode: 'QA943', allocatedAmount: 10_000, lines: [] }],
+          roomCharges: [], surcharges: [], discounts: [] },
+        totals: { itemsAmount: 10_000, surchargesAmount: 0, roomChargesAmount: 0, discountAmount: 0, transactionAmount: 10_000 },
+      });
+    }
+    if (path.endsWith('/receipt/deliver') || path.endsWith('/receipt/reprint')) {
+      deliveryCount++;
+      return route.abort();
+    }
     if (path === '/shifts/current') {
       if (shift === null) return send({ error: { code: 'SHIFT_NOT_OPEN' } }, 409);
       if (shift === 'offline') return send({ error: { code: 'INTERNAL_ERROR' } }, 503);
@@ -263,6 +290,20 @@ try {
   await button('Refresh status').click();
   await page.getByText(/Transfer #171 confirmed/).waitFor();
   await code(display).waitFor({ state: 'hidden' });
+  if (receiptDemo) {
+    const receiptButton = page.getByRole('button', { name: /view receipt/i });
+    await receiptButton.click();
+    await page.getByRole('button', { name: 'Issue receipt' }).click();
+    await page.getByText(/QA-171/).waitFor();
+    await page.keyboard.press('Escape');
+    await receiptButton.click();
+    await page.getByText(/QA-171/).waitFor();
+    assert.equal(issueCount, 1);
+    assert.ok(receiptReads >= 2);
+    assert.equal(deliveryCount, 0);
+    await page.keyboard.press('Escape');
+    console.log('PASS receipt issue response loss, GET readback and reopen with delivery disabled');
+  }
   reconciliation = [{ transactionId: 502, method: 'BANK_TRANSFER', amount: 10_000, bankReference: 'LATE-SECOND',
     transferContent: 'CAFEINN416', receivedInShiftId: shiftA, reconciliationNote: null, createdAt: instant, updatedAt: instant }];
   await button('Refresh status').click();

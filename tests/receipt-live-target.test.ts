@@ -1,0 +1,21 @@
+﻿import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { receiptMatchesTarget } from '../src/features/payments/api/receipt-live.api.ts';
+import { liveReceiptSchema } from '../src/features/payments/schemas/receipt-live.schema.ts';
+
+test('a transaction receipt must match its verified order and rental allocation', () => {
+  const instant = '2026-12-25T00:00:00.000Z';
+  const receipt = liveReceiptSchema.parse({
+    receiptId: 7, transactionId: 8, transactionCode: 'T8', issuedAt: instant, transactionCreatedAt: instant,
+    documentLabel: 'Internal receipt', isLegalInvoice: false, disclaimer: 'Internal', copyKind: 'ORIGINAL',
+    isCopy: false, currency: 'VND',
+    payment: { method: 'CASH', cashTendered: 20, change: 0, transferContent: null, bankReference: null },
+    groups: { items: [], surcharges: [], discounts: [], roomCharges: [{ orderId: 5, orderCode: 'O5', roomRentalId: 6,
+      roomId: 4, roomCode: 'R4', roomName: 'Room', checkedInAt: instant, checkedOutAt: instant, amount: 20, allocatedAmount: 20 }] },
+    totals: { itemsAmount: 0, surchargesAmount: 0, roomChargesAmount: 20, discountAmount: 0, transactionAmount: 20 },
+  });
+  assert.equal(receiptMatchesTarget(receipt, { transactionId: 8, orderId: 5, rentalId: 6 }), true);
+  assert.equal(receiptMatchesTarget(receipt, { transactionId: 9, orderId: 5, rentalId: 6 }), false);
+  assert.equal(receiptMatchesTarget(receipt, { transactionId: 8, orderId: 7, rentalId: 6 }), false);
+  assert.equal(receiptMatchesTarget(receipt, { transactionId: 8, orderId: 5, rentalId: 7 }), false);
+});
