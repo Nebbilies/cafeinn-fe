@@ -6,12 +6,11 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
-import { cancelLiveItem, cancelLiveOrder, createLiveAdjustment } from '../api/refunds-live.api';
+import { cancelLiveItem, createLiveAdjustment } from '../api/refunds-live.api';
 import { z } from 'zod';
 import { liveRefundKey, useLiveRefundWrite } from '../hooks/use-live-refund-write';
 
 type Action =
-  | { kind: 'order'; orderId: number }
   | { kind: 'item'; orderId: number; itemId: number; remaining: number }
   | { kind: 'adjustment'; source: { roomRentalId: number } | { eventSurchargeId: number }; due: number; label: string };
 
@@ -28,13 +27,13 @@ export function LiveSourceAction({ action }: { action: Action }) {
   const [outcome, setOutcome] = useState<'done' | 'unknown' | 'refused'>();
   const [requests, setRequests] = useState<number[]>([]);
   const attempt = useRef<{ key: string; amount: number; reason: string } | null>(null);
-  const actionName = action.kind === 'order' ? 'cancelOrder' : action.kind === 'item' ? 'cancelItem' : 'newAdjustment';
+  const actionName = action.kind === 'item' ? 'cancelItem' : 'newAdjustment';
   const permission = action.kind === 'adjustment' ? 'refunds.request' : 'sales.manage';
   if (!actor?.permissions.includes(permission)) return null;
-  const max = action.kind === 'item' ? action.remaining : action.kind === 'adjustment' ? action.due : 1;
+  const max = action.kind === 'item' ? action.remaining : action.due;
   const source = action.kind === 'adjustment'
     ? 'roomRentalId' in action.source ? `rental:${action.source.roomRentalId}` : `surcharge:${action.source.eventSurchargeId}`
-    : action.kind === 'item' ? `${action.orderId}:${action.itemId}` : String(action.orderId);
+    : `${action.orderId}:${action.itemId}`;
   const storageKey = `cafeinn.live-refund.${actor.sessionId ?? actor.loginMarker ?? actor.sessionGeneration}.${action.kind}.${source}`;
 
   function openAction() {
@@ -63,7 +62,7 @@ export function LiveSourceAction({ action }: { action: Action }) {
   const frozen = outcome === 'unknown';
   async function submit() {
     if (!actor || (!allowed && !attempt.current) || busy || outcome === 'done'
-      || (frozen && (action.kind === 'order' || !attempt.current))) return;
+      || (frozen && !attempt.current)) return;
     const payload = attempt.current ?? { key: crypto.randomUUID(), amount: Number(amount), reason: reason.trim() };
     attempt.current = payload;
     setHasAttempt(true);
@@ -100,8 +99,6 @@ export function LiveSourceAction({ action }: { action: Action }) {
           client.setQueryData([...liveRefundKey(actor.sessionGeneration), 'cancellation', request.id], result);
         }
         setRequests(result.refundRequests.map((request) => request.id));
-      } else if (action.kind === 'order') {
-        if (!await run(permission, (stillAllowed) => perform(stillAllowed, () => cancelLiveOrder(action.orderId, payload.reason)))) return;
       } else if (!await run(permission, (stillAllowed) => perform(stillAllowed, () => createLiveAdjustment(action.source, payload.amount, payload.reason, payload.key)))) return;
       try {
         sessionStorage.removeItem(storageKey);
@@ -126,11 +123,11 @@ export function LiveSourceAction({ action }: { action: Action }) {
         {requests.length > 0 && <Group>{requests.map((id) =>
           <Anchor key={id} component={Link} href={`/portal/sales/refunds?request=${id}`}>{t('live.request')} #{id}</Anchor>)}</Group>}
         {outcome !== 'done' && <>
-          {action.kind !== 'order' && <NumberInput allowDecimal={false} min={1} max={max} value={amount}
-            disabled={frozen || busy} onChange={setAmount} label={t(action.kind === 'item' ? 'live.quantity' : 'live.amount')} />}
+          <NumberInput allowDecimal={false} min={1} max={max} value={amount}
+            disabled={frozen || busy} onChange={setAmount} label={t(action.kind === 'item' ? 'live.quantity' : 'live.amount')} />
           <TextInput maxLength={255} value={reason} disabled={frozen || busy} onChange={(event) => setReason(event.currentTarget.value)}
             label={t('live.reason')} />
-          <Button loading={busy} disabled={(!allowed && !frozen) || (frozen && (action.kind === 'order' || !hasAttempt))} onClick={() => void submit()}>
+          <Button loading={busy} disabled={(!allowed && !frozen) || (frozen && !hasAttempt)} onClick={() => void submit()}>
             {t(frozen ? 'live.retrySame' : `live.${actionName}`)}
           </Button>
         </>}

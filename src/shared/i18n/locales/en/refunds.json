@@ -225,6 +225,13 @@
     "toPayment": "Open payment"
   },
   "live": {
+    "cancelUnconfirmed": "Cancellation unconfirmed. Check the order before trying again.",
+    "cancelled": "Order is cancelled.",
+    "cancelOpen": "The order is still open and eligible. Confirm again if you still want to cancel it.",
+    "cancelHasCollections": "This order has a confirmed collection.",
+    "cancelHasCharges": "This order has an attached surcharge or room charge.",
+    "cancelHasPrepared": "This order has prepared items.",
+    "checkOrder": "Check order status",
     "denied": "You do not have access to live refunds.",
     "lastPage": "Go to the last available page",
     "all": "All",

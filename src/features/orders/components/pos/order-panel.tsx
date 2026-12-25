@@ -3,7 +3,7 @@
 import { Fragment, useId, type MouseEvent, type ReactNode } from 'react';
 import { Alert, Badge, Button, Group, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { LiveSourceAction } from '@/features/refunds';
+import { LiveOrderCancellation, LiveSourceAction } from '@/features/refunds';
 import { liveOrdersEnabled, liveRefundsEnabled, liveShiftsEnabled } from '@/shared/config/env';
 import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
@@ -34,6 +34,7 @@ type OrderPanelProps = {
   /** "Mở ca" in the closed-shift message; the page may hold the click to ask about unsent lines. */
   onOpenShift: (event: MouseEvent) => void;
   shiftReturn: string;
+  cancellationContext: string;
   confirm: ConfirmState;
   confirmLabel: string;
   /** A confirmation is sending the draft: the draft lines are locked. */
@@ -154,8 +155,8 @@ export function OrderPanel(props: OrderPanelProps) {
         <Button fullWidth variant="default" onClick={() => props.onViewReceipt(order)}>{t('orders.pos.cart.viewReceipt')}</Button>
       )}
       {order && !liveOrdersEnabled && <CancelOrderButton order={order} confirming={props.confirming} onCancel={props.onCancelOrder} />}
-      {order?.status === 'OPEN' && liveOrdersEnabled && liveRefundsEnabled &&
-        <LiveSourceAction key={order.id} action={{ kind: 'order', orderId: order.id }} />}
+      {liveOrdersEnabled && liveRefundsEnabled &&
+        <LiveOrderCancellation orderId={order?.status === 'OPEN' ? order.id : null} contextKey={props.cancellationContext} />}
       {props.footer}
     </Paper>
   );

@@ -225,6 +225,13 @@
     "toPayment": "Mở thanh toán"
   },
   "live": {
+    "cancelUnconfirmed": "Chưa xác nhận hủy. Kiểm tra đơn trước khi thao tác lại.",
+    "cancelled": "Đơn đã hủy.",
+    "cancelOpen": "Đơn vẫn mở và đủ điều kiện. Xác nhận lại nếu bạn vẫn muốn hủy.",
+    "cancelHasCollections": "Đơn đã có khoản thu xác nhận.",
+    "cancelHasCharges": "Đơn có phụ thu hoặc tiền phòng.",
+    "cancelHasPrepared": "Đơn có món đã chế biến.",
+    "checkOrder": "Kiểm tra trạng thái đơn",
     "denied": "Bạn không có quyền xem hoàn tiền trực tiếp.",
     "lastPage": "Về trang cuối hiện có",
     "all": "Tất cả",

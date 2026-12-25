@@ -37,11 +37,20 @@ try {
     }
   }
   browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const verify = async (permissions, check) => {
+  const verify = async (permissions, check, cancellationMode) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     await context.addCookies([{ name: 'cafeinn-locale', value: 'en', url: origin }]);
     const calls = [];
     let cancelled = false;
+    let cancelPosts = 0;
+    let orderReadAvailable = false;
+    const order = (id = 30) => ({
+      id, code: `QA${id}`, serviceType: 'TAKEAWAY',
+      status: cancelPosts && cancellationMode === 'committed' && id === 30 ? 'CANCELLED' : 'OPEN',
+      diningTableId: null, roomRentalId: null, createdInShiftId: 1, createdAt: time, updatedAt: time,
+      itemsAmount: 0, surchargeAmount: 0, roomCharge: 0, totalAmount: 0, paidAmount: cancelPosts && cancellationMode === 'blocked' ? 100 : 0, refundedAmount: 0,
+      dueAmount: 0, surcharges: [], roomCharges: [], items: [],
+    });
     let cancellationBody;
     const prep = () => ({
       orderId: 3, code: 'QA3', serviceType: 'TAKEAWAY', status: 'OPEN', location: null,
@@ -54,9 +63,24 @@ try {
     await context.route('**/api/v1/**', async (route) => {
       const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
       if (path === '/auth/session') return route.fulfill({ json: {
-        id: 1, fullName: 'Demo cashier', roles: ['CASHIER'], permissions,
+        id: 1, sessionId: 'd7cba15a-a1ef-4655-8e9d-4b33b118bcff', fullName: 'Demo cashier', roles: ['CASHIER'], permissions,
       } });
       calls.push([path, route.request().method()]);
+      if (path === '/orders/30/cancel') {
+        assert.deepEqual(route.request().postDataJSON(), { reason: 'Customer changed their mind' });
+        cancelPosts++;
+        return route.abort();
+      }
+      if (path === '/orders/30') {
+        if (cancelPosts && cancellationMode === 'read-fails' && !orderReadAvailable) {
+          return route.fulfill({ status: 503, json: { error: { code: 'HTTP_ERROR' } } });
+        }
+        return route.fulfill({ json: order() });
+      }
+      if (path === '/orders/31') return route.fulfill({ json: order(31) });
+      if (path === '/public/menu/categories') return route.fulfill({ json: [] });
+      if (path === '/public/menu/items') return route.fulfill({ json: pageOf([]) });
+      if (path === '/shifts/current') return route.fulfill({ json: { shift: { id: 1, openedAt: time, openingBalance: 0 } } });
       if (path === '/preparation-queue') return route.fulfill({ json: {
         ...pageOf([prep()]), counts: { pending: 1, prepared: 0 }, serverTime: time,
       } });
@@ -91,7 +115,7 @@ try {
       }
       return route.abort();
     });
-    try { await check(await context.newPage(), calls); } finally { await context.close(); }
+    try { await check(await context.newPage(), calls, () => { orderReadAvailable = true; }); } finally { await context.close(); }
   };
   const path = '/portal/sales/refunds';
   if (fixture) {
@@ -157,6 +181,53 @@ try {
         assert.equal(calls.filter(([name]) => name.endsWith('/cancellations')).length, 2);
       });
       console.log('PASS preparation cancellation readback and same-key recovery after response loss');
+    }
+    if (process.env.NEXT_PUBLIC_LIVE_ORDERS === 'true') {
+      for (const mode of ['committed', 'still-open', 'blocked', 'read-fails']) {
+        await verify(['sales.manage'], async (page, calls, restoreOrderRead) => {
+          const url = origin + '/portal/sales?order=30';
+          const openCancel = () => page.getByRole('button', { name: 'Cancel order', exact: true }).click();
+          const dialog = page.getByRole('dialog');
+          const posts = () => calls.filter(([name, method]) => name === '/orders/30/cancel' && method === 'POST').length;
+          await page.goto(url);
+          await openCancel();
+          await dialog.getByLabel('Reason or decision basis').fill('Customer changed their mind');
+          const before = calls.length;
+          await dialog.getByRole('button', { name: 'Cancel order', exact: true }).click();
+          if (mode === 'committed') {
+            await dialog.getByText('Order is cancelled.').waitFor();
+            assert.equal(await dialog.getByRole('button', { name: 'Cancel order', exact: true }).count(), 0);
+            assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('cafeinn.live-order-cancel.')).length), 0);
+          } else if (mode === 'still-open') {
+            await dialog.getByText(/still open and eligible/).waitFor();
+            assert.equal(await dialog.getByRole('button', { name: 'Cancel order', exact: true }).isEnabled(), true);
+          } else if (mode === 'blocked') {
+            await dialog.getByText('This order has a confirmed collection.').waitFor();
+            assert.equal(await dialog.getByRole('button', { name: 'Cancel order', exact: true }).count(), 0);
+          } else {
+            const check = dialog.getByRole('button', { name: 'Check order status' });
+            await check.and(page.locator(':enabled')).waitFor();
+            await dialog.getByText(/Cancellation unconfirmed/).waitFor();
+            assert.equal(await dialog.getByRole('button', { name: 'Cancel order', exact: true }).count(), 0);
+            await page.goto(origin + '/portal/sales?order=31');
+            await openCancel();
+            await page.getByRole('heading', { name: 'Cancel order #31' }).waitFor();
+            await page.goto(url);
+            await openCancel();
+            await check.and(page.locator(':enabled')).waitFor();
+            await dialog.getByText(/Cancellation unconfirmed/).waitFor();
+            assert.equal(await dialog.getByRole('button', { name: 'Cancel order', exact: true }).count(), 0);
+            restoreOrderRead();
+            await check.click();
+            await dialog.getByText(/still open and eligible/).waitFor();
+          }
+          const writesAndReads = calls.slice(before);
+          const postIndex = writesAndReads.findIndex(([name, method]) => name === '/orders/30/cancel' && method === 'POST');
+          assert.ok(postIndex >= 0 && writesAndReads.slice(postIndex + 1).some(([name, method]) => name === '/orders/30' && method === 'GET'));
+          assert.equal(posts(), 1);
+        }, mode);
+      }
+      console.log('PASS whole-order cancellation readback after lost response, eligible reopen and failed-read recovery');
     }
     console.log('PASS live refund list/detail, standalone access, fixture isolation and closed cash gate');
   }

@@ -7,3 +7,4 @@ export { RefundRequestDialog, salesRefundsPath, type RefundDialogTarget } from '
 export { RefundRequestsLink } from './components/refund-requests-link';
 
 export { LiveSourceAction } from './components/live-source-action';
+export { LiveOrderCancellation } from './components/live-order-cancellation';
