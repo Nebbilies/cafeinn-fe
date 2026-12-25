@@ -138,7 +138,7 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
         {value.groups.discounts.map((line) => <div key={line.code} className={classes.row}><dt>{line.label}</dt><dd>{money(line.amount)}</dd></div>)}
         <div className={`${classes.row} ${classes.strong}`}><dt>{t('liveReceipt.total')}</dt><dd>{money(value.totals.transactionAmount)}</dd></div>
       </dl>
-      <p className={classes.internal}>{t('receipt.internal')}</p>
+      <p className={classes.internal}>{value.disclaimer}</p>
     </article>;
   }
 

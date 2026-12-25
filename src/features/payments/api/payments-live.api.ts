@@ -4,8 +4,12 @@ import { publicEnvironment } from '../../../shared/config/env.ts';
 import { liveCashInputSchema, liveCashResultSchema, livePaymentSourcesSchema, liveQrIntentSchema, type LiveCashInput } from '../schemas/payment-live.schema.ts';
 import { liveReconciliationListSchema, liveResolutionSchema, liveReturnSchema } from '../schemas/payment-live.schema.ts';
 
-export async function readLivePaymentSources(orderId: number, transactionId?: number, signal?: AbortSignal) {
-  const path = `/orders/${orderId}/payment-sources${queryString({ transactionId })}`;
+export async function readLivePaymentSources(
+  orderId: number, transactionId?: number, signal?: AbortSignal, includeReceiptEvidence = false,
+) {
+  const path = `/orders/${orderId}/payment-sources${queryString({
+    transactionId, includeReceiptEvidence: includeReceiptEvidence && transactionId !== undefined ? 'true' : undefined,
+  })}`;
   return livePaymentSourcesSchema.parse(
     await requestStaffJson(publicEnvironment.apiBaseUrl + path, 'GET', undefined, signal),
   );

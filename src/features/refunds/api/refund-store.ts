@@ -5,6 +5,7 @@ import type {
   CreateRefundInput, DecideRefundInput, ExecuteRefundInput, RefundAction, RefundItem, RefundListCriteria, RefundRequest, RefundRequestPage,
   RefundResultInput, RefundSource, RefundSources, UnresolvedCollectionPage, UnresolvedCriteria,
 } from '../schemas/refund.schema.ts';
+import { refundFilterSchema } from '../schemas/refund.schema.ts';
 import { RefundError } from './refund-error.ts';
 import {
   refundableReasons, refundCode, type FixtureRefundRequest, type RefundFixtureState,
@@ -13,7 +14,6 @@ import {
 const maxTextLength = 255;
 const maxBankReferenceLength = 50;
 const maxPageSize = 50;
-const filters = new Set(['ALL', 'PENDING_APPROVAL', 'APPROVED', 'PROCESSING', 'COMPLETED', 'REJECTED']);
 const isWhole = (value: unknown, min: number): value is number => Number.isSafeInteger(value) && (value as number) >= min;
 
 /** 1–255 characters after trimming (F1, F7). */
@@ -244,7 +244,7 @@ export function createRefundStore(refunds: RefundFixtureState) {
 
     /** GET /refund-requests: newest first; the sales list puts requests that need action first (D32). */
     getRefundRequests({ scope, status, search, page: number, pageSize }: RefundListCriteria): RefundRequestPage {
-      if (!filters.has(status) || (scope !== 'approve' && scope !== 'sales')) throw new RefundError(400, 'INVALID_INPUT');
+      if (!refundFilterSchema.safeParse(status).success || (scope !== 'approve' && scope !== 'sales')) throw new RefundError(400, 'INVALID_INPUT');
       const query = (search ?? '').trim().toUpperCase();
       const matches = (request: FixtureRefundRequest) => {
         if (query && !refundCode(request.id).includes(query) && !(request.orderId !== null && orderCode(request.orderId).includes(query))) return false;

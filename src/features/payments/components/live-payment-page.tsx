@@ -85,6 +85,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const money = useFormatMoney();
   const client = useQueryClient();
   const orderId = entry.orderId;
+  const rentalId = entry.from === 'rental' ? entry.rentalId : undefined;
   const key = `cafeinn.live-cash.${storageScope}.${orderId}`;
   const watchKey = `cafeinn.live-qr.${storageScope}.${orderId}`;
   const operationKey = watchKey + '.request';
@@ -93,7 +94,8 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   }, [storageScope]);
   const [watch, setWatch] = useState<number | null>(() => entry.transactionId ?? (Number(readSaved(watchKey)) || null));
   const [qrRequest, setQrRequest] = useState<string | null>(() => readSaved(operationKey));
-  const query = useLivePayment(orderId, watch);
+  const includeReceiptEvidence = liveReceiptsEnabled && rentalId !== undefined && watch !== null;
+  const query = useLivePayment(orderId, watch, includeReceiptEvidence);
   const orderDetail = useQuery({
     queryKey: livePaymentKeys.orderDetail(generation, orderId),
     queryFn: ({ signal }) => readLiveOrder(orderId, signal),
@@ -136,7 +138,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     void client.invalidateQueries({ queryKey: [...livePaymentKeys.session(generation), 'reconciliation'] });
     void readLivePaymentSources(orderId, undefined, controller.signal).then((fresh) => {
       if (!isCurrent()) return;
-      const targeted = client.getQueryData<LivePaymentSources>(livePaymentKeys.sources(generation, orderId, watch));
+      const targeted = client.getQueryData<LivePaymentSources>(
+        livePaymentKeys.sources(generation, orderId, watch, includeReceiptEvidence),
+      );
       if (targeted?.qrIntent) return;
       const nextWatch = fresh.qrIntent?.transactionId ?? null;
       client.setQueryData(livePaymentKeys.sources(generation, orderId, nextWatch), fresh);
@@ -152,7 +156,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
       if (isCurrent()) setFailedQrCheck(watch);
     });
     return () => controller.abort();
-  }, [client, generation, missingQr, orderId, qrCheckRevision, watch, watchKey]);
+  }, [client, generation, includeReceiptEvidence, missingQr, orderId, qrCheckRevision, watch, watchKey]);
   const needsReconciliation = Boolean(data?.reconciliationTransactions.length || intent?.status === 'RECONCILIATION_REQUIRED');
   const liveQr = intent && !query.isError && canDisplayLiveQr(data, intent.status) ? {
     qrPayload: intent.qrPayload, transferContent: intent.transferContent, amount: intent.amount,
@@ -332,14 +336,16 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   });
   const [receiptTransaction, setReceiptTransaction] = useState<number>();
   const [reconciledReceipt, setReconciledReceipt] = useState<ReceiptCollection>();
+  const qrCollection = intent?.status === 'SUCCEEDED' && intent.orderId === orderId && intent.transactionId === watch
+    ? { transactionId: intent.transactionId, rentalIds: intent.confirmedRentalIds }
+    : undefined;
   const verifiedCollection: ReceiptCollection | undefined = reconciledReceipt ?? (result ? {
     transactionId: result.transactionId,
     rentalIds: result.transaction.allocations.flatMap((allocation) =>
       allocation.roomRentalId !== null && allocation.amount > 0 ? [allocation.roomRentalId] : []),
-  } : intent?.status === 'SUCCEEDED' ? { transactionId: intent.transactionId } : undefined);
+  } : qrCollection);
   const verifiedTransaction = verifiedCollection?.transactionId;
   const receiptTarget = verifiedTransaction ?? savedReceiptTarget;
-  const rentalId = entry.from === 'rental' ? entry.rentalId : undefined;
   const isOtherRentalSource = rentalId !== undefined && verifiedCollection?.rentalIds !== undefined
     && !verifiedCollection.rentalIds.includes(rentalId);
   const selectedReceipt: ReceiptTarget | undefined = receiptTransaction

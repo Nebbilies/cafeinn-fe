@@ -163,6 +163,7 @@ try {
       }
       if (path === '/refunds/17') return route.fulfill({ json: row });
       if (path === '/charge-adjustments') return route.fulfill({ json: pageOf([adjustment]) });
+      if (path === '/charge-adjustments/21' && route.request().method() === 'GET') return route.fulfill({ json: adjustment });
       if (path === '/charge-adjustments/21/approve') {
         adjustment = { ...adjustment, status: 'APPROVED', reviewerId: 1, reviewerName: 'Reviewer',
           approvalBasis: route.request().postDataJSON().approvalBasis, reviewedAt: time };
@@ -210,12 +211,16 @@ try {
       await page.goto(origin + '/portal/adjustments?request=17');
       await page.getByText(/Cash execution is disabled/).waitFor();
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: /#21.*QA3/ }).click();
-      await page.getByText('Room reduction evidence').waitFor();
-      await page.getByLabel('Reason or decision basis').fill('Verified unpaid room charge');
-      await page.getByRole('button', { name: 'Approve', exact: true }).click();
-      await page.getByRole('dialog').waitFor({ state: 'hidden' });
-      await page.getByText(/5[,.]000.*Approved/).waitFor();
+      await page.getByRole('row').filter({ hasText: 'QA3' }).getByRole('button', { name: '#21', exact: true }).click();
+      const adjustmentDialog = page.getByRole('dialog');
+      await adjustmentDialog.getByText('Room reduction evidence').waitFor();
+      await adjustmentDialog.getByLabel('Reason or decision basis').fill('Verified unpaid room charge');
+      await adjustmentDialog.getByRole('button', { name: 'Approve', exact: true }).click();
+      await adjustmentDialog.getByText('Approved', { exact: true }).waitFor();
+      assert.ok(calls.some(([name, method]) => name === '/charge-adjustments/21' && method === 'GET'));
+      assert.ok(calls.some(([name, method]) => name === '/charge-adjustments/21/approve' && method === 'POST'));
+      await page.keyboard.press('Escape');
+      await adjustmentDialog.waitFor({ state: 'hidden' });
       await page.goto(origin + '/portal/adjustments?request=18');
       const dialog = page.getByRole('dialog');
       await dialog.getByText('You cannot decide your own request.').waitFor();
@@ -223,8 +228,13 @@ try {
       await page.goto(origin + '/portal/adjustments?request=19');
       await dialog.getByLabel('I verified the ledger and external payout evidence').check();
       await dialog.getByLabel('Verified bank reference').fill('DEMO-REF');
-      await dialog.getByRole('button', { name: 'Record verified success' }).click();
-      await dialog.getByText(/Refunded/).waitFor();
+      const [reconcile] = await Promise.all([
+        page.waitForResponse((response) => response.request().method() === 'POST'
+          && new URL(response.url()).pathname === '/api/v1/refunds/19/reconcile'),
+        dialog.getByRole('button', { name: 'Record verified success' }).click(),
+      ]);
+      assert.equal(reconcile.status(), 200);
+      await dialog.locator('.mantine-Badge-label').filter({ hasText: /^Refunded$/ }).waitFor();
       assert.ok(calls.some(([name, method]) => name === '/refunds/19/reconcile' && method === 'POST'));
       assert.ok(!calls.some(([name]) => name.endsWith('/execute')));
     });
