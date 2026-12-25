@@ -35,3 +35,10 @@ export const liveOrdersEnabled = process.env.NEXT_PUBLIC_LIVE_ORDERS === 'true' 
 
 /** Enables backend shift management. Live consumers always read backend shift status. */
 export const liveShiftsEnabled = process.env.NEXT_PUBLIC_LIVE_SHIFTS === 'true';
+
+export const liveReceiptsEnabled = process.env.NEXT_PUBLIC_LIVE_RECEIPTS === 'true';
+export const liveRefundsEnabled = process.env.NEXT_PUBLIC_LIVE_REFUNDS === 'true';
+
+const printMode = process.env.NEXT_PUBLIC_LIVE_RECEIPT_PRINT;
+export const liveReceiptPrint = liveReceiptsEnabled && (printMode === 'browser' || printMode === 'backend') ? printMode : null;
+export const liveReceiptEmail = liveReceiptsEnabled && process.env.NEXT_PUBLIC_LIVE_RECEIPT_EMAIL === 'true';
