@@ -296,7 +296,12 @@ try {
     await page.getByRole('button', { name: 'Issue receipt' }).click();
     await page.getByText(/QA-171/).waitFor();
     await page.keyboard.press('Escape');
+    const beforeReopen = receiptReads;
+    const reopened = page.waitForResponse((response) => response.request().method() === 'GET'
+      && new URL(response.url()).pathname.endsWith(`/payments/${qrId}/receipt`));
     await receiptButton.click();
+    await reopened;
+    assert.equal(receiptReads, beforeReopen + 1);
     await page.getByText(/QA-171/).waitFor();
     assert.equal(issueCount, 1);
     assert.ok(receiptReads >= 2);

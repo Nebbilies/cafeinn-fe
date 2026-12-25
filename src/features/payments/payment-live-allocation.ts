@@ -22,3 +22,14 @@ export function singleOrderAllocation(sources: Allocation[], amount: number) {
   }
   return remaining === 0 && result.length > 0 && result.length <= 100 ? result : null;
 }
+
+type ReceiptAllocation = { orderId?: number | null; eventSurchargeId?: number | null;
+  roomRentalId?: number | null; amount: number };
+
+export function matchingReceiptAllocations(expected: readonly ReceiptAllocation[], confirmed: readonly ReceiptAllocation[]) {
+  const signature = ({ orderId, eventSurchargeId, roomRentalId, amount }: ReceiptAllocation) =>
+    JSON.stringify([orderId ?? null, eventSurchargeId ?? null, roomRentalId ?? null, amount]);
+  const actual = confirmed.map(signature).sort();
+  return expected.length > 0 && expected.length === confirmed.length
+    && expected.map(signature).sort().every((value, index) => value === actual[index]);
+}

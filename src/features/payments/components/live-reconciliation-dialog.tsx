@@ -9,7 +9,7 @@ import { ApiError } from '@/shared/api/api-error';
 import { parsePositiveId } from '@/shared/utils/url-id';
 import { applyLiveReceipt, readLivePaymentSources, recordLiveReturn } from '../api/payments-live.api';
 import { paymentErrorKey, sameSession } from '../api/payments.queries';
-import { dueAllocations, singleOrderAllocation } from '../payment-live-allocation';
+import { dueAllocations, matchingReceiptAllocations, singleOrderAllocation } from '../payment-live-allocation';
 import type { LivePaymentSources, LiveReconciliationCase } from '../schemas/payment-live.schema';
 import classes from './payments.module.css';
 
@@ -22,7 +22,7 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
   onCheck: () => Promise<boolean>;
   generation: string;
   onClose: () => void;
-  onResult: (label?: { id: number; shift?: number; orderId?: number }) => void;
+  onResult: (label?: { id: number; shift?: number; orderId?: number; rentalIds?: number[] }) => void;
 }) {
   const { t } = useTranslation('payments');
   const money = useFormatMoney();
@@ -55,7 +55,7 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
       if (!sameSession(client, generation)) return undefined;
       if (action === 'return') {
         writeStarted.current = true;
-        return recordLiveReturn(item.transactionId, reference.trim());
+        return { result: await recordLiveReturn(item.transactionId, reference.trim()) };
       }
       if (!allocations || !reviewedOrder) return undefined;
       const fresh = await readLivePaymentSources(reviewedOrder.orderId);
@@ -72,7 +72,10 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
         return undefined;
       }
       writeStarted.current = true;
-      return applyLiveReceipt(item.transactionId, note.trim(), allocations);
+      const result = await applyLiveReceipt(item.transactionId, note.trim(), next);
+      const verified = result.transactionId === item.transactionId && matchingReceiptAllocations(next, result.allocations);
+      return { result, orderId: verified ? fresh.orderId : undefined,
+        rentalIds: verified ? next.flatMap((line) => line.roomRentalId ? [line.roomRentalId] : []) : [] };
     },
   });
 
@@ -82,13 +85,13 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
     writeStarted.current = false;
     setError(undefined);
     try {
-      const result = await mutate.mutateAsync(action);
+      const response = await mutate.mutateAsync(action);
+      const result = response?.result;
       if (result && sameSession(client, generation)) onResult({
         id: result.transactionId,
         shift: result.status === 'SUCCEEDED' ? result.receivedInShiftId : undefined,
-        orderId: result.status === 'SUCCEEDED' && reviewedOrder
-          && result.allocations.some((allocation) => allocation.orderId === reviewedOrder.orderId)
-          ? reviewedOrder.orderId : undefined,
+        orderId: response && 'orderId' in response ? response.orderId : undefined,
+        rentalIds: response && 'rentalIds' in response ? response.rentalIds : undefined,
       });
     } catch (cause) {
       if (sameSession(client, generation)) {

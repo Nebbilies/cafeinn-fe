@@ -210,6 +210,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   function show(value: LiveCashResult, shiftId: number) {
     if (!sameSession(client, generation)) return;
     retain(null);
+    setReconciledReceipt(undefined);
     setResult(value);
     if (value.transaction.receivedInShiftId !== shiftId) setError('live.shiftMismatch');
     refresh();
@@ -397,7 +398,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
             {needsReconciliation && <Alert color="warning">{t('live.reconciliation')}</Alert>}
             {data && (canReconcile || permissions.includes('reports.read')) && <LiveReconciliationQueue
               generation={generation} writable={canReconcile && !attempt && !busy} order={data} refresh={refresh}
-              onConfirmed={liveReceiptsEnabled && entry.from !== 'rental' ? setReconciledReceipt : undefined} />}
+              onConfirmed={liveReceiptsEnabled ? (id, rentalIds) => {
+                if (entry.from !== 'rental' || (entry.rentalId && rentalIds.includes(entry.rentalId))) setReconciledReceipt(id);
+              } : undefined} />}
           </Paper>
           {data && showActionPanel && <Paper withBorder className={classes.panel}>
             <h2 className={classes.panelTitle}>{t(collected || confirmed ? 'live.resultTitle' : pending ? 'qr.title' : 'method.label')}</h2>

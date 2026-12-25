@@ -1,3 +1,4 @@
+import { matchingReceiptAllocations } from '../src/features/payments/payment-live-allocation.ts';
 ﻿import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { receiptMatchesTarget } from '../src/features/payments/api/receipt-live.api.ts';
@@ -18,4 +19,12 @@ test('a transaction receipt must match its verified order and rental allocation'
   assert.equal(receiptMatchesTarget(receipt, { transactionId: 9, orderId: 5, rentalId: 6 }), false);
   assert.equal(receiptMatchesTarget(receipt, { transactionId: 8, orderId: 7, rentalId: 6 }), false);
   assert.equal(receiptMatchesTarget(receipt, { transactionId: 8, orderId: 5, rentalId: 7 }), false);
+});
+
+test('reconciliation evidence matches the exact source kind, identifier and amount', () => {
+  const planned = [{ eventSurchargeId: 6, amount: 10 }, { roomRentalId: 6, amount: 20 }];
+  assert.equal(matchingReceiptAllocations(planned, [...planned].reverse()), true);
+  assert.equal(matchingReceiptAllocations(planned, [{ orderId: 6, amount: 10 }, planned[1]]), false);
+  assert.equal(matchingReceiptAllocations(planned, [{ eventSurchargeId: 6, amount: 11 }, planned[1]]), false);
+  assert.equal(matchingReceiptAllocations(planned, [planned[0], { roomRentalId: 9, amount: 20 }]), false);
 });
