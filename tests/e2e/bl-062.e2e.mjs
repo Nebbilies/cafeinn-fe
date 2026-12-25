@@ -112,9 +112,14 @@ try {
       await page.goto(origin + '/portal/sales/payment?order=3&source=fixture');
       await page.waitForURL(origin + path);
       assert.ok(!calls.some(([name]) => name.includes('payment-sources')));
-      await page.goto(origin + path + '?source=fixture&tab=unresolved');
-      await page.getByRole('button', { name: '#17' }).waitFor();
-      assert.equal(await page.getByRole('tab', { name: /reconciliation/i }).count(), 0);
+      for (const suffix of ['&request=17', '&request=17&tab=unresolved']) {
+        const before = calls.length;
+        await page.goto(origin + path + '?source=fixture' + suffix);
+        await page.getByRole('alert').filter({ hasText: 'You do not have access to live refunds.' }).waitFor();
+        assert.equal(await page.getByRole('button', { name: '#17' }).count(), 0);
+        assert.equal(await page.getByRole('dialog').count(), 0);
+        assert.deepEqual(calls.slice(before).filter(([name]) => /^\/(refunds|charge-adjustments)(\/|$)/.test(name)), []);
+      }
     });
     await verify(['sales.manage'], async (page, calls) => {
       await page.goto(origin + path);

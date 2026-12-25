@@ -22,10 +22,13 @@ export function LiveRefundsPage({ review = false }: { review?: boolean }) {
   const { actor } = useLiveRefundWrite();
   const params = useSearchParams();
   const fixtureAllowed = actor?.permissions.includes(review ? 'refunds.approve' : 'sales.manage');
-  if (params.get('source') === 'fixture' && fixtureAllowed) return <>
-    <Anchor component={Link} href={review ? '/portal/adjustments' : '/portal/sales/refunds'}>{t('live.backLive')}</Anchor>
-    {review ? <AdjustmentsPage /> : <SalesRefundsPage />}
-  </>;
+  if (params.get('source') === 'fixture') {
+    if (!fixtureAllowed) return <Alert role="alert">{t('live.denied')}</Alert>;
+    return <>
+      <Anchor component={Link} href={review ? '/portal/adjustments' : '/portal/sales/refunds'}>{t('live.backLive')}</Anchor>
+      {review ? <AdjustmentsPage /> : <SalesRefundsPage />}
+    </>;
+  }
   if (!actor?.permissions.some((permission) => permission === 'refunds.request' || permission === 'refunds.approve')) {
     return <Alert>{t('live.denied')}
       {fixtureAllowed && <Anchor component={Link} href="/portal/sales/refunds?source=fixture">{t('live.fixture')}</Anchor>}
