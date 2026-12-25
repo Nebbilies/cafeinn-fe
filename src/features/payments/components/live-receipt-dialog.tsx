@@ -1,16 +1,23 @@
-'use client';
+﻿'use client';
 
-import { Alert, Button, Modal, Stack, Text } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, Modal, Portal, Stack, Text, TextInput } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
+import { liveReceiptEmail, liveReceiptPrint } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { sessionQuery, readStaffIdentity } from '../../auth/api/auth.api';
 import { isCurrentSession } from '../../auth/api/session-scope';
 import { livePaymentKeys } from '../api/payments-live.queries';
-import { requestLiveReceipt, type ReceiptTarget } from '../api/receipt-live.api';
+import { deliverLiveReceipt, requestLiveReceipt, type ReceiptTarget } from '../api/receipt-live.api';
 import type { LiveReceipt } from '../schemas/receipt-live.schema';
+import classes from './receipt-print.module.css';
+
+function deliveryPending(receiptId: number) {
+  try { return Boolean(localStorage.getItem(`cafeinn.receipt.delivery.${receiptId}`)); }
+  catch { return true; }
+}
 
 export function LiveReceiptDialog({ target, canIssue, close }: { target: ReceiptTarget; canIssue: boolean; close: () => void }) {
   const { t } = useTranslation('payments');
@@ -23,26 +30,61 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
     queryFn: ({ signal }) => requestLiveReceipt(target, 'GET', signal) });
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const [email, setEmail] = useState('');
+  const [deliveryBlocked, setDeliveryBlocked] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [copy, setCopy] = useState(false);
+  const [printed, setPrinted] = useState<LiveReceipt>();
   const guard = useRef(false);
   const current = () => Boolean(actor && isCurrentSession(client, actor.id, actor.sessionGeneration, 'sales.manage'));
   const receipt = query.data;
+  const unresolvedDelivery = receipt && (deliveryBlocked || deliveryPending(receipt.receiptId));
   const missing = query.error instanceof ApiError && query.error.code === 'RECEIPT_NOT_FOUND';
 
-  async function act() {
-    if (!actor || !current() || guard.current || !canIssue) return;
+  async function act(channel?: 'PRINT' | 'EMAIL') {
+    if (!actor || !current() || guard.current || (!channel && !canIssue) || (channel && (!receipt || !verified
+      || (channel === 'PRINT' ? !liveReceiptPrint : !liveReceiptEmail)))) return;
     guard.current = true;
     setPending(true);
     setNotice(undefined);
+    setVerified(false);
     try {
       const identity = await readStaffIdentity(new AbortController().signal);
       if (!current() || identity.id !== actor.id || identity.sessionId !== actor.sessionId
         || !identity.permissions.includes('sales.manage')) return;
-      const issued = await requestLiveReceipt(target, 'POST');
-      if (current()) client.setQueryData(queryKey, issued);
+      if (!channel) {
+        const issued = await requestLiveReceipt(target, 'POST');
+        if (current()) client.setQueryData(queryKey, issued);
+        return;
+      }
+      if (!receipt) return;
+      const marker = `cafeinn.receipt.delivery.${receipt.receiptId}`;
+      const dispatch = async () => {
+        if (!current()) return;
+        if (localStorage.getItem(marker)) {
+          setDeliveryBlocked(true);
+          setNotice('liveReceipt.unconfirmed');
+          return;
+        }
+        localStorage.setItem(marker, 'pending');
+        const delivered = await deliverLiveReceipt(target, receipt.receiptId, channel === 'PRINT'
+          ? { channel, ...(copy ? { copyKind: 'COPY' } : {}) }
+          : { channel, recipient: email.trim(), ...(copy ? { copyKind: 'COPY' } : {}) });
+        localStorage.removeItem(marker);
+        return delivered;
+      };
+      const delivery = navigator.locks
+        ? await navigator.locks.request(marker, { ifAvailable: true }, (lock) => lock ? dispatch() : undefined)
+        : await dispatch();
+      if (!delivery) return;
+      if (!current()) return;
+      setNotice(channel === 'PRINT' ? 'liveReceipt.ready' : 'liveReceipt.sent');
+      if (channel === 'PRINT' && liveReceiptPrint === 'browser') setPrinted(delivery.receipt);
     } catch {
       if (!current()) return;
-      setNotice('liveReceipt.readback');
-      await query.refetch();
+      if (channel) setDeliveryBlocked(true);
+      setNotice(channel ? 'liveReceipt.unconfirmed' : 'liveReceipt.readback');
+      if (!channel) await query.refetch();
     } finally {
       guard.current = false;
       setPending(false);
@@ -72,8 +114,24 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
       {query.isError && !missing && <Button onClick={() => void query.refetch()}>{t('receipt.retry')}</Button>}
       {missing && (canIssue ? <Button loading={pending} onClick={() => void act()}>{t('liveReceipt.issue')}</Button>
         : <Alert>{t('apiErrors.RECEIPT_NOT_FOUND')}</Alert>)}
-      {notice && <Alert>{t(notice)}</Alert>}
+      {(notice || unresolvedDelivery) && <Alert>{t(notice ?? 'liveReceipt.unconfirmed')}</Alert>}
       {receipt && document(receipt)}
+      {receipt && (liveReceiptPrint || liveReceiptEmail) && <>
+        <Text size="sm">{t('liveReceipt.verify')}</Text>
+        <Checkbox checked={verified} disabled={pending} onChange={(event) => setVerified(event.currentTarget.checked)}
+          label={t('liveReceipt.checked')} />
+        <Checkbox checked={copy} disabled={!verified || pending} onChange={(event) => setCopy(event.currentTarget.checked)}
+          label={t('liveReceipt.copy')} />
+        {liveReceiptEmail && <TextInput type="email" label={t('receipt.email.label')} value={email}
+          onChange={(event) => setEmail(event.currentTarget.value)} />}
+        <Group>
+          {liveReceiptPrint && <Button disabled={Boolean(unresolvedDelivery) || !verified || pending || printed !== undefined} onClick={() => void act('PRINT')}>{t('receipt.print')}</Button>}
+          {liveReceiptEmail && <Button disabled={Boolean(unresolvedDelivery) || !verified || pending || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)}
+            onClick={() => void act('EMAIL')}>{t('receipt.email.send')}</Button>}
+          {printed && <Button onClick={() => { if (current()) { window.print(); setPrinted(undefined); } }}>{t('liveReceipt.printDialog')}</Button>}
+        </Group>
+        {printed && <Portal><div className={classes.printCopy}>{document(printed)}</div></Portal>}
+      </>}
     </Stack>
   </Modal>;
 }
