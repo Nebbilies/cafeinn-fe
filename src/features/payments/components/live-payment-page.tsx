@@ -32,6 +32,7 @@ import classes from './payments.module.css';
 import { LiveSourceAction } from '@/features/refunds';
 import { liveReceiptsEnabled, liveRefundsEnabled } from '@/shared/config/env';
 import { LiveReceiptDialog } from './live-receipt-dialog';
+import { receiptCanIssue, type ReceiptCollection, type ReceiptTarget } from '../api/receipt-live.api';
 
 function storedAttempt(key: string, orderId: number): CashAttempt | null {
   if (typeof window === 'undefined') return null;
@@ -330,11 +331,23 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     return Number.isSafeInteger(id) && id > 0 ? id : undefined;
   });
   const [receiptTransaction, setReceiptTransaction] = useState<number>();
-  const [reconciledReceipt, setReconciledReceipt] = useState<number>();
-  const verifiedTransaction = reconciledReceipt ?? result?.transactionId ?? (intent?.status === 'SUCCEEDED' ? intent.transactionId : undefined);
+  const [reconciledReceipt, setReconciledReceipt] = useState<ReceiptCollection>();
+  const verifiedCollection: ReceiptCollection | undefined = reconciledReceipt ?? (result ? {
+    transactionId: result.transactionId,
+    rentalIds: result.transaction.allocations.flatMap((allocation) =>
+      allocation.roomRentalId !== null && allocation.amount > 0 ? [allocation.roomRentalId] : []),
+  } : intent?.status === 'SUCCEEDED' ? { transactionId: intent.transactionId } : undefined);
+  const verifiedTransaction = verifiedCollection?.transactionId;
   const receiptTarget = verifiedTransaction ?? savedReceiptTarget;
+  const rentalId = entry.from === 'rental' ? entry.rentalId : undefined;
+  const isOtherRentalSource = rentalId !== undefined && verifiedCollection?.rentalIds !== undefined
+    && !verifiedCollection.rentalIds.includes(rentalId);
+  const selectedReceipt: ReceiptTarget | undefined = receiptTransaction
+    ? { transactionId: receiptTransaction, orderId, rentalId }
+    : undefined;
+
   function openReceipt() {
-    if (!receiptTarget) return;
+    if (!receiptTarget || isOtherRentalSource) return;
     if (verifiedTransaction) {
       save(receiptKey, String(verifiedTransaction));
       setSavedReceiptTarget(verifiedTransaction);
@@ -352,9 +365,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const sources = data ? dueAllocations(data.sources) : [];
   return (
     <>
-      {liveReceiptsEnabled && receiptTransaction && <LiveReceiptDialog key={receiptTransaction}
-        target={{ transactionId: receiptTransaction, orderId, rentalId: entry.from === 'rental' ? entry.rentalId : undefined }}
-        canIssue={receiptTransaction === verifiedTransaction} close={() => setReceiptTransaction(undefined)} />}
+      {liveReceiptsEnabled && selectedReceipt && <LiveReceiptDialog key={selectedReceipt.transactionId}
+        target={selectedReceipt} canIssue={receiptCanIssue(selectedReceipt, verifiedCollection)}
+        close={() => setReceiptTransaction(undefined)} />}
       <PortalPageHeader title={t('pageTitle')} context={data?.orderCode} />
       <div className={classes.liveWorkspace}>
         <div className={classes.liveColumns}>
@@ -383,7 +396,8 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
                 <strong>{money(data.dueAmount)}</strong>
               </div>
             </>}
-            {liveReceiptsEnabled && receiptTarget && <Button variant="default"
+            {liveReceiptsEnabled && isOtherRentalSource && <Alert color="info" icon={<CafeIcon name="info" />}>{t('liveReceipt.rentalNotCollected')}</Alert>}
+            {liveReceiptsEnabled && receiptTarget && !isOtherRentalSource && <Button variant="default"
               onClick={openReceipt}>{t('receipt.view')}</Button>}
             {entry.receipt && (!liveReceiptsEnabled || !receiptTarget) && <Alert color="info">{t('live.receiptUnavailable')}</Alert>}
             {liveRefundsEnabled && data && <>
@@ -398,8 +412,8 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
             {needsReconciliation && <Alert color="warning">{t('live.reconciliation')}</Alert>}
             {data && (canReconcile || permissions.includes('reports.read')) && <LiveReconciliationQueue
               generation={generation} writable={canReconcile && !attempt && !busy} order={data} refresh={refresh}
-              onConfirmed={liveReceiptsEnabled ? (id, rentalIds) => {
-                if (entry.from !== 'rental' || (entry.rentalId && rentalIds.includes(entry.rentalId))) setReconciledReceipt(id);
+              onConfirmed={liveReceiptsEnabled ? (transactionId, rentalIds) => {
+                setReconciledReceipt({ transactionId, rentalIds });
               } : undefined} />}
           </Paper>
           {data && showActionPanel && <Paper withBorder className={classes.panel}>

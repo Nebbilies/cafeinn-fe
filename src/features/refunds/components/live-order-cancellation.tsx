@@ -1,15 +1,17 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Alert, Button, Modal, Stack, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { ApiError } from '@/shared/api/api-error';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { readLiveOrder } from '@/features/orders';
 import { cancelLiveOrder } from '../api/refunds-live.api';
 import { useLiveRefundWrite } from '../hooks/use-live-refund-write';
+import classes from './live-finance.module.css';
 
 const pendingSchema = z.object({ orderId: z.int().positive(), token: z.uuid() });
 type Pending = z.infer<typeof pendingSchema>;
@@ -37,15 +39,19 @@ function withCancellationLock<T>(key: string, operation: () => Promise<T>) {
     : operation();
 }
 
-export function LiveOrderCancellation({ orderId, contextKey }: { orderId: number | null; contextKey: string }) {
+export function LiveOrderCancellation({ orderId, contextKey, hasPreparedItems = false }: {
+  orderId: number | null; contextKey: string; hasPreparedItems?: boolean;
+}) {
   const actor = useQuery(sessionQuery).data;
   if (!actor?.permissions.includes(permission)) return null;
   const scope = actor.sessionId ?? actor.loginMarker ?? actor.sessionGeneration;
-  return <Cancellation key={`${actor.sessionGeneration}:${contextKey}`} orderId={orderId}
+  return <Cancellation key={`${actor.sessionGeneration}:${contextKey}`} orderId={orderId} hasPreparedItems={hasPreparedItems}
     contextStorage={`cafeinn.live-order-cancel.${actor.id}.${scope}.${contextKey}`} />;
 }
 
-function Cancellation({ orderId, contextStorage }: { orderId: number | null; contextStorage: string }) {
+function Cancellation({ orderId, contextStorage, hasPreparedItems }: {
+  orderId: number | null; contextStorage: string; hasPreparedItems: boolean;
+}) {
   const { t } = useTranslation('refunds');
   const { busy, run, current } = useLiveRefundWrite();
   const [pending, setPending] = useState<SelectedPending | null>(null);
@@ -55,6 +61,7 @@ function Cancellation({ orderId, contextStorage }: { orderId: number | null; con
   const [notice, setNotice] = useState<string>();
   const [blocked, setBlocked] = useState(false);
   const guard = useRef(false);
+  const preparedReason = useId();
 
   function clear(operation: SelectedPending) {
     if (readPending(operation.storageKey)?.token === operation.token) localStorage.removeItem(operation.storageKey);
@@ -102,7 +109,7 @@ function Cancellation({ orderId, contextStorage }: { orderId: number | null; con
 
   async function submit() {
     const selectedOrderId = target;
-    if (!selectedOrderId || selectedOrderId !== orderId || !reason.trim() || pending || blocked || busy || guard.current) return;
+    if (!selectedOrderId || selectedOrderId !== orderId || !reason.trim() || pending || blocked || hasPreparedItems || busy || guard.current) return;
     guard.current = true;
     const storageKey = `${contextStorage}:order:${selectedOrderId}`;
     const operation: SelectedPending = { orderId: selectedOrderId, token: crypto.randomUUID(), storageKey };
@@ -142,7 +149,7 @@ function Cancellation({ orderId, contextStorage }: { orderId: number | null; con
         await check(dispatched);
       } else {
         setBlocked(true);
-        setNotice('live.refused');
+        setNotice(error instanceof ApiError && error.code === 'ORDER_HAS_PREPARED_ITEMS' ? 'live.cancelHasPrepared' : 'live.refused');
       }
     } finally {
       guard.current = false;
@@ -151,18 +158,27 @@ function Cancellation({ orderId, contextStorage }: { orderId: number | null; con
 
   if (orderId === null && recoveries.length === 0 && target === undefined) return null;
   return <>
-    {orderId !== null && <Button variant="subtle" color="red" onClick={() => open()}>{t('live.cancelOrder')}</Button>}
-    {recoveries.filter((entry) => entry.orderId !== orderId).map((entry) =>
+    {orderId !== null && hasPreparedItems && <Alert id={preparedReason} color="warning" icon={<CafeIcon name="info" />}>
+      {t('live.cancelHasPrepared')}
+    </Alert>}
+    {orderId !== null && <Button variant="subtle" color="error" leftSection={<CafeIcon name="trash" />}
+      disabled={hasPreparedItems} aria-describedby={hasPreparedItems ? preparedReason : undefined}
+      onClick={() => open()}>{t('live.cancelOrder')}</Button>}
+    {recoveries.filter((entry) => entry.orderId !== orderId || hasPreparedItems).map((entry) =>
       <Button key={entry.storageKey} variant="subtle" onClick={() => open(entry)}>{t('live.checkOrder')} #{entry.orderId}</Button>)}
-    <Modal opened={target !== undefined} onClose={() => { if (!busy) setTarget(undefined); }}
-      title={`${t('live.cancelOrder')} #${target ?? ''}`} closeOnClickOutside={!busy} closeOnEscape={!busy}>
+    <Modal opened={target !== undefined} onClose={() => { if (!busy) setTarget(undefined); }} withCloseButton={!busy}
+      title={`${t('live.cancelOrder')} #${target ?? ''}`} closeOnClickOutside={!busy} closeOnEscape={!busy}
+      classNames={{ content: classes.modal, body: classes.modalBody }}>
       <Stack>
-        {notice && <Alert role="status">{t(notice)}</Alert>}
+        {notice && <Alert role="status" color={notice === 'live.cancelled' ? 'success' : 'warning'}
+          icon={<CafeIcon name="info" />}>{t(notice)}</Alert>}
+        {hasPreparedItems && target === orderId && !notice && <Alert color="warning">{t('live.cancelHasPrepared')}</Alert>}
         {pending && <Button loading={busy} onClick={() => void check(pending)}>{t('live.checkOrder')}</Button>}
-        {!pending && !blocked && target === orderId && <>
+        {!pending && !blocked && !hasPreparedItems && target === orderId && <>
           <TextInput maxLength={255} label={t('live.reason')} value={reason} disabled={busy}
             onChange={(event) => setReason(event.currentTarget.value)} />
-          <Button loading={busy} disabled={!reason.trim()} onClick={() => void submit()}>{t('live.cancelOrder')}</Button>
+          <Button className={classes.cta} color="error" loading={busy} disabled={!reason.trim()}
+            onClick={() => void submit()}>{t('live.cancelOrder')}</Button>
         </>}
       </Stack>
     </Modal>

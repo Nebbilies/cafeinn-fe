@@ -278,7 +278,13 @@
     "forbidden": "This account cannot open the customer display."
   },
   "liveReceipt": {
-    "transactionTime": "Transaction time: {{time}}",
+    "documentLabel": "Internal receipt",
+    "issuedAt": "Issued at",
+    "transactionAt": "Transaction time",
+    "total": "Total collected",
+    "copyKind": { "ORIGINAL": "Original", "COPY": "Copy" },
+    "rentalEvidenceMissing": "The room charge for this rental has not been verified for this collection. You can view a saved receipt if available.",
+    "rentalNotCollected": "This collection did not include a charge for this rental. A room receipt cannot be issued from it.",
     "issue": "Issue receipt",
     "ready": "Print ready",
     "sent": "Email delivery recorded",

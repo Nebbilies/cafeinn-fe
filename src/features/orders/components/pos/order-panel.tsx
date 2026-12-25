@@ -156,7 +156,8 @@ export function OrderPanel(props: OrderPanelProps) {
       )}
       {order && !liveOrdersEnabled && <CancelOrderButton order={order} confirming={props.confirming} onCancel={props.onCancelOrder} />}
       {liveOrdersEnabled && liveRefundsEnabled &&
-        <LiveOrderCancellation orderId={order?.status === 'OPEN' ? order.id : null} contextKey={props.cancellationContext} />}
+        <LiveOrderCancellation orderId={order?.status === 'OPEN' ? order.id : null} contextKey={props.cancellationContext}
+          hasPreparedItems={order?.status === 'OPEN' && order.items.some((item) => item.preparedQuantity > 0)} />}
       {props.footer}
     </Paper>
   );

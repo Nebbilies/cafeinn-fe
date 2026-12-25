@@ -116,7 +116,8 @@
       "APPROVED": "Approved",
       "PROCESSING": "In progress",
       "COMPLETED": "Refunded",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "FAILED": "Failed"
     },
     "columns": {
       "code": "Request",
@@ -225,6 +226,16 @@
     "toPayment": "Open payment"
   },
   "live": {
+    "sourceKind": { "ORDER_ITEMS": "Items", "EVENT_SURCHARGE": "Surcharge", "ROOM_RENTAL": "Room charge" },
+    "refundQueue": "Refund requests",
+    "originalCollection": "Original collection details",
+    "returnedItems": "Returned items",
+    "orderItem": "Order line #{{id}}",
+    "units": "Qty {{quantity}}",
+    "refundBalance": "Source refund balance",
+    "completedAmount": "Refunded",
+    "readAgain": "Read request again",
+    "adjustmentExceeds": "The requested reduction exceeds the unpaid amount. The request is still pending and can be rejected.",
     "bankSessionRequired": "Sign in again to establish a recoverable session before recording a bank refund.",
     "cancelUnconfirmed": "Cancellation unconfirmed. Check the order before trying again.",
     "cancelled": "Order is cancelled.",

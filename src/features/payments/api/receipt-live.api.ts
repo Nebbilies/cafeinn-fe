@@ -2,7 +2,13 @@
 import { liveReceiptSchema, receiptDeliverySchema } from '../schemas/receipt-live.schema.ts';
 
 export type ReceiptTarget = { transactionId: number; orderId: number; rentalId?: number };
+export type ReceiptCollection = { transactionId: number; rentalIds?: readonly number[] };
 type Delivery = { channel: 'PRINT'; copyKind?: 'COPY' } | { channel: 'EMAIL'; recipient: string; copyKind?: 'COPY' };
+
+export function receiptCanIssue(target: ReceiptTarget, collection: ReceiptCollection | undefined) {
+  return collection?.transactionId === target.transactionId
+    && (target.rentalId === undefined || collection.rentalIds?.includes(target.rentalId) === true);
+}
 
 export function receiptMatchesTarget(receipt: ReturnType<typeof liveReceiptSchema.parse>, target: ReceiptTarget) {
   const { items, surcharges, roomCharges } = receipt.groups;

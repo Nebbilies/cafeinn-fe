@@ -20,8 +20,10 @@ test('a confirmed refund write finishes while the related refresh is still pendi
 test('a response from an expired login is not returned and does not refresh its cache', async () => {
   const pending = Promise.withResolvers<string>();
   let current = true;
-  const write = runScopedRefundWrite(() => current, () => pending.promise, async () => assert.fail('stale refresh'));
+  let refreshCount = 0;
+  const write = runScopedRefundWrite(() => current, () => pending.promise, async () => { refreshCount++; });
   current = false;
   pending.resolve('saved');
   assert.equal(await write, undefined);
+  assert.equal(refreshCount, 0);
 });

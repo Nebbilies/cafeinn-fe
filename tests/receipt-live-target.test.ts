@@ -1,7 +1,7 @@
 import { matchingReceiptAllocations } from '../src/features/payments/payment-live-allocation.ts';
 ﻿import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { receiptMatchesTarget } from '../src/features/payments/api/receipt-live.api.ts';
+import { receiptCanIssue, receiptMatchesTarget } from '../src/features/payments/api/receipt-live.api.ts';
 import { liveReceiptRecipient, liveReceiptSchema } from '../src/features/payments/schemas/receipt-live.schema.ts';
 
 test('a transaction receipt must match its verified order and rental allocation', () => {
@@ -27,6 +27,16 @@ test('reconciliation evidence matches the exact source kind, identifier and amou
   assert.equal(matchingReceiptAllocations(planned, [{ orderId: 6, amount: 10 }, planned[1]]), false);
   assert.equal(matchingReceiptAllocations(planned, [{ eventSurchargeId: 6, amount: 11 }, planned[1]]), false);
   assert.equal(matchingReceiptAllocations(planned, [planned[0], { roomRentalId: 9, amount: 20 }]), false);
+});
+
+test('BH10 requires room allocation evidence for the exact collection before issuing', () => {
+  const target = { transactionId: 8, orderId: 5, rentalId: 6 };
+  assert.equal(receiptCanIssue(target, { transactionId: 8 }), false);
+  assert.equal(receiptCanIssue(target, { transactionId: 8, rentalIds: [] }), false);
+  assert.equal(receiptCanIssue(target, { transactionId: 8, rentalIds: [7] }), false);
+  assert.equal(receiptCanIssue(target, { transactionId: 9, rentalIds: [6] }), false);
+  assert.equal(receiptCanIssue(target, { transactionId: 8, rentalIds: [6] }), true);
+  assert.equal(receiptCanIssue({ transactionId: 8, orderId: 5 }, { transactionId: 8 }), true);
 });
 
 test('receipt delivery caps the recipient at the backend limit', () => {

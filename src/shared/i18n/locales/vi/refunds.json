@@ -116,7 +116,8 @@
       "APPROVED": "Đã duyệt",
       "PROCESSING": "Chờ xử lý",
       "COMPLETED": "Đã hoàn",
-      "REJECTED": "Từ chối"
+      "REJECTED": "Từ chối",
+      "FAILED": "Thất bại"
     },
     "columns": {
       "code": "Mã yêu cầu",
@@ -225,6 +226,16 @@
     "toPayment": "Mở thanh toán"
   },
   "live": {
+    "sourceKind": { "ORDER_ITEMS": "Tiền món", "EVENT_SURCHARGE": "Phụ thu", "ROOM_RENTAL": "Tiền phòng" },
+    "refundQueue": "Danh sách yêu cầu hoàn",
+    "originalCollection": "Thông tin khoản thu gốc",
+    "returnedItems": "Món đã trả",
+    "orderItem": "Dòng món #{{id}}",
+    "units": "{{quantity}} phần",
+    "refundBalance": "Hạn mức hoàn của nguồn",
+    "completedAmount": "Đã hoàn",
+    "readAgain": "Đọc lại yêu cầu",
+    "adjustmentExceeds": "Số tiền đề nghị giảm vượt số tiền còn phải thu. Yêu cầu vẫn chờ quyết định và có thể từ chối.",
     "bankSessionRequired": "Đăng nhập lại để thiết lập phiên có thể khôi phục trước khi ghi nhận hoàn chuyển khoản.",
     "cancelUnconfirmed": "Chưa xác nhận hủy. Kiểm tra đơn trước khi thao tác lại.",
     "cancelled": "Đơn đã hủy.",

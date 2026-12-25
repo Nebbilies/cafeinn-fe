@@ -33,6 +33,12 @@ export async function listLiveAdjustments(page: number, signal: AbortSignal) {
   return refundPage(adjustmentSchema).parse(await staffRequest(`/charge-adjustments?page=${page}&pageSize=10`, 'GET', undefined, signal));
 }
 
+export async function readLiveAdjustment(id: number, signal: AbortSignal) {
+  const result = adjustmentSchema.parse(await staffRequest(`/charge-adjustments/${id}`, 'GET', undefined, signal));
+  if (result.id !== id) throw new Error('Adjustment target mismatch');
+  return result;
+}
+
 export async function decideLiveAdjustment(id: number, decision: 'approve' | 'reject', approvalBasis: string) {
   const result = adjustmentSchema.parse(await staffRequest(`/charge-adjustments/${id}/${decision}`, 'POST', { approvalBasis }));
   if (result.id !== id) throw new Error('Adjustment target mismatch');

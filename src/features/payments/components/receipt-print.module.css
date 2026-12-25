@@ -15,6 +15,13 @@
 .strong dt, .strong dd { color: var(--cafe-text-default); font-weight: 700; }
 .internal { margin: 0; font-size: var(--mantine-font-size-xs); color: var(--cafe-text-dimmed); text-align: center; }
 
+.liveHeading { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
+.liveGroup { border-top: 1px solid var(--cafe-border-default); padding-block-start: .5rem; }
+.liveModal { display: flex; flex-direction: column; overflow: hidden; }
+.liveModalBody { min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; overflow-wrap: anywhere; scroll-padding-block: .75rem; }
+.liveModalBody .document { padding: clamp(.5rem, 3vw, 1rem); }
+.liveModalBody .amount { white-space: normal; }
+
 .printCopy { display: none; }
 
 @media print {

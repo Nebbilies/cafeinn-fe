@@ -278,7 +278,13 @@
     "forbidden": "Tài khoản này không mở được màn khách."
   },
   "liveReceipt": {
-    "transactionTime": "Thời điểm giao dịch: {{time}}",
+    "documentLabel": "Biên lai nội bộ",
+    "issuedAt": "Phát hành lúc",
+    "transactionAt": "Giao dịch lúc",
+    "total": "Tổng đã thu",
+    "copyKind": { "ORIGINAL": "Bản gốc", "COPY": "Bản sao" },
+    "rentalEvidenceMissing": "Chưa xác nhận khoản thu này có tiền của lượt thuê. Bạn có thể xem biên lai đã lưu nếu có.",
+    "rentalNotCollected": "Khoản thu này không gồm tiền của lượt thuê. Không thể phát hành biên lai tiền phòng từ khoản thu này.",
     "issue": "Phát hành biên lai",
     "ready": "Sẵn sàng in",
     "sent": "Đã ghi nhận gửi email",

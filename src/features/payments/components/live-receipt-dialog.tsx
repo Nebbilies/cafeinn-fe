@@ -7,10 +7,12 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/api-error';
 import { liveReceiptEmail, liveReceiptPrint } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { sessionQuery, readStaffIdentity } from '../../auth/api/auth.api';
 import { isCurrentSession } from '../../auth/api/session-scope';
 import { livePaymentKeys } from '../api/payments-live.queries';
 import { deliverLiveReceipt, requestLiveReceipt, type ReceiptTarget } from '../api/receipt-live.api';
+import { vietnamDateTime } from '../payment-view';
 import { liveReceiptEmailLimit, liveReceiptRecipient, type LiveReceipt } from '../schemas/receipt-live.schema';
 import classes from './receipt-print.module.css';
 
@@ -40,6 +42,7 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
   const receipt = query.data;
   const unresolvedDelivery = receipt && (deliveryBlocked || deliveryPending(receipt.receiptId));
   const missing = query.error instanceof ApiError && query.error.code === 'RECEIPT_NOT_FOUND';
+  const visibleNotice = receipt && notice === 'liveReceipt.readback' ? undefined : notice;
 
   async function act(channel?: 'PRINT' | 'EMAIL') {
     if (!actor || !current() || guard.current || (!channel && !canIssue) || (channel && (!receipt || !verified
@@ -96,40 +99,63 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
   }
 
   function document(value: LiveReceipt) {
-    return <Stack gap="xs">
-      <Text fw={600}>{value.documentLabel} · {value.transactionCode} · {value.copyKind}</Text>
-      <Text>{new Date(value.issuedAt).toLocaleString()}</Text>
-      <Text>{t('liveReceipt.transactionTime', { time: new Date(value.transactionCreatedAt).toLocaleString() })}</Text>
-      <Text>{t(`method.${value.payment.method}`)}</Text>
-      {value.payment.method === 'CASH' ? <>
-        {value.payment.cashTendered !== null && <Text>{t('receipt.cashReceived')}: {money(value.payment.cashTendered)}</Text>}
-        {value.payment.change !== null && <Text>{t('receipt.change')}: {money(value.payment.change)}</Text>}
-      </> : <>
-        {value.payment.transferContent !== null && <Text>{t('qr.content')}: {value.payment.transferContent}</Text>}
-        {value.payment.bankReference !== null && <Text>{t('receipt.bankReference')}: {value.payment.bankReference}</Text>}
-      </>}
-      {value.groups.items.map((group) => <div key={group.orderId}>
-        <Text fw={600}>{group.orderCode} · {t('live.items')} · {money(group.allocatedAmount)}</Text>
-        {group.lines.map((line) => <Text key={line.orderItemId}>{line.menuItemName} × {line.quantity} · {money(line.lineTotal)}</Text>)}
-      </div>)}
-      {value.groups.surcharges.map((line) => <Text key={line.eventSurchargeId}>{t('live.surcharge')} · {money(line.allocatedAmount)}</Text>)}
-      {value.groups.roomCharges.map((line) => <Text key={line.roomRentalId}>{line.roomName} · {money(line.allocatedAmount)}</Text>)}
-      {value.groups.discounts.map((line) => <Text key={line.code}>{line.label} · {money(line.amount)}</Text>)}
-      <Text fw={700}>{money(value.totals.transactionAmount)}</Text>
-      <Text size="sm">{value.disclaimer}</Text>
-    </Stack>;
+    return <article className={classes.document}>
+      <header className={classes.liveHeading}>
+        <div>
+          <Text size="sm" className={classes.context}>{t('liveReceipt.documentLabel')}</Text>
+          <h2 className={classes.code}>{value.transactionCode}</h2>
+        </div>
+        <Text size="sm" className={classes.context}>{t(`liveReceipt.copyKind.${value.copyKind}`)}</Text>
+      </header>
+      <dl className={classes.rows}>
+        <div className={classes.row}><dt>{t('liveReceipt.issuedAt')}</dt><dd>{vietnamDateTime(value.issuedAt)}</dd></div>
+        <div className={classes.row}><dt>{t('liveReceipt.transactionAt')}</dt><dd>{vietnamDateTime(value.transactionCreatedAt)}</dd></div>
+        <div className={classes.row}><dt>{t('method.label')}</dt><dd>{t(`method.${value.payment.method}`)}</dd></div>
+        {value.payment.cashTendered !== null && <div className={classes.row}><dt>{t('receipt.cashReceived')}</dt><dd>{money(value.payment.cashTendered)}</dd></div>}
+        {value.payment.change !== null && <div className={classes.row}><dt>{t('receipt.change')}</dt><dd>{money(value.payment.change)}</dd></div>}
+        {value.payment.transferContent !== null && <div className={classes.row}><dt>{t('qr.content')}</dt><dd>{value.payment.transferContent}</dd></div>}
+        {value.payment.bankReference !== null && <div className={classes.row}><dt>{t('receipt.bankReference')}</dt><dd>{value.payment.bankReference}</dd></div>}
+      </dl>
+      {value.groups.items.map((group) => <section key={group.orderId} className={classes.liveGroup}>
+        <Group justify="space-between" gap="xs">
+          <Text component="h3" size="sm" fw={700}>{t('live.items')} ({group.orderCode})</Text>
+          <Text size="sm" fw={600}>{money(group.allocatedAmount)}</Text>
+        </Group>
+        {group.lines.length > 0 && <table className={classes.lines} aria-label={t('live.items')}><tbody>
+          {group.lines.map((line) => <tr key={line.orderItemId}>
+            <td>{line.menuItemName}<span className={classes.meta}>{line.quantity} × {money(line.unitPrice)}</span></td>
+            <td className={classes.amount}>{money(line.lineTotal)}</td>
+          </tr>)}
+        </tbody></table>}
+      </section>)}
+      <dl className={classes.rows}>
+        {value.groups.roomCharges.map((line) => <div key={line.roomRentalId} className={classes.row}><dt>
+          {t('live.room')}<span className={classes.meta}>{line.roomName} ({line.roomCode})</span>
+        </dt><dd>{money(line.allocatedAmount)}</dd></div>)}
+        {value.groups.surcharges.map((line) => <div key={line.eventSurchargeId} className={classes.row}>
+          <dt>{t('live.surcharge')}<span className={classes.meta}>{line.orderCode}</span></dt><dd>{money(line.allocatedAmount)}</dd>
+        </div>)}
+        {value.groups.discounts.map((line) => <div key={line.code} className={classes.row}><dt>{line.label}</dt><dd>{money(line.amount)}</dd></div>)}
+        <div className={`${classes.row} ${classes.strong}`}><dt>{t('liveReceipt.total')}</dt><dd>{money(value.totals.transactionAmount)}</dd></div>
+      </dl>
+      <p className={classes.internal}>{t('receipt.internal')}</p>
+    </article>;
   }
 
-  return <Modal opened withCloseButton={!pending} onClose={() => { if (!guard.current) close(); }} title={t('receipt.view')} closeOnClickOutside={!pending} closeOnEscape={!pending}>
+  return <Modal opened withCloseButton={!pending} onClose={() => { if (!guard.current) close(); }} title={t('receipt.view')}
+    closeOnClickOutside={!pending} closeOnEscape={!pending} classNames={{ content: classes.liveModal, body: classes.liveModalBody }}>
     <Stack>
-      {query.isPending && <Text>{t('live.loading')}</Text>}
+      {query.isPending && <Text role="status">{t('live.loading')}</Text>}
       {query.isError && !missing && <Button onClick={() => void query.refetch()}>{t('receipt.retry')}</Button>}
       {missing && (canIssue ? <Button loading={pending} onClick={() => void act()}>{t('liveReceipt.issue')}</Button>
-        : <Alert>{t('apiErrors.RECEIPT_NOT_FOUND')}</Alert>)}
-      {(notice || unresolvedDelivery) && <Alert>{t(notice ?? 'liveReceipt.unconfirmed')}</Alert>}
+        : <Alert color="info" icon={<CafeIcon name="info" />}>{t(target.rentalId ? 'liveReceipt.rentalEvidenceMissing' : 'apiErrors.RECEIPT_NOT_FOUND')}</Alert>)}
+      {(visibleNotice || unresolvedDelivery) && <Alert role="status" icon={<CafeIcon name="info" />}
+        color={visibleNotice === 'liveReceipt.ready' || visibleNotice === 'liveReceipt.sent' ? 'success' : 'warning'}>
+        {t(visibleNotice ?? 'liveReceipt.unconfirmed')}
+      </Alert>}
       {receipt && document(receipt)}
       {receipt && (liveReceiptPrint || liveReceiptEmail) && <>
-        <Text size="sm">{t('liveReceipt.verify')}</Text>
+        <Text size="sm" c="dimmed">{t('liveReceipt.verify')}</Text>
         <Checkbox checked={verified} disabled={pending} onChange={(event) => setVerified(event.currentTarget.checked)}
           label={t('liveReceipt.checked')} />
         <Checkbox checked={copy} disabled={!verified || pending} onChange={(event) => setCopy(event.currentTarget.checked)}

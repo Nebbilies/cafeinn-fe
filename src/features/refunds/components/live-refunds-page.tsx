@@ -1,9 +1,9 @@
 ﻿'use client';
 
-import { Alert, Anchor, Button, Checkbox, Group, Modal, Pagination, Paper, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { Alert, Anchor, Button, Checkbox, Group, Modal, Pagination, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { SalesRefundsPage } from './sales-refunds-page';
 import { AdjustmentsPage } from './adjustments-page';
@@ -12,8 +12,11 @@ import { z } from 'zod';
 import { canAccessSection } from '@/features/portal/portal-navigation';
 import { PortalPageHeader } from '@/features/portal';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
-import { listLiveAdjustments, listLiveRefunds, readLiveRefund, decideLiveAdjustment, executeLiveBankRefund,
-  reconcileLiveRefund } from '../api/refunds-live.api';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
+import { LiveAdjustmentQueue } from './live-adjustment-queue';
+import { LiveFinanceStatus } from './live-finance-status';
+import classes from './live-finance.module.css';
+import { listLiveRefunds, readLiveRefund, executeLiveBankRefund, reconcileLiveRefund } from '../api/refunds-live.api';
 import { liveRefundKey, useLiveRefundWrite } from '../hooks/use-live-refund-write';
 import { refundPreparationVerified } from '../refund-cancellation-evidence';
 import { refundStatus } from '../schemas/refund-live.schema';
@@ -39,11 +42,15 @@ export function LiveRefundsPage({ review = false }: { review?: boolean }) {
   if (review && !actor.permissions.includes('refunds.approve')) return null;
   return <Stack key={actor.sessionGeneration}>
     <PortalPageHeader title={t(review ? 'list.title' : 'list.salesTitle')} />
-    {fixtureAllowed && <Anchor component={Link} href={`${review ? '/portal/adjustments' : '/portal/sales/refunds'}?source=fixture`}>{t('live.fixture')}</Anchor>}
-    {!review && actor.permissions.includes('refunds.approve') && canAccessSection(actor, 'payment-reconciliation') && <Anchor component={Link}
-      href="/portal/payment-reconciliation">{t('list.tabs.unresolved')}</Anchor>}
-    <LiveRefundQueue generation={actor.sessionGeneration} review={review} />
-    <LiveAdjustmentQueue generation={actor.sessionGeneration} review={review} />
+    <Stack className={classes.workspace}>
+      <Group className={classes.links}>
+        {fixtureAllowed && <Anchor component={Link} href={`${review ? '/portal/adjustments' : '/portal/sales/refunds'}?source=fixture`}>{t('live.fixture')}</Anchor>}
+        {!review && actor.permissions.includes('refunds.approve') && canAccessSection(actor, 'payment-reconciliation') && <Anchor component={Link}
+          href="/portal/payment-reconciliation">{t('list.tabs.unresolved')}</Anchor>}
+      </Group>
+      <LiveRefundQueue generation={actor.sessionGeneration} review={review} />
+      <LiveAdjustmentQueue generation={actor.sessionGeneration} review={review} />
+    </Stack>
   </Stack>;
 }
 
@@ -59,21 +66,34 @@ function LiveRefundQueue({ generation, review }: { generation: string; review: b
   if (query.data && filters.page > maxPage) {
     return <Button onClick={() => navigate({ ...filters, page: maxPage })}>{t('live.lastPage')}</Button>;
   }
-  return <Paper withBorder p="md">
+  return <Paper withBorder className={classes.panel}>
     <Stack>
-      <Select label={t('live.status')} value={filters.status} allowDeselect={false}
-        data={['ALL', ...refundStatus.options.filter((option) => option !== 'FAILED')].map((value) => ({ value, label: t(value === 'ALL' ? 'live.all' : `status.${value}`) }))}
-        onChange={(value) => {
-          const status = refundStatus.safeParse(value);
-          navigate({ ...filters, page: 1, status: status.success && status.data !== 'FAILED' ? status.data : 'ALL' });
-        }} />
+      <div className={classes.toolbar}>
+        <Title order={2} size="h5" className={classes.title}><CafeIcon name="receipt" />{t('live.refundQueue')}</Title>
+        <Select className={classes.filter} label={t('live.status')} value={filters.status} allowDeselect={false}
+          data={['ALL', ...refundStatus.options].map((value) => ({ value, label: t(value === 'ALL' ? 'live.all' : `status.${value}`) }))}
+          onChange={(value) => {
+            const status = refundStatus.safeParse(value);
+            navigate({ ...filters, page: 1, status: status.success ? status.data : 'ALL' });
+          }} />
+      </div>
       {query.isPending && <Text>{t('loading')}</Text>}
       {query.isError && <Alert>{t('live.loadError')} <Button onClick={() => void query.refetch()}>{t('retry')}</Button></Alert>}
-      {query.data && <Table>
-        <Table.Thead><Table.Tr><Table.Th>{t('live.request')}</Table.Th><Table.Th>{t('live.amount')}</Table.Th><Table.Th>{t('live.status')}</Table.Th></Table.Tr></Table.Thead>
+      {query.data && query.data.items.length > 0 && <Table className={classes.table}>
+        <Table.Thead><Table.Tr>
+          <Table.Th>{t('live.request')}</Table.Th><Table.Th>{t('detail.source')}</Table.Th>
+          <Table.Th>{t('live.amount')}</Table.Th><Table.Th>{t('live.status')}</Table.Th>
+        </Table.Tr></Table.Thead>
         <Table.Tbody>{query.data.items.map((row) => <Table.Tr key={row.id}>
-          <Table.Td><Anchor component="button" onClick={() => navigate({ ...filters, request: row.id })}>#{row.id}</Anchor> {row.targetSource.orderCode}</Table.Td>
-          <Table.Td>{money(row.amount)}</Table.Td><Table.Td>{t(`status.${row.status}`)}</Table.Td>
+          <Table.Td>
+            <Anchor component="button" className={classes.code} onClick={() => navigate({ ...filters, request: row.id })}>#{row.id}</Anchor>
+            <Text size="xs" c="dimmed">{row.targetSource.orderCode}</Text>
+            <Text size="xs" c="dimmed" className={classes.mobileSource}>{t(`live.sourceKind.${row.targetSource.kind}`)}</Text>
+          </Table.Td>
+          <Table.Td>{t(`live.sourceKind.${row.targetSource.kind}`)}</Table.Td>
+          <Table.Td>{money(row.amount)}</Table.Td>
+          <Table.Td><LiveFinanceStatus status={row.status === 'APPROVED' && row.originalCollection.method === 'BANK_TRANSFER'
+            && row.refundTransactionId ? 'PENDING_RECONCILIATION' : row.status} /></Table.Td>
         </Table.Tr>)}</Table.Tbody>
       </Table>}
       {query.data?.items.length === 0 && <Text>{t('live.empty')}</Text>}
@@ -166,18 +186,45 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
       if (ownsSession(grant)) setNotice('live.unconfirmed');
     }
   }
-  return <Modal opened onClose={close} title={`${t('live.request')} #${id}`} closeOnClickOutside={!busy} closeOnEscape={!busy}>
+  return <Modal opened onClose={close} title={`${t('live.request')} #${id}`} closeOnClickOutside={!busy} closeOnEscape={!busy}
+    classNames={{ content: classes.modal, body: classes.modalBody }}>
     <Stack>
       {query.isPending && <Text>{t('loading')}</Text>}
       {query.isError && <Alert>{t('live.loadError')} <Button onClick={() => void query.refetch()}>{t('retry')}</Button></Alert>}
       {notice && <Alert>{t(notice)}{shiftId ? ` #${shiftId}` : ''}</Alert>}
       {row && <>
-        <Text fw={600}>{money(row.amount)} · {t(pendingBank ? 'live.pending' : `status.${row.status}`)}</Text>
-        <Text>{row.targetSource.orderCode} · #{row.originalCollection.transactionId} · {t(`method.${row.originalCollection.method}`, { ns: 'payments' })}</Text>
-        <Text>{row.reason}</Text>
-        <Text>{t('live.reserved')}: {money(row.balance.reservedRefundAmount)} · {t('live.refundable')}: {money(row.balance.refundableAmount)}</Text>
-        {row.requestedBy && <Text>{row.requestedBy.fullName}</Text>}
-        {row.reviewer && <Text>{row.reviewer.fullName} · {row.approvalBasis}</Text>}
+        <Group className={classes.summary}>
+          <Text fw={600} size="lg" className={classes.amount}>{money(row.amount)}</Text>
+          <LiveFinanceStatus status={pendingBank ? 'PENDING_RECONCILIATION' : row.status} />
+        </Group>
+        <Stack gap="xs" className={classes.block}>
+          <Title order={3} size="h6" className={classes.title}><CafeIcon name="receipt" />{t('live.originalCollection')}</Title>
+          <dl className={classes.facts}>
+            <div><dt>{t('detail.order')}</dt><dd>{row.targetSource.orderCode ?? row.targetSource.orderId ?? '—'}</dd></div>
+            <div><dt>{t('detail.source')}</dt><dd>{t(`live.sourceKind.${row.targetSource.kind}`)}
+              {(row.targetSource.roomRentalId ?? row.targetSource.eventSurchargeId) !== null && <> #{row.targetSource.roomRentalId ?? row.targetSource.eventSurchargeId}</>}</dd></div>
+            <div><dt>{t('detail.collection')}</dt><dd>#{row.originalCollection.transactionId}</dd></div>
+            <div><dt>{t('detail.method')}</dt><dd>{t(`method.${row.originalCollection.method}`, { ns: 'payments' })}</dd></div>
+            <div><dt>{t('detail.reason')}</dt><dd>{row.reason}</dd></div>
+            {row.requestedBy && <div><dt>{t('detail.requestedBy')}</dt><dd>{row.requestedBy.fullName}</dd></div>}
+            {row.reviewer && <div><dt>{t('detail.decidedBy')}</dt><dd>{row.reviewer.fullName}</dd></div>}
+            {row.approvalBasis && <div><dt>{t('detail.basis')}</dt><dd>{row.approvalBasis}</dd></div>}
+          </dl>
+        </Stack>
+        {Boolean(row.returnedItems?.length) && <Stack gap="xs" className={classes.block}>
+          <Title order={3} size="h6" className={classes.title}><CafeIcon name="menu-book" />{t('live.returnedItems')}</Title>
+          <dl className={classes.facts}>{row.returnedItems?.map((item) => <div key={item.orderItemId}>
+            <dt>{t('live.orderItem', { id: item.orderItemId })}</dt><dd>{t('live.units', { quantity: item.quantity })}</dd>
+          </div>)}</dl>
+        </Stack>}
+        <Stack gap="xs" className={classes.block}>
+          <Title order={3} size="h6">{t('live.refundBalance')}</Title>
+          <dl className={classes.facts}>
+            <div><dt>{t('live.completedAmount')}</dt><dd>{money(row.balance.completedRefundAmount)}</dd></div>
+            <div><dt>{t('live.reserved')}</dt><dd>{money(row.balance.reservedRefundAmount)}</dd></div>
+            <div><dt>{t('live.refundable')}</dt><dd>{money(row.balance.refundableAmount)}</dd></div>
+          </dl>
+        </Stack>
         {row.refundTransactionId && <Text>{t('live.ledgerOnly')} #{row.refundTransactionId}</Text>}
         {!preparationOK && <Alert>{t('live.preparationGate')}</Alert>}
         {review && (row.status === 'PENDING_APPROVAL' || row.status === 'FAILED') &&
@@ -202,57 +249,4 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
       </>}
     </Stack>
   </Modal>;
-}
-
-function LiveAdjustmentQueue({ generation, review }: { generation: string; review: boolean }) {
-  const { t } = useTranslation('refunds');
-  const money = useFormatMoney();
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number>();
-  const [basis, setBasis] = useState('');
-  const [uncertainId, setUncertainId] = useState<number>();
-  const selection = useRef<number | undefined>(undefined);
-  const unconfirmed = selected !== undefined && selected === uncertainId;
-  const { busy, run, current } = useLiveRefundWrite();
-  const query = useQuery({ queryKey: ['charge-adjustments-live', generation, 'list', page],
-    queryFn: ({ signal }) => listLiveAdjustments(page, signal) });
-  const row = query.data?.items.find((item) => item.id === selected);
-  const lastPage = Math.max(1, query.data?.pagination.totalPages ?? 1);
-  async function decide(decision: 'approve' | 'reject') {
-    if (!review || !row || row.status !== 'PENDING_APPROVAL' || !basis.trim() || unconfirmed) return;
-    try {
-      const result = await run('refunds.approve', () => decideLiveAdjustment(row.id, decision, basis.trim()));
-      if (result && current('refunds.approve') && selection.current === row.id) {
-        selection.current = undefined;
-        setSelected(undefined);
-      }
-    } catch {
-      if (current('refunds.approve')) setUncertainId(row.id);
-    }
-  }
-  return <Paper withBorder p="md"><Stack>
-    <Text fw={600}>{t('live.adjustments')}</Text>
-    {query.isPending && <Text>{t('loading')}</Text>}
-    {query.isError && <Alert>{t('live.loadError')}</Alert>}
-    {query.data?.items.length === 0 && <Text>{t('live.empty')}</Text>}
-    {query.data?.items.map((item) => <Group key={item.id}>
-      <Anchor component="button" onClick={() => { selection.current = item.id; setSelected(item.id); setBasis(''); }}>#{item.id} · {item.orderCode}</Anchor>
-      <Text>{money(item.reductionAmount)} · {t(`status.${item.status}`)}</Text>
-    </Group>)}
-    {lastPage > 1 && <Pagination total={lastPage} value={Math.min(page, lastPage)} onChange={setPage} />}
-    {query.data && page > lastPage && <Button onClick={() => setPage(lastPage)}>{t('live.lastPage')}</Button>}
-    {row && <Modal opened onClose={() => { selection.current = undefined; setSelected(undefined); }} title={`${t('live.adjustments')} #${row.id}`}>
-      <Stack><Text>{row.reason}</Text><Text>{money(row.reductionAmount)} · {t(`status.${row.status}`)}</Text>
-        {row.approvalBasis && <Text>{row.reviewerName} · {row.approvalBasis}</Text>}
-        {unconfirmed && <Alert>{t('live.unconfirmed')}</Alert>}
-        {review && row.status === 'PENDING_APPROVAL' && !unconfirmed && <>
-          <TextInput label={t('live.reason')} value={basis} maxLength={255} onChange={(event) => setBasis(event.currentTarget.value)} />
-          <Group>
-            <Button disabled={!basis.trim() || busy} onClick={() => void decide('approve')}>{t('live.approve')}</Button>
-            <Button disabled={!basis.trim() || busy} onClick={() => void decide('reject')}>{t('live.reject')}</Button>
-          </Group>
-        </>}
-      </Stack>
-    </Modal>}
-  </Stack></Paper>;
 }

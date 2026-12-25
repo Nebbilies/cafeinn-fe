@@ -7,9 +7,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { ApiError } from '@/shared/api/api-error';
+import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { cancelLiveItem, createLiveAdjustment } from '../api/refunds-live.api';
 import { z } from 'zod';
 import { liveRefundKey, useLiveRefundWrite } from '../hooks/use-live-refund-write';
+import classes from './live-finance.module.css';
 
 type Action =
   | { kind: 'item'; orderId: number; itemId: number; remaining: number }
@@ -134,11 +136,19 @@ function SourceAction({ action, storageKey, permission }: { action: Action; stor
   const recoverable = Boolean(readMarker());
   if (max < 1 && !recoverable && !open) return null;
   return <>
-    <Button variant="subtle" color={action.kind === 'adjustment' ? undefined : 'red'} disabled={max < 1 && !recoverable}
-      onClick={openAction}>{t(recoverable ? 'live.retrySame' : `live.${actionName}`)}{action.kind === 'adjustment' ? ` · ${action.label}` : ''}</Button>
-    <Modal opened={open} onClose={() => { if (!busy) setOpen(false); }} title={t(`live.${actionName}`)} closeOnClickOutside={!busy}>
+    <Button variant="subtle" color={action.kind === 'adjustment' ? undefined : 'error'} disabled={max < 1 && !recoverable}
+      className={classes.cta} leftSection={<CafeIcon name={action.kind === 'adjustment' ? 'pencil' : 'trash'} />} onClick={openAction}>
+      {t(recoverable ? 'live.retrySame' : `live.${actionName}`)}{action.kind === 'adjustment' ? ` (${action.label})` : ''}
+    </Button>
+    <Modal opened={open} onClose={() => { if (!busy) setOpen(false); }} title={t(`live.${actionName}`)}
+      withCloseButton={!busy} closeOnClickOutside={!busy} closeOnEscape={!busy}
+      classNames={{ content: classes.modal, body: classes.modalBody }}>
       <Stack>
-        {outcome && <Alert>{t(`live.${outcome}`)}</Alert>}
+        {action.kind === 'adjustment' && <dl className={classes.facts}>
+          <div><dt>{t('detail.source')}</dt><dd>{action.label}</dd></div>
+        </dl>}
+        {outcome && <Alert role="status" color={outcome === 'done' ? 'success' : outcome === 'unknown' ? 'warning' : 'error'}
+          icon={<CafeIcon name="info" />}>{t(`live.${outcome}`)}</Alert>}
         {requests.length > 0 && <Group>{requests.map((id) =>
           <Anchor key={id} component={Link} href={`/portal/sales/refunds?request=${id}`}>{t('live.request')} #{id}</Anchor>)}</Group>}
         {outcome !== 'done' && <>
@@ -146,7 +156,7 @@ function SourceAction({ action, storageKey, permission }: { action: Action; stor
             disabled={frozen || busy} onChange={setAmount} label={t(action.kind === 'item' ? 'live.quantity' : 'live.amount')} />
           <TextInput maxLength={255} value={reason} disabled={frozen || busy} onChange={(event) => setReason(event.currentTarget.value)}
             label={t('live.reason')} />
-          <Button loading={busy} disabled={(!allowed && !frozen) || (frozen && !reviewedAttempt)} onClick={() => void submit()}>
+          <Button className={classes.cta} loading={busy} disabled={(!allowed && !frozen) || (frozen && !reviewedAttempt)} onClick={() => void submit()}>
             {t(frozen ? 'live.retrySame' : `live.${actionName}`)}
           </Button>
         </>}

@@ -119,15 +119,29 @@ run: try {
       },
     };
   };
-  const stubReceipt = () => ({
-        receiptId: 70, transactionId: qrId, transactionCode: 'QA-171', issuedAt: instant, transactionCreatedAt: instant,
-        documentLabel: 'Internal receipt', isLegalInvoice: false, disclaimer: 'Internal use', copyKind: 'ORIGINAL',
-        isCopy: false, currency: 'VND',
-        payment: { method: 'BANK_TRANSFER', cashTendered: null, change: null, transferContent: 'CAFEINN416', bankReference: null },
-        groups: { items: [{ orderId, orderCode: 'QA943', allocatedAmount: 10_000, lines: [] }],
-          roomCharges: [], surcharges: [], discounts: [] },
-        totals: { itemsAmount: 10_000, surchargesAmount: 0, roomChargesAmount: 0, discountAmount: 0, transactionAmount: 10_000 },
-      });
+  const stubReceipt = (id = qrId) => {
+    const amount = id === 502 || id === 511 ? 5_000 : 10_000;
+    const source = { orderId, orderCode: 'QA943', allocatedAmount: amount };
+    const cash = id === 201;
+    const surcharge = id === 502;
+    const room = id === 511;
+    return {
+      receiptId: id === qrId ? 70 : id, transactionId: id, transactionCode: `QA-${id}`, issuedAt: instant,
+      transactionCreatedAt: instant, documentLabel: 'Internal receipt', isLegalInvoice: false,
+      disclaimer: 'Internal use', copyKind: 'ORIGINAL', isCopy: false, currency: 'VND',
+      payment: { method: cash ? 'CASH' : 'BANK_TRANSFER', cashTendered: cash ? amount : null,
+        change: cash ? 0 : null, transferContent: cash ? null : 'CAFEINN416', bankReference: null },
+      groups: {
+        items: room || surcharge ? [] : [{ ...source, lines: [] }],
+        roomCharges: room ? [{ ...source, roomRentalId: rentalId, roomId: 2, roomCode: 'P02', roomName: 'Study room 41',
+          checkedInAt: instant, checkedOutAt: '2026-12-23T04:00:00.000Z', amount }] : [],
+        surcharges: surcharge ? [{ ...source, eventSurchargeId: 8, checkInId: 9, unitPrice: 10_000, amount }] : [],
+        discounts: [],
+      },
+      totals: { itemsAmount: room || surcharge ? 0 : amount, surchargesAmount: surcharge ? amount : 0,
+        roomChargesAmount: room ? amount : 0, discountAmount: 0, transactionAmount: amount },
+    };
+  };
   await context.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/api/v1', '');
@@ -150,6 +164,8 @@ run: try {
       if (!issuedReceipt) return send({ error: { code: 'RECEIPT_NOT_FOUND' } }, 404);
       return send(stubReceipt());
     }
+    const matchingReceipt = /^\/payments\/(201|502|511)\/receipt$/.exec(path);
+    if (receiptDemo && matchingReceipt && route.request().method() === 'GET') return send(stubReceipt(Number(matchingReceipt[1])));
     if (path.endsWith('/receipt/deliver') || path.endsWith('/receipt/reprint')) {
       deliveryCount++;
       if (!deliveryStub || path !== `/payments/${qrId}/receipt/deliver`) return route.abort();
@@ -360,6 +376,8 @@ run: try {
       await page.keyboard.press('Escape');
       await receiptButton.click();
       await modal.getByText('Delivery unconfirmed', { exact: true }).waitFor();
+      await email.fill('qa@example.test');
+      await verifyDelivery.check();
       assert.equal(await modal.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
       assert.equal(emailRequests, 1);
       assert.equal(deliveryCount, 2);
@@ -481,14 +499,18 @@ run: try {
       && new URL(response.url()).pathname.endsWith(`/payments/${id}/receipt`));
     const reconciledRead = readReceipt(502);
     await receiptButton.click();
-    await reconciledRead;
+    assert.equal((await reconciledRead).status(), 200);
+    await page.getByRole('dialog').getByRole('heading', { name: 'QA-502' }).waitFor();
+    await page.getByRole('dialog').locator('dt').filter({ hasText: /surcharge/i }).waitFor();
     await page.keyboard.press('Escape');
     cashMode = 'paid';
     await collect();
     await page.getByText(/recorded in shift #5/).waitFor();
     const cashRead = readReceipt(201);
     await receiptButton.click();
-    await cashRead;
+    assert.equal((await cashRead).status(), 200);
+    await page.getByRole('dialog').getByRole('heading', { name: 'QA-201' }).waitFor();
+    await page.getByRole('dialog').getByText('Cash', { exact: true }).waitFor();
     await page.keyboard.press('Escape');
     paid = false;
     console.log('PASS surcharge-only reconciliation opens its own receipt and the next cash result replaces it');
@@ -512,7 +534,9 @@ run: try {
     const opened = page.waitForResponse((response) => response.request().method() === 'GET'
       && new URL(response.url()).pathname.endsWith('/payments/511/receipt'));
     await page.getByRole('button', { name: 'View receipt', exact: true }).click();
-    await opened;
+    assert.equal((await opened).status(), 200);
+    await page.getByRole('dialog').getByRole('heading', { name: 'QA-511' }).waitFor();
+    await page.getByRole('dialog').getByText('Study room 41 (P02)', { exact: true }).waitFor();
     assert.equal(resolveBodies.at(-1).allocations[0].roomRentalId, rentalId);
     await page.keyboard.press('Escape');
     console.log('PASS room-only reconciliation exposes the verified receipt in BH10');
