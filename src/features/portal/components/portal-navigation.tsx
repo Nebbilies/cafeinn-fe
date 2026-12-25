@@ -16,7 +16,7 @@ export function PortalNavigation({ sections, collapsed = false, onNavigate }: { 
   return (
     <nav aria-label={t('portal.navigation')} className={classes.navigation}>
       {sections.map((section) => {
-        const label = t(`portal.sections.${section.slug}`);
+        const label = section.slug === 'sales/refunds' ? t('list.tabs.requests', { ns: 'refunds' }) : t(`portal.sections.${section.slug}`);
         const active = activeSection?.slug === section.slug;
         return (
           <Tooltip key={section.slug} label={label} position="right" disabled={!collapsed} events={{ hover: true, focus: true, touch: false }} transitionProps={{ duration: 0 }}>

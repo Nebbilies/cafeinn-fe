@@ -1,7 +1,8 @@
-import { liveOrdersEnabled, liveRoomsEnabled } from '../../shared/config/env.ts';
+import { liveOrdersEnabled, liveRefundsEnabled, liveRoomsEnabled } from '../../shared/config/env.ts';
 
 export const portalSections = [
   { slug: 'sales', icon: 'sales' },
+  { slug: 'sales/refunds', icon: 'refund' },
   { slug: 'preparation', icon: 'preparation' },
   { slug: 'study-room-bookings', icon: 'room' },
   { slug: 'shifts', icon: 'shifts' },
@@ -23,6 +24,7 @@ export type PortalSection = (typeof portalSections)[number];
 
 const permissions: Record<PortalSection['slug'], string> = {
   sales: 'sales.manage',
+  'sales/refunds': 'refunds.request',
   preparation: 'sales.manage',
   'study-room-bookings': 'sales.manage',
   shifts: 'sales.manage',
@@ -42,6 +44,7 @@ const permissions: Record<PortalSection['slug'], string> = {
 type PortalAccess = { permissions: readonly string[]; roles: readonly string[] };
 
 export function canAccessSection(session: PortalAccess, slug: PortalSection['slug']) {
+  if (slug === 'sales/refunds') return canReadLiveRefunds(session.permissions, liveRefundsEnabled);
   if (slug === 'payment-reconciliation') return (liveOrdersEnabled || liveRoomsEnabled) &&
     (session.permissions.includes('refunds.approve') || session.permissions.includes('reports.read'));
   if (slug === 'menu' && session.permissions.includes('menu.status')) return true;
@@ -52,9 +55,14 @@ export function permittedSections(session: PortalAccess | null | undefined) {
   return session ? portalSections.filter((section) => canAccessSection(session, section.slug)) : [];
 }
 
-export function getPortalSection(pathname: string): PortalSection | undefined {
+export function canReadLiveRefunds(permissions: readonly string[], enabled: boolean) {
+  return enabled && (permissions.includes('refunds.request') || permissions.includes('refunds.approve'));
+}
+
+export function getPortalSection(pathname: string, refunds = liveRefundsEnabled): PortalSection | undefined {
+  if (refunds && pathname === '/portal/sales/refunds') return portalSections.find((section) => section.slug === 'sales/refunds');
   return portalSections.find((section) => {
     const href = `/portal/${section.slug}`;
-    return pathname === href || pathname.startsWith(`${href}/`);
+    return section.slug !== 'sales/refunds' && (pathname === href || pathname.startsWith(`${href}/`));
   });
 }
