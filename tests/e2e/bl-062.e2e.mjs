@@ -86,7 +86,7 @@ try {
         return route.fulfill({ status: 503, json: { error: { code: 'HTTP_ERROR' } } });
       }
       if (path === '/auth/session') return route.fulfill({ json: {
-        id: 1, sessionId: 'd7cba15a-a1ef-4655-8e9d-4b33b118bcff', fullName: 'Demo cashier', roles: ['CASHIER'], permissions,
+        id: 1, ...(cancellationMode === 'no-session-id' ? {} : { sessionId: 'd7cba15a-a1ef-4655-8e9d-4b33b118bcff' }), fullName: 'Demo cashier', roles: ['CASHIER'], permissions,
       } });
       calls.push([path, route.request().method()]);
       if (path === '/orders/open') return route.fulfill({ json: { order: order(cancelPosts ? 31 : 30) } });
@@ -241,6 +241,16 @@ try {
       await dialog.getByText(/Ledger record only.*#3$/).waitFor();
       assert.equal(calls.filter(([name]) => name.endsWith('/execute')).length, 2);
     });
+    await verify(['refunds.request'], async (page, calls) => {
+      await page.goto(origin + path + '?request=22');
+      for (let visit = 0; visit < 2; visit++) {
+        const dialog = page.getByRole('dialog');
+        await dialog.getByText(/establish a recoverable session/).waitFor();
+        assert.equal(await dialog.getByRole('button', { name: 'Record pending transfer' }).count(), 0);
+        if (visit === 0) await page.reload();
+      }
+      assert.ok(!calls.some(([name, method]) => name.endsWith('/execute') && method === 'POST'));
+    }, 'no-session-id');
     if (process.env.NEXT_PUBLIC_LIVE_PREPARATION === 'true') {
       await verify(['sales.manage', 'refunds.request'], async (page, calls, _, denyPreflight) => {
         await page.goto(origin + '/portal/preparation?order=3');

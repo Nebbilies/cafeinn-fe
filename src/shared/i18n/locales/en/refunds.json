@@ -225,6 +225,7 @@
     "toPayment": "Open payment"
   },
   "live": {
+    "bankSessionRequired": "Sign in again to establish a recoverable session before recording a bank refund.",
     "cancelUnconfirmed": "Cancellation unconfirmed. Check the order before trying again.",
     "cancelled": "Order is cancelled.",
     "cancelOpen": "The order is still open and eligible. Confirm again if you still want to cancel it.",

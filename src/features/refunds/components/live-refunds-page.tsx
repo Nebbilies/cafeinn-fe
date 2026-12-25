@@ -104,9 +104,9 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
   const [reference, setReference] = useState('');
   const [reason, setReason] = useState('');
   const [shiftId, setShiftId] = useState<number | null>();
-  const scope = actor?.sessionId ?? actor?.loginMarker ?? generation;
-  const attemptKey = `cafeinn.bank-refund.${actor?.id}.${scope}.${id}`;
-  const attempt = readBankAttempt(attemptKey, id);
+  const scope = actor?.sessionId ?? actor?.loginMarker;
+  const attemptKey = scope && actor ? `cafeinn.bank-refund.${actor.id}.${scope}.${id}` : null;
+  const attempt = attemptKey ? readBankAttempt(attemptKey, id) : null;
   const query = useQuery({ queryKey: [...liveRefundKey(generation), 'detail', id],
     queryFn: ({ signal }) => readLiveRefund(id, signal), retry: false });
   const row = query.data;
@@ -114,7 +114,7 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
   const preparationOK = row ? refundPreparationVerified(row, evidence) : false;
   const executeGrant = actor?.permissions.includes('refunds.request') ? 'refunds.request'
     : actor?.permissions.includes('sales.manage') ? 'sales.manage' : undefined;
-  const canStage = row?.status === 'APPROVED' && !row.refundTransactionId && preparationOK && !review
+  const canStage = Boolean(attemptKey) && row?.status === 'APPROVED' && !row.refundTransactionId && preparationOK && !review
     && row.originalCollection.method === 'BANK_TRANSFER' && Boolean(executeGrant);
   // The backend leaves an approved bank refund linked only while the refund transaction
   // is pending. Reconciliation finalizes that link. Preparation evidence gates new execution.
@@ -125,7 +125,7 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
     && ['APPROVED', 'COMPLETED'].includes(row.status) && row.originalCollection.method === 'BANK_TRANSFER');
   async function submit(outcome?: 'SUCCEEDED' | 'FAILED', recover = false) {
     const grant = outcome ? 'refunds.approve' : executeGrant;
-    if (!grant || (recover ? !canRecover : !verified || (outcome ? !canReconcile : !canStage))) return;
+    if (!grant || (!outcome && !attemptKey) || (recover ? !canRecover : !verified || (outcome ? !canReconcile : !canStage))) return;
     setVerified(false);
     setNotice(undefined);
     try {
@@ -141,6 +141,7 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
             return reconcileLiveRefund(id, outcome === 'SUCCEEDED' ? { outcome, bankReference: reference.trim() }
               : { outcome, reason: reason.trim() }, current.refundTransactionId);
           }
+          if (!attemptKey) return;
           const stored = readBankAttempt(attemptKey, id);
           if (stored === undefined || (recover && (!stored || !current.refundTransactionId || current.refundTransactionId !== row?.refundTransactionId))) {
             throw new Error('Refund recovery requires a verified attempt');
@@ -156,7 +157,7 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
           if (stillAllowed() && localStorage.getItem(attemptKey) === record) localStorage.removeItem(attemptKey);
           return result;
         }
-        return navigator.locks
+        return navigator.locks && attemptKey
           ? navigator.locks.request(attemptKey, { ifAvailable: true }, (lock) => lock ? operate() : undefined)
           : operate();
       });
@@ -186,6 +187,8 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
         {pendingBank && !review && actor?.permissions.includes('refunds.approve') &&
           <Anchor component={Link} href={`/portal/adjustments?request=${id}`}>{t('list.title')}</Anchor>}
         {canRecover && <Button disabled={busy} onClick={() => void submit(undefined, true)}>{t('live.retrySame')}</Button>}
+        {!attemptKey && !review && !row.refundTransactionId && row.status === 'APPROVED'
+          && row.originalCollection.method === 'BANK_TRANSFER' && Boolean(executeGrant) && <Alert>{t('live.bankSessionRequired')}</Alert>}
         {attempt === undefined && !review && <Alert>{t('live.unconfirmed')}</Alert>}
         {(canStage || canReconcile) && <Checkbox checked={verified} disabled={busy}
           onChange={(event) => setVerified(event.currentTarget.checked)} label={t('live.verifyPayout')} />}

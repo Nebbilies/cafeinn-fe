@@ -225,6 +225,7 @@
     "toPayment": "Mở thanh toán"
   },
   "live": {
+    "bankSessionRequired": "Đăng nhập lại để thiết lập phiên có thể khôi phục trước khi ghi nhận hoàn chuyển khoản.",
     "cancelUnconfirmed": "Chưa xác nhận hủy. Kiểm tra đơn trước khi thao tác lại.",
     "cancelled": "Đơn đã hủy.",
     "cancelOpen": "Đơn vẫn mở và đủ điều kiện. Xác nhận lại nếu bạn vẫn muốn hủy.",
