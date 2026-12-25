@@ -65,7 +65,7 @@ export function LiveReconciliationDialog({ item, order, generation, mayReadOrder
         return undefined;
       }
       const next = fresh.status === 'OPEN' ? singleOrderAllocation(dueAllocations(fresh.sources), item.amount) : null;
-      if (fresh.dueAmount !== reviewedOrder.dueAmount || JSON.stringify(next) !== JSON.stringify(allocations)) {
+      if (!next || fresh.dueAmount !== reviewedOrder.dueAmount || JSON.stringify(next) !== JSON.stringify(allocations)) {
         setReviewedOrder(fresh);
         setError('live.reviewBalance');
         onResult();

@@ -2,7 +2,7 @@ import { matchingReceiptAllocations } from '../src/features/payments/payment-liv
 ﻿import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { receiptMatchesTarget } from '../src/features/payments/api/receipt-live.api.ts';
-import { liveReceiptSchema } from '../src/features/payments/schemas/receipt-live.schema.ts';
+import { liveReceiptRecipient, liveReceiptSchema } from '../src/features/payments/schemas/receipt-live.schema.ts';
 
 test('a transaction receipt must match its verified order and rental allocation', () => {
   const instant = '2026-12-25T00:00:00.000Z';
@@ -27,4 +27,12 @@ test('reconciliation evidence matches the exact source kind, identifier and amou
   assert.equal(matchingReceiptAllocations(planned, [{ orderId: 6, amount: 10 }, planned[1]]), false);
   assert.equal(matchingReceiptAllocations(planned, [{ eventSurchargeId: 6, amount: 11 }, planned[1]]), false);
   assert.equal(matchingReceiptAllocations(planned, [planned[0], { roomRentalId: 9, amount: 20 }]), false);
+});
+
+test('receipt delivery caps the recipient at the backend limit', () => {
+  const address = 'a'.repeat(60) + '@' + 'b'.repeat(35) + '.com';
+  assert.equal(address.length, 100);
+  assert.equal(liveReceiptRecipient.safeParse(address).success, true);
+  assert.equal(liveReceiptRecipient.safeParse('a' + address).success, false);
+  assert.equal(liveReceiptRecipient.safeParse(null).success, false);
 });

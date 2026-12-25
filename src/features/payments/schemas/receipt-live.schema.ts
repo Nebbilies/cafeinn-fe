@@ -27,3 +27,6 @@ export const receiptDeliverySchema = z.strictObject({
   recipient: z.string().nullable(), deliveredAt: time, retryable: z.literal(false), receipt: liveReceiptSchema,
 });
 export type LiveReceipt = z.infer<typeof liveReceiptSchema>;
+
+export const liveReceiptEmailLimit = 100;
+export const liveReceiptRecipient = z.string().trim().toLowerCase().max(liveReceiptEmailLimit).pipe(z.email());

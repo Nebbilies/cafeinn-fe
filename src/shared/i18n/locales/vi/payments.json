@@ -278,6 +278,7 @@
     "forbidden": "Tài khoản này không mở được màn khách."
   },
   "liveReceipt": {
+    "transactionTime": "Thời điểm giao dịch: {{time}}",
     "issue": "Phát hành biên lai",
     "ready": "Sẵn sàng in",
     "sent": "Đã ghi nhận gửi email",

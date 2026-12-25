@@ -11,7 +11,7 @@ import { sessionQuery, readStaffIdentity } from '../../auth/api/auth.api';
 import { isCurrentSession } from '../../auth/api/session-scope';
 import { livePaymentKeys } from '../api/payments-live.queries';
 import { deliverLiveReceipt, requestLiveReceipt, type ReceiptTarget } from '../api/receipt-live.api';
-import type { LiveReceipt } from '../schemas/receipt-live.schema';
+import { liveReceiptEmailLimit, liveReceiptRecipient, type LiveReceipt } from '../schemas/receipt-live.schema';
 import classes from './receipt-print.module.css';
 
 function deliveryPending(receiptId: number) {
@@ -44,6 +44,10 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
   async function act(channel?: 'PRINT' | 'EMAIL') {
     if (!actor || !current() || guard.current || (!channel && !canIssue) || (channel && (!receipt || !verified
       || (channel === 'PRINT' ? !liveReceiptPrint : !liveReceiptEmail)))) return;
+    const recipient = channel === 'EMAIL' && email.length <= liveReceiptEmailLimit
+      ? liveReceiptRecipient.safeParse(email).data : undefined;
+    if (channel === 'EMAIL' && !recipient) return;
+    let deliveryStarted = false;
     guard.current = true;
     setPending(true);
     setNotice(undefined);
@@ -57,7 +61,8 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
         if (current()) client.setQueryData(queryKey, issued);
         return;
       }
-      if (!receipt) return;
+      if (!receipt || (channel === 'EMAIL' && !recipient)) return;
+      const payload = channel === 'PRINT' ? { channel } as const : { channel: 'EMAIL' as const, recipient: recipient ?? '' };
       const marker = `cafeinn.receipt.delivery.${receipt.receiptId}`;
       const dispatch = async () => {
         if (!current()) return;
@@ -67,9 +72,8 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
           return;
         }
         localStorage.setItem(marker, 'pending');
-        const delivered = await deliverLiveReceipt(target, receipt.receiptId, channel === 'PRINT'
-          ? { channel, ...(copy ? { copyKind: 'COPY' } : {}) }
-          : { channel, recipient: email.trim(), ...(copy ? { copyKind: 'COPY' } : {}) });
+        deliveryStarted = true;
+        const delivered = await deliverLiveReceipt(target, receipt.receiptId, { ...payload, ...(copy ? { copyKind: 'COPY' } : {}) });
         localStorage.removeItem(marker);
         return delivered;
       };
@@ -82,8 +86,8 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
       if (channel === 'PRINT' && liveReceiptPrint === 'browser') setPrinted(delivery.receipt);
     } catch {
       if (!current()) return;
-      if (channel) setDeliveryBlocked(true);
-      setNotice(channel ? 'liveReceipt.unconfirmed' : 'liveReceipt.readback');
+      if (deliveryStarted) setDeliveryBlocked(true);
+      setNotice(channel ? (deliveryStarted ? 'liveReceipt.unconfirmed' : 'apiErrors.generic') : 'liveReceipt.readback');
       if (!channel) await query.refetch();
     } finally {
       guard.current = false;
@@ -95,7 +99,15 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
     return <Stack gap="xs">
       <Text fw={600}>{value.documentLabel} · {value.transactionCode} · {value.copyKind}</Text>
       <Text>{new Date(value.issuedAt).toLocaleString()}</Text>
+      <Text>{t('liveReceipt.transactionTime', { time: new Date(value.transactionCreatedAt).toLocaleString() })}</Text>
       <Text>{t(`method.${value.payment.method}`)}</Text>
+      {value.payment.method === 'CASH' ? <>
+        {value.payment.cashTendered !== null && <Text>{t('receipt.cashReceived')}: {money(value.payment.cashTendered)}</Text>}
+        {value.payment.change !== null && <Text>{t('receipt.change')}: {money(value.payment.change)}</Text>}
+      </> : <>
+        {value.payment.transferContent !== null && <Text>{t('qr.content')}: {value.payment.transferContent}</Text>}
+        {value.payment.bankReference !== null && <Text>{t('receipt.bankReference')}: {value.payment.bankReference}</Text>}
+      </>}
       {value.groups.items.map((group) => <div key={group.orderId}>
         <Text fw={600}>{group.orderCode} · {t('live.items')} · {money(group.allocatedAmount)}</Text>
         {group.lines.map((line) => <Text key={line.orderItemId}>{line.menuItemName} × {line.quantity} · {money(line.lineTotal)}</Text>)}
@@ -108,7 +120,7 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
     </Stack>;
   }
 
-  return <Modal opened onClose={close} title={t('receipt.view')} closeOnClickOutside={!pending} closeOnEscape={!pending}>
+  return <Modal opened withCloseButton={!pending} onClose={() => { if (!guard.current) close(); }} title={t('receipt.view')} closeOnClickOutside={!pending} closeOnEscape={!pending}>
     <Stack>
       {query.isPending && <Text>{t('live.loading')}</Text>}
       {query.isError && !missing && <Button onClick={() => void query.refetch()}>{t('receipt.retry')}</Button>}
@@ -122,11 +134,11 @@ export function LiveReceiptDialog({ target, canIssue, close }: { target: Receipt
           label={t('liveReceipt.checked')} />
         <Checkbox checked={copy} disabled={!verified || pending} onChange={(event) => setCopy(event.currentTarget.checked)}
           label={t('liveReceipt.copy')} />
-        {liveReceiptEmail && <TextInput type="email" label={t('receipt.email.label')} value={email}
+        {liveReceiptEmail && <TextInput type="email" maxLength={liveReceiptEmailLimit} label={t('receipt.email.label')} value={email}
           onChange={(event) => setEmail(event.currentTarget.value)} />}
         <Group>
           {liveReceiptPrint && <Button disabled={Boolean(unresolvedDelivery) || !verified || pending || printed !== undefined} onClick={() => void act('PRINT')}>{t('receipt.print')}</Button>}
-          {liveReceiptEmail && <Button disabled={Boolean(unresolvedDelivery) || !verified || pending || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)}
+          {liveReceiptEmail && <Button disabled={Boolean(unresolvedDelivery) || !verified || pending || email.length > liveReceiptEmailLimit || !liveReceiptRecipient.safeParse(email).success}
             onClick={() => void act('EMAIL')}>{t('receipt.email.send')}</Button>}
           {printed && <Button onClick={() => { if (current()) { window.print(); setPrinted(undefined); } }}>{t('liveReceipt.printDialog')}</Button>}
         </Group>

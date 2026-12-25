@@ -278,6 +278,7 @@
     "forbidden": "This account cannot open the customer display."
   },
   "liveReceipt": {
+    "transactionTime": "Transaction time: {{time}}",
     "issue": "Issue receipt",
     "ready": "Print ready",
     "sent": "Email delivery recorded",
