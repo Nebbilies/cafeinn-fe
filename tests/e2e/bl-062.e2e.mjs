@@ -202,7 +202,7 @@ try {
       await page.getByRole('tab', { name: /requests/i }).waitFor();
       assert.ok(!calls.some(([name]) => name === '/refunds'));
     });
-    await verify(['refunds.approve'], async (page) => {
+    await verify(['refunds.approve'], async (page, calls) => {
       await page.goto(origin + '/portal/adjustments?request=17');
       await page.getByText(/Cash execution is disabled/).waitFor();
       await page.keyboard.press('Escape');
@@ -216,6 +216,30 @@ try {
       const dialog = page.getByRole('dialog');
       await dialog.getByText('You cannot decide your own request.').waitFor();
       assert.equal(await dialog.getByRole('button', { name: /^(Approve|Reject)$/ }).count(), 0);
+      await page.goto(origin + '/portal/adjustments?request=19');
+      await dialog.getByLabel('I verified the ledger and external payout evidence').check();
+      await dialog.getByLabel('Verified bank reference').fill('DEMO-REF');
+      await dialog.getByRole('button', { name: 'Record verified success' }).click();
+      await dialog.getByText(/Refunded/).waitFor();
+      assert.ok(calls.some(([name, method]) => name === '/refunds/19/reconcile' && method === 'POST'));
+      assert.ok(!calls.some(([name]) => name.endsWith('/execute')));
+    });
+    await verify(['refunds.request'], async (page, calls) => {
+      const dialog = page.getByRole('dialog');
+      await page.goto(origin + path + '?request=20');
+      await dialog.getByText(/Preparation evidence is missing/).waitFor();
+      assert.equal(await dialog.getByRole('button', { name: 'Record pending transfer' }).count(), 0);
+      await page.goto(origin + path + '?request=22');
+      await dialog.getByLabel('I verified the ledger and external payout evidence').check();
+      await dialog.getByRole('button', { name: 'Record pending transfer' }).click();
+      await dialog.getByText(/Pending verification\. Read the saved result/).waitFor();
+      await page.reload();
+      const recover = dialog.getByRole('button', { name: 'Recover the same operation' });
+      await recover.waitFor();
+      assert.equal(calls.filter(([name]) => name.endsWith('/execute')).length, 1);
+      await recover.click();
+      await dialog.getByText(/Ledger record only.*#3$/).waitFor();
+      assert.equal(calls.filter(([name]) => name.endsWith('/execute')).length, 2);
     });
     if (process.env.NEXT_PUBLIC_LIVE_PREPARATION === 'true') {
       await verify(['sales.manage', 'refunds.request'], async (page, calls, _, denyPreflight) => {

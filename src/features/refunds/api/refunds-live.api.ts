@@ -14,16 +14,18 @@ export async function readLiveRefund(id: number, signal: AbortSignal) {
   return refund;
 }
 
-export async function executeLiveBankRefund(id: number, requestKey: string) {
+export async function executeLiveBankRefund(id: number, requestKey: string, linkedId?: number) {
   const result = liveRefundExecutionSchema.parse(await staffRequest(`/refunds/${id}/execute`, 'POST', { requestKey }));
-  if (result.id !== id || result.refundTransaction.method !== 'BANK_TRANSFER') throw new Error('Refund target mismatch');
+  if (result.id !== id || result.refundTransaction.method !== 'BANK_TRANSFER' || result.refundTransactionId !== result.refundTransaction.id
+    || (linkedId !== undefined && (result.refundTransaction.id !== linkedId || !result.replayed))) throw new Error('Refund target mismatch');
   return result;
 }
 
 type Reconciliation = { outcome: 'SUCCEEDED'; bankReference: string } | { outcome: 'FAILED'; reason: string };
-export async function reconcileLiveRefund(id: number, input: Reconciliation) {
+export async function reconcileLiveRefund(id: number, input: Reconciliation, linkedId: number) {
   const result = liveRefundExecutionSchema.parse(await staffRequest(`/refunds/${id}/reconcile`, 'POST', input));
-  if (result.id !== id || result.refundTransaction.method !== 'BANK_TRANSFER') throw new Error('Refund target mismatch');
+  if (result.id !== id || result.refundTransaction.method !== 'BANK_TRANSFER'
+    || result.refundTransactionId !== linkedId || result.refundTransaction.id !== linkedId) throw new Error('Refund target mismatch');
   return result;
 }
 

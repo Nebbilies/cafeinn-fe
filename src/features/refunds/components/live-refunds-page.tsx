@@ -3,11 +3,13 @@
 import { Alert, Anchor, Button, Checkbox, Group, Modal, Pagination, Paper, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { SalesRefundsPage } from './sales-refunds-page';
 import { AdjustmentsPage } from './adjustments-page';
 import { useTranslation } from 'react-i18next';
+import { z } from 'zod';
+import { canAccessSection } from '@/features/portal/portal-navigation';
 import { PortalPageHeader } from '@/features/portal';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { listLiveAdjustments, listLiveRefunds, readLiveRefund, decideLiveAdjustment, executeLiveBankRefund,
@@ -38,7 +40,7 @@ export function LiveRefundsPage({ review = false }: { review?: boolean }) {
   return <Stack key={actor.sessionGeneration}>
     <PortalPageHeader title={t(review ? 'list.title' : 'list.salesTitle')} />
     {fixtureAllowed && <Anchor component={Link} href={`${review ? '/portal/adjustments' : '/portal/sales/refunds'}?source=fixture`}>{t('live.fixture')}</Anchor>}
-    {!review && actor.permissions.includes('refunds.approve') && <Anchor component={Link}
+    {!review && actor.permissions.includes('refunds.approve') && canAccessSection(actor, 'payment-reconciliation') && <Anchor component={Link}
       href="/portal/payment-reconciliation">{t('list.tabs.unresolved')}</Anchor>}
     <LiveRefundQueue generation={actor.sessionGeneration} review={review} />
     <LiveAdjustmentQueue generation={actor.sessionGeneration} review={review} />
@@ -82,17 +84,29 @@ function LiveRefundQueue({ generation, review }: { generation: string; review: b
   </Paper>;
 }
 
+const bankAttemptSchema = z.strictObject({ id: z.int().positive(), requestKey: z.uuid() });
+function readBankAttempt(key: string, id: number) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return null;
+    const attempt = bankAttemptSchema.safeParse(JSON.parse(raw));
+    return attempt.success && attempt.data.id === id ? attempt.data : undefined;
+  } catch { return undefined; }
+}
+
 function LiveRefundDetail({ id, generation, review, close }: { id: number; generation: string; review: boolean; close: () => void }) {
   const { t } = useTranslation('refunds');
   const money = useFormatMoney();
   const client = useQueryClient();
-  const { actor, run, busy } = useLiveRefundWrite();
+  const { actor, run, busy, current: ownsSession } = useLiveRefundWrite();
   const [notice, setNotice] = useState<string>();
   const [verified, setVerified] = useState(false);
   const [reference, setReference] = useState('');
   const [reason, setReason] = useState('');
   const [shiftId, setShiftId] = useState<number | null>();
-  const [requestKey] = useState(() => crypto.randomUUID());
+  const scope = actor?.sessionId ?? actor?.loginMarker ?? generation;
+  const attemptKey = `cafeinn.bank-refund.${actor?.id}.${scope}.${id}`;
+  const attempt = readBankAttempt(attemptKey, id);
   const query = useQuery({ queryKey: [...liveRefundKey(generation), 'detail', id],
     queryFn: ({ signal }) => readLiveRefund(id, signal), retry: false });
   const row = query.data;
@@ -102,29 +116,53 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
     : actor?.permissions.includes('sales.manage') ? 'sales.manage' : undefined;
   const canStage = row?.status === 'APPROVED' && !row.refundTransactionId && preparationOK && !review
     && row.originalCollection.method === 'BANK_TRANSFER' && Boolean(executeGrant);
-  const canReconcile = row?.status === 'APPROVED' && Boolean(row.refundTransactionId) && preparationOK && review
+  // The backend leaves an approved bank refund linked only while the refund transaction
+  // is pending. Reconciliation finalizes that link. Preparation evidence gates new execution.
+  const canReconcile = row?.status === 'APPROVED' && Boolean(row.refundTransactionId) && review
     && row.originalCollection.method === 'BANK_TRANSFER' && actor?.permissions.includes('refunds.approve');
-  const pendingBank = row?.status === 'APPROVED' && Boolean(row.refundTransactionId);
-  async function submit(outcome?: 'SUCCEEDED' | 'FAILED') {
+  const pendingBank = row?.status === 'APPROVED' && row.originalCollection.method === 'BANK_TRANSFER' && Boolean(row.refundTransactionId);
+  const canRecover = Boolean(attempt && !review && executeGrant && row?.refundTransactionId
+    && ['APPROVED', 'COMPLETED'].includes(row.status) && row.originalCollection.method === 'BANK_TRANSFER');
+  async function submit(outcome?: 'SUCCEEDED' | 'FAILED', recover = false) {
     const grant = outcome ? 'refunds.approve' : executeGrant;
-    if (!grant || !verified || (outcome ? !canReconcile : !canStage)) return;
+    if (!grant || (recover ? !canRecover : !verified || (outcome ? !canReconcile : !canStage))) return;
     setVerified(false);
     setNotice(undefined);
     try {
       const result = await run(grant, async (stillAllowed) => {
-        const current = await readLiveRefund(id, new AbortController().signal);
-        if (current.status !== 'APPROVED' || current.originalCollection.method !== 'BANK_TRANSFER'
-          || !refundPreparationVerified(current, evidence) || Boolean(outcome) !== Boolean(current.refundTransactionId)) {
-          throw new Error('Refund changed');
+        async function operate() {
+          const current = await readLiveRefund(id, new AbortController().signal);
+          if (!stillAllowed() || current.originalCollection.method !== 'BANK_TRANSFER'
+            || current.originalCollection.kind !== 'COLLECTION' || current.originalCollection.status !== 'SUCCEEDED') return;
+          if (outcome) {
+            if (!current.refundTransactionId || current.status !== 'APPROVED' || current.refundTransactionId !== row?.refundTransactionId) {
+              throw new Error('Refund transaction changed');
+            }
+            return reconcileLiveRefund(id, outcome === 'SUCCEEDED' ? { outcome, bankReference: reference.trim() }
+              : { outcome, reason: reason.trim() }, current.refundTransactionId);
+          }
+          const stored = readBankAttempt(attemptKey, id);
+          if (stored === undefined || (recover && (!stored || !current.refundTransactionId || current.refundTransactionId !== row?.refundTransactionId))) {
+            throw new Error('Refund recovery requires a verified attempt');
+          }
+          // A replay of an existing transaction cannot authorize a fresh payout.
+          const linked = current.refundTransactionId;
+          if (linked ? (!recover || !['APPROVED', 'COMPLETED'].includes(current.status))
+            : (current.status !== 'APPROVED' || !refundPreparationVerified(current, evidence))) throw new Error('Refund changed');
+          const payload = stored ?? { id, requestKey: crypto.randomUUID() };
+          const record = JSON.stringify(payload);
+          localStorage.setItem(attemptKey, record);
+          const result = await executeLiveBankRefund(id, payload.requestKey, linked ?? undefined);
+          if (stillAllowed() && localStorage.getItem(attemptKey) === record) localStorage.removeItem(attemptKey);
+          return result;
         }
-        if (!stillAllowed()) throw new Error('Session changed');
-        return outcome === 'SUCCEEDED' ? reconcileLiveRefund(id, { outcome, bankReference: reference.trim() })
-          : outcome === 'FAILED' ? reconcileLiveRefund(id, { outcome, reason: reason.trim() })
-          : executeLiveBankRefund(id, requestKey);
+        return navigator.locks
+          ? navigator.locks.request(attemptKey, { ifAvailable: true }, (lock) => lock ? operate() : undefined)
+          : operate();
       });
-      if (result) { setShiftId(result.refundTransaction.receivedInShiftId); setNotice('live.ledgerOnly'); }
+      if (result && ownsSession(grant)) { setShiftId(result.refundTransaction.receivedInShiftId); setNotice('live.ledgerOnly'); }
     } catch {
-      setNotice('live.unconfirmed');
+      if (ownsSession(grant)) setNotice('live.unconfirmed');
     }
   }
   return <Modal opened onClose={close} title={`${t('live.request')} #${id}`} closeOnClickOutside={!busy} closeOnEscape={!busy}>
@@ -147,6 +185,8 @@ function LiveRefundDetail({ id, generation, review, close }: { id: number; gener
         {pendingBank && <Alert>{t('live.bankHandoff')}</Alert>}
         {pendingBank && !review && actor?.permissions.includes('refunds.approve') &&
           <Anchor component={Link} href={`/portal/adjustments?request=${id}`}>{t('list.title')}</Anchor>}
+        {canRecover && <Button disabled={busy} onClick={() => void submit(undefined, true)}>{t('live.retrySame')}</Button>}
+        {attempt === undefined && !review && <Alert>{t('live.unconfirmed')}</Alert>}
         {(canStage || canReconcile) && <Checkbox checked={verified} disabled={busy}
           onChange={(event) => setVerified(event.currentTarget.checked)} label={t('live.verifyPayout')} />}
         {canStage && <Button disabled={!verified || busy} onClick={() => void submit()}>{t('live.stage')}</Button>}
@@ -167,8 +207,10 @@ function LiveAdjustmentQueue({ generation, review }: { generation: string; revie
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number>();
   const [basis, setBasis] = useState('');
-  const [unconfirmed, setUnconfirmed] = useState(false);
-  const { busy, run } = useLiveRefundWrite();
+  const [uncertainId, setUncertainId] = useState<number>();
+  const selection = useRef<number | undefined>(undefined);
+  const unconfirmed = selected !== undefined && selected === uncertainId;
+  const { busy, run, current } = useLiveRefundWrite();
   const query = useQuery({ queryKey: ['charge-adjustments-live', generation, 'list', page],
     queryFn: ({ signal }) => listLiveAdjustments(page, signal) });
   const row = query.data?.items.find((item) => item.id === selected);
@@ -177,8 +219,13 @@ function LiveAdjustmentQueue({ generation, review }: { generation: string; revie
     if (!review || !row || row.status !== 'PENDING_APPROVAL' || !basis.trim() || unconfirmed) return;
     try {
       const result = await run('refunds.approve', () => decideLiveAdjustment(row.id, decision, basis.trim()));
-      if (result) setSelected(undefined);
-    } catch { setUnconfirmed(true); }
+      if (result && current('refunds.approve') && selection.current === row.id) {
+        selection.current = undefined;
+        setSelected(undefined);
+      }
+    } catch {
+      if (current('refunds.approve')) setUncertainId(row.id);
+    }
   }
   return <Paper withBorder p="md"><Stack>
     <Text fw={600}>{t('live.adjustments')}</Text>
@@ -186,12 +233,12 @@ function LiveAdjustmentQueue({ generation, review }: { generation: string; revie
     {query.isError && <Alert>{t('live.loadError')}</Alert>}
     {query.data?.items.length === 0 && <Text>{t('live.empty')}</Text>}
     {query.data?.items.map((item) => <Group key={item.id}>
-      <Anchor component="button" onClick={() => { setSelected(item.id); setBasis(''); setUnconfirmed(false); }}>#{item.id} · {item.orderCode}</Anchor>
+      <Anchor component="button" onClick={() => { selection.current = item.id; setSelected(item.id); setBasis(''); }}>#{item.id} · {item.orderCode}</Anchor>
       <Text>{money(item.reductionAmount)} · {t(`status.${item.status}`)}</Text>
     </Group>)}
     {lastPage > 1 && <Pagination total={lastPage} value={Math.min(page, lastPage)} onChange={setPage} />}
     {query.data && page > lastPage && <Button onClick={() => setPage(lastPage)}>{t('live.lastPage')}</Button>}
-    {row && <Modal opened onClose={() => setSelected(undefined)} title={`${t('live.adjustments')} #${row.id}`}>
+    {row && <Modal opened onClose={() => { selection.current = undefined; setSelected(undefined); }} title={`${t('live.adjustments')} #${row.id}`}>
       <Stack><Text>{row.reason}</Text><Text>{money(row.reductionAmount)} · {t(`status.${row.status}`)}</Text>
         {row.approvalBasis && <Text>{row.reviewerName} · {row.approvalBasis}</Text>}
         {unconfirmed && <Alert>{t('live.unconfirmed')}</Alert>}
