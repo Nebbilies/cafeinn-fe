@@ -29,7 +29,8 @@ import { liveCashInputSchema, type LiveCashResult, type LivePaymentSources } fro
 import { LiveQr, useQrVisibleUntil } from './live-qr';
 import { LiveReconciliationQueue } from './live-reconciliation-queue';
 import classes from './payments.module.css';
-import { liveReceiptsEnabled } from '@/shared/config/env';
+import { LiveSourceAction } from '@/features/refunds';
+import { liveReceiptsEnabled, liveRefundsEnabled } from '@/shared/config/env';
 import { LiveReceiptDialog } from './live-receipt-dialog';
 
 function storedAttempt(key: string, orderId: number): CashAttempt | null {
@@ -384,6 +385,14 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
             {liveReceiptsEnabled && receiptTarget && <Button variant="default"
               onClick={openReceipt}>{t('receipt.view')}</Button>}
             {entry.receipt && (!liveReceiptsEnabled || !receiptTarget) && <Alert color="info">{t('live.receiptUnavailable')}</Alert>}
+            {liveRefundsEnabled && data?.status === 'OPEN' && <>
+              {data.sources.eventSurcharges.filter((line) => line.dueAmount > 0).map((line) => <LiveSourceAction
+                key={`surcharge:${line.eventSurchargeId}`} action={{ kind: 'adjustment', due: line.dueAmount,
+                  label: t('live.surcharge'), source: { eventSurchargeId: line.eventSurchargeId } }} />)}
+              {data.sources.roomRentals.filter((line) => line.dueAmount > 0 && (entry.from !== 'rental' || line.roomRentalId === entry.rentalId))
+                .map((line) => <LiveSourceAction key={`rental:${line.roomRentalId}`}
+                  action={{ kind: 'adjustment', due: line.dueAmount, label: t('live.room'), source: { roomRentalId: line.roomRentalId } }} />)}
+            </>}
             {data?.status === 'CANCELLED' && <Text>{t('collect.cancelledOrder')}</Text>}
             {needsReconciliation && <Alert color="warning">{t('live.reconciliation')}</Alert>}
             {data && (canReconcile || permissions.includes('reports.read')) && <LiveReconciliationQueue
