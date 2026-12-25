@@ -36,3 +36,11 @@ test('receipt delivery caps the recipient at the backend limit', () => {
   assert.equal(liveReceiptRecipient.safeParse('a' + address).success, false);
   assert.equal(liveReceiptRecipient.safeParse(null).success, false);
 });
+
+test('reconciliation allocation comparison preserves multiplicity regardless of order', () => {
+  const surcharge = { eventSurchargeId: 6, amount: 10 };
+  const rental = { roomRentalId: 6, amount: 20 };
+  assert.equal(matchingReceiptAllocations([surcharge, rental, surcharge], [rental, surcharge, surcharge]), true);
+  assert.equal(matchingReceiptAllocations([surcharge, rental, surcharge], [rental, surcharge, rental]), false);
+  assert.equal(matchingReceiptAllocations([surcharge, rental, surcharge], [rental, surcharge]), false);
+});
