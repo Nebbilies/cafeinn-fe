@@ -2,6 +2,7 @@ import { isIPv4 } from 'node:net';
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  output: 'standalone',
   async rewrites() {
     const origin = process.env.API_UPSTREAM_ORIGIN;
     if (!origin) return [];
