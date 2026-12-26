@@ -1,0 +1,27 @@
+services:
+  app:
+    image: ${CAFEINN_FE_IMAGE:?Set CAFEINN_FE_IMAGE to ghcr.io/nebbilies/cafeinn-fe:sha-<commit>}
+    networks:
+      cafeinn:
+        ipv4_address: ${CAFEINN_APP_IP:-172.24.0.11}
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    ports:
+      # OpenVPN (vpn-cafeinn) clients route directly to CAFEINN_APP_IP:22 and :3000.
+      # Publish host ports only on tailscale0 (for e1/e2 Nginx reverse proxy and Tailnet access); never 0.0.0.0.
+      - "${TAILSCALE_BIND_IP:?Set TAILSCALE_BIND_IP to the host Tailscale IP}:${APP_PORT:-3000}:${PORT:-3000}"
+      - "${TAILSCALE_BIND_IP}:${SSH_PORT:-2223}:22"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: "${PORT:-3000}"
+      NEXT_TELEMETRY_DISABLED: "1"
+    # entrypoint.sh starts sshd on port 22 (reachable directly from vpn-cafeinn at CAFEINN_APP_IP:22
+    # and from Tailnet at TAILSCALE_BIND_IP:SSH_PORT, protected by host DOCKER-USER and INPUT
+    # isolation plus Docker userns-remap), then drops privileges to node via setpriv.
+    restart: unless-stopped
+
+networks:
+  cafeinn:
+    external: true
+    name: ${CAFEINN_NETWORK:-cafeinn-backend_cafeinn}
