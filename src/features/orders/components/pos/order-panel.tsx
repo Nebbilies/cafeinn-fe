@@ -1,9 +1,10 @@
 'use client';
 
-import { useId, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useId, type MouseEvent, type ReactNode } from 'react';
 import { Alert, Badge, Button, Group, Loader, Paper, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { liveOrdersEnabled, liveShiftsEnabled } from '@/shared/config/env';
+import { LiveOrderCancellation, LiveSourceAction } from '@/features/refunds';
+import { liveOrdersEnabled, liveRefundsEnabled, liveShiftsEnabled } from '@/shared/config/env';
 import { OpenShiftLink } from '@/features/shifts';
 import { CafeIcon } from '@/shared/ui/cafe-icon';
 import { cancelOrderState, draftEstimate, draftUnits, payAction, paymentStateKey, type ConfirmState, type Draft, type DraftLine } from '../../pos-view';
@@ -33,6 +34,7 @@ type OrderPanelProps = {
   /** "Mở ca" in the closed-shift message; the page may hold the click to ask about unsent lines. */
   onOpenShift: (event: MouseEvent) => void;
   shiftReturn: string;
+  cancellationContext: string;
   confirm: ConfirmState;
   confirmLabel: string;
   /** A confirmation is sending the draft: the draft lines are locked. */
@@ -106,7 +108,11 @@ export function OrderPanel(props: OrderPanelProps) {
       {order && order.items.length > 0 && (
         <ul className={classes.lines} aria-label={t('orders.pos.cart.sent')}>
           {order.items.map((item) => (
-            <SentLine key={item.id} order={order} item={item} onCancel={props.onCancelSent} />
+            <Fragment key={item.id}>
+              <SentLine order={order} item={item} onCancel={props.onCancelSent} />
+              {liveOrdersEnabled && liveRefundsEnabled &&
+                <li><LiveSourceAction action={{ kind: 'item', orderId: order.id, itemId: item.id, remaining: item.remainingQuantity }} /></li>}
+            </Fragment>
           ))}
         </ul>
       )}
@@ -149,6 +155,9 @@ export function OrderPanel(props: OrderPanelProps) {
         <Button fullWidth variant="default" onClick={() => props.onViewReceipt(order)}>{t('orders.pos.cart.viewReceipt')}</Button>
       )}
       {order && !liveOrdersEnabled && <CancelOrderButton order={order} confirming={props.confirming} onCancel={props.onCancelOrder} />}
+      {liveOrdersEnabled && liveRefundsEnabled &&
+        <LiveOrderCancellation orderId={order?.status === 'OPEN' ? order.id : null} contextKey={props.cancellationContext}
+          hasPreparedItems={order?.status === 'OPEN' && order.items.some((item) => item.preparedQuantity > 0)} />}
       {props.footer}
     </Paper>
   );

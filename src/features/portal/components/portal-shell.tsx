@@ -29,7 +29,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
   const session = useQuery(sessionQuery);
   const sections = permittedSections(session.data);
   const section = getPortalSection(pathname);
-  const allowed = sections.some((item) => item.slug === section?.slug);
+  const allowed = sections.some((item) => item.slug === section?.slug)
+    || (section?.slug === 'sales/refunds' && sections.some((item) => item.slug === 'sales'));
   const destination =
     session.data === null
       ? '/login'
@@ -89,6 +90,10 @@ export function PortalShell({ children }: { children: ReactNode }) {
         queryKey: refundKeys.all,
         predicate: ({ queryKey }) => !refundAccess || queryKey[refundKeys.all.length] !== session.data?.sessionGeneration,
       });
+      for (const name of ['refunds-live', 'charge-adjustments-live']) {
+        const canRead = session.data?.permissions.some((permission) => permission === 'refunds.request' || permission === 'refunds.approve');
+        client.removeQueries({ queryKey: [name], predicate: ({ queryKey }) => !canRead || queryKey[1] !== session.data?.sessionGeneration });
+      }
       client.removeQueries({
         queryKey: ['private', 'tables'],
         predicate: ({ queryKey }) => !session.data || !canAccessSection(session.data, 'tables')

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { sessionQuery } from '@/features/auth/api/auth.api';
 import { livePaymentPath, paymentPath, type PaymentOrigin } from '@/features/payments';
 import { RequestRefundButton } from '@/features/refunds';
-import { liveOrdersEnabled } from '@/shared/config/env';
+import { liveRefundsEnabled, liveOrdersEnabled } from '@/shared/config/env';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { orderErrorKey } from '../api/orders.queries';
 import { useOrder } from '../hooks/use-order';
@@ -140,6 +140,7 @@ function OrderDetail({ order, onClose, from, guard, boardFilters }: {
       <Group justify="space-between" align="center" gap="sm" className={classes.orderDetailFooter}>
         <Group gap="sm">
           <Button variant="default" size="sm" onClick={onClose} data-autofocus>{t('orders.close')}</Button>
+          {order.status === 'PAID' && liveOrdersEnabled && liveRefundsEnabled && <Text size="sm">{t('live.manualGate', { ns: 'refunds' })}</Text>}
           {order.status === 'PAID' && !liveOrdersEnabled && <RequestRefundButton target={{ kind: 'ORDER', orderId: order.id }} variant="subtle" />}
           {mayCancel && cancelOrder.visible && (
             <Button variant="subtle" color="var(--cafe-status-error)" size="sm" disabled={cancelOrder.disabled}

@@ -1,5 +1,6 @@
 'use client';
 
+import { liveRefundsEnabled } from '@/shared/config/env';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PortalPageHeader } from '@/features/portal';
@@ -11,7 +12,7 @@ import { useRefundFilters } from './use-refund-filters';
 /** `/portal/adjustments` (AD05, `refunds.approve`): newest first, "Chờ duyệt" by default. */
 export function AdjustmentsPage() {
   const { t } = useTranslation('refunds');
-  const { filters, navigate } = useRefundFilters('PENDING_APPROVAL');
+  const { filters, navigate } = useRefundFilters('PENDING_APPROVAL', liveRefundsEnabled ? { source: 'fixture' } : {});
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const show = (text: string) => setToast((previous) => ({ id: (previous?.id ?? 0) + 1, text }));
   return (

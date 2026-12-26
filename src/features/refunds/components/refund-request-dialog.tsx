@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { liveRefundsEnabled } from '@/shared/config/env';
 import { useRef, useState } from 'react';
 import { Badge, Button, Group, Loader, Modal, NumberInput, SegmentedControl, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
@@ -28,7 +29,15 @@ export type RefundDialogTarget =
   | { kind: 'ORDER'; orderId: number }
   | { kind: 'COLLECTION'; payment: Payment; orderId: number | null };
 
-export const salesRefundsPath = (requestId?: number) => `/portal/sales/refunds${requestId === undefined ? '' : `?status=ALL&request=${requestId}`}`;
+export function salesRefundsPath(requestId?: number) {
+  const search = new URLSearchParams();
+  if (liveRefundsEnabled) search.set('source', 'fixture');
+  if (requestId !== undefined) {
+    search.set('status', 'ALL');
+    search.set('request', String(requestId));
+  }
+  return `/portal/sales/refunds${search.size ? `?${search}` : ''}`;
+}
 
 /** BH07 "Đề nghị điều chỉnh": one source, an amount up to what is left, and a reason. */
 export function RefundRequestDialog({ target, onClose }: { target: RefundDialogTarget | null; onClose: () => void }) {

@@ -196,6 +196,7 @@ export function PosPage({
             shiftClosed={shift.isSuccess && shift.data.shift === null}
             onOpenShift={openShift}
             shiftReturn={shiftReturn}
+            cancellationContext={posContextSearch(context)}
             confirm={confirm}
             confirmLabel={t(context.serviceType === 'TAKEAWAY' ? 'orders.pos.confirm.takeaway' : 'orders.pos.confirm.order')}
             confirming={confirmingDraft}

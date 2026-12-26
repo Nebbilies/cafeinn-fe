@@ -1,0 +1,31 @@
+.workspace { inline-size: min(100%, 76rem); align-self: center; padding: 0 clamp(.75rem, 2vw, 1.5rem) 1.25rem; }
+.panel { padding: clamp(.75rem, 2vw, 1.25rem); min-inline-size: 0; overflow-wrap: anywhere; }
+.links { flex-wrap: wrap; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }
+.filter { inline-size: min(100%, 15rem); }
+.title { display: flex; align-items: center; gap: .5rem; margin: 0; }
+.amount { text-align: end; font-variant-numeric: tabular-nums; }
+.code { min-block-size: 24px; display: inline-flex; align-items: center; }
+.mobileSource { display: none; }
+.badge { block-size: auto; min-block-size: var(--badge-height); padding-block: .125rem; text-transform: none; }
+.badgeLabel { white-space: normal; }
+.table { table-layout: fixed; }
+.table th, .table td { overflow-wrap: anywhere; }
+.table th:last-child, .table td:last-child { text-align: end; }
+.table th:nth-last-child(2), .table td:nth-last-child(2) { text-align: end; font-variant-numeric: tabular-nums; }
+.summary { inline-size: 100%; justify-content: space-between; align-items: baseline; }
+.facts { display: grid; gap: .375rem; margin: 0; }
+.facts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .75rem; align-items: baseline; }
+.facts dt { color: var(--cafe-text-dimmed); }
+.facts dd { text-align: end; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.block { padding-block-start: .75rem; border-top: 1px solid var(--cafe-border-default); }
+.modal { display: flex; flex-direction: column; overflow: hidden; }
+.modalBody { min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; overflow-wrap: anywhere; scroll-padding-block: .75rem; }
+.cta { min-block-size: 2.75rem; max-inline-size: 100%; }
+.cta :global(.mantine-Button-label) { white-space: normal; }
+
+@media (max-width: 36rem) {
+  .table th, .table td { padding-inline: .3rem; }
+  .mobileSource { display: block; }
+  .table th:nth-child(2), .table td:nth-child(2) { display: none; }
+}

@@ -220,6 +220,10 @@ test('F11–F13 a transfer stays "Chờ xử lý" with its hold; unknown changes
   assert.equal(dump(env), before);
   const refused = env.refunds.recordRefundResult(request.id, { outcome: 'REFUSED', requestId: env.id() });
   assert.deepEqual([refused.status, refused.processing, refused.refund, refused.allowedActions], ['FAILED', true, null, ['EXECUTE']]);
+  for (const scope of ['sales', 'approve'] as const) {
+    const { items } = env.refunds.getRefundRequests({ scope, status: 'FAILED', search: '', page: 1, pageSize: 10 });
+    assert.deepEqual(items.map(({ id, status }) => ({ id, status })), [{ id: request.id, status: 'FAILED' }]);
+  }
   assert.equal(env.source(order.id, 'ITEMS').held, 50_000);
   assert.equal(env.orders.getOrder(order.id).amounts.refunded, 0);
   env.execute(request.id, 'BANK_TRANSFER');

@@ -44,7 +44,7 @@ export const livePaymentOrderSchema = z.strictObject({
 });
 
 export const livePaymentSourcesSchema = livePaymentOrderSchema.extend({
-  qrIntent: liveQrIntentSchema.nullable(),
+  qrIntent: liveQrIntentSchema.extend({ confirmedRentalIds: z.array(id).optional() }).nullable(),
   reconciliationTransactions: z.array(z.strictObject({
     transactionId: id,
     method: z.enum(['CASH', 'BANK_TRANSFER']),

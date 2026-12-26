@@ -1,6 +1,10 @@
 'use client';
 
-import { Badge, Text } from '@mantine/core';
+import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import { sessionQuery } from '../../auth/api/auth.api';
+import { liveRefundsEnabled } from '@/shared/config/env';
+import { Anchor, Badge, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormatMoney } from '@/shared/hooks/use-format-money';
 import { CafeIcon, type CafeIconName } from '@/shared/ui/cafe-icon';
@@ -17,6 +21,9 @@ type WorkRow = {
 export function LiveHandover({ work }: { work: ShiftWork }) {
   const { t } = useTranslation('shifts');
   const money = useFormatMoney();
+  const permissions = useQuery(sessionQuery).data?.permissions;
+  const refundPath = liveRefundsEnabled && permissions?.includes('refunds.approve') ? '/portal/adjustments'
+    : liveRefundsEnabled && permissions?.includes('refunds.request') ? '/portal/sales/refunds' : null;
   const groups: { key: string; icon: CafeIconName; rows: WorkRow[] }[] = [
     { key: 'live.groups.orders', icon: 'menu-book', rows: work.orders.map(row => ({
       id: row.id,
@@ -73,7 +80,9 @@ export function LiveHandover({ work }: { work: ShiftWork }) {
           {rows.map(({ id, subject, status, facts }) => (
             <li key={id} className={classes.entry}>
               <div className={classes.entryHeading}>
-                <Text component="strong" size="sm" fw={600}>#{id}</Text>
+                {key === 'live.groups.refunds' && refundPath
+                  ? <Anchor component={Link} href={`${refundPath}?request=${id}`}>#{id}</Anchor>
+                  : <Text component="strong" size="sm" fw={600}>#{id}</Text>}
                 {subject && <Text component="span" size="sm">{subject}</Text>}
                 {status && <Badge size="sm" color={status.color} classNames={{ root: classes.badge, label: classes.badgeLabel }}>{status.label}</Badge>}
               </div>

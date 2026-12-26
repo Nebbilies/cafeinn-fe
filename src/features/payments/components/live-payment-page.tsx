@@ -29,6 +29,10 @@ import { liveCashInputSchema, type LiveCashResult, type LivePaymentSources } fro
 import { LiveQr, useQrVisibleUntil } from './live-qr';
 import { LiveReconciliationQueue } from './live-reconciliation-queue';
 import classes from './payments.module.css';
+import { LiveSourceAction } from '@/features/refunds';
+import { liveReceiptsEnabled, liveRefundsEnabled } from '@/shared/config/env';
+import { LiveReceiptDialog } from './live-receipt-dialog';
+import { receiptCanIssue, type ReceiptCollection, type ReceiptTarget } from '../api/receipt-live.api';
 
 function storedAttempt(key: string, orderId: number): CashAttempt | null {
   if (typeof window === 'undefined') return null;
@@ -72,7 +76,7 @@ export function LivePaymentPage({ entry }: { entry: PaymentEntry }) {
       <Button component={Link} href={tableBoardPath(entry.boardFilters)}>{t('backToPos')}</Button>
     </Stack>;
   }
-  return <LiveCashScreen key={session.sessionGeneration} entry={entry} generation={session.sessionGeneration}
+  return <LiveCashScreen key={`${session.sessionGeneration}:${entry.orderId}:${entry.rentalId ?? ""}`} entry={entry} generation={session.sessionGeneration}
     storageScope={session.sessionId ?? session.loginMarker ?? session.sessionGeneration} />;
 }
 
@@ -81,6 +85,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const money = useFormatMoney();
   const client = useQueryClient();
   const orderId = entry.orderId;
+  const rentalId = entry.from === 'rental' ? entry.rentalId : undefined;
   const key = `cafeinn.live-cash.${storageScope}.${orderId}`;
   const watchKey = `cafeinn.live-qr.${storageScope}.${orderId}`;
   const operationKey = watchKey + '.request';
@@ -89,7 +94,8 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   }, [storageScope]);
   const [watch, setWatch] = useState<number | null>(() => entry.transactionId ?? (Number(readSaved(watchKey)) || null));
   const [qrRequest, setQrRequest] = useState<string | null>(() => readSaved(operationKey));
-  const query = useLivePayment(orderId, watch);
+  const includeReceiptEvidence = liveReceiptsEnabled && rentalId !== undefined && watch !== null;
+  const query = useLivePayment(orderId, watch, includeReceiptEvidence);
   const orderDetail = useQuery({
     queryKey: livePaymentKeys.orderDetail(generation, orderId),
     queryFn: ({ signal }) => readLiveOrder(orderId, signal),
@@ -132,7 +138,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     void client.invalidateQueries({ queryKey: [...livePaymentKeys.session(generation), 'reconciliation'] });
     void readLivePaymentSources(orderId, undefined, controller.signal).then((fresh) => {
       if (!isCurrent()) return;
-      const targeted = client.getQueryData<LivePaymentSources>(livePaymentKeys.sources(generation, orderId, watch));
+      const targeted = client.getQueryData<LivePaymentSources>(
+        livePaymentKeys.sources(generation, orderId, watch, includeReceiptEvidence),
+      );
       if (targeted?.qrIntent) return;
       const nextWatch = fresh.qrIntent?.transactionId ?? null;
       client.setQueryData(livePaymentKeys.sources(generation, orderId, nextWatch), fresh);
@@ -148,7 +156,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
       if (isCurrent()) setFailedQrCheck(watch);
     });
     return () => controller.abort();
-  }, [client, generation, missingQr, orderId, qrCheckRevision, watch, watchKey]);
+  }, [client, generation, includeReceiptEvidence, missingQr, orderId, qrCheckRevision, watch, watchKey]);
   const needsReconciliation = Boolean(data?.reconciliationTransactions.length || intent?.status === 'RECONCILIATION_REQUIRED');
   const liveQr = intent && !query.isError && canDisplayLiveQr(data, intent.status) ? {
     qrPayload: intent.qrPayload, transferContent: intent.transferContent, amount: intent.amount,
@@ -207,6 +215,7 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   function show(value: LiveCashResult, shiftId: number) {
     if (!sameSession(client, generation)) return;
     retain(null);
+    setReconciledReceipt(undefined);
     setResult(value);
     if (value.transaction.receivedInShiftId !== shiftId) setError('live.shiftMismatch');
     refresh();
@@ -319,6 +328,38 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
     ? `/portal/study-room-bookings?rental=${entry.rentalId}`
     : tableBoardPath(entry.boardFilters);
   const confirmed = data?.status === 'PAID';
+  const receiptKey = `cafeinn.live-receipt.${storageScope}.${orderId}.${entry.rentalId ?? 'pos'}`;
+  const [savedReceiptTarget, setSavedReceiptTarget] = useState(() => {
+    if (!liveReceiptsEnabled) return undefined;
+    const id = Number(readSaved(receiptKey));
+    return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  });
+  const [receiptTransaction, setReceiptTransaction] = useState<number>();
+  const [reconciledReceipt, setReconciledReceipt] = useState<ReceiptCollection>();
+  const qrCollection = intent?.status === 'SUCCEEDED' && intent.orderId === orderId && intent.transactionId === watch
+    ? { transactionId: intent.transactionId, rentalIds: intent.confirmedRentalIds }
+    : undefined;
+  const verifiedCollection: ReceiptCollection | undefined = reconciledReceipt ?? (result ? {
+    transactionId: result.transactionId,
+    rentalIds: result.transaction.allocations.flatMap((allocation) =>
+      allocation.roomRentalId !== null && allocation.amount > 0 ? [allocation.roomRentalId] : []),
+  } : qrCollection);
+  const verifiedTransaction = verifiedCollection?.transactionId;
+  const receiptTarget = verifiedTransaction ?? savedReceiptTarget;
+  const isOtherRentalSource = rentalId !== undefined && verifiedCollection?.rentalIds !== undefined
+    && !verifiedCollection.rentalIds.includes(rentalId);
+  const selectedReceipt: ReceiptTarget | undefined = receiptTransaction
+    ? { transactionId: receiptTransaction, orderId, rentalId }
+    : undefined;
+
+  function openReceipt() {
+    if (!receiptTarget || isOtherRentalSource) return;
+    if (verifiedTransaction) {
+      save(receiptKey, String(verifiedTransaction));
+      setSavedReceiptTarget(verifiedTransaction);
+    }
+    setReceiptTransaction(receiptTarget);
+  }
   const collected = result !== undefined || intent?.status === 'SUCCEEDED';
   const statusColor = data?.status === 'CANCELLED' ? 'neutral'
     : needsReconciliation ? 'warning' : confirmed ? 'success' : pending || unresolved ? 'warning' : 'info';
@@ -330,6 +371,9 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
   const sources = data ? dueAllocations(data.sources) : [];
   return (
     <>
+      {liveReceiptsEnabled && selectedReceipt && <LiveReceiptDialog key={selectedReceipt.transactionId}
+        target={selectedReceipt} canIssue={receiptCanIssue(selectedReceipt, verifiedCollection)}
+        close={() => setReceiptTransaction(undefined)} />}
       <PortalPageHeader title={t('pageTitle')} context={data?.orderCode} />
       <div className={classes.liveWorkspace}>
         <div className={classes.liveColumns}>
@@ -358,11 +402,25 @@ function LiveCashScreen({ entry, generation, storageScope }: { entry: PaymentEnt
                 <strong>{money(data.dueAmount)}</strong>
               </div>
             </>}
-            {entry.receipt && <Alert color="info">{t('live.receiptUnavailable')}</Alert>}
+            {liveReceiptsEnabled && isOtherRentalSource && <Alert color="info" icon={<CafeIcon name="info" />}>{t('liveReceipt.rentalNotCollected')}</Alert>}
+            {liveReceiptsEnabled && receiptTarget && !isOtherRentalSource && <Button variant="default"
+              onClick={openReceipt}>{t('receipt.view')}</Button>}
+            {entry.receipt && (!liveReceiptsEnabled || !receiptTarget) && <Alert color="info">{t('live.receiptUnavailable')}</Alert>}
+            {liveRefundsEnabled && data && <>
+              {data.sources.eventSurcharges.map((line) => <LiveSourceAction
+                key={`surcharge:${line.eventSurchargeId}`} action={{ kind: 'adjustment', due: data.status === 'OPEN' ? line.dueAmount : 0,
+                  label: t('live.surcharge'), source: { eventSurchargeId: line.eventSurchargeId } }} />)}
+              {data.sources.roomRentals.filter((line) => entry.from !== 'rental' || line.roomRentalId === entry.rentalId)
+                .map((line) => <LiveSourceAction key={`rental:${line.roomRentalId}`}
+                  action={{ kind: 'adjustment', due: data.status === 'OPEN' ? line.dueAmount : 0, label: t('live.room'), source: { roomRentalId: line.roomRentalId } }} />)}
+            </>}
             {data?.status === 'CANCELLED' && <Text>{t('collect.cancelledOrder')}</Text>}
             {needsReconciliation && <Alert color="warning">{t('live.reconciliation')}</Alert>}
             {data && (canReconcile || permissions.includes('reports.read')) && <LiveReconciliationQueue
-              generation={generation} writable={canReconcile && !attempt && !busy} order={data} refresh={refresh} />}
+              generation={generation} writable={canReconcile && !attempt && !busy} order={data} refresh={refresh}
+              onConfirmed={liveReceiptsEnabled ? (transactionId, rentalIds) => {
+                setReconciledReceipt({ transactionId, rentalIds });
+              } : undefined} />}
           </Paper>
           {data && showActionPanel && <Paper withBorder className={classes.panel}>
             <h2 className={classes.panelTitle}>{t(collected || confirmed ? 'live.resultTitle' : pending ? 'qr.title' : 'method.label')}</h2>

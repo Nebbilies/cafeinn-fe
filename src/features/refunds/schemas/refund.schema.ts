@@ -15,7 +15,7 @@ export const refundStatusSchema = z.enum(['PENDING_APPROVAL', 'APPROVED', 'REJEC
 export const refundSourceKindSchema = z.enum(['ITEMS', 'SURCHARGE', 'ROOM_CHARGE']);
 export const refundActionSchema = z.enum(['APPROVE', 'REJECT', 'WITHDRAW', 'EXECUTE', 'RECORD_RESULT']);
 /** The list filter: "Chờ xử lý" (`PROCESSING`) is derived, so `APPROVED` means approved and not processing. */
-export const refundFilterSchema = z.enum(['ALL', 'PENDING_APPROVAL', 'APPROVED', 'PROCESSING', 'COMPLETED', 'REJECTED']);
+export const refundFilterSchema = z.enum(['ALL', 'PENDING_APPROVAL', 'APPROVED', 'PROCESSING', 'COMPLETED', 'REJECTED', 'FAILED']);
 /** `approve`: AD05 for approvers; `sales`: the sales-side list, which puts requests needing action first (D32). */
 export const refundScopeSchema = z.enum(['approve', 'sales']);
 

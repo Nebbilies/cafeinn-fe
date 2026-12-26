@@ -1,5 +1,6 @@
 'use client';
 
+import { liveRefundsEnabled } from '@/shared/config/env';
 import { useState } from 'react';
 import { Button, Group, Loader, Pagination, Paper, Stack, Tabs, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -17,14 +18,14 @@ type Tab = 'requests' | 'unresolved';
 /** `/portal/sales/refunds` (D32, `sales.manage`): requests that need action first, and *Cần đối soát*. */
 export function SalesRefundsPage() {
   const { t } = useTranslation('refunds');
-  const { filters, params, navigate } = useRefundFilters('ALL');
+  const { filters, params, navigate } = useRefundFilters('ALL', liveRefundsEnabled ? { source: 'fixture' } : {});
   const tab: Tab = params.get('tab') === 'unresolved' ? 'unresolved' : 'requests';
   const [toast, setToast] = useState<FeedbackMessage | null>(null);
   const show = (text: string) => setToast((previous) => ({ id: (previous?.id ?? 0) + 1, text }));
   return (
     <>
       <PortalPageHeader title={t('list.salesTitle')} context={t('list.salesContext')} />
-      <Tabs value={tab} onChange={(value) => navigate({ ...filters, page: 1, request: null }, { tab: value === 'unresolved' ? 'unresolved' : null })} keepMounted={false}>
+      <Tabs value={tab} onChange={(value) => navigate({ ...filters, page: 1, request: null }, { tab: value === 'unresolved' ? 'unresolved' : null, source: liveRefundsEnabled ? 'fixture' : null })} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="requests">{t('list.tabs.requests')}</Tabs.Tab>
           <Tabs.Tab value="unresolved">{t('list.tabs.unresolved')}</Tabs.Tab>
@@ -37,7 +38,7 @@ export function SalesRefundsPage() {
         </Tabs.Panel>
       </Tabs>
       <RefundExecutionDialog requestId={filters.request} onClose={() => {
-        navigate({ ...filters, request: null }, { tab: tab === 'unresolved' ? 'unresolved' : null });
+        navigate({ ...filters, request: null }, { tab: tab === 'unresolved' ? 'unresolved' : null, source: liveRefundsEnabled ? 'fixture' : null });
         setToast(null);
       }} onDone={show} />
       <FeedbackToast message={filters.request === null ? toast : null} onClose={() => setToast(null)} />
