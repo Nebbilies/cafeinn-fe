@@ -1,44 +1,123 @@
-/* Figma "Customer top bar" (KH07 8686:4000): 72px bar, 80×56 items, 40px mark in the middle. */
+/* Hallmark | v2.0.0 | component: CafeInn guest navigation | genre: editorial | theme: CafeInn */
+/* Hallmark | pre-emit critique: P4 H5 E4 S4 R5 V4. Navigation uses the shared CafeInn brand mark and a distinct portal link. */
 .bar {
   position: sticky;
-  top: 0;
+  inset-block-start: 0;
   z-index: 10;
-  border-bottom: 1px solid var(--cafe-border-default);
+  border-block-end: 1px solid var(--cafe-border-default);
   background: var(--cafe-background-surface);
 }
-.nav { display: flex; justify-content: center; align-items: center; gap: .5rem; height: 4.5rem; padding: .5rem; }
-.group { display: flex; margin: 0; padding: 0; list-style: none; }
-.logo { display: flex; flex: 0 0 2.5rem; justify-content: center; border-radius: var(--mantine-radius-md); }
-.logo img { border-radius: var(--mantine-radius-sm); }
-.logo:focus-visible { outline: 2px solid var(--cafe-border-focus); outline-offset: 2px; }
 
-.item {
-  display: flex;
-  flex-direction: column;
+.nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: .1875rem;
-  width: 5rem;
-  height: 3.5rem;
-  padding: .25rem .125rem;
+  gap: .75rem;
+  min-block-size: 4.5rem;
+  max-inline-size: 96rem;
+  margin-inline: auto;
+  padding: .5rem clamp(1.25rem, 5vw, 5rem);
+}
+
+.group {
+  display: flex;
+  justify-content: center;
+  gap: .25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.logo, .item, .portal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
   border-radius: var(--mantine-radius-md);
-  color: var(--cafe-text-dimmed);
+  color: var(--cafe-text-default);
   text-decoration: none;
 }
-a.item:hover { background: var(--cafe-background-hover); }
-.item:focus-visible { outline: 2px solid var(--cafe-border-focus); outline-offset: -2px; }
-.item[data-active] { background: var(--cafe-background-primary-light); color: var(--cafe-text-primary); }
-.item[aria-disabled='true'] { cursor: default; }
-.icon { display: flex; justify-content: center; align-items: center; width: 1.5rem; height: 1.5rem; }
-.label { overflow: hidden; max-width: 100%; font-size: .6875rem; font-weight: 500; line-height: 1rem; white-space: nowrap; text-overflow: ellipsis; }
 
-@media (max-width: 24em) {
+.logo {
+  justify-self: start;
+}
+
+.item, .portal {
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.item {
+  gap: .25rem;
+  padding: .45rem .75rem;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.item[data-active] {
+  background: var(--cafe-background-primary-light);
+  color: var(--cafe-text-primary);
+}
+
+.portal {
+  justify-self: end;
+  padding: .45rem .875rem;
+  border: 1px solid var(--cafe-border-default);
+  color: var(--cafe-text-primary);
+  text-align: center;
+}
+
+.item:not(:disabled):hover, .portal:hover {
+  background: var(--cafe-background-hover);
+}
+
+.item[data-active]:hover, .item:active, .portal:active {
+  background: var(--cafe-background-primary-light-hover);
+}
+
+.item:disabled {
+  color: var(--cafe-text-disabled);
+  cursor: not-allowed;
+}
+
+.logo:focus-visible, .item:focus-visible, .portal:focus-visible {
+  outline: 2px solid var(--cafe-border-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 47rem) {
   .nav {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 2.5rem minmax(0, 1fr);
-    gap: .25rem;
-    padding-inline: .25rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .125rem .5rem;
+    padding: .375rem .75rem .25rem;
   }
 
-  .group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .item { width: 100%; }
+  .group {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: space-evenly;
+    gap: 0;
+  }
+
+  .portal {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .item, .portal {
+    padding-inline: .5rem;
+    font-size: .8125rem;
+  }
+
+  .item {
+    padding-inline: .25rem;
+    white-space: nowrap;
+  }
+
+  .item svg {
+    flex: none;
+  }
 }

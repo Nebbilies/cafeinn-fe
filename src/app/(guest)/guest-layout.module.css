@@ -1,0 +1,15 @@
+/* Hallmark | CafeInn guest layout | v2.0.0 */
+/* Pre-emit critique: P4 H4 E4 S4 R5 V4. The shell follows the shared header's natural height. */
+:global(html):has(.shell), :global(body):has(.shell) {
+  overflow-x: clip;
+}
+
+.shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100svh;
+}
+
+.main {
+  min-inline-size: 0;
+}

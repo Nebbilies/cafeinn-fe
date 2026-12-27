@@ -1366,12 +1366,23 @@
   "customer": {
     "nav": {
       "label": "Guest navigation",
+      "home": "CafeInn home",
       "menu": "Menu",
       "events": "Events",
-      "rooms": "Rooms",
-      "contact": "Contact"
+      "rooms": "Study rooms",
+      "lookup": "Lookup",
+      "roomLookup": "Find a room booking",
+      "eventLookup": "Find an event booking",
+      "portal": "Management portal"
     },
-    "comingSoon": "Coming soon"
+    "landing": {
+      "title": "Coffee and acoustic sessions",
+      "description": "Come for live music or book a private study room at CafeInn.",
+      "menuAction": "View the menu",
+      "eventsAction": "View events",
+      "photoAlt": "Cafe interior with wooden furniture",
+      "photoCredit": "Illustrative photo by"
+    }
   },
   "orders": {
     "close": "Close",

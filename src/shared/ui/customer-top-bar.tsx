@@ -1,58 +1,69 @@
 'use client';
 
-import Image from 'next/image';
+import { Menu } from '@mantine/core';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { CafeIcon, type CafeIconName } from './cafe-icon';
+import { BrandLogo } from './brand-logo';
+import { CafeIcon } from './cafe-icon';
 import classes from './customer-top-bar.module.css';
 
-type NavItem = { key: 'menu' | 'events' | 'rooms' | 'contact'; icon: CafeIconName; href: string | null };
+const guestLinks = [
+  { key: 'menu', href: '/menu' },
+  { key: 'events', href: '/events' },
+  { key: 'rooms', href: '/rooms' },
+] as const;
 
-const start: NavItem[] = [
-  { key: 'menu', icon: 'menu-book', href: '/menu' },
-  { key: 'events', icon: 'calendar', href: '/events' },
-];
-const end: NavItem[] = [
-  { key: 'rooms', icon: 'room', href: '/rooms' },
-  { key: 'contact', icon: 'phone', href: null },
-];
+const lookupLinks = [
+  { key: 'roomLookup', href: '/bookings' },
+  { key: 'eventLookup', href: '/booking-lookup' },
+] as const;
 
-/** Guest navigation (Figma "Customer top bar"): two items, the CafeInn mark, two items. */
 export function CustomerTopBar() {
   const { t } = useTranslation();
   const pathname = usePathname();
-
-  const item = ({ key, icon, href }: NavItem) => {
-    const content = (
-      <>
-        <span className={classes.icon}><CafeIcon name={icon} size={20} /></span>
-        <span className={classes.label}>{t(`customer.nav.${key}`)}</span>
-      </>
-    );
-    if (!href) {
-      return (
-        <li key={key}>
-          <span className={classes.item} aria-disabled="true" title={t('customer.comingSoon')}>{content}</span>
-        </li>
-      );
-    }
-    const active = pathname === href || pathname.startsWith(`${href}/`);
-    return (
-      <li key={key}>
-        <Link href={href} className={classes.item} data-active={active || undefined} aria-current={active ? 'page' : undefined}>{content}</Link>
-      </li>
-    );
-  };
+  const lookupActive = lookupLinks.some(({ href }) => pathname === href);
 
   return (
     <header className={classes.bar}>
       <nav className={classes.nav} aria-label={t('customer.nav.label')}>
-        <ul className={classes.group}>{start.map(item)}</ul>
-        <Link href="/rooms" className={classes.logo} aria-label="CafeInn">
-          <Image src="/brand/cafeinn-mark.svg" width={40} height={40} alt="" unoptimized />
+        <Link href="/" className={classes.logo} aria-label={t('customer.nav.home')}
+          aria-current={pathname === '/' ? 'page' : undefined}>
+          <BrandLogo height={38} />
         </Link>
-        <ul className={classes.group}>{end.map(item)}</ul>
+        <ul className={classes.group}>
+          {guestLinks.map(({ key, href }) => {
+            const active = pathname === href || pathname.startsWith(`${href}/`);
+            return (
+              <li key={key}>
+                <Link href={href} className={classes.item} data-active={active || undefined}
+                  aria-current={pathname === href ? 'page' : active ? 'location' : undefined}>
+                  {t(`customer.nav.${key}`)}
+                </Link>
+              </li>
+            );
+          })}
+          <li>
+            <Menu position="bottom-end" offset={6}>
+              <Menu.Target>
+                <button type="button" className={classes.item} data-active={lookupActive || undefined}>
+                  {t('customer.nav.lookup')}<CafeIcon name="chevron-down" size={14} />
+                </button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {lookupLinks.map(({ key, href }) => (
+                  <Menu.Item key={key} component={Link} href={href}
+                    aria-current={pathname === href ? 'page' : undefined}>
+                    {t(`customer.nav.${key}`)}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
+          </li>
+        </ul>
+        <Link href="/portal" className={classes.portal}>
+          {t('customer.nav.portal')}
+        </Link>
       </nav>
     </header>
   );

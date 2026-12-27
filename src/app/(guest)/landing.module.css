@@ -1,0 +1,181 @@
+/* Hallmark v2.0.0
+ * genre: editorial
+ * theme: Vellum adapted to the CafeInn design system
+ * posture: restrained
+ * shape: Photographic
+ * hero: Stage
+ * draw: 5f4f78
+ * nav: shared guest bar
+ * footer: none, as requested
+ * signature: café interior photography */
+/* Hallmark | pre-emit critique: P4 H5 E4 S4 R5 V4. The menu is the primary action, with a quieter link to events. */
+:global(main):has(> .hero) {
+  --landing-paper: color-mix(in srgb, var(--cafe-background-body) 75%, var(--cafe-background-primary-light));
+  --landing-fibre: color-mix(in srgb, var(--cafe-text-primary) 5%, transparent);
+
+  background-color: var(--landing-paper);
+  background-image: repeating-linear-gradient(114deg, transparent 0 10px, var(--landing-fibre) 10px 11px);
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  gap: clamp(2rem, 5vw, 5.5rem);
+  min-block-size: 100%;
+  max-inline-size: 96rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4svh, 2.75rem) clamp(1.25rem, 5vw, 5rem);
+}
+
+.copy {
+  align-self: center;
+  min-inline-size: 0;
+  padding-block: .75rem;
+}
+
+.title {
+  max-inline-size: 13ch;
+  min-width: 0;
+  margin: 0;
+  color: var(--cafe-text-default);
+  font-size: clamp(2.4rem, 5vw, 4.75rem);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -.047em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.description {
+  max-inline-size: 31ch;
+  margin: 1.25rem 0 1.875rem;
+  color: var(--cafe-text-dimmed);
+  font-size: clamp(1rem, 1.3vw, 1.125rem);
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .625rem;
+}
+
+.action, .secondaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 3.125rem;
+  padding: .5rem 1.5rem;
+  border-radius: var(--mantine-radius-md);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.action {
+  background: var(--cafe-background-primary-filled);
+  color: var(--cafe-text-on-primary);
+}
+
+.action:hover, .action:active {
+  background: var(--cafe-background-primary-filled-hover);
+}
+
+.secondaryAction {
+  border: 1px solid var(--cafe-border-control);
+  color: var(--cafe-text-primary);
+}
+
+.secondaryAction:hover, .secondaryAction:active {
+  background: var(--cafe-background-primary-light);
+}
+
+.action:focus-visible, .secondaryAction:focus-visible, .credit a:focus-visible {
+  outline: 2px solid var(--cafe-border-focus);
+  outline-offset: 3px;
+}
+
+.figure {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.photo {
+  position: relative;
+  min-block-size: clamp(16rem, 57svh, 38rem);
+  overflow: clip;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--cafe-background-filled);
+}
+
+.photo img {
+  object-fit: cover;
+  object-position: 50% 46%;
+}
+
+.credit {
+  margin-block-start: .5rem;
+  color: var(--cafe-text-dimmed);
+  font-size: .75rem;
+  line-height: 1.5;
+  text-align: end;
+}
+
+.credit a {
+  color: inherit;
+  text-underline-offset: .15em;
+}
+
+@media (min-width: 47.01rem) and (max-height: 32rem) {
+  .copy {
+    padding-block: 0;
+  }
+
+  .title {
+    font-size: clamp(1.95rem, 4.5vw, 3.375rem);
+  }
+
+  .description {
+    margin-block: .625rem 1rem;
+  }
+
+  .photo {
+    min-block-size: min(16rem, 56svh);
+  }
+}
+
+@media (max-width: 47rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 1rem;
+    padding-block: 1.125rem .875rem;
+  }
+
+  .copy {
+    padding-block: 0;
+  }
+
+  .title {
+    max-inline-size: 17ch;
+    font-size: clamp(2.125rem, 7vw, 3.5rem);
+    text-wrap: wrap;
+  }
+
+  .description {
+    max-inline-size: 38ch;
+    margin: .625rem 0 1rem;
+  }
+
+  .action, .secondaryAction {
+    min-block-size: 2.75rem;
+    padding-inline: .875rem;
+    font-size: .875rem;
+  }
+
+  .photo {
+    min-block-size: clamp(6rem, 27svh, 20rem);
+  }
+}

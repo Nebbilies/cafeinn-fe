@@ -1354,12 +1354,23 @@
   "customer": {
     "nav": {
       "label": "Điều hướng khách",
+      "home": "Trang chủ CafeInn",
       "menu": "Thực đơn",
       "events": "Sự kiện",
-      "rooms": "Đặt phòng",
-      "contact": "Liên hệ"
+      "rooms": "Phòng học",
+      "lookup": "Tra cứu",
+      "roomLookup": "Tra cứu đặt phòng",
+      "eventLookup": "Tra cứu đặt chỗ sự kiện",
+      "portal": "Cổng quản lý"
     },
-    "comingSoon": "Sắp ra mắt"
+    "landing": {
+      "title": "Cà phê và những buổi acoustic",
+      "description": "Ghé nghe nhạc hoặc đặt phòng học riêng tại CafeInn.",
+      "menuAction": "Xem thực đơn",
+      "eventsAction": "Xem sự kiện",
+      "photoAlt": "Không gian quán cà phê với nội thất gỗ",
+      "photoCredit": "Ảnh minh họa của"
+    }
   },
   "orders": {
     "close": "Đóng",
