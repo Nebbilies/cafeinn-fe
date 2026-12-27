@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from './brand-logo';
 import { CafeIcon } from './cafe-icon';
+import { LocaleSwitcher } from './locale-switcher';
 import classes from './customer-top-bar.module.css';
 
 const guestLinks = [
@@ -61,9 +62,12 @@ export function CustomerTopBar() {
             </Menu>
           </li>
         </ul>
-        <Link href="/portal" className={classes.portal}>
-          {t('customer.nav.portal')}
-        </Link>
+        <div className={classes.utility}>
+          <LocaleSwitcher compact />
+          <Link href="/portal" className={classes.portal}>
+            {t('customer.nav.portal')}
+          </Link>
+        </div>
       </nav>
     </header>
   );

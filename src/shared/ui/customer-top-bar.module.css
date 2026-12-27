@@ -40,6 +40,18 @@
 
 .logo {
   justify-self: start;
+  max-inline-size: 100%;
+}
+
+.logo > span {
+  max-inline-size: 100%;
+}
+
+.utility {
+  display: flex;
+  justify-self: end;
+  align-items: center;
+  gap: .375rem;
 }
 
 .item, .portal {
@@ -63,7 +75,6 @@
 }
 
 .portal {
-  justify-self: end;
   padding: .45rem .875rem;
   border: 1px solid var(--cafe-border-default);
   color: var(--cafe-text-primary);
@@ -88,7 +99,7 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 47rem) {
+@media (max-width: 56rem) {
   .nav {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: .125rem .5rem;
@@ -102,7 +113,7 @@
     gap: 0;
   }
 
-  .portal {
+  .utility {
     grid-column: 2;
     grid-row: 1;
   }

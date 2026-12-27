@@ -1,11 +1,13 @@
 'use client';
 
-import { SegmentedControl } from '@mantine/core';
+import { SegmentedControl, VisuallyHidden } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { isLocale, localeCookie } from '@/shared/i18n/config';
 
-export function LocaleSwitcher() {
+const languages = [{ value: 'vi', label: 'Tiếng Việt' }, { value: 'en', label: 'English' }] as const;
+
+export function LocaleSwitcher({ compact = false }: { compact?: boolean }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
 
@@ -21,9 +23,18 @@ export function LocaleSwitcher() {
   return (
     <SegmentedControl
       aria-label={t('language')}
+      size={compact ? 'xs' : undefined}
       value={i18n.resolvedLanguage ?? 'vi'}
       onChange={changeLocale}
-      data={[{ value: 'vi', label: 'Tiếng Việt' }, { value: 'en', label: 'English' }]}
+      data={languages.map(({ value, label }) => ({
+        value,
+        label: compact ? (
+          <>
+            <span aria-hidden="true">{value.toUpperCase()}</span>
+            <VisuallyHidden>{label}</VisuallyHidden>
+          </>
+        ) : label,
+      }))}
     />
   );
 }
