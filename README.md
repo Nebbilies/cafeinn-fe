@@ -41,6 +41,16 @@ The live flags in [.env.example](.env.example) switch specific workflows from fi
 
 Keep database credentials and backend secrets in the backend configuration. See the live workflow and delivery requirements in [Payments and receipts](docs/payment-and-receipts.md) and [Refunds and shifts](docs/refunds-and-shifts.md).
 
+## Artist invitation links
+
+Set the backend's `PUBLIC_APP_ORIGIN` to the public frontend origin, such as `http://localhost:3000` for local development. Restart the backend after changing this setting and send a new invitation so the email uses the updated origin.
+
+Artists open `/invitation-response/:invitationId/accept` or `/invitation-response/:invitationId/decline` to preview their response. Submitting the form records the choice. Both links then show the stored choice.
+
+The frontend server uses `API_UPSTREAM_ORIGIN` when set. Otherwise, it uses the origin of an absolute `NEXT_PUBLIC_API_BASE_URL`. A relative API base requires `API_UPSTREAM_ORIGIN`.
+
+For the shipped Compose deployment, set `API_UPSTREAM_ORIGIN` in the deployment environment to the backend HTTPS origin reachable from the frontend container, such as `https://api.example.com`, with no `/api/v1` suffix. Compose passes it to the frontend server at runtime. HTTP works only for a loopback backend in the same network namespace. [Compose configuration](deploy/compose.yml)
+
 ## Checks and production build
 
 ```sh

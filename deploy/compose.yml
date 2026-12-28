@@ -14,6 +14,7 @@ services:
       - "${TAILSCALE_BIND_IP}:${SSH_PORT:-2223}:22"
     environment:
       NODE_ENV: ${NODE_ENV:-production}
+      API_UPSTREAM_ORIGIN: "${API_UPSTREAM_ORIGIN:?Set API_UPSTREAM_ORIGIN to the HTTPS origin of the CafeInn backend}"
       PORT: "${PORT:-3000}"
       NEXT_TELEMETRY_DISABLED: "1"
     # entrypoint.sh starts sshd on port 22 (reachable directly from vpn-cafeinn at CAFEINN_APP_IP:22

@@ -868,6 +868,13 @@
       }
     },
     "invitations": {
+      "responsePage": {
+        "title": "Lời mời biểu diễn",
+        "invalidLink": "Liên kết lời mời này không hợp lệ.",
+        "malformedLink": "Liên kết lời mời bị thiếu thông tin hoặc sai định dạng.",
+        "confirmationFormRequired": "Hãy gửi phản hồi từ biểu mẫu xác nhận lời mời.",
+        "unavailable": "Dịch vụ xử lý lời mời tạm thời gián đoạn. Hãy mở lại liên kết trong email để kiểm tra phản hồi của bạn."
+      },
       "composeTitle": "Gửi lời mời biểu diễn",
       "detailTitle": "Chi tiết lời mời biểu diễn",
       "waitingForConnection": "Đang chờ kết nối để cập nhật chi tiết lời mời.",
