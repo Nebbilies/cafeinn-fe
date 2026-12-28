@@ -876,6 +876,13 @@
       }
     },
     "invitations": {
+      "responsePage": {
+        "title": "Artist invitation",
+        "invalidLink": "This invitation link is invalid.",
+        "malformedLink": "The invitation link is incomplete or malformed.",
+        "confirmationFormRequired": "Submit your response from the invitation confirmation form.",
+        "unavailable": "The invitation service is temporarily unavailable. Open the link in your email again to check your response."
+      },
       "composeTitle": "Send performance invitation",
       "detailTitle": "Invitation details",
       "waitingForConnection": "Waiting for a connection to refresh invitation details.",

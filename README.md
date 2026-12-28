@@ -40,6 +40,8 @@ Set the backend's `PUBLIC_APP_ORIGIN` to the public frontend origin to send emai
 
 The frontend serves `/invitation-response/:invitationId/accept` and `/invitation-response/:invitationId/decline`. It calls the backend over `API_UPSTREAM_ORIGIN` when configured, or the origin of an absolute `NEXT_PUBLIC_API_BASE_URL` otherwise. A relative API base requires `API_UPSTREAM_ORIGIN`. Opening a link previews the response, and submitting the form records the choice. Once recorded, both links display the same stored choice.
 
+For the shipped `deploy/compose.yml`, set `API_UPSTREAM_ORIGIN` in the Compose interpolation environment (for example, the deployment `.env` file) to the backend HTTPS origin reachable from the frontend container, such as `https://api.example.com`. Use the Express origin without `/api/v1` and do not point it at the frontend. Compose passes this value to the standalone server at runtime. HTTP is only accepted for a backend on loopback in the same network namespace.
+
 Production:
 
 ```sh
