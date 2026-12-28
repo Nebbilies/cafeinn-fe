@@ -3,6 +3,9 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  logging: {
+    incomingRequests: { ignore: [/^\/invitation-response(?:\/|$)/] },
+  },
   async rewrites() {
     const origin = process.env.API_UPSTREAM_ORIGIN;
     if (!origin) return [];
